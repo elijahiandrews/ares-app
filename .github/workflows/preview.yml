@@ -46,4 +46,6 @@ jobs:
       - name: Publish preview
         if: env.EXPO_TOKEN != ''
         working-directory: apps/mobile
-        run: eas update --branch preview --message "${{ github.event.head_commit.message || 'manual preview' }}" --non-interactive
+        env:
+          MSG: ${{ github.event.head_commit.message || 'manual preview' }}
+        run: eas update --branch preview --message "$MSG" --non-interactive
