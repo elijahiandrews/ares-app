@@ -1,0 +1,30 @@
+name: Phone preview
+# Publishes the app to Expo on every push so it opens on your phone in Expo Go.
+# Needs the EXPO_TOKEN repository secret (GitHub > Settings > Secrets and variables > Actions).
+on:
+  push:
+    branches: [main, foundations]
+  workflow_dispatch:
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: expo/expo-github-action@v8
+        if: env.EXPO_TOKEN != ''
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci
+      - run: npm test
+      - name: Publish preview
+        if: env.EXPO_TOKEN != ''
+        working-directory: apps/mobile
+        run: npx eas-cli update --branch preview --message "${{ github.event.head_commit.message || 'manual preview' }}" --non-interactive
