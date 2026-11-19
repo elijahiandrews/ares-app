@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { answer, maxOffer, normalizeBuyer, rankBuyers, valueFromSales } from "../src";
+import { classify, salesQueryUrl, toSales } from "../src/sources/detroit";
+import type { Sale, Subject } from "../src";
+
+// Synthetic sales for checking the math. Not real records.
+const sale = (o: Partial<Sale>): Sale => ({
+  address: "1 TEST ST",
+  zip: "48202",
+  saleDate: "2026-06-01",
+  price: 100000,
+  sqft: 1000,
+  buyer: "SOMEONE",
+  seller: "FLIPPER LLC",
+  armsLength: true,
+  condition: "renovated",
+  ...o,
+});
+
+const subject: Subject = { address: "303 MARSTON", zip: "48202", sqft: 1637, yearBuilt: 1909 };
+
+const sales: Sale[] = [
+  sale({ price: 128000 }), // $128/sqft
+  sale({ price: 136000 }), // $136/sqft
+  sale({ price: 160000 }), // $160/sqft
+  sale({ price: 250000, armsLength: false }), // ignored: not arm's length
+  sale({ price: 300000, zip: "48207" }), // ignored: other ZIP
+  sale({ price: 76000, buyer: "OGEEK LLC", seller: "PERSON", condition: "as-is", address: "276 MARSTON", saleDate: "2026-05-14" }),
+  sale({ price: 100000, buyer: "DANI ZUKO USA LLC", seller: "PERSON", condition: "as-is", address: "300 MELBOURNE", saleDate: "2026-08-20" }),
+  sale({ price: 1, buyer: "CITY OF DETROIT", condition: "as-is" }), // ignored: government, $1
+];
+
+describe("valuation", () => {
+  it("low ARV = average of the two cheapest renovated $/sqft x subject sqft", () => {
+    const v = valueFromSales(subject, sales);
+    expect(v.lowArv).toBe(216000); // (128+136)/2 * 1637 = 216,084 -> 216,000
+    expect(v.highArv).toBe(223000); // median 136 * 1637 = 222,632 -> 223,000
+    expect(v.renovatedComps).toHaveLength(3);
+    expect(v.confidence).toBe("county-verified");
+  });
+
+  it("refuses to guess with no renovated sales", () => {
+    expect(() => valueFromSales(subject, sales.filter((s) => s.condition !== "renovated"))).toThrow();
+  });
+});
+
+describe("offer", () => {
+  it("70% of ARV minus rehab minus fee", () => {
+    const o = maxOffer(215000, 76500, { strategy: "wholesale", buyerPercentOfArv: 0.7, minFee: 10000 });
+    expect(o.buyerMaxPrice).toBe(150500);
+    expect(o.maxOffer).toBe(64000); // matches L-0100 in the Command Center
+    expect(o.math).toContain("= $64,000");
+  });
+
+  it("never goes below zero", () => {
+    expect(maxOffer(50000, 80000, { strategy: "flip", buyerPercentOfArv: 0.7, minFee: 0 }).maxOffer).toBe(0);
+  });
+});
+
+describe("buyers", () => {
+  it("ranks investors who bought nearby, skips governments and end buyers", () => {
+    const ranked = rankBuyers(subject, sales, 64000, new Date("2026-11-18"));
+    const names = ranked.map((b) => b.name);
+    expect(names).toContain("OGEEK LLC");
+    expect(names).toContain("DANI ZUKO USA LLC");
+    expect(names).not.toContain("CITY OF DETROIT");
+    expect(names).not.toContain("SOMEONE");
+    expect(ranked[0].why).toMatch(/Bought .* for \$/);
+  });
+
+  it("merges spelling variants", () => {
+    expect(normalizeBuyer("Grove Owner I, L.L.C.")).toBe(normalizeBuyer("GROVE OWNER I LLC"));
+  });
+});
+
+describe("the napkin", () => {
+  it("one address in, three answers out", () => {
+    const a = answer(subject, sales, { strategy: "wholesale", buyerPercentOfArv: 0.7, minFee: 10000 }, new Date("2026-11-18"));
+    expect(a.valuation.lowArv).toBeGreaterThan(0);
+    expect(a.offer.maxOffer).toBeGreaterThan(0);
+    expect(a.buyers.length).toBeGreaterThan(0);
+  });
+});
+
+describe("Detroit source", () => {
+  it("classifies investor buys and flips from who is on the deed", () => {
+    expect(classify("LUMINA REALTY LLC", "SIT ENTERPRISES LLC")).toBe("as-is");
+    expect(classify("CASSANOVA, JENEA", "AVDO BROTHERS CO INC")).toBe("renovated");
+  });
+
+  it("maps county rows and keeps only arm's-length sales as comparable", () => {
+    const rows = toSales(
+      [
+        { parcel_id: "01", address: "737 WEBB", sale_date: Date.parse("2026-09-10"), amt_sale_price: 212000, grantor: "AVDO BROTHERS CO INC", grantee: "A BUYER", term_of_sale: "03-ARM'S LENGTH", property_class_description: "RESIDENTIAL", zip_code: "48202" },
+        { parcel_id: "02", address: "9 FAMILY", sale_date: Date.parse("2026-09-11"), amt_sale_price: 1, grantor: "A", grantee: "B", term_of_sale: "09-FAMILY", property_class_description: "RESIDENTIAL", zip_code: "48202" },
+      ],
+      { "01": 1800 },
+    );
+    expect(rows[0]).toMatchObject({ saleDate: "2026-09-10", sqft: 1800, armsLength: true, condition: "renovated" });
+    expect(rows[1].armsLength).toBe(false);
+  });
+
+  it("builds a ZIP + date query", () => {
+    const where = new URL(salesQueryUrl("48202", "2025-11-18")).searchParams.get("where");
+    expect(where).toBe("sale_date>=DATE '2025-11-18' AND zip_code='48202'");
+  });
+});

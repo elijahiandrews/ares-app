@@ -1,0 +1,34 @@
+import type { BuyBox, Offer, Subject } from "./types";
+
+const roundDown = (n: number, step = 100) => Math.floor(n / step) * step;
+
+/**
+ * Rough full-rehab estimate for an older distressed house, per square foot.
+ * Replaced by a buyer's real number once one is in.
+ */
+export function estimateRehab(subject: Subject, perSqft = 40): number {
+  const ageBump = subject.yearBuilt && subject.yearBuilt < 1950 ? 1.15 : 1;
+  return roundDown(subject.sqft * perSqft * ageBump, 500);
+}
+
+/**
+ * Most the user should pay:
+ * what a cash buyer pays (ARV x buyer %) minus rehab minus the user's fee.
+ */
+export function maxOffer(lowArv: number, rehab: number, box: BuyBox): Offer {
+  const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
+  const fee = box.strategy === "wholesale" ? box.minFee : 0;
+  const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
+  const pct = Math.round(box.buyerPercentOfArv * 100);
+  return {
+    maxOffer: max,
+    buyerMaxPrice,
+    rehab,
+    fee,
+    math:
+      `${pct}% of $${lowArv.toLocaleString("en-US")} = $${buyerMaxPrice.toLocaleString("en-US")}` +
+      ` - rehab $${rehab.toLocaleString("en-US")}` +
+      (fee ? ` - your fee $${fee.toLocaleString("en-US")}` : "") +
+      ` = $${max.toLocaleString("en-US")}`,
+  };
+}

@@ -1,0 +1,24 @@
+# A.R.E.S. app
+
+Type in an address, get the deal: what it's really worth, what to offer, and who will buy it.
+For real estate investors and wholesalers. Detroit first (free county data), more markets later.
+
+## Layout
+- `packages/engine` — pure TypeScript: valuation from county sales, max offer, buyer ranking from deeds, data sources (`src/sources/detroit.ts`). All business math lives here, with tests.
+- `apps/mobile` — Expo (React Native) app for iPhone, Android and web. Thin cockpit; no business math in the app.
+- `supabase/migrations` — database schema. Every user table has row-level security.
+
+## Rules
+- The name is only "A.R.E.S." in product copy, agents and messages. Never "Storm".
+- Every number shown to a user links back to the dated county sales behind it.
+- No agent sends, signs or spends anything until the user taps yes.
+- Text messages only to contacts who opted in; honor STOP. Recorded calls play a "this call is recorded" notice.
+- Contracts and disclosures follow the user's state (onboarding `home_state`).
+- Agents: Pricer, Offer, Matchmaker answer the search; Scout, Envoy, Logger, Auditor, Closer work deals. All eight are in the beta.
+- Onboarding collects: name, email, phone (call listening), markets, strategy, buy box, state, optional buyer list.
+
+## Commands
+- `npm install` at the repo root (npm workspaces).
+- `npm test` — engine tests (vitest).
+- `npm run typecheck`
+- App: `cd apps/mobile && npx expo start`. Use `npx expo install <pkg>` for app dependencies.
