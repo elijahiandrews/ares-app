@@ -25,6 +25,12 @@
     },
     "runtimeVersion": {
       "policy": "appVersion"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "9a8ef8e8-c510-4d2c-9b6a-7f24ef672715"
+      }
+    },
+    "owner": "elijaha"
   }
 }
