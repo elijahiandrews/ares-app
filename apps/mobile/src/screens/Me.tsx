@@ -1,0 +1,98 @@
+import { useState } from "react";
+import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { useNav } from "../nav";
+import { supabase, type Profile } from "../supabase";
+import { C, ui } from "../theme";
+
+const num = (s: string) => {
+  const d = s.replace(/[^\d.]/g, "");
+  return d ? Number(d) : null;
+};
+
+/** Your buy box, local repair prices and markets. Every number in the app uses these. */
+export default function Me() {
+  const nav = useNav();
+  const p = nav.profile;
+  const [f, setF] = useState({
+    fullName: p.full_name ?? "",
+    phone: p.phone ?? "",
+    markets: (p.markets ?? []).join(", "),
+    buyerPct: String(Math.round(Number(p.buyer_percent_of_arv) * 100)),
+    fee: String(p.min_fee ?? 10000),
+    light: String(p.rehab_light ?? 25),
+    medium: String(p.rehab_medium ?? 40),
+    heavy: String(p.rehab_heavy ?? 60),
+    homeState: p.home_state ?? "MI",
+  });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setMsg(null);
+    const pct = num(f.buyerPct);
+    const patch = {
+      full_name: f.fullName.trim() || null,
+      phone: f.phone.replace(/[^\d+]/g, "") || null,
+      markets: f.markets.split(/[,\s]+/).filter((z) => /^\d{5}$/.test(z)),
+      buyer_percent_of_arv: pct && pct > 1 && pct <= 100 ? pct / 100 : p.buyer_percent_of_arv,
+      min_fee: num(f.fee) ?? p.min_fee,
+      rehab_light: num(f.light) ?? p.rehab_light,
+      rehab_medium: num(f.medium) ?? p.rehab_medium,
+      rehab_heavy: num(f.heavy) ?? p.rehab_heavy,
+      home_state: f.homeState.trim().toUpperCase().slice(0, 2) || p.home_state,
+    };
+    const { data, error } = await supabase.from("profiles").update(patch).eq("id", p.id).select("*").single();
+    setBusy(false);
+    if (error || !data) return setMsg("Couldn't save. Try again.");
+    nav.setProfile(data as Profile);
+    setMsg("Saved. New searches use these numbers.");
+  }
+
+  const field = (label: string, key: keyof typeof f, opts: { kb?: "number-pad" | "phone-pad"; hint?: string } = {}) => (
+    <View style={{ gap: 4, flex: 1 }}>
+      <Text style={ui.note}>{label}</Text>
+      <TextInput style={ui.input} value={f[key]} onChangeText={(t) => setF({ ...f, [key]: t })} keyboardType={opts.kb} placeholderTextColor={C.muted} placeholder={opts.hint} />
+    </View>
+  );
+
+  return (
+    <View style={{ gap: 14 }}>
+      <Text style={ui.h1}>Me</Text>
+
+      <View style={ui.card}>
+        <Text style={ui.label}>YOUR BUY BOX</Text>
+        <View style={ui.row}>
+          {field("Buyers pay (% of fixed-up value)", "buyerPct", { kb: "number-pad" })}
+          {field("Your fee ($)", "fee", { kb: "number-pad" })}
+        </View>
+        {field("Your ZIPs (Scout and buyer matching)", "markets", { hint: "48202, 48206" })}
+      </View>
+
+      <View style={ui.card}>
+        <Text style={ui.label}>YOUR LOCAL REPAIR PRICES ($ PER SQ FT)</Text>
+        <Text style={ui.note}>From your contractors' quotes. Every repair estimate uses these; houses built before 1950 add 15%.</Text>
+        <View style={ui.row}>
+          {field("Light", "light", { kb: "number-pad" })}
+          {field("Medium", "medium", { kb: "number-pad" })}
+          {field("Heavy", "heavy", { kb: "number-pad" })}
+        </View>
+      </View>
+
+      <View style={ui.card}>
+        <Text style={ui.label}>ACCOUNT</Text>
+        {field("Name", "fullName")}
+        {field("Phone", "phone", { kb: "phone-pad" })}
+        {field("State your contracts follow", "homeState")}
+      </View>
+
+      {msg && <Text style={[ui.note, { color: msg.startsWith("Saved") ? C.green : C.red }]}>{msg}</Text>}
+      <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
+        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
+      </Pressable>
+      <Pressable style={ui.ghost} onPress={() => supabase.auth.signOut()} accessibilityRole="button">
+        <Text style={ui.ghostText}>SIGN OUT</Text>
+      </Pressable>
+    </View>
+  );
+}

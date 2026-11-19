@@ -7,10 +7,10 @@ import { supabase } from "./supabase";
  */
 export type LiveAnswer = DealAnswer & { source?: string; parcelId?: string; location?: { lat: number; lng: number } | null };
 
-export async function lookup(address: string): Promise<LiveAnswer> {
+export async function lookup(address: string, rehabLevel: "light" | "medium" | "heavy" = "medium"): Promise<LiveAnswer> {
   if (!address.trim()) throw new Error("Type an address first.");
   const { data, error } = await supabase.functions.invoke<LiveAnswer & { error?: string }>("lookup", {
-    body: { address },
+    body: { address, rehabLevel },
   });
   if (error) {
     // the function returns { error } with a readable message on 4xx/5xx

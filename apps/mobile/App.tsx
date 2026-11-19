@@ -1,12 +1,29 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type Profile } from "./src/supabase";
 import { C, ui } from "./src/theme";
+import { NavContext, type Nav, type Route, type Tab } from "./src/nav";
 import Auth from "./src/screens/Auth";
 import Onboarding from "./src/screens/Onboarding";
 import Search from "./src/screens/Search";
+import Home from "./src/screens/Home";
+import Leads from "./src/screens/Leads";
+import Deals from "./src/screens/Deals";
+import DealScreen from "./src/screens/DealScreen";
+import Network from "./src/screens/Network";
+import Me from "./src/screens/Me";
+
+const TABS: { key: Tab; label: string; icon: keyof typeof Feather.glyphMap }[] = [
+  { key: "home", label: "Home", icon: "home" },
+  { key: "leads", label: "Leads", icon: "radio" },
+  { key: "search", label: "Analyze", icon: "search" },
+  { key: "deals", label: "Deals", icon: "layers" },
+  { key: "buyers", label: "Buyers", icon: "users" },
+  { key: "me", label: "Me", icon: "user" },
+];
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -31,31 +48,108 @@ export default function App() {
       .eq("id", session.user.id)
       .maybeSingle()
       .then(({ data, error }) => {
-        if (error) setLoadError("Couldn't load your account. Pull to retry or reopen the app.");
+        setLoadError(error ? "Couldn't load your account. Reopen the app to retry." : null);
         setProfile((data as Profile | null) ?? null);
       });
   }, [session?.user.id]);
 
   let body;
   if (session === undefined || (session && profile === undefined)) {
-    body = <ActivityIndicator color={C.gold} style={{ marginTop: 80 }} />;
+    body = <Centered><ActivityIndicator color={C.gold} /></Centered>;
   } else if (!session) {
-    body = <Auth />;
+    body = <Plain><Auth /></Plain>;
   } else if (!profile?.onboarded_at) {
-    body = <Onboarding userId={session.user.id} email={session.user.email ?? ""} onDone={setProfile} />;
+    body = <Plain><Onboarding userId={session.user.id} email={session.user.email ?? ""} onDone={setProfile} /></Plain>;
   } else {
-    body = <Search profile={profile} />;
+    body = <Shell profile={profile} setProfile={setProfile} />;
   }
 
   return (
     <SafeAreaView style={ui.screen}>
       <StatusBar style="light" />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={ui.wrap} keyboardShouldPersistTaps="handled">
-          {loadError && <Text style={ui.error}>{loadError}</Text>}
-          <View style={{ flex: 1 }}>{body}</View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      {loadError && <Text style={[ui.error, { padding: 12 }]}>{loadError}</Text>}
+      {body}
     </SafeAreaView>
+  );
+}
+
+function Centered({ children }: { children: React.ReactNode }) {
+  return <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>{children}</View>;
+}
+
+function Plain({ children }: { children: React.ReactNode }) {
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={[ui.wrap, { maxWidth: 560, width: "100%", alignSelf: "center" }]} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+/** Signed in and onboarded: tabs at the bottom on phones, a sidebar on wide screens (the dashboard). */
+function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
+  const { width } = useWindowDimensions();
+  const wide = width >= 900;
+  const [route, setRoute] = useState<Route>({ tab: "home" });
+  const [version, setVersion] = useState(0);
+  const nav: Nav = useMemo(
+    () => ({ route, go: setRoute, profile, setProfile, version, touch: () => setVersion((v) => v + 1), wide }),
+    [route, profile, setProfile, version, wide],
+  );
+
+  let screen;
+  if (route.dealId) screen = <DealScreen key={route.dealId} id={route.dealId} />;
+  else if (route.tab === "home") screen = <Home />;
+  else if (route.tab === "leads") screen = <Leads />;
+  else if (route.tab === "search") screen = <Search key={route.address ?? "search"} initialAddress={route.address} />;
+  else if (route.tab === "deals") screen = <Deals />;
+  else if (route.tab === "buyers") screen = <Network />;
+  else screen = <Me />;
+
+  const content = (
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+      <ScrollView
+        contentContainerStyle={[ui.wrap, { paddingBottom: 40 }, wide && { maxWidth: 1100, width: "100%", alignSelf: "center", padding: 32 }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        {screen}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+
+  const tabButton = (t: (typeof TABS)[number], side: boolean) => {
+    const on = route.tab === t.key;
+    return (
+      <Pressable
+        key={t.key}
+        onPress={() => setRoute({ tab: t.key })}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: on }}
+        style={side ? { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: on ? "rgba(233,161,59,0.12)" : "transparent" } : { flex: 1, alignItems: "center", paddingVertical: 8, gap: 3 }}
+      >
+        <Feather name={t.icon} size={side ? 18 : 20} color={on ? C.gold : C.muted} />
+        <Text style={{ color: on ? C.gold : C.muted, fontSize: side ? 14 : 10, fontWeight: "700", letterSpacing: 1 }}>{side ? t.label : t.label.toUpperCase()}</Text>
+      </Pressable>
+    );
+  };
+
+  return (
+    <NavContext.Provider value={nav}>
+      {wide ? (
+        <View style={{ flex: 1, flexDirection: "row" }}>
+          <View style={{ width: 220, borderRightColor: C.line, borderRightWidth: 1, paddingTop: 24, gap: 4 }}>
+            <Text style={[ui.brand, { fontSize: 26, letterSpacing: 6, paddingHorizontal: 16, marginTop: 0, marginBottom: 18 }]}>A.R.E.S.</Text>
+            {TABS.map((t) => tabButton(t, true))}
+          </View>
+          <View style={{ flex: 1 }}>{content}</View>
+        </View>
+      ) : (
+        <View style={{ flex: 1 }}>
+          {content}
+          <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{TABS.map((t) => tabButton(t, false))}</View>
+        </View>
+      )}
+    </NavContext.Provider>
   );
 }

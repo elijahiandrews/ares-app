@@ -1,0 +1,172 @@
+// packages/engine/src/sources/detroitLeads.ts
+var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
+var LEAD_SOURCES = {
+  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
+  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
+  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
+  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
+};
+var SIGNAL_POINTS = {
+  out_of_state: 3,
+  absentee: 2,
+  long_held: 2,
+  blight: 3,
+  vacant: 3,
+  land_bank: 2
+};
+var clean = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+var NOT_PRIVATE = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HOUSING COMMISSION|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL|BOARD OF EDUCATION|CHURCH|MINISTR)\b/;
+function parcelSignals(p, today = /* @__PURE__ */ new Date()) {
+  const out = [];
+  const state = clean(p.taxpayer_state);
+  if (state && state !== "MI") out.push("out_of_state");
+  else if (p.taxpayer_address && clean(p.taxpayer_address) !== clean(p.address)) out.push("absentee");
+  const cutoff = new Date(today);
+  cutoff.setFullYear(cutoff.getFullYear() - 15);
+  if (p.sale_date == null || new Date(p.sale_date) < cutoff) out.push("long_held");
+  return out;
+}
+var scoreSignals = (signals) => signals.reduce((a, s) => a + SIGNAL_POINTS[s], 0);
+function buildLeads(parcels, extra, today = /* @__PURE__ */ new Date(), limit = 150) {
+  const leads = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const p of parcels) {
+    if (!p.parcel_id || seen.has(p.parcel_id)) continue;
+    seen.add(p.parcel_id);
+    if (NOT_PRIVATE.test(clean(p.taxpayer_1))) continue;
+    if (p.property_class_description && !/RESIDENTIAL-IMPROVED/i.test(p.property_class_description)) continue;
+    const signals = parcelSignals(p, today);
+    if (extra.blight.has(p.parcel_id)) signals.push("blight");
+    if (extra.vacant.has(p.parcel_id)) signals.push("vacant");
+    const lb = extra.landBank.get(p.parcel_id);
+    if (lb) signals.push("land_bank");
+    const score = scoreSignals(signals);
+    if (!lb && score < 4) continue;
+    const mailing = [p.taxpayer_address, p.taxpayer_city, p.taxpayer_state].filter(Boolean).join(", ");
+    leads.push({
+      parcel_id: p.parcel_id,
+      address: p.address,
+      zip: String(p.zip_code ?? ""),
+      owner: lb ? "Detroit Land Bank" : p.taxpayer_1 ?? null,
+      owner_mailing: lb ? null : mailing || null,
+      signals,
+      score,
+      market: lb ? "on" : "off",
+      lat: lb?.lat ?? null,
+      lng: lb?.lng ?? null
+    });
+  }
+  return leads.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+var zipList = (zips) => zips.map((z) => `'${z.replace(/\D/g, "")}'`).join(",");
+var q = (url, params) => `${url}?${new URLSearchParams({ returnGeometry: "false", f: "json", ...params })}`;
+var isoDay = (d) => d.toISOString().slice(0, 10);
+function leadQueryUrls(zips, today = /* @__PURE__ */ new Date()) {
+  const fifteen = new Date(today);
+  fifteen.setFullYear(fifteen.getFullYear() - 15);
+  const two = new Date(today);
+  two.setFullYear(two.getFullYear() - 2);
+  const parcelFields = "parcel_id,address,zip_code,taxpayer_1,taxpayer_address,taxpayer_city,taxpayer_state,sale_date,property_class_description,tax_status_description";
+  return {
+    parcels: q(LEAD_SOURCES.parcels, {
+      where: `zip_code IN (${zipList(zips)}) AND property_class_description='RESIDENTIAL-IMPROVED' AND tax_status_description='TAXABLE' AND (taxpayer_state<>'MI' OR sale_date<DATE '${isoDay(fifteen)}' OR sale_date IS NULL)`,
+      outFields: parcelFields,
+      resultRecordCount: "2000"
+    }),
+    blight: q(LEAD_SOURCES.blight, {
+      where: `zip_code IN (${zipList(zips)}) AND ticket_issued_date>=DATE '${isoDay(two)}'`,
+      outFields: "parcel_id",
+      resultRecordCount: "2000"
+    }),
+    vacant: q(LEAD_SOURCES.vacant, {
+      where: `zip_code IN (${zipList(zips)})`,
+      outFields: "parcel_id",
+      resultRecordCount: "2000"
+    }),
+    landBank: q(LEAD_SOURCES.landBank, { where: "1=1", outFields: "parcel_id,address,latitude,longitude,program", resultRecordCount: "2000" }),
+    parcelsById: (ids) => q(LEAD_SOURCES.parcels, {
+      where: `parcel_id IN (${ids.map((i) => `'${i.replace(/'/g, "")}'`).join(",")}) AND zip_code IN (${zipList(zips)})`,
+      outFields: parcelFields
+    }),
+    parcelFields
+  };
+}
+async function get(url, fetchImpl) {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await fetchImpl(url, { signal: AbortSignal.timeout(2e4) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const b = await r.json();
+      if (b.error) throw new Error("service error");
+      return (b.features ?? []).map((f) => f.attributes);
+    } catch (e) {
+      if (i === 1) throw e;
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  return [];
+}
+async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl = fetch) {
+  const z = zips.filter((x) => /^\d{5}$/.test(x));
+  if (!z.length) return [];
+  const u = leadQueryUrls(z, today);
+  const [parcels, blight, vacant, landBank] = await Promise.all([
+    get(u.parcels, fetchImpl),
+    get(u.blight, fetchImpl).catch(() => []),
+    get(u.vacant, fetchImpl).catch(() => []),
+    get(u.landBank, fetchImpl).catch(() => [])
+  ]);
+  const blightSet = new Set(blight.map((b) => b.parcel_id).filter(Boolean));
+  const vacantSet = new Set(vacant.map((v) => v.parcel_id).filter(Boolean));
+  const lbMap = new Map(landBank.filter((l) => l.parcel_id).map((l) => [l.parcel_id, { lat: l.latitude ?? null, lng: l.longitude ?? null }]));
+  const have = new Set(parcels.map((p) => p.parcel_id));
+  const missing = [.../* @__PURE__ */ new Set([...blightSet, ...vacantSet, ...lbMap.keys()])].filter((id) => !have.has(id)).slice(0, 1500);
+  const more = [];
+  for (let i = 0; i < missing.length; i += 100) {
+    more.push(...await get(u.parcelsById(missing.slice(i, i + 100)), fetchImpl).catch(() => []));
+  }
+  return buildLeads([...parcels, ...more], { blight: blightSet, vacant: vacantSet, landBank: lbMap }, today);
+}
+
+// supabase/functions/scout/handler.ts
+var CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+async function handle(req) {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const auth = req.headers.get("Authorization") ?? "";
+  const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
+  const h = { Authorization: auth, apikey: anon };
+  try {
+    const u = await fetch(`${url}/auth/v1/user`, { headers: h, signal: AbortSignal.timeout(5e3) });
+    const userId = u.ok ? (await u.json()).id : void 0;
+    if (!userId) return json({ error: "Sign in to run Scout." }, 401);
+    const p = await fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=markets`, { headers: h, signal: AbortSignal.timeout(5e3) });
+    const zips = p.ok ? (await p.json())[0]?.markets ?? [] : [];
+    if (!zips.length) return json({ error: "Add your ZIP codes in Me first." }, 400);
+    const leads = await scoutDetroit(zips.slice(0, 10));
+    if (leads.length) {
+      const r = await fetch(`${url}/rest/v1/leads?on_conflict=user_id,parcel_id`, {
+        method: "POST",
+        headers: { ...h, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify(leads.map((l) => ({ ...l, user_id: userId }))),
+        signal: AbortSignal.timeout(15e3)
+      });
+      if (!r.ok) {
+        console.error("scout save failed", r.status, await r.text());
+        return json({ error: "Scout found leads but couldn't save them. Try again." }, 500);
+      }
+    }
+    return json({ found: leads.length, zips });
+  } catch (e) {
+    console.error("scout failed", e instanceof Error ? e.message : String(e));
+    return json({ error: "The county data service didn't answer. Try again in a minute." }, 502);
+  }
+}
+
+// supabase/functions/scout/entry.ts
+globalThis.Deno.serve(handle);

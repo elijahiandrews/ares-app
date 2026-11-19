@@ -1,0 +1,30 @@
+import { createContext, useContext } from "react";
+import type { Profile } from "./supabase";
+
+export type Tab = "home" | "leads" | "search" | "deals" | "buyers" | "me";
+
+export interface Route {
+  tab: Tab;
+  /** open one deal on top of the Deals tab */
+  dealId?: string;
+  /** prefill (and run) a search */
+  address?: string;
+}
+
+export interface Nav {
+  route: Route;
+  go: (r: Route) => void;
+  profile: Profile;
+  setProfile: (p: Profile) => void;
+  /** bump to make lists reload after a change elsewhere */
+  version: number;
+  touch: () => void;
+  wide: boolean;
+}
+
+export const NavContext = createContext<Nav | null>(null);
+export function useNav(): Nav {
+  const n = useContext(NavContext);
+  if (!n) throw new Error("useNav outside the app shell");
+  return n;
+}

@@ -4,6 +4,8 @@
   "main": "index.ts",
   "dependencies": {
     "@ares/engine": "*",
+    "@expo/metro-runtime": "~58.0.17",
+    "@expo/vector-icons": "^15.1.1",
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@supabase/supabase-js": "^2.119.1",
     "expo": "~58.0.26",
@@ -13,9 +15,11 @@
     "expo-status-bar": "~58.0.5",
     "expo-updates": "~58.0.22",
     "react": "19.3.0",
+    "react-dom": "^19.3.0",
     "react-native": "0.88.1",
     "react-native-maps": "^1.29.11",
-    "react-native-url-polyfill": "^2.0.0"
+    "react-native-url-polyfill": "^2.0.0",
+    "react-native-web": "^0.21.4"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

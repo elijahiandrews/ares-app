@@ -17,9 +17,12 @@ interface Answers {
   buyerPct: string;
   homeState: string;
   buyerList: string;
+  light: string;
+  medium: string;
+  heavy: string;
 }
 
-const STEPS = ["name", "phone", "markets", "strategy", "buybox", "state", "buyers"] as const;
+const STEPS = ["name", "phone", "markets", "strategy", "buybox", "repairs", "state", "buyers"] as const;
 type Step = (typeof STEPS)[number];
 
 const digits = (s: string) => s.replace(/[^\d]/g, "");
@@ -42,6 +45,9 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
     buyerPct: "70",
     homeState: "MI",
     buyerList: "",
+    light: "25",
+    medium: "40",
+    heavy: "60",
   });
   const step: Step = STEPS[i];
   const set = (patch: Partial<Answers>) => setA((p) => ({ ...p, ...patch }));
@@ -63,6 +69,8 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
         if (lo !== null && hi !== null && lo > hi) return "Lowest price is above highest price.";
         return null;
       }
+      case "repairs":
+        return [a.light, a.medium, a.heavy].every((x) => (toInt(x) ?? 0) > 0) ? null : "Enter a $ per sq ft for each level.";
       case "state":
         return /^[A-Za-z]{2}$/.test(a.homeState.trim()) ? null : "Use the 2-letter state, like MI.";
       default:
@@ -91,6 +99,9 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
         min_fee: toInt(a.minFee) ?? 0,
         buyer_percent_of_arv: (toInt(a.buyerPct) ?? 70) / 100,
         home_state: a.homeState.trim().toUpperCase(),
+        rehab_light: toInt(a.light) ?? 25,
+        rehab_medium: toInt(a.medium) ?? 40,
+        rehab_heavy: toInt(a.heavy) ?? 60,
         onboarded_at: new Date().toISOString(),
       };
       const { data, error: e1 } = await supabase.from("profiles").upsert(profile).select().single();
@@ -155,7 +166,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={[ui.body, { fontWeight: "700" }]}>Let A.R.E.S. listen to my deal calls</Text>
               <Text style={ui.note}>
-                Calls run through your A.R.E.S. line, get transcribed, and Logger fills in the price, condition and next step for you. A short "this call is recorded" notice plays at the start of each call.
+                Calls you make from a deal are logged for you now. Coming next: calls run through your A.R.E.S. line, get transcribed, and Logger fills in the price, condition and next step. A short "this call is recorded" notice plays at the start of each call.
               </Text>
             </View>
             <Switch value={a.callListening} onValueChange={(v) => set({ callListening: v })} trackColor={{ true: C.gold, false: C.line }} accessibilityLabel="Call listening" />
@@ -197,6 +208,25 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
           <Text style={ui.label}>CASH BUYERS PAY UP TO THIS % OF THE FIXED-UP VALUE</Text>
           <TextInput style={ui.input} value={a.buyerPct} onChangeText={(v) => set({ buyerPct: v })} keyboardType="number-pad" accessibilityLabel="Buyer percent of after-repair value" />
           <Text style={ui.note}>70% is the common rule. A.R.E.S. uses it to work out your max offer.</Text>
+        </>
+      )}
+
+      {step === "repairs" && (
+        <>
+          <Text style={ui.h1}>What do repairs cost where you buy?</Text>
+          <Text style={ui.note}>Dollars per square foot, from your contractors' quotes. Every repair estimate and max offer uses these. Change them anytime in Me.</Text>
+          {(
+            [
+              ["light", "Light: paint, floors, fixtures"],
+              ["medium", "Medium: kitchen, baths, some systems"],
+              ["heavy", "Heavy: roof, systems, gut"],
+            ] as const
+          ).map(([k, label]) => (
+            <View key={k} style={{ gap: 4 }}>
+              <Text style={ui.note}>{label}</Text>
+              <TextInput style={ui.input} value={a[k]} onChangeText={(v) => set({ [k]: v } as Partial<Answers>)} keyboardType="number-pad" accessibilityLabel={`${k} repairs per square foot`} />
+            </View>
+          ))}
         </>
       )}
 

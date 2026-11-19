@@ -164,3 +164,32 @@ describe("pitch features", () => {
   it("prices repairs from the user's local $/sq ft", () =>
     expect(rehabMath(subject, 25, "light")).toBe("$25/sq ft x 1,600 sq ft (light rehab, your local price) + 15% for a pre-1950 house = $46,000"));
 });
+
+import { buildLeads, parcelSignals } from "../src/sources/detroitLeads";
+describe("scout", () => {
+  const today = new Date("2026-11-19");
+  const p = (over: Record<string, unknown>) => ({
+    parcel_id: "1", address: "100 TEST", zip_code: "48202", taxpayer_1: "JOHN DOE", taxpayer_address: "100 TEST",
+    taxpayer_city: "DETROIT", taxpayer_state: "MI", sale_date: "2020-01-01", property_class_description: "RESIDENTIAL-IMPROVED", ...over,
+  });
+  it("reads owner and hold signals", () => {
+    expect(parcelSignals(p({ taxpayer_state: "CA", sale_date: "2001-05-01" }), today)).toEqual(["out_of_state", "long_held"]);
+    expect(parcelSignals(p({ taxpayer_address: "9 ELSEWHERE" }), today)).toEqual(["absentee"]);
+    expect(parcelSignals(p({}), today)).toEqual([]);
+  });
+  it("needs two signals off-market, keeps land bank, skips government owners", () => {
+    const leads = buildLeads(
+      [
+        p({ parcel_id: "a", taxpayer_state: "TX", sale_date: "1999-01-01" }),
+        p({ parcel_id: "b", taxpayer_address: "9 ELSEWHERE" }),
+        p({ parcel_id: "c" }),
+        p({ parcel_id: "d", taxpayer_1: "CITY OF DETROIT", taxpayer_state: "TX", sale_date: "1999-01-01" }),
+        p({ parcel_id: "e", taxpayer_address: "9 ELSEWHERE" }),
+      ],
+      { blight: new Set(["e"]), vacant: new Set(), landBank: new Map([["c", { lat: 1, lng: 2 }]]) },
+      today,
+    );
+    expect(leads.map((l) => l.parcel_id)).toEqual(["a", "e", "c"]);
+    expect(leads.find((l) => l.parcel_id === "c")?.market).toBe("on");
+  });
+});

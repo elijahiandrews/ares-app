@@ -1,39 +1,49 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { lookup, type LiveAnswer } from "../api";
-import { supabase, type Profile } from "../supabase";
-import { C, money as $, ui } from "../theme";
-import Buyers from "./Buyers";
-import DealPackage from "./DealPackage";
-import { getDeal, type Deal } from "../deal";
+import { useNav } from "../nav";
+import { C, ui } from "../theme";
+import { findDealByAddress, money as $, startDeal, type DealRow } from "../data";
 import MapScan from "./MapScan";
 
-/** The napkin: one address in, three answers out. */
-export default function Search({ profile }: { profile: Profile }) {
-  const [address, setAddress] = useState("");
+type Level = "light" | "medium" | "heavy";
+
+/** Analyze: one address in, three answers out, then START THIS DEAL. */
+export default function Search({ initialAddress }: { initialAddress?: string }) {
+  const nav = useNav();
+  const [address, setAddress] = useState(initialAddress ?? "");
+  const [level, setLevel] = useState<Level>("medium");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LiveAnswer | null>(null);
   const [pulledAt, setPulledAt] = useState<Date | null>(null);
-  const [deal, setDeal] = useState<Deal | null>(null);
-  // map: undefined = still searching, null = found but no map pin, else the lot
+  const [existing, setExisting] = useState<DealRow | null>(null);
+  const [starting, setStarting] = useState(false);
+  // map: undefined = still searching, null = found but no pin, else the lot
   const [scanning, setScanning] = useState(false);
   const [target, setTarget] = useState<{ lat: number; lng: number } | null | undefined>(undefined);
   const pending = useRef<LiveAnswer | null>(null);
 
-  async function run() {
+  const rates = { light: nav.profile.rehab_light ?? 25, medium: nav.profile.rehab_medium ?? 40, heavy: nav.profile.rehab_heavy ?? 60 };
+
+  async function run(lvl: Level = level, quiet = false) {
     if (busy || !address.trim()) return;
     setBusy(true);
     setError(null);
-    setResult(null);
-    setTarget(undefined);
-    setScanning(true);
+    if (!quiet) {
+      setResult(null);
+      setTarget(undefined);
+      setScanning(true);
+    }
     try {
-      const r = await lookup(address);
+      const r = await lookup(address, lvl);
       pending.current = r;
       setPulledAt(new Date());
-      setDeal(await getDeal(r.subject.address).catch(() => null));
-      setTarget(r.location ?? null); // map locks on, then onLocked shows the answer
+      setExisting(await findDealByAddress(r.subject.address).catch(() => null));
+      if (quiet) {
+        setResult(r);
+        setBusy(false);
+      } else setTarget(r.location ?? null); // the map locks on, then onLocked shows the answer
     } catch (e) {
       setScanning(false);
       setBusy(false);
@@ -47,17 +57,29 @@ export default function Search({ profile }: { profile: Profile }) {
     setResult(pending.current);
   }
 
-  const first = (profile.full_name ?? "").split(" ")[0];
+  useEffect(() => {
+    if (initialAddress) run();
+    // run once for a lead handed over from Scout
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function start() {
+    if (!result) return;
+    setStarting(true);
+    try {
+      const d = await startDeal(result, level);
+      nav.touch();
+      nav.go({ tab: "deals", dealId: d.id });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't start the deal.");
+    } finally {
+      setStarting(false);
+    }
+  }
 
   return (
     <View style={{ gap: 14 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" }}>
-        <Text style={ui.brand}>A.R.E.S.</Text>
-        <Pressable onPress={() => supabase.auth.signOut()} accessibilityRole="button" hitSlop={10}>
-          <Text style={ui.note}>Sign out</Text>
-        </Pressable>
-      </View>
-      <Text style={ui.tag}>{first ? `${first}, type` : "Type"} in an address. Get the deal.</Text>
+      <Text style={ui.h1}>Analyze</Text>
       <View style={s.liveRow}>
         <View style={s.dot} />
         <Text style={s.live}>LIVE · CITY OF DETROIT COUNTY RECORDS</Text>
@@ -71,14 +93,33 @@ export default function Search({ profile }: { profile: Profile }) {
           placeholderTextColor={C.muted}
           value={address}
           onChangeText={setAddress}
-          onSubmitEditing={run}
+          onSubmitEditing={() => run()}
           returnKeyType="search"
           autoCapitalize="words"
           accessibilityLabel="Property address"
         />
-        <Pressable style={({ pressed }) => [s.go, pressed && { opacity: 0.8 }]} onPress={run} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [s.go, pressed && { opacity: 0.8 }]} onPress={() => run()} accessibilityRole="button">
           {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>GO</Text>}
         </Pressable>
+      </View>
+
+      <View style={ui.row}>
+        <Text style={[ui.note, { marginRight: 2 }]}>Repairs:</Text>
+        {(["light", "medium", "heavy"] as const).map((l) => (
+          <Pressable
+            key={l}
+            style={[ui.chip, level === l && ui.chipOn, { flex: 1, alignItems: "center" }]}
+            onPress={() => {
+              setLevel(l);
+              if (result) run(l, true);
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={ui.chipText}>
+              {l.toUpperCase()} ${rates[l]}
+            </Text>
+          </Pressable>
+        ))}
       </View>
 
       {error && <Text style={ui.error}>{error}</Text>}
@@ -89,51 +130,76 @@ export default function Search({ profile }: { profile: Profile }) {
         <View style={{ gap: 12 }}>
           <View style={s.found}>
             <Text style={s.foundTitle}>PROPERTY FOUND SIR</Text>
-            <Text style={s.foundAddr}>{result.subject.address}, Detroit {result.subject.zip}</Text>
+            <Text style={s.foundAddr}>
+              {result.subject.address}, Detroit {result.subject.zip}
+            </Text>
           </View>
           {pulledAt && (
             <Text style={[ui.note, { color: C.green }]}>
               Pulled live from county records at {pulledAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
             </Text>
           )}
-          <View style={ui.card}>
-            <Text style={ui.label}>1 · WHAT IT'S REALLY WORTH</Text>
-            <Text style={s.big}>{$(result.valuation.lowArv)} – {$(result.valuation.highArv)}</Text>
-            <Text style={ui.body}>
-              fixed up{result.valuation.asIsMedian ? ` · investors pay about ${$(result.valuation.asIsMedian)} as-is` : ""}
-            </Text>
-            <Text style={ui.note}>
-              {result.subject.address} · {result.subject.sqft.toLocaleString("en-US")} sq ft
-              {result.subject.yearBuilt ? ` · built ${result.subject.yearBuilt}` : ""}
-            </Text>
-            <Text style={ui.note}>
-              From {result.valuation.renovatedComps.length} renovated county sales in {result.subject.zip}, last 12 months
-              {result.valuation.confidence === "thin" ? " · thin data, check before offering" : ""}
-            </Text>
-            <Text style={ui.note}>Sales reach county records a few weeks after closing, so the newest ones may not show yet.</Text>
-            {result.valuation.renovatedComps.slice(0, 3).map((c) => (
-              <Text key={c.address + c.saleDate} style={s.comp}>
-                {c.address} · {$(c.price)} · {c.saleDate}
+
+          <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 12, alignItems: "stretch" }}>
+            <View style={[ui.card, nav.wide && { flex: 1 }]}>
+              <View style={ui.between}>
+                <Text style={ui.label}>1 · WHAT IT'S REALLY WORTH</Text>
+                <Text style={ui.agent}>PRICER</Text>
+              </View>
+              <Text style={ui.big}>
+                {$(result.valuation.lowArv)} – {$(result.valuation.highArv)}
               </Text>
-            ))}
+              <Text style={ui.body}>fixed up{result.valuation.asIsMedian ? ` · investors pay about ${$(result.valuation.asIsMedian)} as-is` : ""}</Text>
+              <Text style={ui.note}>
+                {result.subject.sqft.toLocaleString("en-US")} sq ft{result.subject.yearBuilt ? ` · built ${result.subject.yearBuilt}` : ""} · from {result.valuation.renovatedComps.length} renovated county sales in{" "}
+                {result.subject.zip}, last 12 months{result.valuation.confidence === "thin" ? " · thin data, check before offering" : ""}
+              </Text>
+              {result.valuation.renovatedComps.slice(0, 4).map((c) => (
+                <Text key={c.address + c.saleDate} style={s.comp}>
+                  {c.address} · {$(c.price)} · sold {c.saleDate}
+                </Text>
+              ))}
+              <Text style={ui.note}>Sales reach county records a few weeks after closing.</Text>
+            </View>
+
+            <View style={[ui.card, nav.wide && { flex: 1 }]}>
+              <View style={ui.between}>
+                <Text style={ui.label}>2 · WHAT TO OFFER</Text>
+                <Text style={ui.agent}>OFFER</Text>
+              </View>
+              <Text style={ui.big}>Up to {$(result.offer.maxOffer)}</Text>
+              <Text style={ui.note}>{result.offer.math}</Text>
+              <Text style={[ui.note, { color: C.ink }]}>Repairs: {result.offer.rehabMath ?? $(result.offer.rehab)}</Text>
+              <Text style={ui.note}>Repairs use your local price per sq ft (set in Me). Walk it before you sign.</Text>
+            </View>
+
+            <View style={[ui.card, nav.wide && { flex: 1 }]}>
+              <View style={ui.between}>
+                <Text style={ui.label}>3 · WHO WILL BUY IT</Text>
+                <Text style={ui.agent}>MATCHMAKER</Text>
+              </View>
+              {(result.network ?? []).map((n) => (
+                <View key={n.id} style={ui.divider}>
+                  <Text style={{ color: C.ink, fontWeight: "700" }}>{n.name}</Text>
+                  <Text style={[ui.note, { color: C.green }]}>Your buyer · {n.why}</Text>
+                </View>
+              ))}
+              {result.buyers.map((b) => (
+                <View key={b.name} style={ui.divider}>
+                  <Text style={{ color: C.ink, fontWeight: "700" }}>{b.name}</Text>
+                  <Text style={ui.note}>{b.why}</Text>
+                </View>
+              ))}
+              {result.buyers.length === 0 && !(result.network ?? []).length && <Text style={ui.body}>No investor purchases within 1 mile yet.</Text>}
+            </View>
           </View>
 
-          <View style={ui.card}>
-            <Text style={ui.label}>2 · WHAT TO OFFER</Text>
-            <Text style={s.big}>Up to {$(result.offer.maxOffer)}</Text>
-            <Text style={ui.note}>{result.offer.math}</Text>
-            <Text style={ui.note}>
-              Uses your buy box. Rehab is a rule of thumb ($40/sq ft, +15% if built before 1950), not an inspection. Walk it before you sign.
-            </Text>
-          </View>
-
-          <DealPackage result={result} deal={deal} onDeal={setDeal} />
-
-          <View style={ui.card}>
-            <Text style={ui.label}>3 · WHO WILL BUY IT</Text>
-            <Text style={ui.note}>Investors on recent county deeds near this house. Their phone and email come from your list or what you add.</Text>
-            <Buyers result={result} deal={deal} />
-          </View>
+          <Pressable style={({ pressed }) => [ui.button, { paddingVertical: 18 }, pressed && { opacity: 0.85 }]} onPress={start} disabled={starting} accessibilityRole="button">
+            {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{existing ? "OPEN THIS DEAL (NUMBERS REFRESHED)" : "START THIS DEAL"}</Text>}
+          </Pressable>
+          <Text style={[ui.note, { textAlign: "center" }]}>
+            The deal keeps these numbers and the county sales behind them. Next you'll log your offer, attach the signed contract, and send it to these buyers.
+          </Text>
         </View>
       )}
     </View>
@@ -144,11 +210,10 @@ const s = StyleSheet.create({
   live: { color: C.green, fontSize: 11, letterSpacing: 2 },
   liveRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.green },
-  searchRow: { flexDirection: "row", gap: 8, marginTop: 6 },
+  searchRow: { flexDirection: "row", gap: 8 },
   go: { backgroundColor: C.gold, paddingHorizontal: 20, justifyContent: "center" },
   found: { borderColor: C.gold, borderWidth: 1, backgroundColor: C.card, padding: 18, gap: 4, alignItems: "center" },
   foundTitle: { color: C.hot, fontSize: 22, fontWeight: "900", letterSpacing: 4 },
   foundAddr: { color: C.ink, fontSize: 14, letterSpacing: 2 },
-  big: { color: C.hot, fontSize: 28, fontWeight: "800" },
-  comp: { color: C.ink, fontSize: 12, opacity: 0.8 },
+  comp: { color: C.ink, fontSize: 12, opacity: 0.85 },
 });

@@ -1,66 +1,34 @@
 import { useEffect, useState } from "react";
-import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import type { RankedBuyer } from "@ares/engine";
-import type { LiveAnswer } from "../api";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { supabase } from "../supabase";
-import { contractLink, ensureDeal, photoLinks, zillowUrl, type Deal } from "../deal";
-import { C, money as $, ui } from "../theme";
-
-interface Contact {
-  id: string;
-  name: string;
-  email: string | null;
-  phone: string | null;
-  do_not_contact: boolean;
-}
+import { C, ui } from "../theme";
+import { addFollowup, listNetwork, logEvent, setStage, type DealRow, type NetworkContact } from "../data";
+import { buyerPitch, openEmail, openText } from "../compose";
 
 /** Same buyer, however the county or the user typed the name. */
 const key = (name: string) =>
   name.toUpperCase().replace(/[.,'&]/g, " ").replace(/\bL\s*L\s*C\b/g, "LLC").replace(/\s+/g, " ").trim();
 
-/** The deal, written the way an investor reads it. */
-export function dealText(r: LiveAnswer, deal: Deal, buyer?: string) {
-  const price = r.offer.maxOffer + r.offer.fee;
-  const s = r.subject;
-  const comps = r.valuation.renovatedComps.slice(0, 3).map((c) => `${c.address} ${$(c.price)} (${c.saleDate})`).join("; ");
-  return [
-    buyer ? `Hi ${buyer.split(" ")[0]}, ` + "I have an off-market house you may want." : "Off-market house you may want:",
-    `${s.address}, Detroit ${s.zip}. ${s.sqft.toLocaleString("en-US")} sq ft${s.yearBuilt ? `, built ${s.yearBuilt}` : ""}.`,
-    `Fixed-up value ${$(r.valuation.lowArv)}-${$(r.valuation.highArv)} from county sales: ${comps}.`,
-    `Rehab est. ${$(r.offer.rehab)}. Your price: ${$(price)}.`,
-    deal.contract_path ? `Signed contract: ${contractLink(deal)}` : "",
-    ...photoLinks(deal).slice(0, 6).map((u, i) => `Photo ${i + 1}: ${u}`),
-    `Zillow: ${zillowUrl(s.address, s.zip)}`,
-    "Want photos and a walkthrough? Reply STOP and I won't send more.",
-  ]
-    .filter(Boolean)
-    .join("\n");
+interface Row {
+  name: string;
+  why: string;
+  source: "network" | "county";
 }
 
-async function logSend(r: LiveAnswer, deal: Deal, buyer: string, channel: "text" | "email") {
-  const { data: u } = await supabase.auth.getUser();
-  if (!u.user) return;
-  await supabase.from("deals").update({ status: "sent to buyers", next_step: "Follow up with buyers", updated_at: new Date().toISOString() }).eq("id", deal.id);
-  await supabase.from("audit_log").insert({
-    user_id: u.user.id,
-    agent: "matchmaker",
-    deal_id: deal.id,
-    action: `opened ${channel} to ${buyer}`,
-    inputs: { address: r.subject.address, price: r.offer.maxOffer + r.offer.fee, contract: !!deal.contract_path, photos: deal.photo_paths.length },
-    approved_by_user: true,
-  });
-}
-
-export default function Buyers({ result, deal }: { result: LiveAnswer; deal: Deal | null }) {
-  const [contacts, setContacts] = useState<Record<string, Contact>>({});
+/**
+ * MATCHMAKER: buyers from your network whose buy box fits, plus investors who bought within 1 mile.
+ * ENVOY: one tap opens your own Messages/Mail with the deal package written in; you hit send. Then a follow-up is set.
+ */
+export default function Buyers({ deal, onDeal }: { deal: DealRow; onDeal: (d: DealRow) => void }) {
+  const [contacts, setContacts] = useState<Record<string, NetworkContact>>({});
   const [adding, setAdding] = useState<string | null>(null);
   const [sent, setSent] = useState<Record<string, boolean>>({});
   const [need, setNeed] = useState<string | null>(null);
 
   async function load() {
-    const { data } = await supabase.from("buyer_contacts").select("id,name,email,phone,do_not_contact");
-    const map: Record<string, Contact> = {};
-    for (const c of (data ?? []) as Contact[]) map[key(c.name)] = c;
+    const list = await listNetwork().catch(() => []);
+    const map: Record<string, NetworkContact> = {};
+    for (const c of list) map[key(c.name)] = c;
     setContacts(map);
     return map;
   }
@@ -68,71 +36,90 @@ export default function Buyers({ result, deal }: { result: LiveAnswer; deal: Dea
     load();
   }, []);
 
-  async function send(b: RankedBuyer, c: Contact, channel: "text" | "email") {
-    if (!deal?.contract_path) {
-      setNeed(b.name);
+  const a = deal.answer;
+  const rows: Row[] = [
+    ...(a?.network ?? []).map((n) => ({ name: n.name, why: `Your buyer · ${n.why}`, source: "network" as const })),
+    ...(a?.buyers ?? [])
+      .filter((b) => !(a?.network ?? []).some((n) => key(n.name) === key(b.name)))
+      .map((b) => ({ name: b.name, why: b.why, source: "county" as const })),
+  ];
+
+  async function send(r: Row, c: NetworkContact, channel: "text" | "email") {
+    if (!deal.contract_path) {
+      setNeed(r.name);
       return;
     }
     setNeed(null);
-    const d = deal ?? (await ensureDeal(result));
-    const body = dealText(result, d, c.name);
-    const url =
-      channel === "text"
-        ? `sms:${c.phone}${Platform.OS === "ios" ? "&" : "?"}body=${encodeURIComponent(body)}`
-        : `mailto:${c.email}?subject=${encodeURIComponent(`Off-market: ${result.subject.address}, Detroit`)}&body=${encodeURIComponent(body)}`;
-    await Linking.openURL(url);
-    setSent((s) => ({ ...s, [b.name]: true }));
-    logSend(result, d, b.name, channel).catch(() => {});
+    const body = buyerPitch(deal, c.name);
+    if (channel === "text") await openText(c.phone!, body);
+    else await openEmail(c.email!, `Off-market: ${deal.address}, Detroit`, body);
+    setSent((s) => ({ ...s, [r.name]: true }));
+    // record it, set the follow-up, move the deal along
+    await Promise.all([
+      logEvent(deal.id, { kind: channel, agent: "envoy", party: c.name, body: `Deal package ${channel === "text" ? "texted" : "emailed"} to ${c.name}` }),
+      addFollowup(deal.id, c.name, `Follow up with ${c.name} on ${deal.address}`, 2),
+      supabase.from("buyer_contacts").update({ last_contacted_at: new Date().toISOString() }).eq("id", c.id),
+      supabase.from("audit_log").insert({
+        user_id: (await supabase.auth.getUser()).data.user?.id,
+        agent: "envoy",
+        deal_id: deal.id,
+        action: `opened ${channel} to ${c.name}`,
+        inputs: { address: deal.address },
+        approved_by_user: true,
+      }),
+    ]).catch(() => {});
+    if (deal.stage === "under_contract") onDeal(await setStage(deal, "marketing", {}, "envoy"));
   }
 
-  if (result.buyers.length === 0) return <Text style={ui.body}>No investor purchases nearby yet.</Text>;
+  if (!a) return <Text style={ui.note}>Refresh the numbers to see buyers.</Text>;
+  if (rows.length === 0) return <Text style={ui.body}>No investor purchases within 1 mile yet, and nobody in your buyer list fits. Add buyers in the Buyers tab.</Text>;
 
   return (
     <View>
-      {result.buyers.map((b) => {
-        const c = contacts[key(b.name)];
+      {rows.map((r) => {
+        const c = contacts[key(r.name)];
         return (
-          <View key={b.name} style={s.buyer}>
-            <Text style={s.buyerName}>{b.name}</Text>
-            <Text style={ui.note}>{b.why}</Text>
+          <View key={r.source + r.name} style={[ui.divider, { gap: 4 }]}>
+            <View style={ui.between}>
+              <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700", flex: 1 }}>{r.name}</Text>
+              <Text style={[ui.agent, { color: r.source === "network" ? C.green : C.gold }]}>{r.source === "network" ? "YOUR LIST" : "WITHIN 1 MI"}</Text>
+            </View>
+            <Text style={ui.note}>{r.why}</Text>
             {c?.do_not_contact ? (
               <Text style={ui.note}>Asked not to be contacted.</Text>
             ) : c && (c.phone || c.email) ? (
-              <View style={s.row}>
+              <View style={[ui.row, { marginTop: 6 }]}>
                 {c.phone && (
-                  <Pressable style={[ui.button, s.half]} onPress={() => send(b, c, "text")} accessibilityRole="button">
-                    <Text style={ui.buttonText}>TEXT</Text>
+                  <Pressable style={[ui.button, ui.small, { flex: 1 }]} onPress={() => send(r, c, "text")} accessibilityRole="button">
+                    <Text style={ui.buttonText}>TEXT DEAL</Text>
                   </Pressable>
                 )}
                 {c.email && (
-                  <Pressable style={[c.phone ? ui.ghost : ui.button, s.half]} onPress={() => send(b, c, "email")} accessibilityRole="button">
-                    <Text style={c.phone ? ui.ghostText : ui.buttonText}>EMAIL</Text>
+                  <Pressable style={[c.phone ? ui.ghost : ui.button, ui.small, { flex: 1 }]} onPress={() => send(r, c, "email")} accessibilityRole="button">
+                    <Text style={c.phone ? ui.ghostText : ui.buttonText}>EMAIL DEAL</Text>
                   </Pressable>
                 )}
               </View>
-            ) : adding === b.name ? (
+            ) : adding === r.name ? (
               <AddContact
-                name={b.name}
+                name={r.name}
                 onSaved={async () => {
                   setAdding(null);
-                  const c2 = (await load())[key(b.name)];
-                  // saving a contact goes straight to the message with the deal package
-                  if (c2 && (c2.phone || c2.email)) send(b, c2, c2.phone ? "text" : "email");
+                  const c2 = (await load())[key(r.name)];
+                  if (c2 && (c2.phone || c2.email)) send(r, c2, c2.phone ? "text" : "email");
                 }}
               />
             ) : (
-              <Pressable style={[ui.ghost, { marginTop: 6 }]} onPress={() => setAdding(b.name)} accessibilityRole="button">
+              <Pressable style={[ui.ghost, ui.small, { marginTop: 6 }]} onPress={() => setAdding(r.name)} accessibilityRole="button">
                 <Text style={ui.ghostText}>ADD CONTACT</Text>
               </Pressable>
             )}
-            {need === b.name && <Text style={ui.error}>Attach the seller-signed contract in Deal package above, then tap Text again.</Text>}
-            {sent[b.name] && <Text style={[ui.note, { color: C.green }]}>Opened with the contract, photos and numbers. Saved to your deals.</Text>}
+            {need === r.name && <Text style={ui.error}>Attach the seller-signed contract in Documents first.</Text>}
+            {sent[r.name] && <Text style={[ui.note, { color: C.green }]}>Sent from your phone. Follow-up set for 2 days.</Text>}
           </View>
         );
       })}
-      <Text style={[ui.note, { marginTop: 10 }]}>
-        Nothing sends on its own. Text and Email open your phone's own app with the contract, photos and numbers written in; you hit send.
-      </Text>
+      <Text style={[ui.note, { marginTop: 10 }]}>Nothing sends on its own. Each button opens your Messages or Mail with the contract, photos and numbers written in; you hit send.</Text>
     </View>
   );
 }
@@ -147,11 +134,7 @@ function AddContact({ name, onSaved }: { name: string; onSaved: () => void }) {
     const e = email.trim();
     if (!p && !e) return setErr("Add a phone or an email.");
     if (e && !/^\S+@\S+\.\S+$/.test(e)) return setErr("That email doesn't look right.");
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) return setErr("Sign in again.");
-    const { error } = await supabase
-      .from("buyer_contacts")
-      .insert({ user_id: u.user.id, name, phone: p || null, email: e || null, source: "added by user" });
+    const { error } = await supabase.from("buyer_contacts").insert({ name, phone: p || null, email: e || null, source: "added from a deal" });
     if (error) return setErr("Couldn't save. Try again.");
     onSaved();
   }
@@ -162,15 +145,8 @@ function AddContact({ name, onSaved }: { name: string; onSaved: () => void }) {
       <TextInput style={ui.input} placeholder="Email" placeholderTextColor={C.muted} keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
       {err && <Text style={ui.error}>{err}</Text>}
       <Pressable style={ui.button} onPress={save} accessibilityRole="button">
-        <Text style={ui.buttonText}>SAVE CONTACT</Text>
+        <Text style={ui.buttonText}>SAVE AND SEND</Text>
       </Pressable>
     </View>
   );
 }
-
-const s = StyleSheet.create({
-  buyer: { borderTopColor: C.line, borderTopWidth: 1, paddingTop: 10, marginTop: 6, gap: 4 },
-  buyerName: { color: C.ink, fontSize: 16, fontWeight: "700" },
-  row: { flexDirection: "row", gap: 8, marginTop: 6 },
-  half: { flex: 1, padding: 12 },
-});

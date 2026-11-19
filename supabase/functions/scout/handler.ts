@@ -1,0 +1,46 @@
+// Source for the `scout` Edge Function. Bundled into index.js by `npm run build:functions`.
+// POST {} with the user's token -> finds leads in the user's ZIPs and saves them to their leads (row-level security applies).
+import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+declare const Deno: { env: { get(k: string): string | undefined } };
+const env = (k: string) => (typeof Deno !== "undefined" ? Deno.env.get(k) : undefined) ?? "";
+
+export async function handle(req: Request): Promise<Response> {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const auth = req.headers.get("Authorization") ?? "";
+  const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
+  const h = { Authorization: auth, apikey: anon };
+  try {
+    const u = await fetch(`${url}/auth/v1/user`, { headers: h, signal: AbortSignal.timeout(5000) });
+    const userId = u.ok ? ((await u.json()) as { id?: string }).id : undefined;
+    if (!userId) return json({ error: "Sign in to run Scout." }, 401);
+    const p = await fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=markets`, { headers: h, signal: AbortSignal.timeout(5000) });
+    const zips = p.ok ? (((await p.json()) as { markets: string[] | null }[])[0]?.markets ?? []) : [];
+    if (!zips.length) return json({ error: "Add your ZIP codes in Me first." }, 400);
+
+    const leads = await scoutDetroit(zips.slice(0, 10));
+    if (leads.length) {
+      const r = await fetch(`${url}/rest/v1/leads?on_conflict=user_id,parcel_id`, {
+        method: "POST",
+        headers: { ...h, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify(leads.map((l) => ({ ...l, user_id: userId }))),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!r.ok) {
+        console.error("scout save failed", r.status, await r.text());
+        return json({ error: "Scout found leads but couldn't save them. Try again." }, 500);
+      }
+    }
+    return json({ found: leads.length, zips });
+  } catch (e) {
+    console.error("scout failed", e instanceof Error ? e.message : String(e));
+    return json({ error: "The county data service didn't answer. Try again in a minute." }, 502);
+  }
+}

@@ -38,4 +38,25 @@ export const ui = StyleSheet.create({
   ghost: { padding: 14, alignItems: "center", borderColor: C.line, borderWidth: 1 },
   ghostText: { color: C.ink, fontWeight: "700", letterSpacing: 1 },
   card: { backgroundColor: C.card, borderColor: C.line, borderWidth: 1, padding: 16, gap: 6 },
+  h2: { color: C.ink, fontSize: 20, fontWeight: "800" },
+  big: { color: C.hot, fontSize: 28, fontWeight: "800" },
+  row: { flexDirection: "row", alignItems: "center", gap: 10 },
+  between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  divider: { borderTopColor: C.line, borderTopWidth: 1, paddingTop: 10, marginTop: 6 },
+  chip: { borderColor: C.line, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 },
+  chipOn: { borderColor: C.gold, backgroundColor: "rgba(233,161,59,0.14)" },
+  chipText: { color: C.ink, fontSize: 12, fontWeight: "700", letterSpacing: 1 },
+  small: { paddingHorizontal: 12, paddingVertical: 9, alignItems: "center", justifyContent: "center" },
+  agent: { color: C.gold, fontSize: 10, letterSpacing: 2, fontWeight: "800" },
 });
+
+export const AGENTS: Record<string, string> = {
+  scout: "SCOUT",
+  pricer: "PRICER",
+  offer: "OFFER",
+  matchmaker: "MATCHMAKER",
+  envoy: "ENVOY",
+  logger: "LOGGER",
+  auditor: "AUDITOR",
+  closer: "CLOSER",
+};

@@ -1,0 +1,294 @@
+import type { LiveAnswer } from "./api";
+import { supabase } from "./supabase";
+
+export const STAGES = [
+  { key: "lead", label: "Lead", next: "Analyze it" },
+  { key: "analyzing", label: "Analyzing", next: "Make the seller an offer" },
+  { key: "offer_sent", label: "Offer sent", next: "Get the contract signed" },
+  { key: "under_contract", label: "Under contract", next: "Attach contract + photos, send to buyers" },
+  { key: "marketing", label: "Marketing to buyers", next: "Follow up and pick a buyer" },
+  { key: "assigned", label: "Buyer assigned", next: "Send the paperwork to title" },
+  { key: "at_title", label: "At title", next: "Close" },
+  { key: "closed", label: "Closed", next: "" },
+] as const;
+export type Stage = (typeof STAGES)[number]["key"] | "dead";
+export const stageLabel = (s: string) => STAGES.find((x) => x.key === s)?.label ?? (s === "dead" ? "Dead" : s);
+export const nextStage = (s: string) => {
+  const i = STAGES.findIndex((x) => x.key === s);
+  return i >= 0 && i < STAGES.length - 1 ? STAGES[i + 1] : null;
+};
+
+export interface DealRow {
+  id: string;
+  address: string;
+  zip: string | null;
+  stage: Stage;
+  lat: number | null;
+  lng: number | null;
+  sqft: number | null;
+  year_built: number | null;
+  arv_low: number | null;
+  arv_high: number | null;
+  rehab: number | null;
+  rehab_level: "light" | "medium" | "heavy" | null;
+  max_offer: number | null;
+  offer_price: number | null;
+  contract_price: number | null;
+  assignment_price: number | null;
+  assigned_buyer: string | null;
+  buyer_price: number | null;
+  next_step: string | null;
+  next_step_at: string | null;
+  contract_path: string | null;
+  photo_paths: string[];
+  share_id: string;
+  answer: LiveAnswer | null;
+  notes: string | null;
+  closed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Party {
+  id: string;
+  deal_id: string;
+  role: "seller" | "buyer" | "title" | "attorney" | "agent" | "lender" | "other";
+  name: string;
+  phone: string | null;
+  email: string | null;
+}
+
+export interface DealEvent {
+  id: string;
+  deal_id: string;
+  kind: "call" | "text" | "email" | "note" | "stage" | "doc" | "offer" | "followup";
+  agent: string | null;
+  party: string | null;
+  body: string | null;
+  due_at: string | null;
+  done_at: string | null;
+  created_at: string;
+}
+
+export interface Lead {
+  id: string;
+  parcel_id: string;
+  address: string;
+  zip: string | null;
+  owner: string | null;
+  owner_mailing: string | null;
+  signals: string[];
+  score: number;
+  market: "off" | "on";
+  list_price: number | null;
+  status: "new" | "saved" | "dismissed" | "deal";
+  found_at: string;
+}
+
+export interface NetworkContact {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  zips: string[];
+  max_price: number | null;
+  strategy: string | null;
+  notes: string | null;
+  do_not_contact: boolean;
+  source: string | null;
+  last_contacted_at: string | null;
+}
+
+/** Fee if the deal closes: what the buyer pays minus what the seller gets. */
+export const expectedFee = (d: Pick<DealRow, "assignment_price" | "contract_price" | "buyer_price" | "offer_price">) => {
+  const buy = d.assignment_price ?? d.buyer_price;
+  const sell = d.contract_price ?? d.offer_price;
+  return buy != null && sell != null ? Math.max(0, buy - sell) : null;
+};
+
+export async function listDeals(): Promise<DealRow[]> {
+  const { data, error } = await supabase.from("deals").select("*").order("updated_at", { ascending: false });
+  if (error) throw new Error("Couldn't load your deals.");
+  return (data ?? []) as DealRow[];
+}
+
+export async function getDealRow(id: string): Promise<DealRow | null> {
+  const { data } = await supabase.from("deals").select("*").eq("id", id).maybeSingle();
+  return (data as DealRow | null) ?? null;
+}
+
+export async function findDealByAddress(address: string): Promise<DealRow | null> {
+  const { data } = await supabase.from("deals").select("*").eq("address", address).maybeSingle();
+  return (data as DealRow | null) ?? null;
+}
+
+/** Turn a search into a deal (or refresh the numbers on the existing one). */
+export async function startDeal(r: LiveAnswer, level: "light" | "medium" | "heavy"): Promise<DealRow> {
+  const snapshot = {
+    address: r.subject.address,
+    zip: r.subject.zip,
+    lat: r.location?.lat ?? null,
+    lng: r.location?.lng ?? null,
+    sqft: r.subject.sqft,
+    year_built: r.subject.yearBuilt ?? null,
+    arv_low: r.valuation.lowArv,
+    arv_high: r.valuation.highArv,
+    rehab: r.offer.rehab,
+    rehab_level: level,
+    max_offer: r.offer.maxOffer,
+    buyer_price: r.offer.maxOffer + r.offer.fee,
+    answer: r,
+    updated_at: new Date().toISOString(),
+  };
+  const existing = await findDealByAddress(r.subject.address);
+  if (existing) {
+    const { data, error } = await supabase.from("deals").update(snapshot).eq("id", existing.id).select("*").single();
+    if (error || !data) throw new Error("Couldn't update the deal.");
+    await logEvent(existing.id, { kind: "note", agent: "pricer", body: `Numbers refreshed from county sales: ${money(r.valuation.lowArv)}–${money(r.valuation.highArv)}, max offer ${money(r.offer.maxOffer)}` });
+    return data as DealRow;
+  }
+  const { data, error } = await supabase
+    .from("deals")
+    .insert({ ...snapshot, stage: "analyzing", next_step: "Make the seller an offer" })
+    .select("*")
+    .single();
+  if (error || !data) throw new Error("Couldn't start the deal. Try again.");
+  await logEvent(data.id, {
+    kind: "stage",
+    agent: "pricer",
+    body: `Deal started. Worth ${money(r.valuation.lowArv)}–${money(r.valuation.highArv)} fixed up, from ${r.valuation.renovatedComps.length} county sales. Max offer ${money(r.offer.maxOffer)}.`,
+  });
+  return data as DealRow;
+}
+
+export async function updateDeal(id: string, patch: Partial<DealRow>): Promise<DealRow> {
+  const { data, error } = await supabase
+    .from("deals")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select("*")
+    .single();
+  if (error || !data) throw new Error("Couldn't save. Try again.");
+  return data as DealRow;
+}
+
+export async function setStage(d: DealRow, stage: Stage, extra: Partial<DealRow> = {}, agent = "closer") {
+  const next = STAGES.find((x) => x.key === stage)?.next ?? "";
+  const row = await updateDeal(d.id, { stage, next_step: next || null, ...(stage === "closed" ? { closed_at: new Date().toISOString() } : {}), ...extra });
+  await logEvent(d.id, { kind: "stage", agent, body: `Moved to ${stageLabel(stage)}` });
+  return row;
+}
+
+export async function listEvents(dealId: string): Promise<DealEvent[]> {
+  const { data } = await supabase.from("deal_events").select("*").eq("deal_id", dealId).order("created_at", { ascending: false }).limit(100);
+  return (data ?? []) as DealEvent[];
+}
+
+export async function logEvent(dealId: string, e: Partial<DealEvent>) {
+  await supabase.from("deal_events").insert({ deal_id: dealId, ...e });
+}
+
+/** Follow-ups due by the end of today (or overdue), across all deals. */
+export async function dueFollowups(): Promise<(DealEvent & { deals: { address: string } | null })[]> {
+  const end = new Date();
+  end.setHours(23, 59, 59, 999);
+  const { data } = await supabase
+    .from("deal_events")
+    .select("*, deals(address)")
+    .eq("kind", "followup")
+    .is("done_at", null)
+    .lte("due_at", end.toISOString())
+    .order("due_at");
+  return (data ?? []) as (DealEvent & { deals: { address: string } | null })[];
+}
+
+export async function upcomingFollowups(dealId: string): Promise<DealEvent[]> {
+  const { data } = await supabase.from("deal_events").select("*").eq("deal_id", dealId).eq("kind", "followup").is("done_at", null).order("due_at");
+  return (data ?? []) as DealEvent[];
+}
+
+export async function addFollowup(dealId: string, party: string | null, body: string, days: number, agent = "envoy") {
+  const due = new Date();
+  due.setDate(due.getDate() + days);
+  due.setHours(9, 0, 0, 0);
+  await logEvent(dealId, { kind: "followup", agent, party, body, due_at: due.toISOString() });
+}
+
+export async function completeFollowup(id: string) {
+  await supabase.from("deal_events").update({ done_at: new Date().toISOString() }).eq("id", id);
+}
+
+export async function listParties(dealId: string): Promise<Party[]> {
+  const { data } = await supabase.from("deal_parties").select("*").eq("deal_id", dealId).order("created_at");
+  return (data ?? []) as Party[];
+}
+
+export async function addParty(dealId: string, p: Omit<Party, "id" | "deal_id">) {
+  const { error } = await supabase.from("deal_parties").insert({ deal_id: dealId, ...p });
+  if (error) throw new Error("Couldn't save that contact.");
+}
+
+export async function removeParty(id: string) {
+  await supabase.from("deal_parties").delete().eq("id", id);
+}
+
+export async function listLeads(): Promise<Lead[]> {
+  const { data } = await supabase.from("leads").select("*").neq("status", "dismissed").order("score", { ascending: false }).limit(200);
+  return (data ?? []) as Lead[];
+}
+
+export async function setLeadStatus(id: string, status: Lead["status"]) {
+  await supabase.from("leads").update({ status }).eq("id", id);
+}
+
+export async function runScout(): Promise<{ found: number; error?: string }> {
+  const { data, error } = await supabase.functions.invoke<{ found: number; error?: string }>("scout", { body: {} });
+  if (error) {
+    let msg = "Scout couldn't reach the county. Try again in a minute.";
+    try {
+      const b = await (error as { context?: Response }).context?.json();
+      if (b?.error) msg = b.error;
+    } catch {
+      // keep default
+    }
+    return { found: 0, error: msg };
+  }
+  return data ?? { found: 0 };
+}
+
+export async function listNetwork(): Promise<NetworkContact[]> {
+  const { data } = await supabase.from("buyer_contacts").select("*").order("name");
+  return (data ?? []) as NetworkContact[];
+}
+
+export async function saveNetworkContact(c: Partial<NetworkContact> & { name: string }) {
+  const row = {
+    name: c.name,
+    phone: c.phone || null,
+    email: c.email || null,
+    zips: c.zips ?? [],
+    max_price: c.max_price ?? null,
+    strategy: c.strategy ?? null,
+    notes: c.notes ?? null,
+    do_not_contact: c.do_not_contact ?? false,
+    source: c.source ?? "added by user",
+  };
+  const q = c.id ? supabase.from("buyer_contacts").update(row).eq("id", c.id) : supabase.from("buyer_contacts").insert(row);
+  const { error } = await q;
+  if (error) throw new Error("Couldn't save that buyer.");
+}
+
+export async function deleteNetworkContact(id: string) {
+  await supabase.from("buyer_contacts").delete().eq("id", id);
+}
+
+export const money = (n: number | null | undefined) => (n == null ? "—" : "$" + Math.round(n).toLocaleString("en-US"));
+export const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+export const ago = (iso: string) => {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return shortDate(iso);
+};

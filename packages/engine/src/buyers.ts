@@ -79,9 +79,10 @@ export function rankBuyers(
     const closest =
       [...nearby].sort((a, b) => b.saleDate.localeCompare(a.saleDate))[0] ?? null;
     const mi = closest ? milesFrom(subject, closest) : null;
-    const where = mi === null ? "" : ` (${mi < 0.1 ? "on your block" : `${mi.toFixed(1)} mi away`})`;
+    const where = mi === null ? "" : ` (${mi < 0.1 ? "under 0.1 mi away" : `${mi.toFixed(1)} mi away`})`;
+    const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
     const why = closest
-      ? `Bought ${closest.address}${where} for $${closest.price.toLocaleString("en-US")} on ${closest.saleDate}; ${nearby.length} buy(s) within 1 mile, ${buys.length} on record`
+      ? `Bought ${closest.address}${where} for $${closest.price.toLocaleString("en-US")} on ${closest.saleDate} · ${plural(nearby.length, "buy")} within 1 mile`
       : `${buys.length} purchase(s) on record in this market`;
 
     ranked.push({

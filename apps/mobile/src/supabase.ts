@@ -39,4 +39,7 @@ export interface Profile {
   min_fee: number;
   buyer_percent_of_arv: number;
   onboarded_at: string | null;
+  rehab_light: number;
+  rehab_medium: number;
+  rehab_heavy: number;
 }
