@@ -242,6 +242,7 @@ export async function setLeadStatus(id: string, status: Lead["status"]) {
 }
 
 export async function runScout(): Promise<{ found: number; error?: string }> {
+  await freshSession();
   const { data, error } = await supabase.functions.invoke<{ found: number; error?: string }>("scout", { body: {} });
   if (error) {
     let msg = "Scout couldn't reach the county. Try again in a minute.";
@@ -280,6 +281,17 @@ export async function saveNetworkContact(c: Partial<NetworkContact> & { name: st
 
 export async function deleteNetworkContact(id: string) {
   await supabase.from("buyer_contacts").delete().eq("id", id);
+}
+
+/** Make sure the session is still alive (it can be ended from another device); if not, send the user to sign in. */
+export async function freshSession() {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return;
+  const { error } = await supabase.auth.getUser();
+  if (error) {
+    const r = await supabase.auth.refreshSession();
+    if (r.error) await supabase.auth.signOut({ scope: "local" });
+  }
 }
 
 export const money = (n: number | null | undefined) => (n == null ? "—" : "$" + Math.round(n).toLocaleString("en-US"));

@@ -307,6 +307,20 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   return toSales(rows, floorArea);
 }
 
+// supabase/functions/_shared/auth.ts
+function userIdFrom(req) {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token.split(".")[1];
+  if (!part) return null;
+  try {
+    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    const claims = JSON.parse(json2);
+    return claims.role === "authenticated" && claims.sub ? claims.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 // supabase/functions/lookup/handler.ts
 var CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -323,9 +337,7 @@ async function callerBox(req, level) {
   const fallback = { userId: null, box: { ...DEFAULT_BOX, rehabPerSqft: DEFAULT_RATES[level], rehabLevel: level }, network: [] };
   if (!auth || !url || !anon) return fallback;
   try {
-    const u = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5e3) });
-    if (!u.ok) return fallback;
-    const userId = (await u.json()).id ?? null;
+    const userId = userIdFrom(req);
     if (!userId) return fallback;
     const h = { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5e3) };
     const [r, n] = await Promise.all([

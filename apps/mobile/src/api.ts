@@ -1,5 +1,6 @@
 import type { DealAnswer } from "@ares/engine";
 import { supabase } from "./supabase";
+import { freshSession } from "./data";
 
 /**
  * The three answers come from the A.R.E.S. `lookup` function in Supabase,
@@ -9,6 +10,7 @@ export type LiveAnswer = DealAnswer & { source?: string; parcelId?: string; loca
 
 export async function lookup(address: string, rehabLevel: "light" | "medium" | "heavy" = "medium"): Promise<LiveAnswer> {
   if (!address.trim()) throw new Error("Type an address first.");
+  await freshSession();
   const { data, error } = await supabase.functions.invoke<LiveAnswer & { error?: string }>("lookup", {
     body: { address, rehabLevel },
   });

@@ -2,6 +2,7 @@
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
 import { answer, type BuyBox, type NetworkBuyer } from "../../../packages/engine/src/index";
 import { fetchDetroitSales, findDetroitParcel } from "../../../packages/engine/src/sources/detroit";
+import { userIdFrom } from "../_shared/auth";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -28,9 +29,7 @@ async function callerBox(req: Request, level: Level): Promise<{ userId: string |
   const fallback = { userId: null, box: { ...DEFAULT_BOX, rehabPerSqft: DEFAULT_RATES[level], rehabLevel: level }, network: [] };
   if (!auth || !url || !anon) return fallback;
   try {
-    const u = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5000) });
-    if (!u.ok) return fallback;
-    const userId = ((await u.json()) as { id?: string }).id ?? null;
+    const userId = userIdFrom(req);
     if (!userId) return fallback;
     const h = { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5000) };
     const [r, n] = await Promise.all([

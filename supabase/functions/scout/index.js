@@ -132,6 +132,20 @@ async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl 
   return buildLeads([...parcels, ...more], { blight: blightSet, vacant: vacantSet, landBank: lbMap }, today);
 }
 
+// supabase/functions/_shared/auth.ts
+function userIdFrom(req) {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token.split(".")[1];
+  if (!part) return null;
+  try {
+    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    const claims = JSON.parse(json2);
+    return claims.role === "authenticated" && claims.sub ? claims.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 // supabase/functions/scout/handler.ts
 var CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -146,9 +160,8 @@ async function handle(req) {
   const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
   const h = { Authorization: auth, apikey: anon };
   try {
-    const u = await fetch(`${url}/auth/v1/user`, { headers: h, signal: AbortSignal.timeout(5e3) });
-    const userId = u.ok ? (await u.json()).id : void 0;
-    if (!userId) return json({ error: "Sign in to run Scout." }, 401);
+    const userId = userIdFrom(req);
+    if (!userId) return json({ error: "Sign in again to run Scout." }, 401);
     const p = await fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=markets`, { headers: h, signal: AbortSignal.timeout(5e3) });
     const zips = p.ok ? (await p.json())[0]?.markets ?? [] : [];
     if (!zips.length) return json({ error: "Add your ZIP codes in Me first." }, 400);

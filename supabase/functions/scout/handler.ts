@@ -1,6 +1,7 @@
 // Source for the `scout` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST {} with the user's token -> finds leads in the user's ZIPs and saves them to their leads (row-level security applies).
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
+import { userIdFrom } from "../_shared/auth";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -18,9 +19,8 @@ export async function handle(req: Request): Promise<Response> {
   const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
   const h = { Authorization: auth, apikey: anon };
   try {
-    const u = await fetch(`${url}/auth/v1/user`, { headers: h, signal: AbortSignal.timeout(5000) });
-    const userId = u.ok ? ((await u.json()) as { id?: string }).id : undefined;
-    if (!userId) return json({ error: "Sign in to run Scout." }, 401);
+    const userId = userIdFrom(req);
+    if (!userId) return json({ error: "Sign in again to run Scout." }, 401);
     const p = await fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=markets`, { headers: h, signal: AbortSignal.timeout(5000) });
     const zips = p.ok ? (((await p.json()) as { markets: string[] | null }[])[0]?.markets ?? []) : [];
     if (!zips.length) return json({ error: "Add your ZIP codes in Me first." }, 400);

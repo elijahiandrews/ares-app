@@ -90,7 +90,7 @@ export default function Me() {
       <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
       </Pressable>
-      <Pressable style={ui.ghost} onPress={() => supabase.auth.signOut()} accessibilityRole="button">
+      <Pressable style={ui.ghost} onPress={() => supabase.auth.signOut({ scope: "local" })} accessibilityRole="button">
         <Text style={ui.ghostText}>SIGN OUT</Text>
       </Pressable>
     </View>
