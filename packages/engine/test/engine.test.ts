@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answer, maxOffer, normalizeBuyer, rankBuyers, valueFromSales } from "../src";
+import { answer, classifySales, maxOffer, normalizeBuyer, rankBuyers, valueFromSales } from "../src";
 import { classify, salesQueryUrl, toSales } from "../src/sources/detroit";
 import type { Sale, Subject } from "../src";
 
@@ -39,8 +39,8 @@ describe("valuation", () => {
     expect(v.confidence).toBe("county-verified");
   });
 
-  it("refuses to guess with no renovated sales", () => {
-    expect(() => valueFromSales(subject, sales.filter((s) => s.condition !== "renovated"))).toThrow();
+  it("refuses to guess with no comparable sales in the ZIP", () => {
+    expect(() => valueFromSales(subject, sales.map((s) => ({ ...s, zip: "48207" })))).toThrow();
   });
 });
 
@@ -103,5 +103,26 @@ describe("Detroit source", () => {
   it("builds a ZIP + date query", () => {
     const where = new URL(salesQueryUrl("48202", "2025-11-18")).searchParams.get("where");
     expect(where).toBe("sale_date>=DATE '2025-11-18' AND zip_code='48202'");
+  });
+});
+
+describe("price-tier classification (live 48202 lesson)", () => {
+  it("keeps cheap LLC-to-person fixer sales out of renovated comps", () => {
+    const mixed: Sale[] = [
+      sale({ price: 245000, sqft: 2172 }), // $113/sqft finished
+      sale({ price: 212000, sqft: 1926 }), // $110
+      sale({ price: 340000, sqft: 2797 }), // $122
+      sale({ price: 280000, sqft: 1561, buyer: "GDL INVESTMENTS LTD", seller: "ROCASLISA LLC" }), // $179 top tier
+      sale({ price: 60000, sqft: 2244, buyer: "TENIA, LATOYA", seller: "F STREET INVESTMENTS LLC" }), // $27 fixer
+      sale({ price: 63000, sqft: 2262, buyer: "GOBAH, RAAD", seller: "IBI SBL INVESTMENT" }), // $28 fixer
+      sale({ price: 68000, sqft: 1323, buyer: "GOBAH, RAAD", seller: "BANK TRUST LLC", address: "530 KENILWORTH" }), // second fixer
+    ];
+    const v = valueFromSales(subject, mixed);
+    expect(v.renovatedComps.map((s) => s.price)).not.toContain(60000);
+    expect(v.lowArv).toBeGreaterThan(150000);
+    const ranked = rankBuyers(subject, classifySales(mixed), 60000, new Date("2026-11-18"), 5).map((b) => b.name);
+    expect(ranked).toContain("GOBAH RAAD"); // an individual with 2+ fixer buys counts
+    expect(ranked).not.toContain("TENIA LATOYA"); // one cheap purchase: likely a home buyer
+    expect(ranked).toContain("GDL INVESTMENTS LTD"); // companies always count
   });
 });

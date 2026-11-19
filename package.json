@@ -1,9 +1,13 @@
 {
   "name": "ares-app",
   "private": true,
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build:functions": "esbuild supabase/functions/lookup/entry.ts --bundle --format=esm --platform=neutral --target=es2022 --outfile=supabase/functions/lookup/index.js"
   }
 }

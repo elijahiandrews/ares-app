@@ -71,8 +71,18 @@ export function toSales(
   rows: ArcgisSale[],
   floorArea: Record<string, number> = {},
 ): Sale[] {
+  const seen = new Set<string>();
   return rows
     .filter((r) => /RESIDENTIAL/i.test(r.property_class_description ?? "RESIDENTIAL"))
+    .filter((r) => !/CONDO/i.test(r.property_class_description ?? ""))
+    .filter((r) => !/\bUNIT\b|#/i.test(r.address ?? "")) // condo units are not house comps
+    .filter((r) => {
+      // the county can record one sale several times (per grantee name, or a re-recorded deed)
+      const key = `${r.address}|${r.amt_sale_price}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .map((r) => ({
       address: r.address,
       zip: String(r.zip_code),
@@ -86,6 +96,83 @@ export function toSales(
     }));
 }
 
+/**
+ * "303 Marston St, Detroit, MI 48202" -> "303 MARSTON".
+ * Detroit's parcel file stores addresses as house number + street name, mostly without suffixes.
+ */
+export function normalizeAddress(input: string): string {
+  const first = input.split(",")[0] ?? "";
+  return first
+    .toUpperCase()
+    .replace(/[.#]/g, " ")
+    .replace(/\b(STREET|ST|AVENUE|AVE|ROAD|RD|BOULEVARD|BLVD|DRIVE|DR|COURT|CT|PLACE|PL|LANE|LN|PARKWAY|PKWY|TERRACE|TER)\b\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function parcelQueryUrl(normalized: string, exact = true): string {
+  const safe = normalized.replace(/'/g, "''");
+  const p = new URLSearchParams({
+    where: exact ? `address='${safe}'` : `address LIKE '${safe}%'`,
+    outFields: "parcel_id,address,zip_code,total_floor_area,year_built,taxpayer_1",
+    returnGeometry: "false",
+    resultRecordCount: "5",
+    f: "json",
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+
+export interface DetroitParcel {
+  parcelId: string;
+  address: string;
+  zip: string;
+  sqft: number | null;
+  yearBuilt: number | null;
+}
+
+/** Find the parcel for a typed address. Returns null when Detroit has no match. */
+export async function findDetroitParcel(
+  input: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<DetroitParcel | null> {
+  const norm = normalizeAddress(input);
+  if (!/^\d+\s+\S/.test(norm)) return null;
+  for (const exact of [true, false]) {
+    const body = await getJson<{
+      features?: { attributes: { parcel_id: string; address: string; zip_code: string; total_floor_area: number; year_built: number } }[];
+    }>(parcelQueryUrl(norm, exact), fetchImpl);
+    const hit = body.features?.[0]?.attributes;
+    if (hit) {
+      return {
+        parcelId: hit.parcel_id,
+        address: hit.address,
+        zip: String(hit.zip_code ?? ""),
+        sqft: hit.total_floor_area > 0 ? hit.total_floor_area : null,
+        yearBuilt: hit.year_built > 0 ? hit.year_built : null,
+      };
+    }
+  }
+  return null;
+}
+
+/** GET a county URL as JSON, retrying once: the ArcGIS service sometimes errors under load. */
+async function getJson<T>(url: string, fetchImpl: typeof fetch, tries = 2): Promise<T> {
+  let last: unknown;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetchImpl(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as T & { error?: unknown };
+      if (body && (body as { error?: unknown }).error) throw new Error("service error");
+      return body;
+    } catch (e) {
+      last = e;
+      if (i < tries - 1) await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  throw new Error(`Detroit county service failed: ${last instanceof Error ? last.message : String(last)}`);
+}
+
 /** Fetch the last 12 months of sales in a Detroit ZIP, with floor areas joined in. */
 export async function fetchDetroitSales(
   zip: string,
@@ -94,10 +181,11 @@ export async function fetchDetroitSales(
 ): Promise<Sale[]> {
   const since = new Date(today);
   since.setFullYear(since.getFullYear() - 1);
-  const res = await fetchImpl(salesQueryUrl(zip, isoDate(since.getTime())));
-  if (!res.ok) throw new Error(`Detroit sales request failed: ${res.status}`);
-  const body = (await res.json()) as { features?: { attributes: ArcgisSale }[]; error?: unknown };
-  if (body.error || !body.features) throw new Error("Detroit sales service returned an error");
+  const body = await getJson<{ features?: { attributes: ArcgisSale }[] }>(
+    salesQueryUrl(zip, isoDate(since.getTime())),
+    fetchImpl,
+  );
+  if (!body.features) throw new Error("Detroit sales service returned no rows");
   const rows = body.features.map((f) => f.attributes);
 
   const ids = [...new Set(rows.map((r) => r.parcel_id))];

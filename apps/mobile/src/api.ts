@@ -1,27 +1,33 @@
-import { answer, type BuyBox, type DealAnswer, type Sale } from "@ares/engine";
+import type { DealAnswer } from "@ares/engine";
 
 /**
- * Where the app gets its three answers.
- * Tonight: a built-in DEMO so the screen works end to end.
- * Next: call the A.R.E.S. cloud service, which pulls live Detroit county sales
- * (packages/engine/src/sources/detroit.ts) and the user's buy box from Supabase.
+ * The three answers come from the A.R.E.S. `lookup` function in Supabase,
+ * which reads live City of Detroit county sales (packages/engine/src/sources/detroit.ts).
+ * The URL and the anon key are public by design; row-level security protects user data.
  */
-export const DEMO_MODE = true;
+const SUPABASE_URL = "https://hnonwatsxxmhwypbjtzt.supabase.co";
+const SUPABASE_ANON_KEY =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc";
 
-const demoBox: BuyBox = { strategy: "wholesale", buyerPercentOfArv: 0.7, minFee: 10000 };
+export type LiveAnswer = DealAnswer & { source?: string; parcelId?: string };
 
-// Illustrative sales for the demo only. Not real county records.
-const demoSales: Sale[] = [
-  { address: "445 CHANDLER", zip: "48202", saleDate: "2026-07-02", price: 230000, sqft: 1797, buyer: "END BUYER", seller: "FLIP CO LLC", armsLength: true, condition: "renovated" },
-  { address: "550 MOUNT VERNON", zip: "48202", saleDate: "2026-06-11", price: 249000, sqft: 1841, buyer: "END BUYER", seller: "REHAB CO LLC", armsLength: true, condition: "renovated" },
-  { address: "532 E EUCLID", zip: "48202", saleDate: "2026-05-20", price: 235000, sqft: 1500, buyer: "END BUYER", seller: "HOMES LLC", armsLength: true, condition: "renovated" },
-  { address: "276 MARSTON", zip: "48202", saleDate: "2026-05-14", price: 76000, sqft: 1800, buyer: "SAMPLE INVESTOR ONE LLC", seller: "OWNER", armsLength: true, condition: "as-is" },
-  { address: "300 MELBOURNE", zip: "48202", saleDate: "2026-08-20", price: 100000, sqft: 2450, buyer: "SAMPLE INVESTOR TWO LLC", seller: "OWNER", armsLength: true, condition: "as-is" },
-  { address: "141 BLAINE", zip: "48202", saleDate: "2025-12-03", price: 130000, sqft: 2200, buyer: "SAMPLE INVESTOR THREE LLC", seller: "OWNER", armsLength: true, condition: "as-is" },
-];
-
-export async function lookup(address: string): Promise<DealAnswer> {
+export async function lookup(address: string): Promise<LiveAnswer> {
   if (!address.trim()) throw new Error("Type an address first.");
-  // demo: every address is treated as a 1,637 sq ft house in 48202
-  return answer({ address: address.trim().toUpperCase(), zip: "48202", sqft: 1637, yearBuilt: 1909 }, demoSales, demoBox);
+  let res: Response;
+  try {
+    res = await fetch(`${SUPABASE_URL}/functions/v1/lookup`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        apikey: SUPABASE_ANON_KEY,
+      },
+      body: JSON.stringify({ address }),
+    });
+  } catch {
+    throw new Error("No connection. Check your signal and try again.");
+  }
+  const body = (await res.json().catch(() => ({}))) as LiveAnswer & { error?: string };
+  if (!res.ok || body.error) throw new Error(body.error ?? `Lookup failed (${res.status}). Try again.`);
+  return body;
 }

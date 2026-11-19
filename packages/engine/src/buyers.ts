@@ -1,4 +1,5 @@
 import type { RankedBuyer, Sale, Subject } from "./types";
+import { isBusiness } from "./valuation";
 
 /** Names that are not private investors: governments, land banks, lenders, utilities, churches. */
 const NOT_INVESTORS =
@@ -38,9 +39,13 @@ export function rankBuyers(
   const ranked: RankedBuyer[] = [];
   for (const [name, buys] of byBuyer) {
     const nearby = buys.filter((b) => b.zip === subject.zip);
-    // a buyer who only bought renovated houses to live in is not a cash buyer
-    const investorBuys = buys.filter((b) => b.condition !== "renovated");
+    // investor purchases: any business buyer, or a fixer-up bought below the renovated tier.
+    // People buying finished homes (or condos) to live in are not cash buyers.
+    const investorBuys = buys.filter((b) => isBusiness(b.buyer) || b.condition === "as-is");
     if (investorBuys.length === 0) continue;
+    // a person (not a company) counts as an investor only after 2+ fixer purchases;
+    // one cheap purchase is usually someone buying a home to live in
+    if (!isBusiness(name) && investorBuys.length < 2) continue;
 
     let score = 0;
     for (const b of investorBuys) {

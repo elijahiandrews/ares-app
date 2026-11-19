@@ -12,8 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import type { DealAnswer } from "@ares/engine";
-import { DEMO_MODE, lookup } from "./src/api";
+import { lookup, type LiveAnswer } from "./src/api";
 
 const C = {
   bg: "#0B0907",
@@ -31,7 +30,7 @@ export default function App() {
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<DealAnswer | null>(null);
+  const [result, setResult] = useState<LiveAnswer | null>(null);
   const [sent, setSent] = useState(false);
 
   async function run() {
@@ -55,12 +54,12 @@ export default function App() {
         <ScrollView contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled">
           <Text style={s.brand}>A.R.E.S.</Text>
           <Text style={s.tag}>Type in an address. Get the deal.</Text>
-          {DEMO_MODE && <Text style={s.demo}>DEMO DATA · live county data connects next</Text>}
+          <Text style={s.demo}>LIVE · DETROIT COUNTY RECORDS</Text>
 
           <View style={s.searchRow}>
             <TextInput
               style={s.input}
-              placeholder="123 Main St, Detroit"
+              placeholder="303 Marston, Detroit"
               placeholderTextColor={C.muted}
               value={address}
               onChangeText={setAddress}
@@ -85,9 +84,18 @@ export default function App() {
                   fixed up{result.valuation.asIsMedian ? ` · investors pay about ${$(result.valuation.asIsMedian)} as-is` : ""}
                 </Text>
                 <Text style={s.note}>
-                  From {result.valuation.renovatedComps.length} renovated county sales
+                  {result.subject.address} · {result.subject.sqft.toLocaleString("en-US")} sq ft
+                  {result.subject.yearBuilt ? ` · built ${result.subject.yearBuilt}` : ""}
+                </Text>
+                <Text style={s.note}>
+                  From {result.valuation.renovatedComps.length} renovated county sales in {result.subject.zip}, last 12 months
                   {result.valuation.confidence === "thin" ? " · thin data, check before offering" : ""}
                 </Text>
+                {result.valuation.renovatedComps.slice(0, 3).map((c) => (
+                  <Text key={c.address + c.saleDate} style={s.comp}>
+                    {c.address} · {$(c.price)} · {c.saleDate}
+                  </Text>
+                ))}
               </View>
 
               <View style={s.card}>
@@ -128,7 +136,8 @@ const s = StyleSheet.create({
   wrap: { padding: 20, gap: 14 },
   brand: { color: C.ink, fontSize: 40, fontWeight: "800", letterSpacing: 10, marginTop: 12 },
   tag: { color: C.gold, fontSize: 16, letterSpacing: 1 },
-  demo: { color: C.red, fontSize: 11, letterSpacing: 2 },
+  demo: { color: "#9FD28B", fontSize: 11, letterSpacing: 2 },
+  comp: { color: C.ink, fontSize: 12, opacity: 0.8 },
   searchRow: { flexDirection: "row", gap: 8, marginTop: 6 },
   input: { flex: 1, backgroundColor: C.card, borderColor: C.line, borderWidth: 1, color: C.ink, fontSize: 17, paddingHorizontal: 14, paddingVertical: 14 },
   go: { backgroundColor: C.gold, paddingHorizontal: 20, justifyContent: "center" },

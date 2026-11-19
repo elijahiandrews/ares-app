@@ -1,10 +1,10 @@
 import type { BuyBox, DealAnswer, Sale, Subject } from "./types";
-import { valueFromSales } from "./valuation";
+import { classifySales, valueFromSales } from "./valuation";
 import { estimateRehab, maxOffer } from "./offer";
 import { rankBuyers } from "./buyers";
 
 export * from "./types";
-export { valueFromSales, pricePerSqft } from "./valuation";
+export { valueFromSales, pricePerSqft, classifySales, isBusiness } from "./valuation";
 export { estimateRehab, maxOffer } from "./offer";
 export { rankBuyers, normalizeBuyer } from "./buyers";
 
@@ -15,9 +15,10 @@ export function answer(
   box: BuyBox,
   today = new Date(),
 ): DealAnswer {
-  const valuation = valueFromSales(subject, sales);
+  const classified = classifySales(sales);
+  const valuation = valueFromSales(subject, classified);
   const rehab = estimateRehab(subject);
   const offer = maxOffer(valuation.lowArv, rehab, box);
-  const buyers = rankBuyers(subject, sales, offer.maxOffer || offer.buyerMaxPrice, today);
+  const buyers = rankBuyers(subject, classified, offer.maxOffer || offer.buyerMaxPrice, today);
   return { subject, valuation, offer, buyers };
 }

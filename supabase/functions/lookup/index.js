@@ -1,0 +1,284 @@
+// packages/engine/src/valuation.ts
+var median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+var roundTo = (n, step = 1e3) => Math.round(n / step) * step;
+var pricePerSqft = (s) => s.sqft && s.sqft > 0 && s.price > 0 ? s.price / s.sqft : null;
+var BUSINESS = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES|ESTATES?)\b/i;
+var isBusiness = (name) => BUSINESS.test(name);
+function classifySales(sales) {
+  const ppsf = sales.filter((s) => s.armsLength).map(pricePerSqft).filter((v) => v !== null).sort((a, b) => a - b);
+  if (ppsf.length === 0) return sales;
+  const p90 = ppsf[Math.min(ppsf.length - 1, Math.ceil(0.9 * ppsf.length) - 1)];
+  const tier = 0.7 * p90;
+  return sales.map((s) => {
+    const v = pricePerSqft(s);
+    let condition;
+    if (v !== null && v >= tier) condition = "renovated";
+    else if (isBusiness(s.buyer) || isBusiness(s.seller)) condition = "as-is";
+    else condition = v === null ? s.condition : "unknown";
+    return condition === s.condition ? s : { ...s, condition };
+  });
+}
+function valueFromSales(subject, sales) {
+  const usable = classifySales(
+    sales.filter((s) => s.armsLength && s.zip === subject.zip && pricePerSqft(s) !== null)
+  );
+  const renovated = usable.filter((s) => s.condition === "renovated").sort((a, b) => pricePerSqft(a) - pricePerSqft(b));
+  const asIs = usable.filter((s) => s.condition === "as-is");
+  if (renovated.length === 0) {
+    throw new Error(`No renovated county sales with a known size in ${subject.zip}`);
+  }
+  const ppsf = renovated.map((s) => pricePerSqft(s));
+  const lowPpsf = ppsf.length >= 2 ? (ppsf[0] + ppsf[1]) / 2 : ppsf[0];
+  return {
+    lowArv: roundTo(lowPpsf * subject.sqft),
+    highArv: roundTo(median(ppsf) * subject.sqft),
+    asIsMedian: asIs.length ? roundTo(median(asIs.map((s) => s.price))) : null,
+    renovatedComps: renovated,
+    asIsComps: asIs,
+    confidence: renovated.length >= 3 ? "county-verified" : "thin"
+  };
+}
+
+// packages/engine/src/offer.ts
+var roundDown = (n, step = 100) => Math.floor(n / step) * step;
+function estimateRehab(subject, perSqft = 40) {
+  const ageBump = subject.yearBuilt && subject.yearBuilt < 1950 ? 1.15 : 1;
+  return roundDown(subject.sqft * perSqft * ageBump, 500);
+}
+function maxOffer(lowArv, rehab, box) {
+  const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
+  const fee = box.strategy === "wholesale" ? box.minFee : 0;
+  const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
+  const pct = Math.round(box.buyerPercentOfArv * 100);
+  return {
+    maxOffer: max,
+    buyerMaxPrice,
+    rehab,
+    fee,
+    math: `${pct}% of $${lowArv.toLocaleString("en-US")} = $${buyerMaxPrice.toLocaleString("en-US")} - rehab $${rehab.toLocaleString("en-US")}` + (fee ? ` - your fee $${fee.toLocaleString("en-US")}` : "") + ` = $${max.toLocaleString("en-US")}`
+  };
+}
+
+// packages/engine/src/buyers.ts
+var NOT_INVESTORS = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL NATIONAL|BANK|MORTGAGE|CREDIT UNION|CHURCH|MINISTR|DTE|AUTHORITY|TREASURER)\b/i;
+var normalizeBuyer = (name) => name.toUpperCase().replace(/[.,]/g, "").replace(/\bL L C\b/g, "LLC").replace(/\s+/g, " ").trim();
+function rankBuyers(subject, sales, targetPrice, today = /* @__PURE__ */ new Date(), limit = 3) {
+  const sixMonthsAgo = new Date(today);
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+  const byBuyer = /* @__PURE__ */ new Map();
+  for (const s of sales) {
+    if (!s.armsLength || s.price <= 1 || NOT_INVESTORS.test(s.buyer)) continue;
+    const key = normalizeBuyer(s.buyer);
+    byBuyer.set(key, [...byBuyer.get(key) ?? [], s]);
+  }
+  const ranked = [];
+  for (const [name, buys] of byBuyer) {
+    const nearby = buys.filter((b) => b.zip === subject.zip);
+    const investorBuys = buys.filter((b) => isBusiness(b.buyer) || b.condition === "as-is");
+    if (investorBuys.length === 0) continue;
+    if (!isBusiness(name) && investorBuys.length < 2) continue;
+    let score = 0;
+    for (const b of investorBuys) {
+      score += 1;
+      if (b.zip === subject.zip) score += 3;
+      if (Math.abs(b.price - targetPrice) <= targetPrice * 0.4) score += 2;
+      if (new Date(b.saleDate) >= sixMonthsAgo) score += 2;
+    }
+    const closest = [...nearby].sort((a, b) => b.saleDate.localeCompare(a.saleDate))[0] ?? null;
+    const why = closest ? `Bought ${closest.address} for $${closest.price.toLocaleString("en-US")} on ${closest.saleDate}; ${buys.length} purchase(s) on record` : `${buys.length} purchase(s) on record in this market`;
+    ranked.push({
+      name,
+      purchasesNearby: nearby.length,
+      purchasesTotal: buys.length,
+      closestPurchase: closest,
+      score,
+      why
+    });
+  }
+  return ranked.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
+// packages/engine/src/index.ts
+function answer(subject, sales, box, today = /* @__PURE__ */ new Date()) {
+  const classified = classifySales(sales);
+  const valuation = valueFromSales(subject, classified);
+  const rehab = estimateRehab(subject);
+  const offer = maxOffer(valuation.lowArv, rehab, box);
+  const buyers = rankBuyers(subject, classified, offer.maxOffer || offer.buyerMaxPrice, today);
+  return { subject, valuation, offer, buyers };
+}
+
+// packages/engine/src/sources/detroit.ts
+var DETROIT = {
+  sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
+  parcels: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query"
+};
+var ARMS_LENGTH = /^(03|19)-/;
+var BUSINESS2 = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES)\b/i;
+var isBusiness2 = (name) => BUSINESS2.test(name);
+function classify(buyer, seller) {
+  if (isBusiness2(buyer)) return "as-is";
+  if (isBusiness2(seller)) return "renovated";
+  return "unknown";
+}
+function salesQueryUrl(zip, sinceIso) {
+  const where = `sale_date>=DATE '${sinceIso}' AND zip_code='${zip.replace(/\D/g, "")}'`;
+  const p = new URLSearchParams({
+    where,
+    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code",
+    returnGeometry: "false",
+    resultRecordCount: "2000",
+    f: "json"
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+function floorAreaQueryUrl(parcelIds) {
+  const list = parcelIds.map((id) => `'${id.replace(/'/g, "")}'`).join(",");
+  const p = new URLSearchParams({
+    where: `parcel_id IN (${list})`,
+    outFields: "parcel_id,total_floor_area,year_built",
+    returnGeometry: "false",
+    f: "json"
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+var isoDate = (v) => new Date(v).toISOString().slice(0, 10);
+function toSales(rows, floorArea = {}) {
+  const seen = /* @__PURE__ */ new Set();
+  return rows.filter((r) => /RESIDENTIAL/i.test(r.property_class_description ?? "RESIDENTIAL")).filter((r) => !/CONDO/i.test(r.property_class_description ?? "")).filter((r) => !/\bUNIT\b|#/i.test(r.address ?? "")).filter((r) => {
+    const key = `${r.address}|${r.amt_sale_price}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map((r) => ({
+    address: r.address,
+    zip: String(r.zip_code),
+    saleDate: isoDate(r.sale_date),
+    price: Number(r.amt_sale_price) || 0,
+    sqft: floorArea[r.parcel_id] ?? null,
+    buyer: r.grantee ?? "",
+    seller: r.grantor ?? "",
+    armsLength: ARMS_LENGTH.test(r.term_of_sale ?? ""),
+    condition: classify(r.grantee ?? "", r.grantor ?? "")
+  }));
+}
+function normalizeAddress(input) {
+  const first = input.split(",")[0] ?? "";
+  return first.toUpperCase().replace(/[.#]/g, " ").replace(/\b(STREET|ST|AVENUE|AVE|ROAD|RD|BOULEVARD|BLVD|DRIVE|DR|COURT|CT|PLACE|PL|LANE|LN|PARKWAY|PKWY|TERRACE|TER)\b\s*$/, "").replace(/\s+/g, " ").trim();
+}
+function parcelQueryUrl(normalized, exact = true) {
+  const safe = normalized.replace(/'/g, "''");
+  const p = new URLSearchParams({
+    where: exact ? `address='${safe}'` : `address LIKE '${safe}%'`,
+    outFields: "parcel_id,address,zip_code,total_floor_area,year_built,taxpayer_1",
+    returnGeometry: "false",
+    resultRecordCount: "5",
+    f: "json"
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+async function findDetroitParcel(input, fetchImpl = fetch) {
+  const norm = normalizeAddress(input);
+  if (!/^\d+\s+\S/.test(norm)) return null;
+  for (const exact of [true, false]) {
+    const body = await getJson(parcelQueryUrl(norm, exact), fetchImpl);
+    const hit = body.features?.[0]?.attributes;
+    if (hit) {
+      return {
+        parcelId: hit.parcel_id,
+        address: hit.address,
+        zip: String(hit.zip_code ?? ""),
+        sqft: hit.total_floor_area > 0 ? hit.total_floor_area : null,
+        yearBuilt: hit.year_built > 0 ? hit.year_built : null
+      };
+    }
+  }
+  return null;
+}
+async function getJson(url, fetchImpl, tries = 2) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetchImpl(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      if (body && body.error) throw new Error("service error");
+      return body;
+    } catch (e) {
+      last = e;
+      if (i < tries - 1) await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  throw new Error(`Detroit county service failed: ${last instanceof Error ? last.message : String(last)}`);
+}
+async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchImpl = fetch) {
+  const since = new Date(today);
+  since.setFullYear(since.getFullYear() - 1);
+  const body = await getJson(
+    salesQueryUrl(zip, isoDate(since.getTime())),
+    fetchImpl
+  );
+  if (!body.features) throw new Error("Detroit sales service returned no rows");
+  const rows = body.features.map((f) => f.attributes);
+  const ids = [...new Set(rows.map((r) => r.parcel_id))];
+  const floorArea = {};
+  for (let i = 0; i < ids.length; i += 100) {
+    const r = await fetchImpl(floorAreaQueryUrl(ids.slice(i, i + 100)));
+    if (!r.ok) continue;
+    const b = await r.json();
+    for (const f of b.features ?? []) {
+      if (f.attributes.total_floor_area > 0) floorArea[f.attributes.parcel_id] = f.attributes.total_floor_area;
+    }
+  }
+  return toSales(rows, floorArea);
+}
+
+// supabase/functions/lookup/handler.ts
+var CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+var DEFAULT_BOX = { strategy: "wholesale", buyerPercentOfArv: 0.7, minFee: 1e4 };
+async function handle(req) {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
+  let address = "";
+  try {
+    address = String((await req.json()).address ?? "");
+  } catch {
+    return json({ error: 'Send JSON like { "address": "303 Marston" }.' }, 400);
+  }
+  if (!address.trim()) return json({ error: "Type an address first." }, 400);
+  try {
+    const parcel = await findDetroitParcel(address);
+    if (!parcel) {
+      return json({ error: "A.R.E.S. covers Detroit for now. Try a Detroit street address like 303 Marston." }, 404);
+    }
+    if (!parcel.sqft) {
+      return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
+    }
+    const sales = await fetchDetroitSales(parcel.zip);
+    const result = answer(
+      { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? void 0 },
+      sales,
+      DEFAULT_BOX
+    );
+    return json({ ...result, source: "City of Detroit Office of the Assessor, property sales, last 12 months", parcelId: parcel.parcelId });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/No renovated county sales/.test(msg)) {
+      return json({ error: "Not enough renovated sales in this ZIP in the last year to price it." }, 422);
+    }
+    console.error("lookup failed", msg);
+    return json({ error: "The county data service didn't answer. Try again in a minute." }, 502);
+  }
+}
+
+// supabase/functions/lookup/entry.ts
+Deno.serve(handle);
