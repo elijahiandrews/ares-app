@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      # shown in the app's Me tab so you can tell which build a device is running
+      EXPO_PUBLIC_BUILD: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

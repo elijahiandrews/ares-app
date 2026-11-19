@@ -113,6 +113,7 @@ export default function Me() {
       <Pressable style={ui.ghost} onPress={() => supabase.auth.signOut({ scope: "local" })} accessibilityRole="button">
         <Text style={ui.ghostText}>SIGN OUT</Text>
       </Pressable>
+      <Text style={[ui.note, { textAlign: "center" }]}>Version {(process.env.EXPO_PUBLIC_BUILD ?? "dev").slice(0, 7)}</Text>
     </View>
   );
 }
