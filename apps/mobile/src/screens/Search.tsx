@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { lookup, type LiveAnswer } from "../api";
 import { supabase, type Profile } from "../supabase";
 import { C, money as $, ui } from "../theme";
+import Buyers from "./Buyers";
 
 /** The napkin: one address in, three answers out. */
 export default function Search({ profile }: { profile: Profile }) {
@@ -10,12 +11,10 @@ export default function Search({ profile }: { profile: Profile }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LiveAnswer | null>(null);
-  const [sent, setSent] = useState(false);
 
   async function run() {
     setBusy(true);
     setError(null);
-    setSent(false);
     try {
       setResult(await lookup(address));
     } catch (e) {
@@ -89,18 +88,7 @@ export default function Search({ profile }: { profile: Profile }) {
 
           <View style={ui.card}>
             <Text style={ui.label}>3 · WHO WILL BUY IT</Text>
-            {result.buyers.length === 0 && <Text style={ui.body}>No investor purchases nearby yet.</Text>}
-            {result.buyers.map((b) => (
-              <View key={b.name} style={s.buyer}>
-                <Text style={s.buyerName}>{b.name}</Text>
-                <Text style={ui.note}>{b.why}</Text>
-              </View>
-            ))}
-            {result.buyers.length > 0 && (
-              <Pressable style={({ pressed }) => [ui.button, { marginTop: 8 }, pressed && { opacity: 0.8 }]} onPress={() => setSent(true)} accessibilityRole="button">
-                <Text style={ui.buttonText}>{sent ? "CONTACTS COMING IN THE NEXT BUILD" : "SEND THEM THE DEAL"}</Text>
-              </Pressable>
-            )}
+            <Buyers result={result} />
           </View>
         </View>
       )}
@@ -114,6 +102,4 @@ const s = StyleSheet.create({
   go: { backgroundColor: C.gold, paddingHorizontal: 20, justifyContent: "center" },
   big: { color: C.hot, fontSize: 28, fontWeight: "800" },
   comp: { color: C.ink, fontSize: 12, opacity: 0.8 },
-  buyer: { borderTopColor: C.line, borderTopWidth: 1, paddingTop: 8, marginTop: 4, gap: 2 },
-  buyerName: { color: C.ink, fontSize: 16, fontWeight: "700" },
 });
