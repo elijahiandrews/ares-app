@@ -35,6 +35,15 @@
         "projectId": "9a8ef8e8-c510-4d2c-9b6a-7f24ef672715"
       }
     },
-    "owner": "elijaha"
+    "owner": "elijaha",
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "A.R.E.S. adds your photos of a house to its deal so buyers can see it.",
+          "cameraPermission": "A.R.E.S. takes walkthrough photos of a house and adds them to its deal."
+        }
+      ]
+    ]
   }
 }

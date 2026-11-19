@@ -26,6 +26,8 @@ import {
   type Party,
 } from "../data";
 import { paperwork } from "../compose";
+import * as ImagePicker from "expo-image-picker";
+import { addPhotos } from "../deal";
 import DealPackage from "./DealPackage";
 import Buyers from "./Buyers";
 import { stageColor } from "./Deals";
@@ -91,6 +93,8 @@ export default function DealScreen({ id }: { id: string }) {
         ))}
       </View>
 
+      {!nav.wide && <QuickBar deal={deal} parties={parties} onDeal={onDeal} reload={reload} />}
+
       <NextAction deal={deal} parties={parties} onDeal={onDeal} />
 
       <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>
@@ -114,6 +118,71 @@ export default function DealScreen({ id }: { id: string }) {
         <Pressable onPress={async () => onDeal(await setStage(deal, "dead", {}, "auditor"))} style={{ alignSelf: "center", padding: 10 }}>
           <Text style={ui.note}>Mark this deal dead</Text>
         </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** PHONE: the things you do standing in front of the house or on the phone with the seller. */
+function QuickBar({ deal, parties, onDeal, reload }: { deal: DealRow; parties: Party[]; onDeal: (d: DealRow) => void; reload: () => void }) {
+  const nav = useNav();
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const seller = parties.find((p) => p.role === "seller" && p.phone);
+
+  const camera = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) return nav.toast("Allow camera access in Settings to take walkthrough photos.");
+    const r = await ImagePicker.launchCameraAsync({ quality: 0.6 });
+    if (r.canceled || !r.assets?.length) return;
+    setBusy(true);
+    try {
+      onDeal(await addPhotos(deal, r.assets));
+      nav.toast("Photo added to the deal. Buyers see it in the next message.");
+    } catch (e) {
+      nav.toast(e instanceof Error ? e.message : "Upload failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const btn = (icon: keyof typeof Feather.glyphMap, label: string, onPress: () => void, disabled = false) => (
+    <Pressable onPress={onPress} disabled={disabled} style={[ui.card, { flex: 1, alignItems: "center", padding: 10, gap: 4 }, disabled && { opacity: 0.4 }]} accessibilityRole="button">
+      <Feather name={icon} size={20} color={C.gold} />
+      <Text style={[ui.chipText, { fontSize: 10 }]}>{label}</Text>
+    </Pressable>
+  );
+
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={[ui.row, { gap: 8 }]}>
+        {btn("phone", seller ? "CALL SELLER" : "NO SELLER #", async () => {
+          if (!seller) return;
+          const o = await nav.compose({ channel: "call", toName: seller.name, toAddress: seller.phone!, body: "", dealId: deal.id, agent: "logger" });
+          if (o.ok) {
+            await logEvent(deal.id, { kind: "call", agent: "logger", party: seller.name, body: `Called ${seller.name} (seller)` });
+            reload();
+          }
+        }, !seller)}
+        {btn("camera", busy ? "UPLOADING" : "PHOTO", camera, busy)}
+        {btn("edit-3", "LOG CALL", () => setNote(note === null ? "" : null))}
+      </View>
+      {note !== null && (
+        <View style={[ui.card, { gap: 8 }]}>
+          <TextInput style={[ui.input, { minHeight: 70 }]} multiline autoFocus placeholder="Who did you talk to, and what did they say?" placeholderTextColor={C.muted} value={note} onChangeText={setNote} />
+          <Pressable
+            style={[ui.button, ui.small]}
+            onPress={async () => {
+              if (!note.trim()) return;
+              await logEvent(deal.id, { kind: "call", agent: "logger", body: note.trim() });
+              setNote(null);
+              reload();
+              nav.toast("Saved to the deal's log.");
+            }}
+          >
+            <Text style={ui.buttonText}>SAVE</Text>
+          </Pressable>
+        </View>
       )}
     </View>
   );

@@ -9,7 +9,9 @@ import { NavContext, type Nav, type Route, type Tab } from "./src/nav";
 import Auth from "./src/screens/Auth";
 import Onboarding from "./src/screens/Onboarding";
 import Search from "./src/screens/Search";
-import Home from "./src/screens/Home";
+import Command from "./src/screens/web/Command";
+import TopBar from "./src/screens/web/TopBar";
+import Today from "./src/screens/phone/Today";
 import Leads from "./src/screens/Leads";
 import Deals from "./src/screens/Deals";
 import DealScreen from "./src/screens/DealScreen";
@@ -20,13 +22,23 @@ import PhoneInbox from "./src/screens/PhoneInbox";
 import { heartbeat } from "./src/phoneLink";
 import type { Outcome } from "./src/compose";
 
-const TABS: { key: Tab; label: string; icon: keyof typeof Feather.glyphMap }[] = [
-  { key: "home", label: "Home", icon: "home" },
+type TabDef = { key: Tab; label: string; icon: keyof typeof Feather.glyphMap };
+// web: the command center's sidebar
+const WEB_TABS: TabDef[] = [
+  { key: "home", label: "Command center", icon: "grid" },
+  { key: "deals", label: "Deals", icon: "layers" },
+  { key: "leads", label: "Leads", icon: "radio" },
+  { key: "buyers", label: "Buyers", icon: "users" },
+  { key: "search", label: "Analyze", icon: "search" },
+  { key: "me", label: "Settings", icon: "settings" },
+];
+// phone: the handheld companion's tab bar, Analyze in the middle
+const PHONE_TABS: TabDef[] = [
+  { key: "home", label: "Today", icon: "sun" },
   { key: "leads", label: "Leads", icon: "radio" },
   { key: "search", label: "Analyze", icon: "search" },
   { key: "deals", label: "Deals", icon: "layers" },
   { key: "buyers", label: "Buyers", icon: "users" },
-  { key: "me", label: "Me", icon: "user" },
 ];
 
 export default function App() {
@@ -139,7 +151,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
 
   let screen;
   if (route.dealId) screen = <DealScreen key={route.dealId} id={route.dealId} />;
-  else if (route.tab === "home") screen = <Home />;
+  else if (route.tab === "home") screen = wide ? <Command /> : <Today />;
   else if (route.tab === "leads") screen = <Leads />;
   else if (route.tab === "search") screen = <Search key={route.address ?? "search"} initialAddress={route.address} />;
   else if (route.tab === "deals") screen = <Deals />;
@@ -149,7 +161,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   const content = (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
       <ScrollView
-        contentContainerStyle={[ui.wrap, { paddingBottom: 40 }, wide && { maxWidth: 1100, width: "100%", alignSelf: "center", padding: 32 }]}
+        contentContainerStyle={[ui.wrap, { paddingBottom: 40 }, wide && { maxWidth: 1400, width: "100%", alignSelf: "center", padding: 32 }]}
         keyboardShouldPersistTaps="handled"
       >
         {screen}
@@ -157,8 +169,17 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     </KeyboardAvoidingView>
   );
 
-  const tabButton = (t: (typeof TABS)[number], side: boolean) => {
+  const tabButton = (t: TabDef, side: boolean) => {
     const on = route.tab === t.key;
+    if (!side && t.key === "search")
+      return (
+        <Pressable key={t.key} onPress={() => setRoute({ tab: "search" })} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, alignItems: "center" }}>
+          <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: C.gold, alignItems: "center", justifyContent: "center", marginTop: -18, borderColor: C.bg, borderWidth: 4 }}>
+            <Feather name="search" size={22} color={C.bg} />
+          </View>
+          <Text style={{ color: on ? C.gold : C.muted, fontSize: 10, fontWeight: "700", letterSpacing: 1, marginTop: 2 }}>ANALYZE</Text>
+        </Pressable>
+      );
     return (
       <Pressable
         key={t.key}
@@ -179,16 +200,19 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
         <View style={{ flex: 1, flexDirection: "row" }}>
           <View style={{ width: 220, borderRightColor: C.line, borderRightWidth: 1, paddingTop: 24, gap: 4 }}>
             <Text style={[ui.brand, { fontSize: 26, letterSpacing: 6, paddingHorizontal: 16, marginTop: 0, marginBottom: 18 }]}>A.R.E.S.</Text>
-            {TABS.map((t) => tabButton(t, true))}
+            {WEB_TABS.map((t) => tabButton(t, true))}
           </View>
-          <View style={{ flex: 1 }}>{content}</View>
+          <View style={{ flex: 1 }}>
+            <TopBar />
+            {content}
+          </View>
           {overlays}
         </View>
       ) : (
         <View style={{ flex: 1 }}>
           {inbox}
           {content}
-          <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{TABS.map((t) => tabButton(t, false))}</View>
+          <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{PHONE_TABS.map((t) => tabButton(t, false))}</View>
           {overlays}
         </View>
       )}

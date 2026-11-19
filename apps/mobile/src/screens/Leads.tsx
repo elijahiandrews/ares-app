@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-nati
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { ago, listLeads, money, runScout, setLeadStatus, type Lead } from "../data";
+import Table, { Cell } from "./web/Table";
 
 const SIGNAL_LABEL: Record<string, string> = {
   out_of_state: "Out-of-state owner",
@@ -72,9 +73,48 @@ export default function Leads() {
       {leads === null && <ActivityIndicator color={C.gold} />}
       {leads && shown.length === 0 && <Text style={ui.note}>No leads yet. Tap RUN SCOUT NOW.</Text>}
 
-      <View style={{ flexDirection: nav.wide ? "row" : "column", flexWrap: "wrap", gap: 10 }}>
+      {nav.wide && leads && shown.length > 0 && (
+        <Table
+          rows={shown}
+          rowKey={(l) => l.id}
+          initialSort={{ key: "score", dir: -1 }}
+          columns={[
+            { key: "address", label: "Address", flex: 1.6, sort: (l) => l.address, render: (l) => <Cell strong>{l.address}</Cell> },
+            { key: "zip", label: "ZIP", flex: 0.6, sort: (l) => l.zip, render: (l) => <Cell>{l.zip}</Cell> },
+            { key: "market", label: "Market", flex: 0.9, sort: (l) => l.market, render: (l) => <Cell color={l.market === "on" ? C.green : C.gold}>{l.market === "on" ? "Land bank" : "Off-market"}</Cell> },
+            { key: "owner", label: "Owner", flex: 1.6, sort: (l) => l.owner, render: (l) => <Cell>{l.owner ?? "—"}</Cell> },
+            { key: "mail", label: "Mails to", flex: 1.8, render: (l) => <Cell>{l.owner_mailing ?? "—"}</Cell> },
+            { key: "signals", label: "Why", flex: 2.2, render: (l) => <Cell>{l.signals.map((s) => SIGNAL_LABEL[s] ?? s).join(" · ")}</Cell> },
+            { key: "score", label: "Score", flex: 0.6, align: "right", sort: (l) => l.score, render: (l) => <Cell strong color={C.hot}>{l.score}</Cell> },
+            {
+              key: "act",
+              label: "",
+              flex: 1.6,
+              align: "right",
+              render: (l) => (
+                <View style={[ui.row, { gap: 6 }]}>
+                  <Pressable style={[ui.button, { paddingHorizontal: 10, paddingVertical: 6 }]} onPress={() => nav.go({ tab: "search", address: l.address })}>
+                    <Text style={[ui.buttonText, { fontSize: 11 }]}>ANALYZE</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[ui.ghost, { paddingHorizontal: 10, paddingVertical: 6 }]}
+                    onPress={async () => {
+                      await setLeadStatus(l.id, "dismissed");
+                      load();
+                    }}
+                  >
+                    <Text style={[ui.ghostText, { fontSize: 11 }]}>HIDE</Text>
+                  </Pressable>
+                </View>
+              ),
+            },
+          ]}
+        />
+      )}
+
+      <View style={{ flexDirection: "column", gap: 10, display: nav.wide ? "none" : "flex" }}>
         {shown.map((l) => (
-          <View key={l.id} style={[ui.card, nav.wide && { width: "49%" }]}>
+          <View key={l.id} style={ui.card}>
             <View style={ui.between}>
               <Text style={[ui.chipText, { color: l.market === "on" ? C.green : C.gold }]}>{l.market === "on" ? `LISTED ${money(l.list_price)}` : "OFF-MARKET"}</Text>
               <Text style={ui.note}>

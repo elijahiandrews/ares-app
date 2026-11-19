@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from "rea
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { ago, deleteNetworkContact, listNetwork, money, saveNetworkContact, type NetworkContact } from "../data";
+import Table, { Cell } from "./web/Table";
 
 interface Form {
   id?: string;
@@ -17,6 +18,17 @@ interface Form {
 const empty: Form = { name: "", phone: "", email: "", zips: "", maxPrice: "", notes: "", doNotContact: false };
 
 /** Your buyers and their buy boxes. MATCHMAKER checks every deal against this list. */
+const toForm = (c: NetworkContact): Form => ({
+  id: c.id,
+  name: c.name,
+  phone: c.phone ?? "",
+  email: c.email ?? "",
+  zips: c.zips.join(", "),
+  maxPrice: c.max_price ? String(c.max_price) : "",
+  notes: c.notes ?? "",
+  doNotContact: c.do_not_contact,
+});
+
 export default function Network() {
   const nav = useNav();
   const [list, setList] = useState<NetworkContact[] | null>(null);
@@ -146,11 +158,29 @@ export default function Network() {
       {list === null && <ActivityIndicator color={C.gold} />}
       {list && list.length === 0 && <Text style={ui.note}>No buyers yet. Add them here, or tap ADD CONTACT on any buyer in a deal.</Text>}
 
-      <View style={{ flexDirection: nav.wide ? "row" : "column", flexWrap: "wrap", gap: 10 }}>
+      {nav.wide && list && shown.length > 0 && (
+        <Table
+          rows={shown}
+          rowKey={(c) => c.id}
+          onRow={(c) => setForm(toForm(c))}
+          initialSort={{ key: "name", dir: 1 }}
+          columns={[
+            { key: "name", label: "Buyer", flex: 1.6, sort: (c) => c.name.toLowerCase(), render: (c) => <Cell strong color={c.do_not_contact ? C.muted : undefined}>{c.name}</Cell> },
+            { key: "phone", label: "Phone", sort: (c) => c.phone, render: (c) => <Cell>{c.phone ?? "—"}</Cell> },
+            { key: "email", label: "Email", flex: 1.6, sort: (c) => c.email, render: (c) => <Cell>{c.email ?? "—"}</Cell> },
+            { key: "zips", label: "Buys in", flex: 1.2, render: (c) => <Cell>{c.zips.length ? c.zips.join(", ") : "Anywhere"}</Cell> },
+            { key: "max", label: "Max price", align: "right", sort: (c) => c.max_price, render: (c) => <Cell>{c.max_price ? money(c.max_price) : "Any"}</Cell> },
+            { key: "last", label: "Last sent a deal", flex: 1.2, align: "right", sort: (c) => c.last_contacted_at, render: (c) => <Cell>{c.last_contacted_at ? ago(c.last_contacted_at) : "—"}</Cell> },
+            { key: "dnc", label: "", flex: 0.9, align: "right", render: (c) => (c.do_not_contact ? <Cell color={C.red}>Do not contact</Cell> : <Cell> </Cell>) },
+          ]}
+        />
+      )}
+
+      <View style={{ flexDirection: "column", gap: 10, display: nav.wide ? "none" : "flex" }}>
         {shown.map((c) => (
           <Pressable
             key={c.id}
-            style={[ui.card, nav.wide && { width: "32%" }]}
+            style={ui.card}
             onPress={() =>
               setForm({
                 id: c.id,

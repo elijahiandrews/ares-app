@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-nati
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { ago, expectedFee, listDeals, money, STAGES, stageLabel, type DealRow } from "../data";
+import Table, { Cell } from "./web/Table";
 
 /** Every deal, filtered by stage. Tap one to work it. */
 export default function Deals() {
@@ -50,11 +51,31 @@ export default function Deals() {
         </View>
       )}
 
-      <View style={{ flexDirection: nav.wide ? "row" : "column", flexWrap: "wrap", gap: 10 }}>
+      {nav.wide && deals && shown.length > 0 && (
+        <Table
+          rows={shown}
+          rowKey={(d) => d.id}
+          onRow={(d) => nav.go({ tab: "deals", dealId: d.id })}
+          initialSort={{ key: "updated", dir: -1 }}
+          columns={[
+            { key: "address", label: "Address", flex: 2, sort: (d) => d.address, render: (d) => <Cell strong>{d.address}</Cell> },
+            { key: "stage", label: "Stage", flex: 1.4, sort: (d) => STAGES.findIndex((s) => s.key === d.stage), render: (d) => <Cell color={stageColor(d.stage)}>{stageLabel(d.stage)}</Cell> },
+            { key: "worth", label: "Worth fixed up", flex: 1.6, sort: (d) => d.arv_low, render: (d) => <Cell>{money(d.arv_low)}–{money(d.arv_high)}</Cell> },
+            { key: "max", label: "Max offer", align: "right", sort: (d) => d.max_offer, render: (d) => <Cell>{money(d.max_offer)}</Cell> },
+            { key: "contract", label: "Contract", align: "right", sort: (d) => d.contract_price, render: (d) => <Cell>{money(d.contract_price)}</Cell> },
+            { key: "buyer", label: "Buyer price", align: "right", sort: (d) => d.assignment_price ?? d.buyer_price, render: (d) => <Cell>{money(d.assignment_price ?? d.buyer_price)}</Cell> },
+            { key: "fee", label: "Fee", align: "right", sort: (d) => expectedFee(d), render: (d) => <Cell strong color={C.green}>{money(expectedFee(d))}</Cell> },
+            { key: "next", label: "Next step", flex: 2, render: (d) => <Cell color={C.gold}>{d.next_step ?? "—"}</Cell> },
+            { key: "updated", label: "Updated", sort: (d) => d.updated_at, render: (d) => <Cell>{ago(d.updated_at)}</Cell> },
+          ]}
+        />
+      )}
+
+      <View style={{ flexDirection: "column", gap: 10, display: nav.wide ? "none" : "flex" }}>
         {shown.map((d) => {
           const fee = expectedFee(d);
           return (
-            <Pressable key={d.id} onPress={() => nav.go({ tab: "deals", dealId: d.id })} style={({ pressed }) => [ui.card, nav.wide && { width: "49%" }, pressed && { opacity: 0.85 }]}>
+            <Pressable key={d.id} onPress={() => nav.go({ tab: "deals", dealId: d.id })} style={({ pressed }) => [ui.card, pressed && { opacity: 0.85 }]}>
               <View style={ui.between}>
                 <Text style={[ui.chipText, { color: stageColor(d.stage) }]}>{stageLabel(d.stage).toUpperCase()}</Text>
                 <Text style={ui.note}>{ago(d.updated_at)}</Text>

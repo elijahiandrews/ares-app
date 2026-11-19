@@ -63,7 +63,12 @@ export default function Me() {
 
   return (
     <View style={{ gap: 14 }}>
-      <Text style={ui.h1}>Me</Text>
+      {!nav.wide && (
+        <Pressable onPress={() => nav.go({ tab: "home" })} hitSlop={10}>
+          <Text style={{ color: C.gold, fontWeight: "700" }}>‹ Today</Text>
+        </Pressable>
+      )}
+      <Text style={ui.h1}>{nav.wide ? "Settings" : "Me"}</Text>
 
       <View style={ui.card}>
         <Text style={ui.label}>YOUR BUY BOX</Text>
