@@ -9,7 +9,8 @@ For real estate investors and wholesalers. Detroit first (free county data), mor
 - `supabase/migrations` — database schema. Every user table has row-level security.
 
 ## Rules
-- The name is only "A.R.E.S." in product copy, agents and messages. Never "Storm".
+- The product is only "A.R.E.S." in copy, agents and messages. No founder or personal names anywhere in code, copy, data or config.
+- Built for thousands of users: nothing is hardcoded to one person, market defaults come from each user's onboarding, and every user table is scoped to its owner by row-level security.
 - Every number shown to a user links back to the dated county sales behind it.
 - No agent sends, signs or spends anything until the user taps yes.
 - Text messages only to contacts who opted in; honor STOP. Recorded calls play a "this call is recorded" notice.

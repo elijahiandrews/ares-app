@@ -10,6 +10,10 @@ export interface Sale {
   armsLength: boolean;
   /** "renovated" = sold fixed up to an end buyer; "as-is" = bought by an investor. */
   condition: "renovated" | "as-is" | "unknown";
+  lat?: number | null;
+  lng?: number | null;
+  /** Miles from the subject house, when both have coordinates. */
+  miles?: number | null;
 }
 
 /** The house the user typed in. */
@@ -20,6 +24,8 @@ export interface Subject {
   yearBuilt?: number;
   beds?: number;
   baths?: number;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 /** What the user told us at onboarding that changes the math. */
@@ -29,6 +35,28 @@ export interface BuyBox {
   minFee: number; // dollars the user wants to make
   priceMin?: number;
   priceMax?: number;
+  /** Local repair cost, $ per sq ft, for the chosen rehab level. Default 40. */
+  rehabPerSqft?: number;
+  rehabLevel?: "light" | "medium" | "heavy";
+}
+
+/** A buyer in the user's own network, with their buy box. */
+export interface NetworkBuyer {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  zips: string[];
+  maxPrice: number | null;
+  doNotContact?: boolean;
+}
+
+export interface NetworkMatch {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  why: string;
 }
 
 export interface Valuation {
@@ -44,6 +72,8 @@ export interface Offer {
   maxOffer: number;
   buyerMaxPrice: number;
   rehab: number;
+  /** "$40/sq ft x 1,637 sq ft (medium, +15% pre-1950)" */
+  rehabMath?: string;
   fee: number;
   /** Plain-words breakdown shown under the number. */
   math: string;
@@ -54,6 +84,8 @@ export interface RankedBuyer {
   purchasesNearby: number;
   purchasesTotal: number;
   closestPurchase: Sale | null;
+  /** Purchases within 1 mile of the subject. */
+  purchasesWithinMile?: number;
   score: number;
   why: string;
 }
@@ -64,4 +96,6 @@ export interface DealAnswer {
   valuation: Valuation;
   offer: Offer;
   buyers: RankedBuyer[];
+  /** Buyers from the user's own list whose buy box fits this house. */
+  network?: NetworkMatch[];
 }

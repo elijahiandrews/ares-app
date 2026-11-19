@@ -1,6 +1,6 @@
 // Source for the `lookup` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
-import { answer, type BuyBox } from "../../../packages/engine/src/index";
+import { answer, type BuyBox, type NetworkBuyer } from "../../../packages/engine/src/index";
 import { fetchDetroitSales, findDetroitParcel } from "../../../packages/engine/src/sources/detroit";
 
 const CORS = {
@@ -19,33 +19,49 @@ declare const Deno: { env: { get(k: string): string | undefined } };
 const env = (k: string) => (typeof Deno !== "undefined" ? Deno.env.get(k) : undefined) ?? "";
 
 /** The signed-in user (from their own token) and their buy box. Row-level security applies. */
-async function callerBox(req: Request): Promise<{ userId: string | null; box: BuyBox }> {
+type Level = "light" | "medium" | "heavy";
+const DEFAULT_RATES = { light: 25, medium: 40, heavy: 60 };
+
+async function callerBox(req: Request, level: Level): Promise<{ userId: string | null; box: BuyBox; network: NetworkBuyer[] }> {
   const auth = req.headers.get("Authorization") ?? "";
   const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
-  if (!auth || !url || !anon) return { userId: null, box: DEFAULT_BOX };
+  const fallback = { userId: null, box: { ...DEFAULT_BOX, rehabPerSqft: DEFAULT_RATES[level], rehabLevel: level }, network: [] };
+  if (!auth || !url || !anon) return fallback;
   try {
     const u = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5000) });
-    if (!u.ok) return { userId: null, box: DEFAULT_BOX };
+    if (!u.ok) return fallback;
     const userId = ((await u.json()) as { id?: string }).id ?? null;
-    if (!userId) return { userId: null, box: DEFAULT_BOX };
-    const r = await fetch(
-      `${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,buyer_percent_of_arv,min_fee,price_min,price_max`,
-      { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5000) },
-    );
-    const p = r.ok ? ((await r.json()) as { strategy: BuyBox["strategy"] | null; buyer_percent_of_arv: number; min_fee: number; price_min: number | null; price_max: number | null }[])[0] : undefined;
-    if (!p?.strategy) return { userId, box: DEFAULT_BOX };
+    if (!userId) return fallback;
+    const h = { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5000) };
+    const [r, n] = await Promise.all([
+      fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,buyer_percent_of_arv,min_fee,price_min,price_max,rehab_light,rehab_medium,rehab_heavy`, h),
+      fetch(`${url}/rest/v1/buyer_contacts?select=id,name,phone,email,zips,max_price,do_not_contact`, h),
+    ]);
+    const p = r.ok
+      ? ((await r.json()) as {
+          strategy: BuyBox["strategy"] | null; buyer_percent_of_arv: number; min_fee: number; price_min: number | null; price_max: number | null;
+          rehab_light: number; rehab_medium: number; rehab_heavy: number;
+        }[])[0]
+      : undefined;
+    const rows = n.ok ? ((await n.json()) as { id: string; name: string; phone: string | null; email: string | null; zips: string[] | null; max_price: number | null; do_not_contact: boolean }[]) : [];
+    const network: NetworkBuyer[] = rows.map((b) => ({ id: b.id, name: b.name, phone: b.phone, email: b.email, zips: b.zips ?? [], maxPrice: b.max_price, doNotContact: b.do_not_contact }));
+    const rate = p ? Number(p[`rehab_${level}`]) || DEFAULT_RATES[level] : DEFAULT_RATES[level];
+    if (!p?.strategy) return { userId, box: { ...fallback.box, rehabPerSqft: rate }, network };
     return {
       userId,
+      network,
       box: {
         strategy: p.strategy,
         buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
         minFee: p.min_fee ?? 0,
         priceMin: p.price_min ?? undefined,
         priceMax: p.price_max ?? undefined,
+        rehabPerSqft: rate,
+        rehabLevel: level,
       },
     };
   } catch {
-    return { userId: null, box: DEFAULT_BOX };
+    return fallback;
   }
 }
 
@@ -74,8 +90,11 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
 
   let address = "";
+  let level: Level = "medium";
   try {
-    address = String(((await req.json()) as { address?: unknown }).address ?? "");
+    const b = (await req.json()) as { address?: unknown; rehabLevel?: unknown };
+    address = String(b.address ?? "");
+    if (b.rehabLevel === "light" || b.rehabLevel === "heavy") level = b.rehabLevel;
   } catch {
     return json({ error: "Send JSON like { \"address\": \"303 Marston\" }." }, 400);
   }
@@ -89,11 +108,23 @@ export async function handle(req: Request): Promise<Response> {
     if (!parcel.sqft) {
       return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
     }
-    const [{ userId, box }, sales] = await Promise.all([callerBox(req), fetchDetroitSales(parcel.zip)]);
+    const [{ userId, box, network }, sales] = await Promise.all([
+      callerBox(req, level),
+      fetchDetroitSales(parcel.zip, new Date(), fetch, parcel.location),
+    ]);
     const result = answer(
-      { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? undefined },
+      {
+        address: parcel.address,
+        zip: parcel.zip,
+        sqft: parcel.sqft,
+        yearBuilt: parcel.yearBuilt ?? undefined,
+        lat: parcel.location?.lat ?? null,
+        lng: parcel.location?.lng ?? null,
+      },
       sales,
       box,
+      new Date(),
+      network,
     );
     if (userId) {
       await saveSearch(req, {

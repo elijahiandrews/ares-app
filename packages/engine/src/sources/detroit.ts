@@ -33,7 +33,26 @@ export function salesQueryUrl(zip: string, sinceIso: string): string {
   const p = new URLSearchParams({
     where,
     outFields:
-      "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code",
+      "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false",
+    resultRecordCount: "2000",
+    f: "json",
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+
+/** Sales within `miles` of a point since a date (any ZIP). */
+export function nearbySalesQueryUrl(lat: number, lng: number, sinceIso: string, miles = 1): string {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${sinceIso}'`,
+    geometry: `${lng},${lat}`,
+    geometryType: "esriGeometryPoint",
+    inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects",
+    distance: String(Math.round(miles * 1609.34)),
+    units: "esriSRUnit_Meter",
+    outFields:
+      "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
     returnGeometry: "false",
     resultRecordCount: "2000",
     f: "json",
@@ -62,6 +81,8 @@ interface ArcgisSale {
   term_of_sale: string;
   property_class_description?: string;
   zip_code: string;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 const isoDate = (v: number | string) => new Date(v).toISOString().slice(0, 10);
@@ -93,6 +114,8 @@ export function toSales(
       seller: r.grantor ?? "",
       armsLength: ARMS_LENGTH.test(r.term_of_sale ?? ""),
       condition: classify(r.grantee ?? "", r.grantor ?? ""),
+      lat: typeof r.latitude === "number" ? r.latitude : null,
+      lng: typeof r.longitude === "number" ? r.longitude : null,
     }));
 }
 
@@ -191,20 +214,26 @@ async function getJson<T>(url: string, fetchImpl: typeof fetch, tries = 2): Prom
   throw new Error(`Detroit county service failed: ${last instanceof Error ? last.message : String(last)}`);
 }
 
-/** Fetch the last 12 months of sales in a Detroit ZIP, with floor areas joined in. */
+/**
+ * Fetch the last 12 months of sales in a Detroit ZIP, plus every sale within 1 mile of the house
+ * (which can cross ZIP lines), with floor areas joined in.
+ */
 export async function fetchDetroitSales(
   zip: string,
   today = new Date(),
   fetchImpl: typeof fetch = fetch,
+  near?: { lat: number; lng: number } | null,
 ): Promise<Sale[]> {
   const since = new Date(today);
   since.setFullYear(since.getFullYear() - 1);
-  const body = await getJson<{ features?: { attributes: ArcgisSale }[] }>(
-    salesQueryUrl(zip, isoDate(since.getTime())),
-    fetchImpl,
-  );
+  const sinceIso = isoDate(since.getTime());
+  type Rows = { features?: { attributes: ArcgisSale }[] };
+  const [body, nearBody] = await Promise.all([
+    getJson<Rows>(salesQueryUrl(zip, sinceIso), fetchImpl),
+    near ? getJson<Rows>(nearbySalesQueryUrl(near.lat, near.lng, sinceIso), fetchImpl).catch(() => ({ features: [] }) as Rows) : Promise.resolve({ features: [] } as Rows),
+  ]);
   if (!body.features) throw new Error("Detroit sales service returned no rows");
-  const rows = body.features.map((f) => f.attributes);
+  const rows = [...body.features, ...(nearBody.features ?? [])].map((f) => f.attributes);
 
   const ids = [...new Set(rows.map((r) => r.parcel_id))];
   const floorArea: Record<string, number> = {};

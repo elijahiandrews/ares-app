@@ -136,3 +136,31 @@ describe("map pin", () => {
   });
   it("returns null without geometry", () => expect(centerOf(undefined)).toBeNull());
 });
+
+import { matchNetwork, milesBetween, rehabMath } from "../src/index";
+import { rankBuyers as rank1mi } from "../src/buyers";
+describe("pitch features", () => {
+  const subject = { address: "303 MARSTON", zip: "48202", sqft: 1600, yearBuilt: 1915, lat: 42.3767, lng: -83.0725 };
+  const sale = (buyer: string, lat: number, lng: number, zip = "48206") => ({
+    address: "1 TEST", zip, saleDate: "2026-09-01", price: 60000, sqft: 1500, buyer, seller: "PERSON", armsLength: true,
+    condition: "as-is" as const, lat, lng,
+  });
+  it("measures miles", () => expect(milesBetween({ lat: 42.3767, lng: -83.0725 }, { lat: 42.3912, lng: -83.0725 })).toBeCloseTo(1.0, 1));
+  it("ranks a buyer 0.5 mi away in another ZIP above one 3 mi away", () => {
+    const r = rank1mi(subject, [sale("NEAR LLC", 42.3840, -83.0725), sale("FAR LLC", 42.42, -83.0725, "48202")], 60000, new Date("2026-11-19"));
+    expect(r[0].name).toBe("NEAR LLC");
+    expect(r[0].purchasesWithinMile).toBe(1);
+    expect(r[0].why).toMatch(/0\.5 mi away/);
+  });
+  it("matches the user's network by buy box", () => {
+    const net = [
+      { id: "1", name: "A", phone: "1", email: null, zips: ["48202"], maxPrice: 100000 },
+      { id: "2", name: "B", phone: "2", email: null, zips: ["48207"], maxPrice: null },
+      { id: "3", name: "C", phone: null, email: "c@x.co", zips: [], maxPrice: 50000 },
+      { id: "4", name: "D", phone: "4", email: null, zips: [], maxPrice: null, doNotContact: true },
+    ];
+    expect(matchNetwork(net, subject, 80000).map((m) => m.name)).toEqual(["A"]);
+  });
+  it("prices repairs from the user's local $/sq ft", () =>
+    expect(rehabMath(subject, 25, "light")).toBe("$25/sq ft x 1,600 sq ft (light rehab, your local price) + 15% for a pre-1950 house = $46,000"));
+});

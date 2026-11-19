@@ -1,12 +1,12 @@
-import type { BuyBox, DealAnswer, Sale, Subject } from "./types";
+import type { BuyBox, DealAnswer, NetworkBuyer, Sale, Subject } from "./types";
 import { classifySales, valueFromSales } from "./valuation";
-import { estimateRehab, maxOffer } from "./offer";
-import { rankBuyers } from "./buyers";
+import { estimateRehab, maxOffer, rehabMath } from "./offer";
+import { matchNetwork, milesFrom, rankBuyers } from "./buyers";
 
 export * from "./types";
 export { valueFromSales, pricePerSqft, classifySales, isBusiness } from "./valuation";
-export { estimateRehab, maxOffer } from "./offer";
-export { rankBuyers, normalizeBuyer } from "./buyers";
+export { estimateRehab, maxOffer, rehabMath } from "./offer";
+export { rankBuyers, normalizeBuyer, matchNetwork, milesBetween, milesFrom } from "./buyers";
 
 /** The whole napkin: one address in, three answers out. */
 export function answer(
@@ -14,11 +14,15 @@ export function answer(
   sales: Sale[],
   box: BuyBox,
   today = new Date(),
+  networkBuyers: NetworkBuyer[] = [],
 ): DealAnswer {
-  const classified = classifySales(sales);
+  const withMiles = sales.map((s) => ({ ...s, miles: milesFrom(subject, s) }));
+  const classified = classifySales(withMiles);
   const valuation = valueFromSales(subject, classified);
-  const rehab = estimateRehab(subject);
-  const offer = maxOffer(valuation.lowArv, rehab, box);
-  const buyers = rankBuyers(subject, classified, offer.maxOffer || offer.buyerMaxPrice, today);
-  return { subject, valuation, offer, buyers };
+  const perSqft = box.rehabPerSqft ?? 40;
+  const rehab = estimateRehab(subject, perSqft);
+  const offer = { ...maxOffer(valuation.lowArv, rehab, box), rehabMath: rehabMath(subject, perSqft, box.rehabLevel) };
+  const buyers = rankBuyers(subject, classified, offer.maxOffer || offer.buyerMaxPrice, today, 5);
+  const network = matchNetwork(networkBuyers, subject, offer.maxOffer + offer.fee);
+  return { subject, valuation, offer, buyers, network };
 }

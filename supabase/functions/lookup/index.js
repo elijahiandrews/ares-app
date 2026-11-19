@@ -49,6 +49,10 @@ function estimateRehab(subject, perSqft = 40) {
   const ageBump = subject.yearBuilt && subject.yearBuilt < 1950 ? 1.15 : 1;
   return roundDown(subject.sqft * perSqft * ageBump, 500);
 }
+function rehabMath(subject, perSqft = 40, level) {
+  const old = subject.yearBuilt && subject.yearBuilt < 1950;
+  return `$${perSqft}/sq ft x ${subject.sqft.toLocaleString("en-US")} sq ft` + (level ? ` (${level} rehab, your local price)` : "") + (old ? ` + 15% for a pre-1950 house` : "") + ` = $${estimateRehab(subject, perSqft).toLocaleString("en-US")}`;
+}
 function maxOffer(lowArv, rehab, box) {
   const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
   const fee = box.strategy === "wholesale" ? box.minFee : 0;
@@ -66,6 +70,22 @@ function maxOffer(lowArv, rehab, box) {
 // packages/engine/src/buyers.ts
 var NOT_INVESTORS = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL NATIONAL|BANK|MORTGAGE|CREDIT UNION|CHURCH|MINISTR|DTE|AUTHORITY|TREASURER)\b/i;
 var normalizeBuyer = (name) => name.toUpperCase().replace(/[.,]/g, "").replace(/\bL L C\b/g, "LLC").replace(/\s+/g, " ").trim();
+function milesBetween(a, b) {
+  const R = 3958.8;
+  const toRad = (d) => d * Math.PI / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function milesFrom(subject, s) {
+  if (subject.lat == null || subject.lng == null || s.lat == null || s.lng == null) return null;
+  return milesBetween({ lat: subject.lat, lng: subject.lng }, { lat: s.lat, lng: s.lng });
+}
+var near = (subject, s) => {
+  const m = milesFrom(subject, s);
+  return m === null ? s.zip === subject.zip : m <= 1;
+};
 function rankBuyers(subject, sales, targetPrice, today = /* @__PURE__ */ new Date(), limit = 3) {
   const sixMonthsAgo = new Date(today);
   sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
@@ -77,39 +97,57 @@ function rankBuyers(subject, sales, targetPrice, today = /* @__PURE__ */ new Dat
   }
   const ranked = [];
   for (const [name, buys] of byBuyer) {
-    const nearby = buys.filter((b) => b.zip === subject.zip);
+    const nearby = buys.filter((b) => near(subject, b));
     const investorBuys = buys.filter((b) => isBusiness(b.buyer) || b.condition === "as-is");
     if (investorBuys.length === 0) continue;
     if (!isBusiness(name) && investorBuys.length < 2) continue;
     let score = 0;
     for (const b of investorBuys) {
       score += 1;
-      if (b.zip === subject.zip) score += 3;
+      if (near(subject, b)) score += 3;
       if (Math.abs(b.price - targetPrice) <= targetPrice * 0.4) score += 2;
       if (new Date(b.saleDate) >= sixMonthsAgo) score += 2;
     }
     const closest = [...nearby].sort((a, b) => b.saleDate.localeCompare(a.saleDate))[0] ?? null;
-    const why = closest ? `Bought ${closest.address} for $${closest.price.toLocaleString("en-US")} on ${closest.saleDate}; ${buys.length} purchase(s) on record` : `${buys.length} purchase(s) on record in this market`;
+    const mi = closest ? milesFrom(subject, closest) : null;
+    const where = mi === null ? "" : ` (${mi < 0.1 ? "on your block" : `${mi.toFixed(1)} mi away`})`;
+    const why = closest ? `Bought ${closest.address}${where} for $${closest.price.toLocaleString("en-US")} on ${closest.saleDate}; ${nearby.length} buy(s) within 1 mile, ${buys.length} on record` : `${buys.length} purchase(s) on record in this market`;
     ranked.push({
       name,
       purchasesNearby: nearby.length,
       purchasesTotal: buys.length,
-      closestPurchase: closest,
+      closestPurchase: closest ? { ...closest, miles: mi } : null,
+      purchasesWithinMile: nearby.length,
       score,
       why
     });
   }
   return ranked.sort((a, b) => b.score - a.score).slice(0, limit);
 }
+function matchNetwork(network, subject, price) {
+  return network.filter((b) => !b.doNotContact && (b.phone || b.email)).filter((b) => b.zips.length === 0 || b.zips.includes(subject.zip)).filter((b) => b.maxPrice == null || price <= b.maxPrice).map((b) => ({
+    id: b.id,
+    name: b.name,
+    phone: b.phone,
+    email: b.email,
+    why: [
+      b.zips.length ? `buys in ${subject.zip}` : "buys anywhere in your markets",
+      b.maxPrice != null ? `up to $${b.maxPrice.toLocaleString("en-US")}` : null
+    ].filter(Boolean).join(", ")
+  }));
+}
 
 // packages/engine/src/index.ts
-function answer(subject, sales, box, today = /* @__PURE__ */ new Date()) {
-  const classified = classifySales(sales);
+function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), networkBuyers = []) {
+  const withMiles = sales.map((s) => ({ ...s, miles: milesFrom(subject, s) }));
+  const classified = classifySales(withMiles);
   const valuation = valueFromSales(subject, classified);
-  const rehab = estimateRehab(subject);
-  const offer = maxOffer(valuation.lowArv, rehab, box);
-  const buyers = rankBuyers(subject, classified, offer.maxOffer || offer.buyerMaxPrice, today);
-  return { subject, valuation, offer, buyers };
+  const perSqft = box.rehabPerSqft ?? 40;
+  const rehab = estimateRehab(subject, perSqft);
+  const offer = { ...maxOffer(valuation.lowArv, rehab, box), rehabMath: rehabMath(subject, perSqft, box.rehabLevel) };
+  const buyers = rankBuyers(subject, classified, offer.maxOffer || offer.buyerMaxPrice, today, 5);
+  const network = matchNetwork(networkBuyers, subject, offer.maxOffer + offer.fee);
+  return { subject, valuation, offer, buyers, network };
 }
 
 // packages/engine/src/sources/detroit.ts
@@ -129,7 +167,23 @@ function salesQueryUrl(zip, sinceIso) {
   const where = `sale_date>=DATE '${sinceIso}' AND zip_code='${zip.replace(/\D/g, "")}'`;
   const p = new URLSearchParams({
     where,
-    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code",
+    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false",
+    resultRecordCount: "2000",
+    f: "json"
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+function nearbySalesQueryUrl(lat, lng, sinceIso, miles = 1) {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${sinceIso}'`,
+    geometry: `${lng},${lat}`,
+    geometryType: "esriGeometryPoint",
+    inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects",
+    distance: String(Math.round(miles * 1609.34)),
+    units: "esriSRUnit_Meter",
+    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
     returnGeometry: "false",
     resultRecordCount: "2000",
     f: "json"
@@ -163,7 +217,9 @@ function toSales(rows, floorArea = {}) {
     buyer: r.grantee ?? "",
     seller: r.grantor ?? "",
     armsLength: ARMS_LENGTH.test(r.term_of_sale ?? ""),
-    condition: classify(r.grantee ?? "", r.grantor ?? "")
+    condition: classify(r.grantee ?? "", r.grantor ?? ""),
+    lat: typeof r.latitude === "number" ? r.latitude : null,
+    lng: typeof r.longitude === "number" ? r.longitude : null
   }));
 }
 function normalizeAddress(input) {
@@ -226,15 +282,16 @@ async function getJson(url, fetchImpl, tries = 2) {
   }
   throw new Error(`Detroit county service failed: ${last instanceof Error ? last.message : String(last)}`);
 }
-async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchImpl = fetch) {
+async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchImpl = fetch, near2) {
   const since = new Date(today);
   since.setFullYear(since.getFullYear() - 1);
-  const body = await getJson(
-    salesQueryUrl(zip, isoDate(since.getTime())),
-    fetchImpl
-  );
+  const sinceIso = isoDate(since.getTime());
+  const [body, nearBody] = await Promise.all([
+    getJson(salesQueryUrl(zip, sinceIso), fetchImpl),
+    near2 ? getJson(nearbySalesQueryUrl(near2.lat, near2.lng, sinceIso), fetchImpl).catch(() => ({ features: [] })) : Promise.resolve({ features: [] })
+  ]);
   if (!body.features) throw new Error("Detroit sales service returned no rows");
-  const rows = body.features.map((f) => f.attributes);
+  const rows = [...body.features, ...nearBody.features ?? []].map((f) => f.attributes);
   const ids = [...new Set(rows.map((r) => r.parcel_id))];
   const floorArea = {};
   for (let i = 0; i < ids.length; i += 100) {
@@ -258,33 +315,42 @@ var CORS = {
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 var DEFAULT_BOX = { strategy: "wholesale", buyerPercentOfArv: 0.7, minFee: 1e4 };
 var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
-async function callerBox(req) {
+var DEFAULT_RATES = { light: 25, medium: 40, heavy: 60 };
+async function callerBox(req, level) {
   const auth = req.headers.get("Authorization") ?? "";
   const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
-  if (!auth || !url || !anon) return { userId: null, box: DEFAULT_BOX };
+  const fallback = { userId: null, box: { ...DEFAULT_BOX, rehabPerSqft: DEFAULT_RATES[level], rehabLevel: level }, network: [] };
+  if (!auth || !url || !anon) return fallback;
   try {
     const u = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5e3) });
-    if (!u.ok) return { userId: null, box: DEFAULT_BOX };
+    if (!u.ok) return fallback;
     const userId = (await u.json()).id ?? null;
-    if (!userId) return { userId: null, box: DEFAULT_BOX };
-    const r = await fetch(
-      `${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,buyer_percent_of_arv,min_fee,price_min,price_max`,
-      { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5e3) }
-    );
+    if (!userId) return fallback;
+    const h = { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5e3) };
+    const [r, n] = await Promise.all([
+      fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,buyer_percent_of_arv,min_fee,price_min,price_max,rehab_light,rehab_medium,rehab_heavy`, h),
+      fetch(`${url}/rest/v1/buyer_contacts?select=id,name,phone,email,zips,max_price,do_not_contact`, h)
+    ]);
     const p = r.ok ? (await r.json())[0] : void 0;
-    if (!p?.strategy) return { userId, box: DEFAULT_BOX };
+    const rows = n.ok ? await n.json() : [];
+    const network = rows.map((b) => ({ id: b.id, name: b.name, phone: b.phone, email: b.email, zips: b.zips ?? [], maxPrice: b.max_price, doNotContact: b.do_not_contact }));
+    const rate = p ? Number(p[`rehab_${level}`]) || DEFAULT_RATES[level] : DEFAULT_RATES[level];
+    if (!p?.strategy) return { userId, box: { ...fallback.box, rehabPerSqft: rate }, network };
     return {
       userId,
+      network,
       box: {
         strategy: p.strategy,
         buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
         minFee: p.min_fee ?? 0,
         priceMin: p.price_min ?? void 0,
-        priceMax: p.price_max ?? void 0
+        priceMax: p.price_max ?? void 0,
+        rehabPerSqft: rate,
+        rehabLevel: level
       }
     };
   } catch {
-    return { userId: null, box: DEFAULT_BOX };
+    return fallback;
   }
 }
 async function saveSearch(req, row) {
@@ -308,8 +374,11 @@ async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
   let address = "";
+  let level = "medium";
   try {
-    address = String((await req.json()).address ?? "");
+    const b = await req.json();
+    address = String(b.address ?? "");
+    if (b.rehabLevel === "light" || b.rehabLevel === "heavy") level = b.rehabLevel;
   } catch {
     return json({ error: 'Send JSON like { "address": "303 Marston" }.' }, 400);
   }
@@ -322,11 +391,23 @@ async function handle(req) {
     if (!parcel.sqft) {
       return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
     }
-    const [{ userId, box }, sales] = await Promise.all([callerBox(req), fetchDetroitSales(parcel.zip)]);
+    const [{ userId, box, network }, sales] = await Promise.all([
+      callerBox(req, level),
+      fetchDetroitSales(parcel.zip, /* @__PURE__ */ new Date(), fetch, parcel.location)
+    ]);
     const result = answer(
-      { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? void 0 },
+      {
+        address: parcel.address,
+        zip: parcel.zip,
+        sqft: parcel.sqft,
+        yearBuilt: parcel.yearBuilt ?? void 0,
+        lat: parcel.location?.lat ?? null,
+        lng: parcel.location?.lng ?? null
+      },
       sales,
-      box
+      box,
+      /* @__PURE__ */ new Date(),
+      network
     );
     if (userId) {
       await saveSearch(req, {

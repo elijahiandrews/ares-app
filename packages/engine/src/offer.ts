@@ -11,6 +11,17 @@ export function estimateRehab(subject: Subject, perSqft = 40): number {
   return roundDown(subject.sqft * perSqft * ageBump, 500);
 }
 
+/** Plain-words version of the rehab number, shown under it. */
+export function rehabMath(subject: Subject, perSqft = 40, level?: string): string {
+  const old = subject.yearBuilt && subject.yearBuilt < 1950;
+  return (
+    `$${perSqft}/sq ft x ${subject.sqft.toLocaleString("en-US")} sq ft` +
+    (level ? ` (${level} rehab, your local price)` : "") +
+    (old ? ` + 15% for a pre-1950 house` : "") +
+    ` = $${estimateRehab(subject, perSqft).toLocaleString("en-US")}`
+  );
+}
+
 /**
  * Most the user should pay:
  * what a cash buyer pays (ARV x buyer %) minus rehab minus the user's fee.
