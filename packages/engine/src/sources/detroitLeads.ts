@@ -50,12 +50,18 @@ export interface ScoutLead {
 const clean = (s?: string | null) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 const NOT_PRIVATE = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HOUSING COMMISSION|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL|BOARD OF EDUCATION|CHURCH|MINISTR)\b/;
 
+/** "937 CHICAGO BLVD" mails to the house at "937 CHICAGO": the county drops suffixes on parcel addresses. */
+export function sameStreetAddress(mailing: string, address: string): boolean {
+  const m = clean(mailing), a = clean(address);
+  return m === a || m.startsWith(a + " ");
+}
+
 /** Which signals the parcel record itself shows. */
 export function parcelSignals(p: ParcelRow, today = new Date()): Signal[] {
   const out: Signal[] = [];
   const state = clean(p.taxpayer_state);
   if (state && state !== "MI") out.push("out_of_state");
-  else if (p.taxpayer_address && clean(p.taxpayer_address) !== clean(p.address)) out.push("absentee");
+  else if (p.taxpayer_address && !sameStreetAddress(p.taxpayer_address, p.address)) out.push("absentee");
   const cutoff = new Date(today);
   cutoff.setFullYear(cutoff.getFullYear() - 15);
   if (p.sale_date == null || new Date(p.sale_date) < cutoff) out.push("long_held");

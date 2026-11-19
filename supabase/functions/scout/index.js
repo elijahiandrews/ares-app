@@ -16,11 +16,15 @@ var SIGNAL_POINTS = {
 };
 var clean = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 var NOT_PRIVATE = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HOUSING COMMISSION|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL|BOARD OF EDUCATION|CHURCH|MINISTR)\b/;
+function sameStreetAddress(mailing, address) {
+  const m = clean(mailing), a = clean(address);
+  return m === a || m.startsWith(a + " ");
+}
 function parcelSignals(p, today = /* @__PURE__ */ new Date()) {
   const out = [];
   const state = clean(p.taxpayer_state);
   if (state && state !== "MI") out.push("out_of_state");
-  else if (p.taxpayer_address && clean(p.taxpayer_address) !== clean(p.address)) out.push("absentee");
+  else if (p.taxpayer_address && !sameStreetAddress(p.taxpayer_address, p.address)) out.push("absentee");
   const cutoff = new Date(today);
   cutoff.setFullYear(cutoff.getFullYear() - 15);
   if (p.sale_date == null || new Date(p.sale_date) < cutoff) out.push("long_held");

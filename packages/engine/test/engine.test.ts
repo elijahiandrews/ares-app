@@ -193,3 +193,12 @@ describe("scout", () => {
     expect(leads.find((l) => l.parcel_id === "c")?.market).toBe("on");
   });
 });
+
+import { sameStreetAddress } from "../src/sources/detroitLeads";
+describe("absentee owner", () => {
+  it("treats a suffix as the same house", () => expect(sameStreetAddress("937 CHICAGO BLVD", "937 CHICAGO")).toBe(true));
+  it("flags a different mailing address", () => {
+    expect(sameStreetAddress("PO BOX 19493", "81 CALVERT")).toBe(false);
+    expect(sameStreetAddress("9370 CHICAGO", "937 CHICAGO")).toBe(false);
+  });
+});
