@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { ago, linkedPhone, type Device } from "../phoneLink";
 import { useNav } from "../nav";
 import { supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
@@ -25,6 +26,10 @@ export default function Me() {
     homeState: p.home_state ?? "MI",
   });
   const [busy, setBusy] = useState(false);
+  const [phone, setPhone] = useState<Device | null | undefined>(undefined);
+  useEffect(() => {
+    linkedPhone().then(setPhone).catch(() => setPhone(null));
+  }, []);
   const [msg, setMsg] = useState<string | null>(null);
 
   async function save() {
@@ -77,6 +82,21 @@ export default function Me() {
           {field("Medium", "medium", { kb: "number-pad" })}
           {field("Heavy", "heavy", { kb: "number-pad" })}
         </View>
+      </View>
+
+      <View style={ui.card}>
+        <Text style={ui.label}>PHONE LINK</Text>
+        {Platform.OS === "web" ? (
+          <Text style={[ui.body, { color: phone ? C.green : C.ink }]}>
+            {phone === undefined ? "Checking…" : phone ? `${phone.label ?? "Phone"} linked · ${ago(phone.last_seen)}` : "No phone linked yet."}
+          </Text>
+        ) : (
+          <Text style={[ui.body, { color: C.green }]}>This phone is linked.</Text>
+        )}
+        <Text style={ui.note}>
+          Sign in to A.R.E.S. on your phone and it links to this account automatically. Messages you send from the web dashboard pop up on your phone, edited and ready, and go out from your
+          own number and email when you tap send.
+        </Text>
       </View>
 
       <View style={ui.card}>

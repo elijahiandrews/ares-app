@@ -1,5 +1,7 @@
 import { createContext, useContext } from "react";
 import type { Profile } from "./supabase";
+import type { Outcome } from "./compose";
+import type { ComposeRequest } from "./screens/Composer";
 
 export type Tab = "home" | "leads" | "search" | "deals" | "buyers" | "me";
 
@@ -22,6 +24,8 @@ export interface Nav {
   wide: boolean;
   /** a short message at the bottom of the screen */
   toast: (msg: string) => void;
+  /** review/edit a message, then send it from this phone or hand it to the linked phone */
+  compose: (r: ComposeRequest) => Promise<Outcome>;
 }
 
 export const NavContext = createContext<Nav | null>(null);

@@ -3,7 +3,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { supabase } from "../supabase";
 import { C, ui } from "../theme";
 import { addFollowup, listNetwork, logEvent, setStage, type DealRow, type NetworkContact } from "../data";
-import { buyerPitch, openEmail, openText } from "../compose";
+import { buyerPitch } from "../compose";
 import { useNav } from "../nav";
 
 /** Same buyer, however the county or the user typed the name. */
@@ -53,13 +53,21 @@ export default function Buyers({ deal, onDeal }: { deal: DealRow; onDeal: (d: De
     }
     setNeed(null);
     const body = buyerPitch(deal, c.name);
-    const o = channel === "text" ? await openText(c.phone!, body) : await openEmail(c.email!, `Off-market: ${deal.address}, Detroit`, body);
+    const o = await nav.compose({
+      channel,
+      toName: c.name,
+      toAddress: channel === "text" ? c.phone! : c.email!,
+      subject: `Off-market: ${deal.address}, Detroit`,
+      body,
+      dealId: deal.id,
+      agent: "envoy",
+    });
     if (o.note) nav.toast(o.note);
     if (!o.ok) return;
     setSent((s) => ({ ...s, [r.name]: true }));
     // record it, set the follow-up, move the deal along
     await Promise.all([
-      logEvent(deal.id, { kind: channel, agent: "envoy", party: c.name, body: `Deal package ${o.status === "sent" ? (channel === "text" ? "texted" : "emailed") : o.status === "copied" ? "copied to send" : "opened in " + (channel === "text" ? "Messages" : "Mail")} to ${c.name}` }),
+      logEvent(deal.id, { kind: channel, agent: "envoy", party: c.name, body: `Deal package (${channel}) ${(o.status === "queued" ? "sent to your phone for" : o.status === "sent" ? "sent to" : o.status === "copied" ? "copied for" : "opened for")} ${c.name}` }),
       addFollowup(deal.id, c.name, `Follow up with ${c.name} on ${deal.address}`, 2),
       supabase.from("buyer_contacts").update({ last_contacted_at: new Date().toISOString() }).eq("id", c.id),
       supabase.from("audit_log").insert({

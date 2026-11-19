@@ -25,7 +25,7 @@ import {
   type DealRow,
   type Party,
 } from "../data";
-import { openCall, openEmail, openText, paperwork } from "../compose";
+import { paperwork } from "../compose";
 import DealPackage from "./DealPackage";
 import Buyers from "./Buyers";
 import { stageColor } from "./Deals";
@@ -252,7 +252,15 @@ function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]
             onPress={() =>
               run(async () => {
                 const body = paperwork(deal, "title", title.name);
-                const o = title.email ? await openEmail(title.email, `New file: ${deal.address}, Detroit`, body) : await openText(title.phone!, body);
+                const o = await nav.compose({
+                  channel: title.email ? "email" : "text",
+                  toName: title.name,
+                  toAddress: (title.email ?? title.phone)!,
+                  subject: `New file: ${deal.address}, Detroit`,
+                  body,
+                  dealId: deal.id,
+                  agent: "closer",
+                });
                 if (o.note) nav.toast(o.note);
                 if (!o.ok) return;
                 await logEvent(deal.id, { kind: title.email ? "email" : "text", agent: "closer", party: title.name, body: `Paperwork sent to title (${title.name})` });
@@ -395,15 +403,23 @@ function Parties({ deal, parties, reload }: { deal: DealRow; parties: Party[]; r
   const [err, setErr] = useState<string | null>(null);
 
   const call = async (p: Party) => {
-    const o = await openCall(p.phone!);
+    const o = await nav.compose({ channel: "call", toName: p.name, toAddress: p.phone!, body: "", dealId: deal.id, agent: "logger" });
     if (o.note) nav.toast(o.note);
     if (!o.ok || o.status === "copied") return;
-    await logEvent(deal.id, { kind: "call", agent: "logger", party: p.name, body: `Called ${p.name} (${p.role})` });
+    await logEvent(deal.id, { kind: "call", agent: "logger", party: p.name, body: o.status === "queued" ? `Call to ${p.name} (${p.role}) sent to your phone` : `Called ${p.name} (${p.role})` });
     reload();
   };
   const sendDocs = async (p: Party) => {
     const body = paperwork(deal, p.role, p.name);
-    const o = p.email ? await openEmail(p.email, `${deal.address}, Detroit: documents`, body) : await openText(p.phone!, body);
+    const o = await nav.compose({
+      channel: p.email ? "email" : "text",
+      toName: p.name,
+      toAddress: (p.email ?? p.phone)!,
+      subject: `${deal.address}, Detroit: documents`,
+      body,
+      dealId: deal.id,
+      agent: "closer",
+    });
     if (o.note) nav.toast(o.note);
     if (!o.ok) return;
     await logEvent(deal.id, { kind: p.email ? "email" : "text", agent: "closer", party: p.name, body: `Paperwork sent to ${p.name} (${p.role})` });
@@ -440,7 +456,7 @@ function Parties({ deal, parties, reload }: { deal: DealRow; parties: Party[]; r
               <Pressable
                 style={[ui.chip, { flex: 1, alignItems: "center" }]}
                 onPress={async () => {
-                  const o = await openText(p.phone!, "");
+                  const o = await nav.compose({ channel: "text", toName: p.name, toAddress: p.phone!, body: "", dealId: deal.id, agent: "logger" });
                   if (o.note) nav.toast(o.note);
                   if (!o.ok || o.status === "copied") return;
                   await logEvent(deal.id, { kind: "text", agent: "logger", party: p.name, body: `Texted ${p.name}` });

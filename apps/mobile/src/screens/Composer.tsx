@@ -1,0 +1,120 @@
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { C, ui } from "../theme";
+import { openCall, openEmail, openText, type Outcome } from "../compose";
+import { ago, linkedPhone, queueToPhone, type Device } from "../phoneLink";
+
+export interface ComposeRequest {
+  channel: "text" | "email" | "call";
+  toName: string;
+  toAddress: string;
+  subject?: string;
+  body: string;
+  dealId?: string | null;
+  agent?: string;
+}
+
+/**
+ * Every message is reviewed and editable before it goes. On a phone it opens in the phone's own
+ * Messages/Mail/dialer; on the web dashboard it goes to the user's linked phone (their own number),
+ * or for email, the computer's mail app.
+ */
+export default function Composer({ req, onDone }: { req: ComposeRequest | null; onDone: (o: Outcome) => void }) {
+  const [body, setBody] = useState("");
+  const [subject, setSubject] = useState("");
+  const [phone, setPhone] = useState<Device | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const web = Platform.OS === "web";
+
+  useEffect(() => {
+    if (!req) return;
+    setBody(req.body);
+    setSubject(req.subject ?? "");
+    setErr(null);
+    if (web) linkedPhone().then(setPhone).catch(() => setPhone(null));
+  }, [req, web]);
+
+  if (!req) return null;
+  const verb = req.channel === "text" ? "TEXT" : req.channel === "email" ? "EMAIL" : "CALL";
+
+  async function here() {
+    setBusy(true);
+    const o =
+      req!.channel === "text" ? await openText(req!.toAddress, body) : req!.channel === "email" ? await openEmail(req!.toAddress, subject, body) : await openCall(req!.toAddress);
+    setBusy(false);
+    onDone(o);
+  }
+
+  async function viaPhone() {
+    setBusy(true);
+    setErr(null);
+    try {
+      await queueToPhone({
+        deal_id: req!.dealId ?? null,
+        channel: req!.channel,
+        to_name: req!.toName,
+        to_address: req!.toAddress,
+        subject: subject || null,
+        body,
+        agent: req!.agent ?? null,
+      });
+      onDone({ ok: true, status: "queued", note: `Sent to your ${phone?.label ?? "phone"}. Tap send there; it goes out from your own ${req!.channel === "email" ? "email" : "number"}.` });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't reach your phone.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const phoneLine =
+    phone === undefined ? "Checking your phone…" : phone ? `${phone.label ?? "Phone"} linked · ${ago(phone.last_seen)}` : "No phone linked yet. Open A.R.E.S. on your phone and sign in; it links automatically.";
+
+  return (
+    <Modal transparent animationType="fade" visible onRequestClose={() => onDone({ ok: false, status: "cancelled" })}>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 16 }}>
+        <View style={[ui.card, { maxWidth: 620, width: "100%", alignSelf: "center", gap: 10, maxHeight: "92%" }]}>
+          <Text style={ui.label}>
+            {verb} · {req.toName}
+          </Text>
+          <Text style={ui.note}>{req.toAddress}</Text>
+          {req.channel === "email" && <TextInput style={ui.input} value={subject} onChangeText={setSubject} placeholder="Subject" placeholderTextColor={C.muted} />}
+          {req.channel !== "call" && (
+            <ScrollView style={{ maxHeight: 340 }}>
+              <TextInput
+                style={[ui.input, { minHeight: 200, textAlignVertical: "top", fontSize: 15 }]}
+                value={body}
+                onChangeText={setBody}
+                multiline
+                accessibilityLabel="Message"
+              />
+            </ScrollView>
+          )}
+          {req.channel !== "call" && <Text style={ui.note}>Edit anything. Nothing goes out until you hit send.</Text>}
+          {err && <Text style={ui.error}>{err}</Text>}
+
+          {web ? (
+            <>
+              <Text style={[ui.note, { color: phone ? C.green : C.muted }]}>{phoneLine}</Text>
+              <Pressable style={[ui.button, (!phone || busy) && { opacity: 0.5 }]} disabled={!phone || busy} onPress={viaPhone} accessibilityRole="button">
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{req.channel === "call" ? "CALL FROM MY PHONE" : `SEND FROM MY PHONE`}</Text>}
+              </Pressable>
+              {req.channel === "email" && (
+                <Pressable style={ui.ghost} onPress={here} accessibilityRole="button">
+                  <Text style={ui.ghostText}>OPEN IN THIS COMPUTER'S MAIL</Text>
+                </Pressable>
+              )}
+            </>
+          ) : (
+            <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={here} disabled={busy} accessibilityRole="button">
+              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{req.channel === "text" ? "OPEN IN MESSAGES" : req.channel === "email" ? "OPEN IN MAIL" : `CALL ${req.toName.toUpperCase()}`}</Text>}
+            </Pressable>
+          )}
+          <Pressable style={{ alignItems: "center", padding: 8 }} onPress={() => onDone({ ok: false, status: "cancelled" })} accessibilityRole="button">
+            <Text style={ui.note}>Cancel</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}

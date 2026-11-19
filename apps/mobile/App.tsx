@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -15,6 +15,10 @@ import Deals from "./src/screens/Deals";
 import DealScreen from "./src/screens/DealScreen";
 import Network from "./src/screens/Network";
 import Me from "./src/screens/Me";
+import Composer, { type ComposeRequest } from "./src/screens/Composer";
+import PhoneInbox from "./src/screens/PhoneInbox";
+import { heartbeat } from "./src/phoneLink";
+import type { Outcome } from "./src/compose";
 
 const TABS: { key: Tab; label: string; icon: keyof typeof Feather.glyphMap }[] = [
   { key: "home", label: "Home", icon: "home" },
@@ -94,20 +98,44 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   const [route, setRoute] = useState<Route>({ tab: "home" });
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [composeReq, setComposeReq] = useState<ComposeRequest | null>(null);
+  const resolver = useRef<((o: Outcome) => void) | null>(null);
+  const compose = (r: ComposeRequest) =>
+    new Promise<Outcome>((resolve) => {
+      resolver.current?.({ ok: false, status: "cancelled" });
+      resolver.current = resolve;
+      setComposeReq(r);
+    });
+  const composed = (o: Outcome) => {
+    setComposeReq(null);
+    resolver.current?.(o);
+    resolver.current = null;
+  };
+  useEffect(() => {
+    // web: mark this browser as active so the phone link knows the user is around
+    if (Platform.OS === "web") heartbeat();
+  }, []);
   useEffect(() => {
     if (!toastMsg) return;
     const t = setTimeout(() => setToastMsg(null), 6000);
     return () => clearTimeout(t);
   }, [toastMsg]);
   const nav: Nav = useMemo(
-    () => ({ route, go: setRoute, profile, setProfile, version, touch: () => setVersion((v) => v + 1), wide, toast: setToastMsg }),
+    () => ({ route, go: setRoute, profile, setProfile, version, touch: () => setVersion((v) => v + 1), wide, toast: setToastMsg, compose }),
     [route, profile, setProfile, version, wide],
   );
   const toast = toastMsg ? (
-    <Pressable onPress={() => setToastMsg(null)} style={{ position: "absolute", left: 16, right: 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, padding: 14 }}>
+    <Pressable onPress={() => setToastMsg(null)} style={{ position: "absolute", left: wide ? 240 : 16, right: 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, padding: 14 }}>
       <Text style={{ color: C.ink, fontSize: 14 }}>{toastMsg}</Text>
     </Pressable>
   ) : null;
+  const overlays = (
+    <>
+      {toast}
+      <Composer req={composeReq} onDone={composed} />
+    </>
+  );
+  const inbox = Platform.OS !== "web" ? <PhoneInbox userId={profile.id} onHandled={() => setVersion((v) => v + 1)} /> : null;
 
   let screen;
   if (route.dealId) screen = <DealScreen key={route.dealId} id={route.dealId} />;
@@ -154,13 +182,14 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
             {TABS.map((t) => tabButton(t, true))}
           </View>
           <View style={{ flex: 1 }}>{content}</View>
-          {toast}
+          {overlays}
         </View>
       ) : (
         <View style={{ flex: 1 }}>
+          {inbox}
           {content}
           <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{TABS.map((t) => tabButton(t, false))}</View>
-          {toast}
+          {overlays}
         </View>
       )}
     </NavContext.Provider>

@@ -8,7 +8,7 @@ import { money } from "./data";
 export interface Outcome {
   ok: boolean;
   /** "sent" only when the phone confirms it (iPhone); otherwise "opened" */
-  status: "sent" | "opened" | "cancelled" | "copied" | "failed";
+  status: "sent" | "opened" | "cancelled" | "copied" | "failed" | "queued";
   note?: string;
 }
 
