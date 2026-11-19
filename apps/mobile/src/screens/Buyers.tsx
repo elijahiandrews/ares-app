@@ -3,6 +3,7 @@ import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from 
 import type { RankedBuyer } from "@ares/engine";
 import type { LiveAnswer } from "../api";
 import { supabase } from "../supabase";
+import { contractLink, ensureDeal, photoLinks, zillowUrl, type Deal } from "../deal";
 import { C, money as $, ui } from "../theme";
 
 interface Contact {
@@ -18,7 +19,7 @@ const key = (name: string) =>
   name.toUpperCase().replace(/[.,'&]/g, " ").replace(/\bL\s*L\s*C\b/g, "LLC").replace(/\s+/g, " ").trim();
 
 /** The deal, written the way an investor reads it. */
-export function dealText(r: LiveAnswer, buyer?: string) {
+export function dealText(r: LiveAnswer, deal: Deal, buyer?: string) {
   const price = r.offer.maxOffer + r.offer.fee;
   const s = r.subject;
   const comps = r.valuation.renovatedComps.slice(0, 3).map((c) => `${c.address} ${$(c.price)} (${c.saleDate})`).join("; ");
@@ -27,58 +28,61 @@ export function dealText(r: LiveAnswer, buyer?: string) {
     `${s.address}, Detroit ${s.zip}. ${s.sqft.toLocaleString("en-US")} sq ft${s.yearBuilt ? `, built ${s.yearBuilt}` : ""}.`,
     `Fixed-up value ${$(r.valuation.lowArv)}-${$(r.valuation.highArv)} from county sales: ${comps}.`,
     `Rehab est. ${$(r.offer.rehab)}. Your price: ${$(price)}.`,
+    deal.contract_path ? `Signed contract: ${contractLink(deal)}` : "",
+    ...photoLinks(deal).slice(0, 6).map((u, i) => `Photo ${i + 1}: ${u}`),
+    `Zillow: ${zillowUrl(s.address, s.zip)}`,
     "Want photos and a walkthrough? Reply STOP and I won't send more.",
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
-async function logSend(r: LiveAnswer, buyer: string, channel: "text" | "email") {
+async function logSend(r: LiveAnswer, deal: Deal, buyer: string, channel: "text" | "email") {
   const { data: u } = await supabase.auth.getUser();
   if (!u.user) return;
-  const price = r.offer.maxOffer + r.offer.fee;
-  // one deal per address per user; reuse it if it exists
-  let { data: deal } = await supabase.from("deals").select("id").eq("address", r.subject.address).maybeSingle();
-  if (!deal) {
-    const ins = await supabase
-      .from("deals")
-      .insert({ user_id: u.user.id, address: r.subject.address, status: "sent to buyers", buyer_price: price, next_step: "Follow up with buyers" })
-      .select("id")
-      .single();
-    deal = ins.data;
-  }
+  await supabase.from("deals").update({ status: "sent to buyers", next_step: "Follow up with buyers", updated_at: new Date().toISOString() }).eq("id", deal.id);
   await supabase.from("audit_log").insert({
     user_id: u.user.id,
     agent: "matchmaker",
-    deal_id: deal?.id ?? null,
+    deal_id: deal.id,
     action: `opened ${channel} to ${buyer}`,
-    inputs: { address: r.subject.address, price },
+    inputs: { address: r.subject.address, price: r.offer.maxOffer + r.offer.fee, contract: !!deal.contract_path, photos: deal.photo_paths.length },
     approved_by_user: true,
   });
 }
 
-export default function Buyers({ result }: { result: LiveAnswer }) {
+export default function Buyers({ result, deal }: { result: LiveAnswer; deal: Deal | null }) {
   const [contacts, setContacts] = useState<Record<string, Contact>>({});
   const [adding, setAdding] = useState<string | null>(null);
   const [sent, setSent] = useState<Record<string, boolean>>({});
+  const [need, setNeed] = useState<string | null>(null);
 
   async function load() {
     const { data } = await supabase.from("buyer_contacts").select("id,name,email,phone,do_not_contact");
     const map: Record<string, Contact> = {};
     for (const c of (data ?? []) as Contact[]) map[key(c.name)] = c;
     setContacts(map);
+    return map;
   }
   useEffect(() => {
     load();
   }, []);
 
   async function send(b: RankedBuyer, c: Contact, channel: "text" | "email") {
-    const body = dealText(result, c.name);
+    if (!deal?.contract_path) {
+      setNeed(b.name);
+      return;
+    }
+    setNeed(null);
+    const d = deal ?? (await ensureDeal(result));
+    const body = dealText(result, d, c.name);
     const url =
       channel === "text"
         ? `sms:${c.phone}${Platform.OS === "ios" ? "&" : "?"}body=${encodeURIComponent(body)}`
         : `mailto:${c.email}?subject=${encodeURIComponent(`Off-market: ${result.subject.address}, Detroit`)}&body=${encodeURIComponent(body)}`;
     await Linking.openURL(url);
     setSent((s) => ({ ...s, [b.name]: true }));
-    logSend(result, b.name, channel).catch(() => {});
+    logSend(result, d, b.name, channel).catch(() => {});
   }
 
   if (result.buyers.length === 0) return <Text style={ui.body}>No investor purchases nearby yet.</Text>;
@@ -109,9 +113,11 @@ export default function Buyers({ result }: { result: LiveAnswer }) {
             ) : adding === b.name ? (
               <AddContact
                 name={b.name}
-                onSaved={() => {
+                onSaved={async () => {
                   setAdding(null);
-                  load();
+                  const c2 = (await load())[key(b.name)];
+                  // saving a contact goes straight to the message with the deal package
+                  if (c2 && (c2.phone || c2.email)) send(b, c2, c2.phone ? "text" : "email");
                 }}
               />
             ) : (
@@ -119,12 +125,13 @@ export default function Buyers({ result }: { result: LiveAnswer }) {
                 <Text style={ui.ghostText}>ADD CONTACT</Text>
               </Pressable>
             )}
-            {sent[b.name] && <Text style={[ui.note, { color: C.green }]}>Opened with the deal written out. Saved to your deals.</Text>}
+            {need === b.name && <Text style={ui.error}>Attach the seller-signed contract in Deal package above, then tap Text again.</Text>}
+            {sent[b.name] && <Text style={[ui.note, { color: C.green }]}>Opened with the contract, photos and numbers. Saved to your deals.</Text>}
           </View>
         );
       })}
       <Text style={[ui.note, { marginTop: 10 }]}>
-        Nothing sends on its own. Text and Email open your phone's own app with the deal written out; you hit send.
+        Nothing sends on its own. Text and Email open your phone's own app with the contract, photos and numbers written in; you hit send.
       </Text>
     </View>
   );

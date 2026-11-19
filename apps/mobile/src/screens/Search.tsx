@@ -4,6 +4,8 @@ import { lookup, type LiveAnswer } from "../api";
 import { supabase, type Profile } from "../supabase";
 import { C, money as $, ui } from "../theme";
 import Buyers from "./Buyers";
+import DealPackage from "./DealPackage";
+import { getDeal, type Deal } from "../deal";
 
 /** The napkin: one address in, three answers out. */
 export default function Search({ profile }: { profile: Profile }) {
@@ -12,13 +14,16 @@ export default function Search({ profile }: { profile: Profile }) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LiveAnswer | null>(null);
   const [pulledAt, setPulledAt] = useState<Date | null>(null);
+  const [deal, setDeal] = useState<Deal | null>(null);
 
   async function run() {
     setBusy(true);
     setError(null);
     try {
-      setResult(await lookup(address));
+      const r = await lookup(address);
+      setResult(r);
       setPulledAt(new Date());
+      setDeal(await getDeal(r.subject.address).catch(() => null));
     } catch (e) {
       setResult(null);
       setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
@@ -101,10 +106,12 @@ export default function Search({ profile }: { profile: Profile }) {
             </Text>
           </View>
 
+          <DealPackage result={result} deal={deal} onDeal={setDeal} />
+
           <View style={ui.card}>
             <Text style={ui.label}>3 · WHO WILL BUY IT</Text>
             <Text style={ui.note}>Investors on recent county deeds near this house. Their phone and email come from your list or what you add.</Text>
-            <Buyers result={result} />
+            <Buyers result={result} deal={deal} />
           </View>
         </View>
       )}
