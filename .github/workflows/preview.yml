@@ -1,5 +1,6 @@
 name: Phone preview
-# Publishes the app to Expo on every push so it opens on your phone in Expo Go.
+# Publishes the app to Expo on every push so it opens on your phone in Expo Go,
+# and deploys the web dashboard to EAS Hosting (https://ares-deal-desk.expo.app).
 # Only needs the EXPO_TOKEN repository secret (GitHub > Settings > Secrets and variables > Actions).
 # The first run creates (or links) the "ares" project in the token's Expo account by itself
 # and saves the project ID back to app.json, so nobody has to copy it by hand.
@@ -49,3 +50,9 @@ jobs:
         env:
           MSG: ${{ github.event.head_commit.message || 'manual preview' }}
         run: eas update --branch preview --message "$MSG" --non-interactive
+      - name: Publish the web dashboard
+        if: env.EXPO_TOKEN != ''
+        working-directory: apps/mobile
+        run: |
+          npx expo export --platform web
+          eas deploy --prod --non-interactive --dev-domain ares-deal-desk

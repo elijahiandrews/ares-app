@@ -213,7 +213,7 @@ const s = StyleSheet.create({
   searchRow: { flexDirection: "row", gap: 8 },
   go: { backgroundColor: C.gold, paddingHorizontal: 20, justifyContent: "center" },
   found: { borderColor: C.gold, borderWidth: 1, backgroundColor: C.card, padding: 18, gap: 4, alignItems: "center" },
-  foundTitle: { color: C.hot, fontSize: 22, fontWeight: "900", letterSpacing: 4 },
+  foundTitle: { color: C.hot, fontSize: 20, fontWeight: "900", letterSpacing: 2, textAlign: "center" },
   foundAddr: { color: C.ink, fontSize: 14, letterSpacing: 2 },
   comp: { color: C.ink, fontSize: 12, opacity: 0.85 },
 });

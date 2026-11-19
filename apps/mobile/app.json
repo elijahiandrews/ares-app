@@ -21,7 +21,11 @@
       "package": "com.ares.app"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "name": "A.R.E.S.",
+      "backgroundColor": "#0B0907",
+      "themeColor": "#0B0907"
     },
     "runtimeVersion": {
       "policy": "appVersion"
