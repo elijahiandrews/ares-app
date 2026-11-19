@@ -3,7 +3,9 @@ import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import type { Session } from "@supabase/supabase-js";
-import { supabase, type Profile } from "./src/supabase";
+import { isLeaving, signOutHere, supabase, type Profile } from "./src/supabase";
+import Reauth from "./src/screens/Reauth";
+import Guard from "./src/screens/Guard";
 import { C, ui } from "./src/theme";
 import { NavContext, type Nav, type Route, type Tab } from "./src/nav";
 import Auth from "./src/screens/Auth";
@@ -45,10 +47,21 @@ export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // the session ended without the user signing out (another device, server): keep their screen, ask to sign in again
+  const [reauth, setReauth] = useState<{ email: string } | null>(null);
+  const profileRef = useRef<Profile | null | undefined>(undefined);
+  profileRef.current = profile;
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+      if (!s && !isLeaving() && profileRef.current?.onboarded_at) {
+        setReauth({ email: profileRef.current.email ?? "" });
+        return; // stay on the current screen
+      }
+      if (s) setReauth(null);
+      setSession(s);
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -57,16 +70,26 @@ export default function App() {
       setProfile(session === null ? null : undefined);
       return;
     }
+    if (profileRef.current?.id === session.user.id) return; // same person signed back in: keep everything
     setProfile(undefined);
-    supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", session.user.id)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        setLoadError(error ? "Couldn't load your account. Reopen the app to retry." : null);
-        setProfile((data as Profile | null) ?? null);
-      });
+    let tries = 0;
+    const load = () =>
+      supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", session.user.id)
+        .maybeSingle()
+        .then(({ data, error }) => {
+          if (error) {
+            // a bad connection must never look like a new account: keep trying instead of showing onboarding
+            setLoadError("Reconnecting…");
+            if (tries++ < 20) setTimeout(load, 1500 * Math.min(tries, 5));
+            return;
+          }
+          setLoadError(null);
+          setProfile((data as Profile | null) ?? null);
+        });
+    load();
   }, [session?.user.id]);
 
   let body;
@@ -79,12 +102,25 @@ export default function App() {
   } else {
     body = <Shell profile={profile} setProfile={setProfile} />;
   }
+  if (reauth && profile?.onboarded_at) body = <Shell profile={profile} setProfile={setProfile} />;
 
   return (
     <SafeAreaView style={ui.screen}>
       <StatusBar style="light" />
-      {loadError && <Text style={[ui.error, { padding: 12 }]}>{loadError}</Text>}
+      {loadError && <Text style={[ui.note, { padding: 12, color: C.gold }]}>{loadError}</Text>}
       {body}
+      {reauth && (
+        <Reauth
+          email={reauth.email}
+          onDone={() => setReauth(null)}
+          onSwitch={async () => {
+            setReauth(null);
+            setProfile(null);
+            await signOutHere();
+            setSession(null);
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -164,7 +200,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
         contentContainerStyle={[ui.wrap, { paddingBottom: 40 }, wide && { maxWidth: 1400, width: "100%", alignSelf: "center", padding: 32 }]}
         keyboardShouldPersistTaps="handled"
       >
-        {screen}
+        <Guard key={JSON.stringify(route)}>{screen}</Guard>
       </ScrollView>
     </KeyboardAvoidingView>
   );

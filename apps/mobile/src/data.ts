@@ -283,16 +283,17 @@ export async function deleteNetworkContact(id: string) {
   await supabase.from("buyer_contacts").delete().eq("id", id);
 }
 
-/** Make sure the session is still alive (it can be ended from another device); if not, send the user to sign in. */
+/**
+ * Keep the sign-in fresh before a server call. Never signs anyone out: if the server has ended the
+ * session, the app shows a sign-in box over the current screen (see App.tsx) and keeps the user's place.
+ */
 export async function freshSession() {
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) return;
-  const { error } = await supabase.auth.getUser();
-  // only an ended session counts; no signal or a slow server never signs anyone out
-  if (error && (error.status === 401 || error.status === 403)) {
-    const r = await supabase.auth.refreshSession();
-    const ended = r.error && r.error.status != null && r.error.status >= 400 && r.error.status < 500;
-    if (ended) await supabase.auth.signOut({ scope: "local" });
+  try {
+    const { data } = await supabase.auth.getSession();
+    const exp = data.session?.expires_at;
+    if (exp && exp * 1000 - Date.now() < 120000) await supabase.auth.refreshSession();
+  } catch {
+    // offline or slow: the call itself will say so
   }
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { ago, linkedPhone, type Device } from "../phoneLink";
 import { useNav } from "../nav";
-import { supabase, type Profile } from "../supabase";
+import { signOutHere, supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
 
 const num = (s: string) => {
@@ -115,7 +115,7 @@ export default function Me() {
       <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
       </Pressable>
-      <Pressable style={ui.ghost} onPress={() => supabase.auth.signOut({ scope: "local" })} accessibilityRole="button">
+      <Pressable style={ui.ghost} onPress={() => signOutHere()} accessibilityRole="button">
         <Text style={ui.ghostText}>SIGN OUT</Text>
       </Pressable>
       <Text style={[ui.note, { textAlign: "center" }]}>Version {(process.env.EXPO_PUBLIC_BUILD ?? "dev").slice(0, 7)}</Text>

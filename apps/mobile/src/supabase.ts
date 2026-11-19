@@ -43,3 +43,16 @@ export interface Profile {
   rehab_medium: number;
   rehab_heavy: number;
 }
+
+/** True only while the user is signing themselves out on purpose (the Sign out button). */
+let leaving = false;
+export const isLeaving = () => leaving;
+/** Sign out of this device only, on purpose. Any other loss of session keeps the user on their screen. */
+export async function signOutHere() {
+  leaving = true;
+  try {
+    await supabase.auth.signOut({ scope: "local" });
+  } finally {
+    setTimeout(() => (leaving = false), 1000);
+  }
+}
