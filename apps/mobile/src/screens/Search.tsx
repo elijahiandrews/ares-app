@@ -11,12 +11,14 @@ export default function Search({ profile }: { profile: Profile }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LiveAnswer | null>(null);
+  const [pulledAt, setPulledAt] = useState<Date | null>(null);
 
   async function run() {
     setBusy(true);
     setError(null);
     try {
       setResult(await lookup(address));
+      setPulledAt(new Date());
     } catch (e) {
       setResult(null);
       setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
@@ -36,7 +38,11 @@ export default function Search({ profile }: { profile: Profile }) {
         </Pressable>
       </View>
       <Text style={ui.tag}>{first ? `${first}, type` : "Type"} in an address. Get the deal.</Text>
-      <Text style={s.live}>LIVE · DETROIT COUNTY RECORDS</Text>
+      <View style={s.liveRow}>
+        <View style={s.dot} />
+        <Text style={s.live}>LIVE · CITY OF DETROIT COUNTY RECORDS</Text>
+      </View>
+      <Text style={ui.note}>Every search pulls the county's sales and deeds the moment you hit GO. Detroit only for now.</Text>
 
       <View style={s.searchRow}>
         <TextInput
@@ -59,6 +65,11 @@ export default function Search({ profile }: { profile: Profile }) {
 
       {result && (
         <View style={{ gap: 12 }}>
+          {pulledAt && (
+            <Text style={[ui.note, { color: C.green }]}>
+              Pulled live from county records at {pulledAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+            </Text>
+          )}
           <View style={ui.card}>
             <Text style={ui.label}>1 · WHAT IT'S REALLY WORTH</Text>
             <Text style={s.big}>{$(result.valuation.lowArv)} – {$(result.valuation.highArv)}</Text>
@@ -73,6 +84,7 @@ export default function Search({ profile }: { profile: Profile }) {
               From {result.valuation.renovatedComps.length} renovated county sales in {result.subject.zip}, last 12 months
               {result.valuation.confidence === "thin" ? " · thin data, check before offering" : ""}
             </Text>
+            <Text style={ui.note}>Sales reach county records a few weeks after closing, so the newest ones may not show yet.</Text>
             {result.valuation.renovatedComps.slice(0, 3).map((c) => (
               <Text key={c.address + c.saleDate} style={s.comp}>
                 {c.address} · {$(c.price)} · {c.saleDate}
@@ -84,10 +96,14 @@ export default function Search({ profile }: { profile: Profile }) {
             <Text style={ui.label}>2 · WHAT TO OFFER</Text>
             <Text style={s.big}>Up to {$(result.offer.maxOffer)}</Text>
             <Text style={ui.note}>{result.offer.math}</Text>
+            <Text style={ui.note}>
+              Uses your buy box. Rehab is a rule of thumb ($40/sq ft, +15% if built before 1950), not an inspection. Walk it before you sign.
+            </Text>
           </View>
 
           <View style={ui.card}>
             <Text style={ui.label}>3 · WHO WILL BUY IT</Text>
+            <Text style={ui.note}>Investors on recent county deeds near this house. Their phone and email come from your list or what you add.</Text>
             <Buyers result={result} />
           </View>
         </View>
@@ -98,6 +114,8 @@ export default function Search({ profile }: { profile: Profile }) {
 
 const s = StyleSheet.create({
   live: { color: C.green, fontSize: 11, letterSpacing: 2 },
+  liveRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.green },
   searchRow: { flexDirection: "row", gap: 8, marginTop: 6 },
   go: { backgroundColor: C.gold, paddingHorizontal: 20, justifyContent: "center" },
   big: { color: C.hot, fontSize: 28, fontWeight: "800" },
