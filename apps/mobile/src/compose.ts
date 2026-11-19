@@ -1,22 +1,90 @@
 import { Linking, Platform } from "react-native";
+import * as SMS from "expo-sms";
 import type { DealRow } from "./data";
 import { contractLink, photoLinks, zillowUrl } from "./deal";
 import { money } from "./data";
 
-/** Open the phone's own Messages with the text filled in. The user hits send. */
-export async function openText(phone: string, body: string) {
-  const num = phone.replace(/[^\d+]/g, "");
-  await Linking.openURL(`sms:${num}${Platform.OS === "ios" ? "&" : "?"}body=${encodeURIComponent(body)}`);
+/** What happened when the user tapped Text/Call/Email, so the screen can say so and the log stays honest. */
+export interface Outcome {
+  ok: boolean;
+  /** "sent" only when the phone confirms it (iPhone); otherwise "opened" */
+  status: "sent" | "opened" | "cancelled" | "copied" | "failed";
+  note?: string;
 }
 
-/** Open the user's own email app with the message filled in. */
-export async function openEmail(to: string, subject: string, body: string) {
-  await Linking.openURL(`mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+const isWeb = Platform.OS === "web";
+const isMobileWeb = () => isWeb && typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const digits = (p: string) => p.replace(/[^\d+]/g, "");
+
+/** Open a tel:/sms:/mailto: link in place. On the web this must not open a new tab (that's the "open in Chrome" popup). */
+async function openInPlace(url: string): Promise<boolean> {
+  if (isWeb) {
+    try {
+      window.location.href = url;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    await Linking.openURL(url);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export async function openCall(phone: string) {
-  await Linking.openURL(`tel:${phone.replace(/[^\d+]/g, "")}`);
+async function copy(text: string): Promise<boolean> {
+  try {
+    if (isWeb && navigator.clipboard) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fall through
+  }
+  return false;
 }
+
+/** Text someone with the message filled in. The user always hits send. */
+export async function openText(phone: string, body: string): Promise<Outcome> {
+  const num = digits(phone);
+  if (!num) return { ok: false, status: "failed", note: "No phone number for this contact." };
+
+  if (!isWeb && (await SMS.isAvailableAsync().catch(() => false))) {
+    // the phone's own message screen, over the app
+    const r = await SMS.sendSMSAsync([num], body).catch(() => null);
+    if (!r) return { ok: false, status: "failed", note: "Couldn't open Messages." };
+    if (r.result === "cancelled") return { ok: false, status: "cancelled" };
+    return { ok: true, status: r.result === "sent" ? "sent" : "opened" };
+  }
+  if (isMobileWeb()) {
+    const sep = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? "&" : "?";
+    return (await openInPlace(`sms:${num}${sep}body=${encodeURIComponent(body)}`)) ? { ok: true, status: "opened" } : { ok: false, status: "failed" };
+  }
+  // a computer can't text: copy the message so it can be sent from the phone
+  const copied = body ? await copy(body) : false;
+  return { ok: true, status: "copied", note: `${copied ? "Message copied. " : ""}Text it to ${phone} from your phone, or open A.R.E.S. on your phone to send it in one tap.` };
+}
+
+export async function openCall(phone: string): Promise<Outcome> {
+  const num = digits(phone);
+  if (!num) return { ok: false, status: "failed", note: "No phone number for this contact." };
+  if (isWeb && !isMobileWeb()) return { ok: true, status: "copied", note: `Call ${phone} from your phone. Calls started in the A.R.E.S. app on your phone are logged automatically.` };
+  return (await openInPlace(`tel:${num}`)) ? { ok: true, status: "opened" } : { ok: false, status: "failed", note: "This device can't place calls." };
+}
+
+/** Email with the message filled in, in the user's own mail app. */
+export async function openEmail(to: string, subject: string, body: string): Promise<Outcome> {
+  const ok = await openInPlace(`mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+  if (ok) return { ok: true, status: "opened" };
+  const copied = await copy(body);
+  return { ok: copied, status: copied ? "copied" : "failed", note: copied ? `No mail app found. Message copied; email it to ${to}.` : "No mail app found on this device." };
+}
+
+/** Words for the log and the screen. */
+export const outcomeVerb = (o: Outcome, what: "text" | "email" | "call") =>
+  o.status === "sent" ? (what === "text" ? "texted" : "emailed") : o.status === "copied" ? "copied for" : what === "call" ? "called" : "opened a " + what + " to";
 
 const first = (name?: string | null) => (name ? name.trim().split(/\s+/)[0] : "");
 

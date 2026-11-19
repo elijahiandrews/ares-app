@@ -288,9 +288,11 @@ export async function freshSession() {
   const { data } = await supabase.auth.getSession();
   if (!data.session) return;
   const { error } = await supabase.auth.getUser();
-  if (error) {
+  // only an ended session counts; no signal or a slow server never signs anyone out
+  if (error && (error.status === 401 || error.status === 403)) {
     const r = await supabase.auth.refreshSession();
-    if (r.error) await supabase.auth.signOut({ scope: "local" });
+    const ended = r.error && r.error.status != null && r.error.status >= 400 && r.error.status < 500;
+    if (ended) await supabase.auth.signOut({ scope: "local" });
   }
 }
 

@@ -93,10 +93,21 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   const wide = width >= 900;
   const [route, setRoute] = useState<Route>({ tab: "home" });
   const [version, setVersion] = useState(0);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toastMsg) return;
+    const t = setTimeout(() => setToastMsg(null), 6000);
+    return () => clearTimeout(t);
+  }, [toastMsg]);
   const nav: Nav = useMemo(
-    () => ({ route, go: setRoute, profile, setProfile, version, touch: () => setVersion((v) => v + 1), wide }),
+    () => ({ route, go: setRoute, profile, setProfile, version, touch: () => setVersion((v) => v + 1), wide, toast: setToastMsg }),
     [route, profile, setProfile, version, wide],
   );
+  const toast = toastMsg ? (
+    <Pressable onPress={() => setToastMsg(null)} style={{ position: "absolute", left: 16, right: 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, padding: 14 }}>
+      <Text style={{ color: C.ink, fontSize: 14 }}>{toastMsg}</Text>
+    </Pressable>
+  ) : null;
 
   let screen;
   if (route.dealId) screen = <DealScreen key={route.dealId} id={route.dealId} />;
@@ -143,11 +154,13 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
             {TABS.map((t) => tabButton(t, true))}
           </View>
           <View style={{ flex: 1 }}>{content}</View>
+          {toast}
         </View>
       ) : (
         <View style={{ flex: 1 }}>
           {content}
           <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{TABS.map((t) => tabButton(t, false))}</View>
+          {toast}
         </View>
       )}
     </NavContext.Provider>

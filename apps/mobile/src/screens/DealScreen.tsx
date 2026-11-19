@@ -143,6 +143,7 @@ function Section({ title, agent, children }: { title: string; agent?: string; ch
 
 /** The one thing to do next, for the stage the deal is in. */
 function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]; onDeal: (d: DealRow) => void }) {
+  const nav = useNav();
   const [amount, setAmount] = useState("");
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -251,8 +252,9 @@ function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]
             onPress={() =>
               run(async () => {
                 const body = paperwork(deal, "title", title.name);
-                if (title.email) await openEmail(title.email, `New file: ${deal.address}, Detroit`, body);
-                else await openText(title.phone!, body);
+                const o = title.email ? await openEmail(title.email, `New file: ${deal.address}, Detroit`, body) : await openText(title.phone!, body);
+                if (o.note) nav.toast(o.note);
+                if (!o.ok) return;
                 await logEvent(deal.id, { kind: title.email ? "email" : "text", agent: "closer", party: title.name, body: `Paperwork sent to title (${title.name})` });
                 await addFollowup(deal.id, title.name, `Check closing date with ${title.name}`, 3, "closer");
                 return setStage(deal, "at_title", {}, "closer");
@@ -387,19 +389,23 @@ const ROLES: Party["role"][] = ["seller", "buyer", "title", "attorney", "agent",
 
 /** Everyone on the deal. Call, text or email from here (LOGGER records it); send paperwork in one tap (CLOSER). */
 function Parties({ deal, parties, reload }: { deal: DealRow; parties: Party[]; reload: () => void }) {
+  const nav = useNav();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState<{ role: Party["role"]; name: string; phone: string; email: string }>({ role: "seller", name: "", phone: "", email: "" });
   const [err, setErr] = useState<string | null>(null);
 
   const call = async (p: Party) => {
-    await openCall(p.phone!);
+    const o = await openCall(p.phone!);
+    if (o.note) nav.toast(o.note);
+    if (!o.ok || o.status === "copied") return;
     await logEvent(deal.id, { kind: "call", agent: "logger", party: p.name, body: `Called ${p.name} (${p.role})` });
     reload();
   };
   const sendDocs = async (p: Party) => {
     const body = paperwork(deal, p.role, p.name);
-    if (p.email) await openEmail(p.email, `${deal.address}, Detroit: documents`, body);
-    else await openText(p.phone!, body);
+    const o = p.email ? await openEmail(p.email, `${deal.address}, Detroit: documents`, body) : await openText(p.phone!, body);
+    if (o.note) nav.toast(o.note);
+    if (!o.ok) return;
     await logEvent(deal.id, { kind: p.email ? "email" : "text", agent: "closer", party: p.name, body: `Paperwork sent to ${p.name} (${p.role})` });
     reload();
   };
@@ -434,7 +440,9 @@ function Parties({ deal, parties, reload }: { deal: DealRow; parties: Party[]; r
               <Pressable
                 style={[ui.chip, { flex: 1, alignItems: "center" }]}
                 onPress={async () => {
-                  await openText(p.phone!, "");
+                  const o = await openText(p.phone!, "");
+                  if (o.note) nav.toast(o.note);
+                  if (!o.ok || o.status === "copied") return;
                   await logEvent(deal.id, { kind: "text", agent: "logger", party: p.name, body: `Texted ${p.name}` });
                   reload();
                 }}

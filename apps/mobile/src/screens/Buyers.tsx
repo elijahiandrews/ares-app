@@ -4,6 +4,7 @@ import { supabase } from "../supabase";
 import { C, ui } from "../theme";
 import { addFollowup, listNetwork, logEvent, setStage, type DealRow, type NetworkContact } from "../data";
 import { buyerPitch, openEmail, openText } from "../compose";
+import { useNav } from "../nav";
 
 /** Same buyer, however the county or the user typed the name. */
 const key = (name: string) =>
@@ -20,6 +21,7 @@ interface Row {
  * ENVOY: one tap opens your own Messages/Mail with the deal package written in; you hit send. Then a follow-up is set.
  */
 export default function Buyers({ deal, onDeal }: { deal: DealRow; onDeal: (d: DealRow) => void }) {
+  const nav = useNav();
   const [contacts, setContacts] = useState<Record<string, NetworkContact>>({});
   const [adding, setAdding] = useState<string | null>(null);
   const [sent, setSent] = useState<Record<string, boolean>>({});
@@ -51,12 +53,13 @@ export default function Buyers({ deal, onDeal }: { deal: DealRow; onDeal: (d: De
     }
     setNeed(null);
     const body = buyerPitch(deal, c.name);
-    if (channel === "text") await openText(c.phone!, body);
-    else await openEmail(c.email!, `Off-market: ${deal.address}, Detroit`, body);
+    const o = channel === "text" ? await openText(c.phone!, body) : await openEmail(c.email!, `Off-market: ${deal.address}, Detroit`, body);
+    if (o.note) nav.toast(o.note);
+    if (!o.ok) return;
     setSent((s) => ({ ...s, [r.name]: true }));
     // record it, set the follow-up, move the deal along
     await Promise.all([
-      logEvent(deal.id, { kind: channel, agent: "envoy", party: c.name, body: `Deal package ${channel === "text" ? "texted" : "emailed"} to ${c.name}` }),
+      logEvent(deal.id, { kind: channel, agent: "envoy", party: c.name, body: `Deal package ${o.status === "sent" ? (channel === "text" ? "texted" : "emailed") : o.status === "copied" ? "copied to send" : "opened in " + (channel === "text" ? "Messages" : "Mail")} to ${c.name}` }),
       addFollowup(deal.id, c.name, `Follow up with ${c.name} on ${deal.address}`, 2),
       supabase.from("buyer_contacts").update({ last_contacted_at: new Date().toISOString() }).eq("id", c.id),
       supabase.from("audit_log").insert({
@@ -115,7 +118,7 @@ export default function Buyers({ deal, onDeal }: { deal: DealRow; onDeal: (d: De
               </Pressable>
             )}
             {need === r.name && <Text style={ui.error}>Attach the seller-signed contract in Documents first.</Text>}
-            {sent[r.name] && <Text style={[ui.note, { color: C.green }]}>Sent from your phone. Follow-up set for 2 days.</Text>}
+            {sent[r.name] && <Text style={[ui.note, { color: C.green }]}>Ready to send from your phone. Follow-up set for 2 days.</Text>}
           </View>
         );
       })}

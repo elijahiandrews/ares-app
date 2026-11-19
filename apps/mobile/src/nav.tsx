@@ -20,6 +20,8 @@ export interface Nav {
   version: number;
   touch: () => void;
   wide: boolean;
+  /** a short message at the bottom of the screen */
+  toast: (msg: string) => void;
 }
 
 export const NavContext = createContext<Nav | null>(null);
