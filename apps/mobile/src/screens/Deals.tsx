@@ -4,6 +4,7 @@ import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { ago, expectedFee, listDeals, money, STAGES, stageLabel, type DealRow } from "../data";
 import Table, { Cell } from "./web/Table";
+import PipelineBoard from "./web/PipelineBoard";
 
 /** Every deal, filtered by stage. Tap one to work it. */
 export default function Deals() {
@@ -48,6 +49,14 @@ export default function Deals() {
           <Pressable style={[ui.button, { marginTop: 8 }]} onPress={() => nav.go({ tab: "search" })}>
             <Text style={ui.buttonText}>ANALYZE AN ADDRESS</Text>
           </Pressable>
+        </View>
+      )}
+
+      {nav.wide && deals && deals.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <Text style={ui.label}>PIPELINE</Text>
+          <PipelineBoard deals={deals} />
+          <Text style={[ui.label, { marginTop: 10 }]}>ALL DEALS</Text>
         </View>
       )}
 

@@ -1,163 +1,183 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
 import { supabase } from "../../supabase";
-import { AGENTS, C, ui } from "../../theme";
-import { ago, completeFollowup, dueFollowups, expectedFee, listDeals, listLeads, money, shortDate, STAGES, type DealEvent, type DealRow } from "../../data";
-import { stageColor } from "../Deals";
+import { C, ui } from "../../theme";
+import { completeFollowup, dueFollowups, expectedFee, listDeals, listLeads, listNetwork, money, shortDate, type DealEvent, type DealRow } from "../../data";
+import AgentNetwork, { type NetEvent, type NetStats } from "./AgentNetwork";
 
-type Feed = DealEvent & { deals: { address: string } | null };
+type Due = DealEvent & { deals: { address: string } | null };
 
-/** WEB HOME: the command center. Every deal on one board, what's due, and what the agents did. */
+/**
+ * WEB HOME: the command center. The live agent network (the A.R.E.S. film, running on the user's real
+ * deals) up top; what needs a decision today underneath.
+ */
 export default function Command() {
   const nav = useNav();
+  const { width, height } = useWindowDimensions();
   const [deals, setDeals] = useState<DealRow[] | null>(null);
-  const [due, setDue] = useState<Feed[]>([]);
-  const [feed, setFeed] = useState<Feed[]>([]);
-  const [leadCount, setLeadCount] = useState({ off: 0, on: 0 });
+  const [due, setDue] = useState<Due[]>([]);
+  const [events, setEvents] = useState<NetEvent[]>([]);
+  const [stats, setStats] = useState<NetStats>({ zips: nav.profile.markets ?? [], leads: 0, buyers: 0, activeDeals: 0, underContract: 0, asIs: null, fixedUp: null });
+  const [full, setFull] = useState(false);
+  const [boxW, setBoxW] = useState(1100);
+
+  const loadEvents = useCallback(async () => {
+    const { data } = await supabase.from("deal_events").select("id, agent, kind, body, created_at, deals(address)").neq("kind", "followup").order("created_at", { ascending: false }).limit(60);
+    setEvents(
+      ((data ?? []) as unknown as (Omit<NetEvent, "address"> & { deals: { address: string } | null })[]).map((e) => ({
+        id: e.id,
+        agent: e.agent,
+        kind: e.kind,
+        body: e.body,
+        created_at: e.created_at,
+        address: e.deals?.address ?? null,
+      })),
+    );
+  }, []);
 
   const load = useCallback(async () => {
-    const [d, f, l, a] = await Promise.all([
-      listDeals().catch(() => []),
-      dueFollowups().catch(() => []),
-      listLeads().catch(() => []),
-      supabase.from("deal_events").select("*, deals(address)").neq("kind", "followup").order("created_at", { ascending: false }).limit(14),
-    ]);
+    const [d, f, l, n] = await Promise.all([listDeals().catch(() => []), dueFollowups().catch(() => []), listLeads().catch(() => []), listNetwork().catch(() => [])]);
     setDeals(d);
     setDue(f);
-    setLeadCount({ off: l.filter((x) => x.status === "new" && x.market === "off").length, on: l.filter((x) => x.status === "new" && x.market === "on").length });
-    setFeed((a.data ?? []) as Feed[]);
-  }, []);
+    const active = d.filter((x) => x.stage !== "closed" && x.stage !== "dead");
+    const latest = d.find((x) => x.answer);
+    setStats({
+      zips: nav.profile.markets ?? [],
+      leads: l.length,
+      buyers: n.length,
+      activeDeals: active.length,
+      underContract: active.filter((x) => ["under_contract", "marketing", "assigned", "at_title"].includes(x.stage)).length,
+      asIs: latest?.answer?.valuation.asIsMedian ?? null,
+      fixedUp: latest?.arv_low ?? null,
+    });
+    loadEvents();
+  }, [loadEvents, nav.profile.markets]);
+
   useEffect(() => {
     load();
   }, [load, nav.version]);
 
-  if (!deals) return <ActivityIndicator color={C.gold} style={{ marginTop: 60 }} />;
+  // agents light up the moment they act, from any device
+  useEffect(() => {
+    const ch = supabase
+      .channel(`events-${nav.profile.id}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "deal_events", filter: `user_id=eq.${nav.profile.id}` }, () => loadEvents())
+      .subscribe();
+    const poll = setInterval(loadEvents, 60000);
+    return () => {
+      supabase.removeChannel(ch);
+      clearInterval(poll);
+    };
+  }, [loadEvents, nav.profile.id]);
 
-  const active = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead");
+  const active = (deals ?? []).filter((d) => d.stage !== "closed" && d.stage !== "dead");
   const contracted = active.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage));
-  const closedThisMonth = deals.filter((d) => d.stage === "closed" && d.closed_at && new Date(d.closed_at).getMonth() === new Date().getMonth());
-  const kpis = [
-    { label: "Active deals", value: String(active.length) },
-    { label: "Under contract", value: String(contracted.length) },
-    { label: "Fees in pipeline", value: money(contracted.reduce((a, d) => a + (expectedFee(d) ?? 0), 0)) },
-    { label: "Closed this month", value: money(closedThisMonth.reduce((a, d) => a + (expectedFee(d) ?? 0), 0)) },
-    { label: "Follow-ups due", value: String(due.length), hot: due.length > 0 },
-  ];
+  const month = new Date().getMonth();
+  const closedFees = (deals ?? []).filter((d) => d.stage === "closed" && d.closed_at && new Date(d.closed_at).getMonth() === month).reduce((a, d) => a + (expectedFee(d) ?? 0), 0);
+  const heroH = Math.round(Math.min(boxW * 0.5625, height * 0.72));
 
   return (
     <View style={{ gap: 18 }}>
-      <View style={{ flexDirection: "row", gap: 12 }}>
-        {kpis.map((k) => (
-          <View key={k.label} style={[ui.card, { flex: 1, paddingVertical: 14 }]}>
-            <Text style={[ui.label, { fontSize: 10 }]}>{k.label.toUpperCase()}</Text>
-            <Text style={{ color: k.hot ? C.red : C.hot, fontSize: 26, fontWeight: "800" }}>{k.value}</Text>
-          </View>
-        ))}
+      <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
+        <AgentNetwork events={events} stats={stats} height={heroH} />
+        <Pressable
+          onPress={() => setFull(true)}
+          style={{ position: "absolute", right: 12, bottom: 12, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(11,9,7,0.75)", borderColor: C.gold, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 }}
+          accessibilityRole="button"
+        >
+          <Feather name="maximize-2" size={13} color={C.gold} />
+          <Text style={{ color: C.gold, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }}>FULL SCREEN</Text>
+        </Pressable>
       </View>
 
-      <View style={{ gap: 18 }}>
-        {/* pipeline board */}
-        <View style={{ gap: 10 }}>
-          <View style={ui.between}>
-            <Text style={ui.h2}>Pipeline</Text>
-            <Pressable onPress={() => nav.go({ tab: "deals" })}>
-              <Text style={{ color: C.gold, fontWeight: "700" }}>All deals as a table →</Text>
+      {deals === null ? (
+        <ActivityIndicator color={C.gold} />
+      ) : (
+        <View style={{ flexDirection: "row", gap: 18, alignItems: "flex-start" }}>
+          <View style={{ flex: 1.4, gap: 14 }}>
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <Kpi label="Under contract" value={String(contracted.length)} onPress={() => nav.go({ tab: "deals" })} />
+              <Kpi label="Fees in pipeline" value={money(contracted.reduce((a, d) => a + (expectedFee(d) ?? 0), 0))} />
+              <Kpi label="Closed this month" value={money(closedFees)} />
+            </View>
+            <View style={ui.card}>
+              <View style={ui.between}>
+                <Text style={ui.label}>DUE TODAY</Text>
+                <Text style={ui.agent}>ENVOY</Text>
+              </View>
+              {due.length === 0 && <Text style={ui.note}>Nothing due. Follow-ups land here when you send deals to buyers.</Text>}
+              {due.map((f) => (
+                <View key={f.id} style={[ui.between, ui.divider]}>
+                  <Pressable style={{ flex: 1 }} onPress={() => nav.go({ tab: "deals", dealId: f.deal_id })}>
+                    <Text style={{ color: C.ink, fontWeight: "600" }}>{f.body}</Text>
+                    <Text style={[ui.note, { fontSize: 12 }]}>
+                      {f.deals?.address} · due {shortDate(f.due_at!)}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[ui.ghost, ui.small]}
+                    onPress={async () => {
+                      await completeFollowup(f.id);
+                      load();
+                    }}
+                  >
+                    <Text style={ui.ghostText}>DONE</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          </View>
+          <View style={{ flex: 1, gap: 14 }}>
+            <Pressable style={ui.card} onPress={() => nav.go({ tab: "deals" })}>
+              <View style={ui.between}>
+                <Text style={ui.label}>PIPELINE</Text>
+                <Text style={ui.agent}>CLOSER</Text>
+              </View>
+              <Text style={ui.body}>
+                {active.length} active deal{active.length === 1 ? "" : "s"} · {contracted.length} under contract
+              </Text>
+              <Text style={[ui.note, { color: C.gold }]}>Open the pipeline board →</Text>
+            </Pressable>
+            <Pressable style={ui.card} onPress={() => nav.go({ tab: "leads" })}>
+              <View style={ui.between}>
+                <Text style={ui.label}>LEADS</Text>
+                <Text style={ui.agent}>SCOUT</Text>
+              </View>
+              <Text style={ui.body}>
+                {stats.leads} leads in {(nav.profile.markets ?? []).join(", ")}
+              </Text>
+              <Text style={[ui.note, { color: C.gold }]}>Open Leads →</Text>
             </Pressable>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 10, paddingBottom: 8, minWidth: "100%" }}>
-            {STAGES.map((s) => {
-              const col = deals.filter((d) => d.stage === s.key);
-              return (
-                <View key={s.key} style={{ flex: 1, minWidth: 150, gap: 8 }}>
-                  <View style={[ui.between, { borderBottomColor: stageColor(s.key), borderBottomWidth: 2, paddingBottom: 6 }]}>
-                    <Text style={{ color: C.ink, fontWeight: "800", fontSize: 12, letterSpacing: 1 }}>{s.label.toUpperCase()}</Text>
-                    <Text style={{ color: C.muted, fontWeight: "800" }}>{col.length}</Text>
-                  </View>
-                  {col.length === 0 && <Text style={[ui.note, { fontSize: 12 }]}>—</Text>}
-                  {col.slice(0, 8).map((d) => (
-                    <Pressable
-                      key={d.id}
-                      onPress={() => nav.go({ tab: "deals", dealId: d.id })}
-                      style={(st) => [ui.card, { padding: 12, gap: 3 }, (st as { hovered?: boolean }).hovered && { borderColor: C.gold }]}
-                    >
-                      <Text style={{ color: C.ink, fontWeight: "800" }} numberOfLines={1}>
-                        {d.address}
-                      </Text>
-                      <Text style={[ui.note, { fontSize: 12 }]}>
-                        {money(d.arv_low)}–{money(d.arv_high)}
-                      </Text>
-                      {expectedFee(d) != null && <Text style={{ color: C.green, fontSize: 12, fontWeight: "700" }}>fee {money(expectedFee(d))}</Text>}
-                      {d.next_step && (
-                        <Text style={{ color: C.gold, fontSize: 11 }} numberOfLines={2}>
-                          {d.next_step}
-                        </Text>
-                      )}
-                    </Pressable>
-                  ))}
-                  {col.length > 8 && <Text style={ui.note}>+{col.length - 8} more</Text>}
-                </View>
-              );
-            })}
-          </ScrollView>
-
         </View>
+      )}
 
-        <View style={{ flexDirection: "row", gap: 18, alignItems: "flex-start" }}>
-          <Pressable style={[ui.card, { flex: 1 }]} onPress={() => nav.go({ tab: "leads" })}>
-            <View style={ui.between}>
-              <Text style={ui.label}>NEW LEADS</Text>
-              <Text style={ui.agent}>SCOUT</Text>
-            </View>
-            <Text style={ui.body}>
-              {leadCount.off} off-market · {leadCount.on} land bank listings in {nav.profile.markets.join(", ")}
-            </Text>
-            <Text style={[ui.note, { color: C.gold }]}>Open Leads →</Text>
-          </Pressable>
-
-          <View style={[ui.card, { flex: 1.3 }]}>
-            <View style={ui.between}>
-              <Text style={ui.label}>DUE TODAY</Text>
-              <Text style={ui.agent}>ENVOY</Text>
-            </View>
-            {due.length === 0 && <Text style={ui.note}>Nothing due.</Text>}
-            {due.map((f) => (
-              <View key={f.id} style={[ui.between, ui.divider]}>
-                <Pressable style={{ flex: 1 }} onPress={() => nav.go({ tab: "deals", dealId: f.deal_id })}>
-                  <Text style={{ color: C.ink, fontWeight: "600" }}>{f.body}</Text>
-                  <Text style={[ui.note, { fontSize: 12 }]}>
-                    {f.deals?.address} · due {shortDate(f.due_at!)}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={[ui.ghost, ui.small]}
-                  onPress={async () => {
-                    await completeFollowup(f.id);
-                    load();
-                  }}
-                >
-                  <Text style={ui.ghostText}>DONE</Text>
-                </Pressable>
-              </View>
-            ))}
+      {full && (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setFull(false)}>
+          <View style={{ flex: 1, backgroundColor: "#000", justifyContent: "center" }}>
+            <AgentNetwork events={events} stats={stats} height={Math.min(height, Math.round(width * 0.5625))} />
+            <Pressable
+              onPress={() => setFull(false)}
+              style={{ position: "absolute", top: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(11,9,7,0.8)", borderColor: C.gold, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 }}
+              accessibilityRole="button"
+            >
+              <Feather name="minimize-2" size={14} color={C.gold} />
+              <Text style={{ color: C.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1.5 }}>EXIT</Text>
+            </Pressable>
           </View>
-
-          <View style={[ui.card, { flex: 1.6 }]}>
-            <Text style={ui.label}>AGENT ACTIVITY</Text>
-            {feed.length === 0 && <Text style={ui.note}>Every move on your deals shows up here.</Text>}
-            {feed.map((e) => (
-              <Pressable key={e.id} style={ui.divider} onPress={() => nav.go({ tab: "deals", dealId: e.deal_id })}>
-                <View style={ui.between}>
-                  <Text style={ui.agent}>{AGENTS[e.agent ?? ""] ?? "YOU"}</Text>
-                  <Text style={[ui.note, { fontSize: 11 }]}>{ago(e.created_at)}</Text>
-                </View>
-                <Text style={{ color: C.ink, fontSize: 13 }}>{e.body}</Text>
-                <Text style={[ui.note, { fontSize: 11 }]}>{e.deals?.address}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </View>
+        </Modal>
+      )}
     </View>
+  );
+}
+
+function Kpi({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) {
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} style={[ui.card, { flex: 1, paddingVertical: 14 }]}>
+      <Text style={[ui.label, { fontSize: 10 }]}>{label.toUpperCase()}</Text>
+      <Text style={{ color: C.hot, fontSize: 24, fontWeight: "800" }}>{value}</Text>
+    </Pressable>
   );
 }
