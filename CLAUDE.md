@@ -22,3 +22,8 @@ For real estate investors and wholesalers. Detroit first (free county data), mor
 - `npm test` — engine tests (vitest).
 - `npm run typecheck`
 - App: `cd apps/mobile && npx expo start`. Use `npx expo install <pkg>` for app dependencies.
+
+## Supabase
+- Project: `ares-app`, ref `hnonwatsxxmhwypbjtzt`, region us-east-2 (Ohio). Created 2026-11-18.
+- `supabase/migrations/0001_init.sql` is applied there (7 tables, row-level security on all).
+- The older project named `ARES` (ref `yfqcmosdmurewxvstgso`) was paused over 400 days and can't be restored; don't use it.
