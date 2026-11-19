@@ -1,10 +1,15 @@
 name: Phone preview
 # Publishes the app to Expo on every push so it opens on your phone in Expo Go.
-# Needs the EXPO_TOKEN repository secret (GitHub > Settings > Secrets and variables > Actions).
+# Only needs the EXPO_TOKEN repository secret (GitHub > Settings > Secrets and variables > Actions).
+# The first run creates (or links) the "ares" project in the token's Expo account by itself
+# and saves the project ID back to app.json, so nobody has to copy it by hand.
 on:
   push:
     branches: [main, foundations]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   update:
@@ -17,14 +22,28 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: npm ci
+      - run: npm test
       - uses: expo/expo-github-action@v8
         if: env.EXPO_TOKEN != ''
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
-      - run: npm ci
-      - run: npm test
+      - name: Link the Expo project (first run creates it)
+        if: env.EXPO_TOKEN != ''
+        working-directory: apps/mobile
+        run: eas init --non-interactive --force
+      - name: Save the project ID to the repo
+        if: env.EXPO_TOKEN != ''
+        run: |
+          if ! git diff --quiet -- apps/mobile/app.json; then
+            git config user.name "ares-bot"
+            git config user.email "ares-bot@users.noreply.github.com"
+            git add apps/mobile/app.json
+            git commit -m "Link Expo project [skip ci]"
+            git push
+          fi
       - name: Publish preview
         if: env.EXPO_TOKEN != ''
         working-directory: apps/mobile
-        run: npx eas-cli update --branch preview --message "${{ github.event.head_commit.message || 'manual preview' }}" --non-interactive
+        run: eas update --branch preview --message "${{ github.event.head_commit.message || 'manual preview' }}" --non-interactive
