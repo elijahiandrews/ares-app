@@ -245,6 +245,52 @@ var CORS = {
 };
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 var DEFAULT_BOX = { strategy: "wholesale", buyerPercentOfArv: 0.7, minFee: 1e4 };
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+async function callerBox(req) {
+  const auth = req.headers.get("Authorization") ?? "";
+  const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
+  if (!auth || !url || !anon) return { userId: null, box: DEFAULT_BOX };
+  try {
+    const u = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon } });
+    if (!u.ok) return { userId: null, box: DEFAULT_BOX };
+    const userId = (await u.json()).id ?? null;
+    if (!userId) return { userId: null, box: DEFAULT_BOX };
+    const r = await fetch(
+      `${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,buyer_percent_of_arv,min_fee,price_min,price_max`,
+      { headers: { Authorization: auth, apikey: anon } }
+    );
+    const p = r.ok ? (await r.json())[0] : void 0;
+    if (!p?.strategy) return { userId, box: DEFAULT_BOX };
+    return {
+      userId,
+      box: {
+        strategy: p.strategy,
+        buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
+        minFee: p.min_fee ?? 0,
+        priceMin: p.price_min ?? void 0,
+        priceMax: p.price_max ?? void 0
+      }
+    };
+  } catch {
+    return { userId: null, box: DEFAULT_BOX };
+  }
+}
+async function saveSearch(req, row) {
+  const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
+  try {
+    await fetch(`${url}/rest/v1/searches`, {
+      method: "POST",
+      headers: {
+        Authorization: req.headers.get("Authorization") ?? "",
+        apikey: anon,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal"
+      },
+      body: JSON.stringify(row)
+    });
+  } catch {
+  }
+}
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
@@ -263,12 +309,23 @@ async function handle(req) {
     if (!parcel.sqft) {
       return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
     }
-    const sales = await fetchDetroitSales(parcel.zip);
+    const [{ userId, box }, sales] = await Promise.all([callerBox(req), fetchDetroitSales(parcel.zip)]);
     const result = answer(
       { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? void 0 },
       sales,
-      DEFAULT_BOX
+      box
     );
+    if (userId) {
+      await saveSearch(req, {
+        user_id: userId,
+        address: parcel.address,
+        zip: parcel.zip,
+        low_arv: result.valuation.lowArv,
+        high_arv: result.valuation.highArv,
+        max_offer: result.offer.maxOffer,
+        answer: result
+      });
+    }
     return json({ ...result, source: "City of Detroit Office of the Assessor, property sales, last 12 months", parcelId: parcel.parcelId });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -281,4 +338,4 @@ async function handle(req) {
 }
 
 // supabase/functions/lookup/entry.ts
-Deno.serve(handle);
+globalThis.Deno.serve(handle);

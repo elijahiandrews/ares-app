@@ -1,33 +1,28 @@
 import type { DealAnswer } from "@ares/engine";
+import { supabase } from "./supabase";
 
 /**
  * The three answers come from the A.R.E.S. `lookup` function in Supabase,
- * which reads live City of Detroit county sales (packages/engine/src/sources/detroit.ts).
- * The URL and the anon key are public by design; row-level security protects user data.
+ * which reads live City of Detroit county sales and the signed-in user's buy box.
  */
-const SUPABASE_URL = "https://hnonwatsxxmhwypbjtzt.supabase.co";
-const SUPABASE_ANON_KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc";
-
 export type LiveAnswer = DealAnswer & { source?: string; parcelId?: string };
 
 export async function lookup(address: string): Promise<LiveAnswer> {
   if (!address.trim()) throw new Error("Type an address first.");
-  let res: Response;
-  try {
-    res = await fetch(`${SUPABASE_URL}/functions/v1/lookup`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        apikey: SUPABASE_ANON_KEY,
-      },
-      body: JSON.stringify({ address }),
-    });
-  } catch {
-    throw new Error("No connection. Check your signal and try again.");
+  const { data, error } = await supabase.functions.invoke<LiveAnswer & { error?: string }>("lookup", {
+    body: { address },
+  });
+  if (error) {
+    // the function returns { error } with a readable message on 4xx/5xx
+    let msg = "Lookup failed. Try again.";
+    try {
+      const body = await (error as { context?: Response }).context?.json();
+      if (body?.error) msg = body.error;
+    } catch {
+      if (/fetch|network/i.test(String(error.message))) msg = "No connection. Check your signal and try again.";
+    }
+    throw new Error(msg);
   }
-  const body = (await res.json().catch(() => ({}))) as LiveAnswer & { error?: string };
-  if (!res.ok || body.error) throw new Error(body.error ?? `Lookup failed (${res.status}). Try again.`);
-  return body;
+  if (!data || data.error) throw new Error(data?.error ?? "Lookup failed. Try again.");
+  return data;
 }
