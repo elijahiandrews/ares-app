@@ -24,13 +24,13 @@ async function callerBox(req: Request): Promise<{ userId: string | null; box: Bu
   const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
   if (!auth || !url || !anon) return { userId: null, box: DEFAULT_BOX };
   try {
-    const u = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon } });
+    const u = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5000) });
     if (!u.ok) return { userId: null, box: DEFAULT_BOX };
     const userId = ((await u.json()) as { id?: string }).id ?? null;
     if (!userId) return { userId: null, box: DEFAULT_BOX };
     const r = await fetch(
       `${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,buyer_percent_of_arv,min_fee,price_min,price_max`,
-      { headers: { Authorization: auth, apikey: anon } },
+      { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5000) },
     );
     const p = r.ok ? ((await r.json()) as { strategy: BuyBox["strategy"] | null; buyer_percent_of_arv: number; min_fee: number; price_min: number | null; price_max: number | null }[])[0] : undefined;
     if (!p?.strategy) return { userId, box: DEFAULT_BOX };
@@ -62,6 +62,7 @@ async function saveSearch(req: Request, row: Record<string, unknown>) {
         Prefer: "return=minimal",
       },
       body: JSON.stringify(row),
+      signal: AbortSignal.timeout(5000),
     });
   } catch {
     // history is best-effort; never fail the lookup over it

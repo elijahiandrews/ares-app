@@ -160,7 +160,7 @@ async function getJson<T>(url: string, fetchImpl: typeof fetch, tries = 2): Prom
   let last: unknown;
   for (let i = 0; i < tries; i++) {
     try {
-      const res = await fetchImpl(url);
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(15000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = (await res.json()) as T & { error?: unknown };
       if (body && (body as { error?: unknown }).error) throw new Error("service error");
@@ -191,7 +191,8 @@ export async function fetchDetroitSales(
   const ids = [...new Set(rows.map((r) => r.parcel_id))];
   const floorArea: Record<string, number> = {};
   for (let i = 0; i < ids.length; i += 100) {
-    const r = await fetchImpl(floorAreaQueryUrl(ids.slice(i, i + 100)));
+    const r = await fetchImpl(floorAreaQueryUrl(ids.slice(i, i + 100)), { signal: AbortSignal.timeout(15000) }).catch(() => null);
+    if (!r) continue;
     if (!r.ok) continue; // missing sizes only drop those sales from valuation
     const b = (await r.json()) as { features?: { attributes: { parcel_id: string; total_floor_area: number } }[] };
     for (const f of b.features ?? []) {

@@ -203,7 +203,7 @@ async function getJson(url, fetchImpl, tries = 2) {
   let last;
   for (let i = 0; i < tries; i++) {
     try {
-      const res = await fetchImpl(url);
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(15e3) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = await res.json();
       if (body && body.error) throw new Error("service error");
@@ -227,7 +227,8 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   const ids = [...new Set(rows.map((r) => r.parcel_id))];
   const floorArea = {};
   for (let i = 0; i < ids.length; i += 100) {
-    const r = await fetchImpl(floorAreaQueryUrl(ids.slice(i, i + 100)));
+    const r = await fetchImpl(floorAreaQueryUrl(ids.slice(i, i + 100)), { signal: AbortSignal.timeout(15e3) }).catch(() => null);
+    if (!r) continue;
     if (!r.ok) continue;
     const b = await r.json();
     for (const f of b.features ?? []) {
@@ -251,13 +252,13 @@ async function callerBox(req) {
   const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
   if (!auth || !url || !anon) return { userId: null, box: DEFAULT_BOX };
   try {
-    const u = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon } });
+    const u = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5e3) });
     if (!u.ok) return { userId: null, box: DEFAULT_BOX };
     const userId = (await u.json()).id ?? null;
     if (!userId) return { userId: null, box: DEFAULT_BOX };
     const r = await fetch(
       `${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,buyer_percent_of_arv,min_fee,price_min,price_max`,
-      { headers: { Authorization: auth, apikey: anon } }
+      { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5e3) }
     );
     const p = r.ok ? (await r.json())[0] : void 0;
     if (!p?.strategy) return { userId, box: DEFAULT_BOX };
@@ -286,7 +287,8 @@ async function saveSearch(req, row) {
         "Content-Type": "application/json",
         Prefer: "return=minimal"
       },
-      body: JSON.stringify(row)
+      body: JSON.stringify(row),
+      signal: AbortSignal.timeout(5e3)
     });
   } catch {
   }
