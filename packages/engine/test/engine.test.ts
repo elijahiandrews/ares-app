@@ -126,3 +126,13 @@ describe("price-tier classification (live 48202 lesson)", () => {
     expect(ranked).toContain("GDL INVESTMENTS LTD"); // companies always count
   });
 });
+
+import { centerOf } from "../src/sources/detroit";
+describe("map pin", () => {
+  it("centers a lot outline", () => {
+    const c = centerOf({ rings: [[[-83.06, 42.36], [-83.04, 42.36], [-83.04, 42.38], [-83.06, 42.38]]] });
+    expect(c?.lat).toBeCloseTo(42.37);
+    expect(c?.lng).toBeCloseTo(-83.05);
+  });
+  it("returns null without geometry", () => expect(centerOf(undefined)).toBeNull());
+});

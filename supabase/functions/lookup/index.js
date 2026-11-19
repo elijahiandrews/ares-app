@@ -175,25 +175,36 @@ function parcelQueryUrl(normalized, exact = true) {
   const p = new URLSearchParams({
     where: exact ? `address='${safe}'` : `address LIKE '${safe}%'`,
     outFields: "parcel_id,address,zip_code,total_floor_area,year_built,taxpayer_1",
-    returnGeometry: "false",
+    returnGeometry: "true",
+    outSR: "4326",
     resultRecordCount: "5",
     f: "json"
   });
   return `${DETROIT.parcels}?${p}`;
+}
+function centerOf(geometry) {
+  if (geometry?.x != null && geometry?.y != null) return { lat: geometry.y, lng: geometry.x };
+  const pts = geometry?.rings?.[0];
+  if (!pts?.length) return null;
+  const lng = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+  const lat = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
 }
 async function findDetroitParcel(input, fetchImpl = fetch) {
   const norm = normalizeAddress(input);
   if (!/^\d+\s+\S/.test(norm)) return null;
   for (const exact of [true, false]) {
     const body = await getJson(parcelQueryUrl(norm, exact), fetchImpl);
-    const hit = body.features?.[0]?.attributes;
+    const feature = body.features?.[0];
+    const hit = feature?.attributes;
     if (hit) {
       return {
         parcelId: hit.parcel_id,
         address: hit.address,
         zip: String(hit.zip_code ?? ""),
         sqft: hit.total_floor_area > 0 ? hit.total_floor_area : null,
-        yearBuilt: hit.year_built > 0 ? hit.year_built : null
+        yearBuilt: hit.year_built > 0 ? hit.year_built : null,
+        location: centerOf(feature?.geometry)
       };
     }
   }
@@ -328,7 +339,7 @@ async function handle(req) {
         answer: result
       });
     }
-    return json({ ...result, source: "City of Detroit Office of the Assessor, property sales, last 12 months", parcelId: parcel.parcelId });
+    return json({ ...result, source: "City of Detroit Office of the Assessor, property sales, last 12 months", parcelId: parcel.parcelId, location: parcel.location });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/No renovated county sales/.test(msg)) {

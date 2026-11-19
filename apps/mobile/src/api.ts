@@ -5,7 +5,7 @@ import { supabase } from "./supabase";
  * The three answers come from the A.R.E.S. `lookup` function in Supabase,
  * which reads live City of Detroit county sales and the signed-in user's buy box.
  */
-export type LiveAnswer = DealAnswer & { source?: string; parcelId?: string };
+export type LiveAnswer = DealAnswer & { source?: string; parcelId?: string; location?: { lat: number; lng: number } | null };
 
 export async function lookup(address: string): Promise<LiveAnswer> {
   if (!address.trim()) throw new Error("Type an address first.");

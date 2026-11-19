@@ -106,7 +106,7 @@ export async function handle(req: Request): Promise<Response> {
         answer: result,
       });
     }
-    return json({ ...result, source: "City of Detroit Office of the Assessor, property sales, last 12 months", parcelId: parcel.parcelId });
+    return json({ ...result, source: "City of Detroit Office of the Assessor, property sales, last 12 months", parcelId: parcel.parcelId, location: parcel.location });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/No renovated county sales/.test(msg)) {

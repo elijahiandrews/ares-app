@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { lookup, type LiveAnswer } from "../api";
 import { supabase, type Profile } from "../supabase";
@@ -6,6 +6,7 @@ import { C, money as $, ui } from "../theme";
 import Buyers from "./Buyers";
 import DealPackage from "./DealPackage";
 import { getDeal, type Deal } from "../deal";
+import MapScan from "./MapScan";
 
 /** The napkin: one address in, three answers out. */
 export default function Search({ profile }: { profile: Profile }) {
@@ -15,21 +16,35 @@ export default function Search({ profile }: { profile: Profile }) {
   const [result, setResult] = useState<LiveAnswer | null>(null);
   const [pulledAt, setPulledAt] = useState<Date | null>(null);
   const [deal, setDeal] = useState<Deal | null>(null);
+  // map: undefined = still searching, null = found but no map pin, else the lot
+  const [scanning, setScanning] = useState(false);
+  const [target, setTarget] = useState<{ lat: number; lng: number } | null | undefined>(undefined);
+  const pending = useRef<LiveAnswer | null>(null);
 
   async function run() {
+    if (busy || !address.trim()) return;
     setBusy(true);
     setError(null);
+    setResult(null);
+    setTarget(undefined);
+    setScanning(true);
     try {
       const r = await lookup(address);
-      setResult(r);
+      pending.current = r;
       setPulledAt(new Date());
       setDeal(await getDeal(r.subject.address).catch(() => null));
+      setTarget(r.location ?? null); // map locks on, then onLocked shows the answer
     } catch (e) {
-      setResult(null);
-      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
-    } finally {
+      setScanning(false);
       setBusy(false);
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
     }
+  }
+
+  function onLocked() {
+    setScanning(false);
+    setBusy(false);
+    setResult(pending.current);
   }
 
   const first = (profile.full_name ?? "").split(" ")[0];
@@ -68,8 +83,14 @@ export default function Search({ profile }: { profile: Profile }) {
 
       {error && <Text style={ui.error}>{error}</Text>}
 
+      {scanning && <MapScan target={target} address={pending.current?.subject.address} onLocked={onLocked} />}
+
       {result && (
         <View style={{ gap: 12 }}>
+          <View style={s.found}>
+            <Text style={s.foundTitle}>PROPERTY FOUND SIR</Text>
+            <Text style={s.foundAddr}>{result.subject.address}, Detroit {result.subject.zip}</Text>
+          </View>
           {pulledAt && (
             <Text style={[ui.note, { color: C.green }]}>
               Pulled live from county records at {pulledAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
@@ -125,6 +146,9 @@ const s = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.green },
   searchRow: { flexDirection: "row", gap: 8, marginTop: 6 },
   go: { backgroundColor: C.gold, paddingHorizontal: 20, justifyContent: "center" },
+  found: { borderColor: C.gold, borderWidth: 1, backgroundColor: C.card, padding: 18, gap: 4, alignItems: "center" },
+  foundTitle: { color: C.hot, fontSize: 22, fontWeight: "900", letterSpacing: 4 },
+  foundAddr: { color: C.ink, fontSize: 14, letterSpacing: 2 },
   big: { color: C.hot, fontSize: 28, fontWeight: "800" },
   comp: { color: C.ink, fontSize: 12, opacity: 0.8 },
 });
