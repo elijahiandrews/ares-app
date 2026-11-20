@@ -1,3 +1,4 @@
+import { cityLine, niceDate } from "../format";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { lookup, type LiveAnswer } from "../api";
@@ -89,7 +90,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
       <View style={s.searchRow}>
         <TextInput
           style={[ui.input, { flex: 1 }]}
-          placeholder="303 Marston, Detroit"
+          placeholder="Street address, e.g. 123 Main St"
           placeholderTextColor={C.muted}
           value={address}
           onChangeText={setAddress}
@@ -131,7 +132,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
           <View style={s.found}>
             <Text style={s.foundTitle}>PROPERTY FOUND</Text>
             <Text style={s.foundAddr}>
-              {result.subject.address}, Detroit {result.subject.zip}
+              {result.subject.address}, {cityLine(result.subject.zip)}
             </Text>
           </View>
           {pulledAt && (
@@ -156,7 +157,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
               </Text>
               {result.valuation.renovatedComps.slice(0, 4).map((c) => (
                 <Text key={c.address + c.saleDate} style={s.comp}>
-                  {c.address} · {$(c.price)} · sold {c.saleDate}
+                  {c.address} · {$(c.price)} · sold {niceDate(c.saleDate)}
                 </Text>
               ))}
               <Text style={ui.note}>Sales reach county records a few weeks after closing.</Text>

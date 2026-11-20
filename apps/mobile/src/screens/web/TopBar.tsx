@@ -33,7 +33,7 @@ export default function TopBar() {
           value={q}
           onChangeText={setQ}
           onSubmitEditing={go}
-          placeholder="Analyze an address (e.g. 303 Marston)"
+          placeholder="Analyze a Detroit address"
           placeholderTextColor={C.muted}
           style={{ flex: 1, color: C.ink, fontSize: 15, paddingVertical: 11, paddingHorizontal: 10 }}
           accessibilityLabel="Analyze an address"

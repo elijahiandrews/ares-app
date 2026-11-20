@@ -1,3 +1,4 @@
+import { cityLine, dollars, niceDate, nicePhone } from "../format";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -82,7 +83,7 @@ export default function DealScreen({ id }: { id: string }) {
         <Text style={[ui.chipText, { color: stageColor(deal.stage) }]}>{stageLabel(deal.stage).toUpperCase()}</Text>
         <Text style={[ui.h1, { fontSize: 26 }]}>{deal.address}</Text>
         <Text style={ui.note}>
-          Detroit {deal.zip} · {deal.sqft?.toLocaleString("en-US")} sq ft{deal.year_built ? ` · built ${deal.year_built}` : ""}
+          {cityLine(deal.zip)}{deal.sqft ? ` · ${deal.sqft.toLocaleString("en-US")} sq ft` : ""}{deal.year_built ? ` · built ${deal.year_built}` : ""}
         </Text>
       </View>
 
@@ -256,7 +257,7 @@ function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]
     case "analyzing":
       return box("MAKE THE SELLER AN OFFER", `Up to ${money(deal.max_offer)} keeps your numbers. What did you offer?`, (
         <>
-          {Amount({ placeholder: `Offer, e.g. ${deal.max_offer ?? ""}` })}
+          {Amount({ placeholder: deal.max_offer ? `Offer, e.g. ${dollars(deal.max_offer)}` : "Offer" })}
           <Btn
             text="I MADE THIS OFFER"
             onPress={() =>
@@ -274,7 +275,7 @@ function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]
     case "offer_sent":
       return box("GET IT SIGNED", "When the seller signs, enter the contract price and attach the signed agreement under Documents.", (
         <>
-          {Amount({ placeholder: `Contract price, e.g. ${deal.offer_price ?? ""}` })}
+          {Amount({ placeholder: deal.offer_price ? `Contract price, e.g. ${dollars(deal.offer_price)}` : "Contract price" })}
           <Btn
             text="SELLER SIGNED"
             onPress={() =>
@@ -296,7 +297,7 @@ function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]
       return box("ASSIGN A BUYER", "Who's taking it, and at what price?", (
         <>
           <TextInput style={ui.input} placeholder="Buyer name" placeholderTextColor={C.muted} value={name} onChangeText={setName} />
-          {Amount({ placeholder: `Buyer price, e.g. ${deal.buyer_price ?? ""}` })}
+          {Amount({ placeholder: deal.buyer_price ? `Buyer price, e.g. ${dollars(deal.buyer_price)}` : "Buyer price" })}
           <Btn
             text="ASSIGN"
             onPress={() =>
@@ -364,7 +365,7 @@ function Numbers({ deal, fee, onDeal }: { deal: DealRow; fee: number | null; onD
       <Text style={ui.note}>Fixed-up value from {a?.valuation.renovatedComps.length ?? 0} renovated county sales in {deal.zip}, last 12 months:</Text>
       {(a?.valuation.renovatedComps ?? []).slice(0, 4).map((c) => (
         <Text key={c.address + c.saleDate} style={{ color: C.ink, fontSize: 12, opacity: 0.85 }}>
-          {c.address} · {money(c.price)} · {c.sqft?.toLocaleString("en-US")} sq ft · sold {c.saleDate}
+          {c.address} · {money(c.price)}{c.sqft ? ` · ${c.sqft.toLocaleString("en-US")} sq ft` : ""} · sold {niceDate(c.saleDate)}
         </Text>
       ))}
       <View style={ui.divider}>
@@ -503,7 +504,7 @@ function Parties({ deal, parties, reload }: { deal: DealRow; parties: Party[]; r
           <View style={ui.between}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: C.ink, fontWeight: "700" }}>{p.name}</Text>
-              <Text style={ui.note}>{p.role.toUpperCase()}{p.phone ? ` · ${p.phone}` : ""}{p.email ? ` · ${p.email}` : ""}</Text>
+              <Text style={ui.note}>{p.role.toUpperCase()}{p.phone ? ` · ${nicePhone(p.phone)}` : ""}{p.email ? ` · ${p.email}` : ""}</Text>
             </View>
             <Pressable
               onPress={async () => {

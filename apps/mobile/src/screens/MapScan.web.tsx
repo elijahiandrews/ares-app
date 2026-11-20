@@ -132,11 +132,13 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
+  const [boxW, setBoxW] = useState(800);
+  const narrow = boxW < 600;
   const y = sweep.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   const corner = { position: "absolute" as const, width: 28, height: 28, borderColor: locked ? "#9FE0B4" : "#F5F3EC" };
 
   return (
-    <Animated.View style={{ opacity: fade, height: 520, borderColor: locked ? C.gold : C.line, borderWidth: 1, borderRadius: 8, overflow: "hidden", backgroundColor: C.sunk }}>
+    <Animated.View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} style={{ opacity: fade, height: narrow ? 400 : 520, borderColor: locked ? C.gold : C.line, borderWidth: 1, borderRadius: 8, overflow: "hidden", backgroundColor: C.sunk }}>
       <View ref={host as never} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       {/* everything over the map ignores the mouse, so the map can't be moved */}
       <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 500 }}>
@@ -161,15 +163,15 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
         </View>
 
         {/* HUD */}
-        <View style={{ position: "absolute", top: 18, left: 22, gap: 4, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
+        <View style={{ position: "absolute", top: 18, left: 22, right: narrow ? 22 : undefined, gap: 4, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
           <Text style={{ color: locked ? C.green : C.red, fontSize: 13, letterSpacing: 4, fontWeight: "900" }}>A.R.E.S. · {locked ? "TARGET LOCKED" : "SEARCHING"}</Text>
-          <Text style={{ color: C.ink, fontSize: 18, letterSpacing: 3, fontWeight: "700" }}>{locked ? address ?? "" : `${LINES[line]}…`}</Text>
+          <Text style={{ color: C.ink, fontSize: narrow ? 15 : 18, letterSpacing: narrow ? 2 : 3, fontWeight: "700" }}>{locked ? address ?? "" : `${LINES[line]}…`}</Text>
         </View>
-        <View style={{ position: "absolute", top: 18, right: 22, alignItems: "flex-end", gap: 4, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
+        {!narrow && <View style={{ position: "absolute", top: 18, right: 22, alignItems: "flex-end", gap: 4, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
           <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>LAT {center.lat.toFixed(5)}</Text>
           <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>LNG {center.lng.toFixed(5)}</Text>
           <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>T+{elapsed.toFixed(1)}s</Text>
-        </View>
+        </View>}
         <View style={{ position: "absolute", bottom: 22, left: 22, gap: 6, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
           {LINES.map((l, i) => {
             const done = locked || i < line;
@@ -180,7 +182,7 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
             );
           })}
         </View>
-        <Text style={{ position: "absolute", bottom: 22, right: 22, color: C.steel, fontSize: 11, letterSpacing: 2, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>LIVE · CITY OF DETROIT COUNTY RECORDS</Text>
+        {!narrow && <Text style={{ position: "absolute", bottom: 22, right: 22, color: C.steel, fontSize: 11, letterSpacing: 2, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>LIVE · CITY OF DETROIT COUNTY RECORDS</Text>}
       </View>
     </Animated.View>
   );

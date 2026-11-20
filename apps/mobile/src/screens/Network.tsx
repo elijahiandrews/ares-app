@@ -1,3 +1,4 @@
+import { nicePhone } from "../format";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
@@ -166,7 +167,7 @@ export default function Network() {
           initialSort={{ key: "name", dir: 1 }}
           columns={[
             { key: "name", label: "Buyer", flex: 1.6, sort: (c) => c.name.toLowerCase(), render: (c) => <Cell strong color={c.do_not_contact ? C.muted : undefined}>{c.name}</Cell> },
-            { key: "phone", label: "Phone", sort: (c) => c.phone, render: (c) => <Cell>{c.phone ?? "—"}</Cell> },
+            { key: "phone", label: "Phone", sort: (c) => c.phone, render: (c) => <Cell>{c.phone ? nicePhone(c.phone) : "—"}</Cell> },
             { key: "email", label: "Email", flex: 1.6, sort: (c) => c.email, render: (c) => <Cell>{c.email ?? "—"}</Cell> },
             { key: "zips", label: "Buys in", flex: 1.2, render: (c) => <Cell>{c.zips.length ? c.zips.join(", ") : "Anywhere"}</Cell> },
             { key: "max", label: "Max price", align: "right", sort: (c) => c.max_price, render: (c) => <Cell>{c.max_price ? money(c.max_price) : "Any"}</Cell> },
@@ -195,7 +196,7 @@ export default function Network() {
             }
           >
             <Text style={{ color: c.do_not_contact ? C.muted : C.ink, fontSize: 16, fontWeight: "700" }}>{c.name}</Text>
-            <Text style={ui.note}>{[c.phone, c.email].filter(Boolean).join(" · ")}</Text>
+            <Text style={ui.note}>{[nicePhone(c.phone), c.email].filter(Boolean).join(" · ")}</Text>
             <Text style={ui.note}>
               {c.zips.length ? `Buys in ${c.zips.join(", ")}` : "Buys anywhere"}
               {c.max_price ? ` · up to ${money(c.max_price)}` : ""}

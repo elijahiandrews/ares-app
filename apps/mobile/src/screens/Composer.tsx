@@ -1,3 +1,4 @@
+import { nicePhone } from "../format";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { C, ui } from "../theme";
@@ -77,7 +78,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
           <Text style={ui.label}>
             {verb} · {req.toName}
           </Text>
-          <Text style={ui.note}>{req.toAddress}</Text>
+          <Text style={ui.note}>{req.channel === "email" ? req.toAddress : nicePhone(req.toAddress)}</Text>
           {req.channel === "email" && <TextInput style={ui.input} value={subject} onChangeText={setSubject} placeholder="Subject" placeholderTextColor={C.muted} />}
           {req.channel !== "call" && (
             <ScrollView style={{ maxHeight: 340 }}>

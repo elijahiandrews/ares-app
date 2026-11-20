@@ -1,6 +1,6 @@
 import type { DealAnswer } from "@ares/engine";
 import { supabase } from "./supabase";
-import { freshSession } from "./data";
+import { freshSession, niceAnswer } from "./data";
 
 /**
  * The three answers come from the A.R.E.S. `lookup` function in Supabase,
@@ -26,5 +26,5 @@ export async function lookup(address: string, rehabLevel: "light" | "medium" | "
     throw new Error(msg);
   }
   if (!data || data.error) throw new Error(data?.error ?? "Lookup failed. Try again.");
-  return data;
+  return niceAnswer(data) as LiveAnswer;
 }

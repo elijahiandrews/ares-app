@@ -21,6 +21,7 @@ import Network from "./src/screens/Network";
 import Me from "./src/screens/Me";
 import Composer, { type ComposeRequest } from "./src/screens/Composer";
 import PhoneInbox from "./src/screens/PhoneInbox";
+import DealPage from "./src/screens/DealPage";
 import { heartbeat } from "./src/phoneLink";
 import type { Outcome } from "./src/compose";
 
@@ -43,7 +44,26 @@ const PHONE_TABS: TabDef[] = [
   { key: "buyers", label: "Buyers", icon: "users" },
 ];
 
+// A buyer or title company opening a deal link (?d=<share id>) sees the public deal page, no sign-in.
+function publicShareId(): string | null {
+  if (Platform.OS !== "web" || typeof window === "undefined") return null;
+  const d = new URLSearchParams(window.location.search).get("d") ?? "";
+  return /^[a-f0-9]{10}$/.test(d) ? d : null;
+}
+
 export default function App() {
+  const shareId = publicShareId();
+  if (shareId)
+    return (
+      <SafeAreaView style={ui.screen}>
+        <StatusBar style="dark" />
+        <DealPage shareId={shareId} />
+      </SafeAreaView>
+    );
+  return <Main />;
+}
+
+function Main() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);

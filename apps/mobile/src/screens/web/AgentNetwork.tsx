@@ -62,7 +62,7 @@ const N: Record<string, NodeDef> = {
   buyers: { x: 1340, y: 230, l: "BUYER NETWORK", k: "out" },
   texts: { x: 1340, y: 420, l: "TEXT · EMAIL", k: "out" },
   phone: { x: 1340, y: 600, l: "YOUR PHONE", k: "out" },
-  title: { x: 1340, y: 815, l: "TITLE · CONTRACTS", k: "out" },
+  title: { x: 1340, y: 815, l: "TITLE · DOCS", k: "out" },
 };
 const AG = ["scout", "pricer", "offer", "matchmaker", "envoy", "logger", "auditor", "closer"];
 
@@ -474,7 +474,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           const ly = above ? n.y - 74 : n.y + 74;
           txt(n.l, n.x, ly, { sz: isAct ? 24 : 21, w: 700, c: isAct ? HOT : INK, al: "center", ls: 4, a: sc });
           const c = todayCount[id] ?? 0;
-          txt(c ? `${c} TODAY` : "—", n.x, ly + (above ? -22 : 22), { f: "STM", sz: 15, c: RED, al: "center", ls: 1, a: sc });
+          if (c) txt(`${c} TODAY`, n.x, ly + (above ? -22 : 22), { f: "STM", sz: 15, c: RED, al: "center", ls: 1, a: sc });
           return;
         }
         // ports
@@ -560,19 +560,18 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         txt("LIVE", x + w - 22, y + 30, { f: "STM", sz: 14, c: HOT, al: "right", ls: 2 });
         X.fillStyle = DIM;
         X.fillRect(x + 22, y + 48, w - 44, 1);
-        const rows = evs.slice(0, 18);
+        const rows = evs.slice(0, 10);
         if (!rows.length) {
           ["CORE ONLINE", "LINK  COUNTY SALES", "LINK  PARCEL FILE · TAX", "LINK  BLIGHT · VACANT · LAND BANK", "READY  8 / 8 AGENTS"].forEach((l, j) =>
             txt(l, x + 22, y + 80 + j * 38, { f: "STM", sz: 15, c: j === 4 ? HOT : SOFT(0.78) }),
           );
         }
         rows.forEach((e, j) => {
-          const ty = y + 80 + j * 38;
+          const ty = y + 80 + j * 50;
           const fresh = cur?.id === e.id;
           txt(hhmm(new Date(e.created_at)), x + 22, ty, { f: "STM", sz: 14, c: SOFT(0.5) });
           txt(N[agentOf(e)].l.slice(0, 5), x + 82, ty, { f: "STM", sz: 14, c: GOLD });
-          const b = (e.body ?? "").toUpperCase();
-          txt(b.length > 22 ? b.slice(0, 21) + "…" : b, x + 148, ty, { f: "STM", sz: 14, c: fresh ? BRIGHT : SOFT(0.78) });
+          wrap((e.body ?? "").toUpperCase(), 22, 2).forEach((ln, k) => txt(ln, x + 148, ty + k * 18, { f: "STM", sz: 14, c: fresh ? BRIGHT : SOFT(0.78) }));
         });
         if (Math.floor(t * 2) % 2) {
           X.fillStyle = HOT;

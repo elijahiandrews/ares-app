@@ -1,3 +1,4 @@
+import { nice, niceRuns } from "../../format";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -30,9 +31,9 @@ export default function Command() {
         id: e.id,
         agent: e.agent,
         kind: e.kind,
-        body: e.body,
+        body: niceRuns(e.body),
         created_at: e.created_at,
-        address: e.deals?.address ?? null,
+        address: nice(e.deals?.address ?? null),
       })),
     );
   }, []);
@@ -113,7 +114,7 @@ export default function Command() {
                   <Pressable style={{ flex: 1 }} onPress={() => nav.go({ tab: "deals", dealId: f.deal_id })}>
                     <Text style={{ color: C.ink, fontWeight: "600" }}>{f.body}</Text>
                     <Text style={[ui.note, { fontSize: 12 }]}>
-                      {f.deals?.address} · due {shortDate(f.due_at!)}
+                      {f.deals?.address && !f.body?.includes(f.deals.address) ? `${f.deals.address} · ` : ""}due {shortDate(f.due_at!)}
                     </Text>
                   </Pressable>
                   <Pressable

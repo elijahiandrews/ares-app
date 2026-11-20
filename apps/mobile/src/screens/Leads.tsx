@@ -1,3 +1,4 @@
+import { cityLine } from "../format";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useNav } from "../nav";
@@ -116,14 +117,14 @@ export default function Leads() {
         {shown.map((l) => (
           <View key={l.id} style={ui.card}>
             <View style={ui.between}>
-              <Text style={[ui.chipText, { color: l.market === "on" ? C.green : C.gold }]}>{l.market === "on" ? `LISTED ${money(l.list_price)}` : "OFF-MARKET"}</Text>
+              <Text style={[ui.chipText, { color: l.market === "on" ? C.green : C.gold }]}>{l.market === "on" ? l.list_price ? `LISTED ${money(l.list_price)}` : "LISTED FOR SALE" : "OFF-MARKET"}</Text>
               <Text style={ui.note}>
-                score {l.score} · {ago(l.found_at)}
+                lead score {l.score} · {ago(l.found_at)}
               </Text>
             </View>
             <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800" }}>{l.address}</Text>
             <Text style={ui.note}>
-              Detroit {l.zip}
+              {cityLine(l.zip)}
               {l.owner ? ` · owner ${l.owner}` : ""}
               {l.owner_mailing ? ` · mails to ${l.owner_mailing}` : ""}
             </Text>

@@ -1,3 +1,4 @@
+import { nice, niceRuns } from "./format";
 import type { LiveAnswer } from "./api";
 import { supabase } from "./supabase";
 
@@ -106,20 +107,43 @@ export const expectedFee = (d: Pick<DealRow, "assignment_price" | "contract_pric
   return buy != null && sell != null ? Math.max(0, buy - sell) : null;
 };
 
+/** County data arrives in ALL CAPS; make it read like normal text before any screen or message uses it. */
+export function niceAnswer<A extends DealRow["answer"]>(a: A): A {
+  if (!a) return a;
+  return {
+    ...a,
+    subject: { ...a.subject, address: nice(a.subject.address) },
+    valuation: {
+      ...a.valuation,
+      renovatedComps: a.valuation.renovatedComps.map((c) => ({ ...c, address: nice(c.address) })),
+      asIsComps: (a.valuation.asIsComps ?? []).map((c) => ({ ...c, address: nice(c.address) })),
+    },
+    buyers: (a.buyers ?? []).map((b) => ({ ...b, name: nice(b.name), why: niceRuns(b.why) })),
+  };
+}
+
+function niceDeal<T extends DealRow | null>(d: T): T {
+  if (!d) return d;
+  return { ...d, address: nice(d.address), assigned_buyer: nice(d.assigned_buyer), answer: niceAnswer(d.answer) };
+}
+const niceEvent = <E extends DealEvent>(e: E): E => ({ ...e, party: nice(e.party), body: niceRuns(e.body) });
+
 export async function listDeals(): Promise<DealRow[]> {
   const { data, error } = await supabase.from("deals").select("*").order("updated_at", { ascending: false });
   if (error) throw new Error("Couldn't load your deals.");
-  return (data ?? []) as DealRow[];
+  return ((data ?? []) as DealRow[]).map(niceDeal);
 }
 
 export async function getDealRow(id: string): Promise<DealRow | null> {
   const { data } = await supabase.from("deals").select("*").eq("id", id).maybeSingle();
-  return (data as DealRow | null) ?? null;
+  return niceDeal((data as DealRow | null) ?? null);
 }
 
 export async function findDealByAddress(address: string): Promise<DealRow | null> {
-  const { data } = await supabase.from("deals").select("*").eq("address", address).maybeSingle();
-  return (data as DealRow | null) ?? null;
+  // addresses were stored in county caps before display formatting, so match either way
+  const safe = address.replace(/[%_\\]/g, "");
+  const { data } = await supabase.from("deals").select("*").ilike("address", safe).limit(1).maybeSingle();
+  return niceDeal((data as DealRow | null) ?? null);
 }
 
 /** Turn a search into a deal (or refresh the numbers on the existing one). */
@@ -181,7 +205,7 @@ export async function setStage(d: DealRow, stage: Stage, extra: Partial<DealRow>
 
 export async function listEvents(dealId: string): Promise<DealEvent[]> {
   const { data } = await supabase.from("deal_events").select("*").eq("deal_id", dealId).order("created_at", { ascending: false }).limit(100);
-  return (data ?? []) as DealEvent[];
+  return ((data ?? []) as DealEvent[]).map(niceEvent);
 }
 
 export async function logEvent(dealId: string, e: Partial<DealEvent>) {
@@ -199,12 +223,12 @@ export async function dueFollowups(): Promise<(DealEvent & { deals: { address: s
     .is("done_at", null)
     .lte("due_at", end.toISOString())
     .order("due_at");
-  return (data ?? []) as (DealEvent & { deals: { address: string } | null })[];
+  return ((data ?? []) as (DealEvent & { deals: { address: string } | null })[]).map((e) => ({ ...niceEvent(e), deals: e.deals ? { address: nice(e.deals.address) } : null }));
 }
 
 export async function upcomingFollowups(dealId: string): Promise<DealEvent[]> {
   const { data } = await supabase.from("deal_events").select("*").eq("deal_id", dealId).eq("kind", "followup").is("done_at", null).order("due_at");
-  return (data ?? []) as DealEvent[];
+  return ((data ?? []) as DealEvent[]).map(niceEvent);
 }
 
 export async function addFollowup(dealId: string, party: string | null, body: string, days: number, agent = "envoy") {
@@ -220,7 +244,7 @@ export async function completeFollowup(id: string) {
 
 export async function listParties(dealId: string): Promise<Party[]> {
   const { data } = await supabase.from("deal_parties").select("*").eq("deal_id", dealId).order("created_at");
-  return (data ?? []) as Party[];
+  return ((data ?? []) as Party[]).map((p) => ({ ...p, name: nice(p.name) }));
 }
 
 export async function addParty(dealId: string, p: Omit<Party, "id" | "deal_id">) {
@@ -234,7 +258,7 @@ export async function removeParty(id: string) {
 
 export async function listLeads(): Promise<Lead[]> {
   const { data } = await supabase.from("leads").select("*").neq("status", "dismissed").order("score", { ascending: false }).limit(200);
-  return (data ?? []) as Lead[];
+  return ((data ?? []) as Lead[]).map((l) => ({ ...l, address: nice(l.address), owner: nice(l.owner), owner_mailing: nice(l.owner_mailing) }));
 }
 
 export async function setLeadStatus(id: string, status: Lead["status"]) {
@@ -259,7 +283,7 @@ export async function runScout(): Promise<{ found: number; error?: string }> {
 
 export async function listNetwork(): Promise<NetworkContact[]> {
   const { data } = await supabase.from("buyer_contacts").select("*").order("name");
-  return (data ?? []) as NetworkContact[];
+  return ((data ?? []) as NetworkContact[]).map((c) => ({ ...c, name: nice(c.name) }));
 }
 
 export async function saveNetworkContact(c: Partial<NetworkContact> & { name: string }) {

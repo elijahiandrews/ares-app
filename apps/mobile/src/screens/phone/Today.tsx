@@ -59,7 +59,7 @@ export default function Today() {
       <View style={[ui.row, { gap: 8 }]}>
         <Stat label="ACTIVE" value={String(active.length)} />
         <Stat label="DUE" value={String(due.length)} hot={due.length > 0} />
-        <Stat label="IN PIPELINE" value={money(pipeline)} />
+        <Stat label="EXPECTED FEES" value={money(pipeline)} />
       </View>
 
       <View style={{ gap: 8 }}>
@@ -72,7 +72,7 @@ export default function Today() {
             <View key={f.id} style={[ui.card, { gap: 8 }]}>
               <Pressable onPress={() => nav.go({ tab: "deals", dealId: f.deal_id })}>
                 <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }}>{f.body}</Text>
-                <Text style={ui.note}>{f.deals?.address}</Text>
+                {f.deals?.address && !f.body?.includes(f.deals.address) ? <Text style={ui.note}>{f.deals.address}</Text> : null}
               </Pressable>
               <View style={ui.row}>
                 {phone ? (
