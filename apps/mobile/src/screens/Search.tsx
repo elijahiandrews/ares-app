@@ -170,7 +170,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
               <Text style={ui.big}>Up to {$(result.offer.maxOffer)}</Text>
               <Text style={ui.note}>{result.offer.math}</Text>
               <Text style={[ui.note, { color: C.ink }]}>Repairs: {result.offer.rehabMath ?? $(result.offer.rehab)}</Text>
-              <Text style={ui.note}>Repairs use your local price per sq ft (set in Me). Walk it before you sign.</Text>
+              <Text style={ui.note}>Repairs use your local price per sq ft (set in Settings). Walk it before you sign.</Text>
             </View>
 
             <View style={[ui.card, nav.wide && { flex: 1 }]}>

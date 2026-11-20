@@ -214,7 +214,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
       {step === "repairs" && (
         <>
           <Text style={ui.h1}>What do repairs cost where you buy?</Text>
-          <Text style={ui.note}>Dollars per square foot, from your contractors' quotes. Every repair estimate and max offer uses these. Change them anytime in Me.</Text>
+          <Text style={ui.note}>Dollars per square foot, based on your contractors' quotes. A.R.E.S. uses these for every repair estimate and max offer. You can change them anytime in Settings.</Text>
           {(
             [
               ["light", "Light: paint, floors, fixtures"],

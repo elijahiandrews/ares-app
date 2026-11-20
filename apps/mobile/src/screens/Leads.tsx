@@ -47,7 +47,7 @@ export default function Leads() {
         <Text style={ui.agent}>SCOUT</Text>
       </View>
       <Text style={ui.note}>
-        Scout reads Detroit's county records for your ZIPs ({nav.profile.markets.join(", ") || "set them in Me"}): owners who live elsewhere, long-time owners, tax and blight trouble, vacant
+        Scout reads Detroit's county records for your ZIPs ({nav.profile.markets.join(", ") || "set them in Settings"}): owners who live elsewhere, long-time owners, tax and blight trouble, vacant
         registrations, and land bank houses listed for sale.
       </Text>
       <Pressable style={[ui.button, busy && { opacity: 0.7 }]} onPress={scout} disabled={busy} accessibilityRole="button">

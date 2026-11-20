@@ -68,7 +68,7 @@ export default function Me() {
           <Text style={{ color: C.gold, fontWeight: "700" }}>‹ Today</Text>
         </Pressable>
       )}
-      <Text style={ui.h1}>{nav.wide ? "Settings" : "Me"}</Text>
+      <Text style={ui.h1}>Settings</Text>
 
       <View style={ui.card}>
         <Text style={ui.label}>YOUR BUY BOX</Text>
