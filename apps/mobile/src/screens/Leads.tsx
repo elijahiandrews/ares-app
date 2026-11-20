@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
-import { ago, listLeads, money, runScout, setLeadStatus, type Lead } from "../data";
+import { ago, listLeads, money, runScout, setLeadStatus, shortDate, type Lead } from "../data";
 import Table, { Cell } from "./web/Table";
 
 const SIGNAL_LABEL: Record<string, string> = {
@@ -33,9 +33,12 @@ export default function Leads() {
   async function scout() {
     setBusy(true);
     setMsg(null);
-    const r = await runScout();
+    const slow = setTimeout(() => setMsg("Detroit's county records are slow right now. Scout is still working…"), 10000);
+    const r = await runScout().catch(() => ({ found: 0, error: "Couldn't reach A.R.E.S. Check your connection and try again.", countyAsOf: null }));
+    clearTimeout(slow);
     setBusy(false);
-    setMsg(r.error ?? (r.found ? `Scout found ${r.found} leads in ${nav.profile.markets.join(", ")}.` : "No new leads right now. Scout checks again next run."));
+    const asOf = r.countyAsOf ? ` County records were slow, so some of this is from ${shortDate(r.countyAsOf)}.` : "";
+    setMsg(r.error ?? (r.found ? `Scout found ${r.found} leads in ${nav.profile.markets.join(", ")}.${asOf}` : `No new leads in your ZIPs right now.${asOf} Try again tomorrow.`));
     load();
   }
 
@@ -54,7 +57,7 @@ export default function Leads() {
       <Pressable style={[ui.button, busy && { opacity: 0.7 }]} onPress={scout} disabled={busy} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>RUN SCOUT NOW</Text>}
       </Pressable>
-      {msg && <Text style={[ui.note, { color: msg.startsWith("Scout found") || msg.startsWith("No new") ? C.green : C.red }]}>{msg}</Text>}
+      {msg && <Text style={[ui.note, { color: msg.startsWith("Scout found") || msg.startsWith("No new") ? C.green : C.steel }]}>{msg}</Text>}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {(

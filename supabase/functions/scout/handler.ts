@@ -2,6 +2,7 @@
 // POST {} with the user's token -> finds leads in the user's ZIPs and saves them to their leads (row-level security applies).
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { userIdFrom } from "../_shared/auth";
+import { countyFetch } from "../_shared/countyCache";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -23,9 +24,10 @@ export async function handle(req: Request): Promise<Response> {
     if (!userId) return json({ error: "Sign in again to run Scout." }, 401);
     const p = await fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=markets`, { headers: h, signal: AbortSignal.timeout(5000) });
     const zips = p.ok ? (((await p.json()) as { markets: string[] | null }[])[0]?.markets ?? []) : [];
-    if (!zips.length) return json({ error: "Add your ZIP codes in Me first." }, 400);
+    if (!zips.length) return json({ error: "Add your ZIP codes in Settings first." }, 400);
 
-    const leads = await scoutDetroit(zips.slice(0, 10));
+    const county = countyFetch(20000);
+    const leads = await scoutDetroit(zips.slice(0, 10), new Date(), county);
     if (leads.length) {
       const r = await fetch(`${url}/rest/v1/leads?on_conflict=user_id,parcel_id`, {
         method: "POST",
@@ -38,9 +40,9 @@ export async function handle(req: Request): Promise<Response> {
         return json({ error: "Scout found leads but couldn't save them. Try again." }, 500);
       }
     }
-    return json({ found: leads.length, zips });
+    return json({ found: leads.length, zips, countyAsOf: county.staleSince() });
   } catch (e) {
     console.error("scout failed", e instanceof Error ? e.message : String(e));
-    return json({ error: "The county data service didn't answer. Try again in a minute." }, 502);
+    return json({ error: "Detroit's county records aren't answering right now. Your saved leads are still here. Try Scout again in a few minutes.", countyDown: true }, 502);
   }
 }

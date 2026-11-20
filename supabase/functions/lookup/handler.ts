@@ -3,6 +3,7 @@
 import { answer, type BuyBox, type NetworkBuyer } from "../../../packages/engine/src/index";
 import { fetchDetroitSales, findDetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { userIdFrom } from "../_shared/auth";
+import { countyFetch } from "../_shared/countyCache";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -90,26 +91,43 @@ export async function handle(req: Request): Promise<Response> {
 
   let address = "";
   let level: Level = "medium";
+  let warmZips: string[] = [];
   try {
-    const b = (await req.json()) as { address?: unknown; rehabLevel?: unknown };
+    const b = (await req.json()) as { address?: unknown; rehabLevel?: unknown; warmZips?: unknown };
     address = String(b.address ?? "");
     if (b.rehabLevel === "light" || b.rehabLevel === "heavy") level = b.rehabLevel;
+    if (Array.isArray(b.warmZips)) warmZips = b.warmZips.map(String).filter((z) => /^482\d{2}$/.test(z)).slice(0, 5);
   } catch {
     return json({ error: "Send JSON like { \"address\": \"303 Marston\" }." }, 400);
   }
+  // Scheduled job: refresh saved county sales for these ZIPs so users never wait on the county.
+  if (warmZips.length) {
+    const warmed: string[] = [];
+    for (const z of warmZips) {
+      try {
+        await fetchDetroitSales(z, new Date(), countyFetch(60000));
+        warmed.push(z);
+      } catch {
+        // try again next run
+      }
+    }
+    return json({ warmed });
+  }
+
   if (!address.trim()) return json({ error: "Type an address first." }, 400);
 
+  const county = countyFetch(9000);
   try {
-    const parcel = await findDetroitParcel(address);
+    const parcel = await findDetroitParcel(address, county);
     if (!parcel) {
-      return json({ error: "A.R.E.S. covers Detroit for now. Try a Detroit street address like 303 Marston." }, 404);
+      return json({ error: "A.R.E.S. covers Detroit for now. Check the house number and street name, like 123 Main St." }, 404);
     }
     if (!parcel.sqft) {
       return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
     }
     const [{ userId, box, network }, sales] = await Promise.all([
       callerBox(req, level),
-      fetchDetroitSales(parcel.zip, new Date(), fetch, parcel.location),
+      fetchDetroitSales(parcel.zip, new Date(), county, parcel.location),
     ]);
     const result = answer(
       {
@@ -136,13 +154,20 @@ export async function handle(req: Request): Promise<Response> {
         answer: result,
       });
     }
-    return json({ ...result, source: "City of Detroit Office of the Assessor, property sales, last 12 months", parcelId: parcel.parcelId, location: parcel.location });
+    return json({
+      ...result,
+      source: "City of Detroit Office of the Assessor, property sales, last 12 months",
+      parcelId: parcel.parcelId,
+      location: parcel.location,
+      // set when the county didn't answer and saved county data was used instead
+      countyAsOf: county.staleSince(),
+    });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/No renovated county sales/.test(msg)) {
       return json({ error: "Not enough renovated sales in this ZIP in the last year to price it." }, 422);
     }
     console.error("lookup failed", msg);
-    return json({ error: "The county data service didn't answer. Try again in a minute." }, 502);
+    return json({ error: "Detroit's county records aren't answering right now.", countyDown: true }, 502);
   }
 }

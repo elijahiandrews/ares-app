@@ -321,6 +321,75 @@ function userIdFrom(req) {
   }
 }
 
+// supabase/functions/_shared/countyCache.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var HOUR = 36e5;
+function freshFor(url) {
+  if (/sale_date|sales/i.test(url)) return 6 * HOUR;
+  return 30 * 24 * HOUR;
+}
+var keyOf = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
+function countyFetch(timeoutMs = 9e3) {
+  const url = env("SUPABASE_URL"), key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
+  let down = false;
+  let oldest = null;
+  async function read(k) {
+    if (!db) return null;
+    try {
+      const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
+      return r.ok ? (await r.json())[0] ?? null : null;
+    } catch {
+      return null;
+    }
+  }
+  async function save(k, body) {
+    if (!db) return;
+    try {
+      await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
+        method: "POST",
+        headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }),
+        signal: AbortSignal.timeout(4e3)
+      });
+    } catch {
+    }
+  }
+  const answer2 = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  const f = async (input) => {
+    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const k = keyOf(target);
+    const saved = await read(k);
+    if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer2(saved.body);
+    const useSaved = () => {
+      if (!saved) return null;
+      if (!oldest || saved.fetched_at < oldest) oldest = saved.fetched_at;
+      return answer2(saved.body);
+    };
+    if (down) {
+      const s = useSaved();
+      if (s) return s;
+      throw new Error("county unavailable");
+    }
+    try {
+      const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const body = await r.json();
+      if (body && body.error) throw new Error("service error");
+      await save(k, body);
+      return answer2(body);
+    } catch (e) {
+      down = true;
+      const s = useSaved();
+      if (s) return s;
+      throw e;
+    }
+  };
+  f.staleSince = () => oldest;
+  f.countyDown = () => down;
+  return f;
+}
+
 // supabase/functions/lookup/handler.ts
 var CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -329,11 +398,11 @@ var CORS = {
 };
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 var DEFAULT_BOX = { strategy: "wholesale", buyerPercentOfArv: 0.7, minFee: 1e4 };
-var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var DEFAULT_RATES = { light: 25, medium: 40, heavy: 60 };
 async function callerBox(req, level) {
   const auth = req.headers.get("Authorization") ?? "";
-  const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
+  const url = env2("SUPABASE_URL"), anon = env2("SUPABASE_ANON_KEY");
   const fallback = { userId: null, box: { ...DEFAULT_BOX, rehabPerSqft: DEFAULT_RATES[level], rehabLevel: level }, network: [] };
   if (!auth || !url || !anon) return fallback;
   try {
@@ -367,7 +436,7 @@ async function callerBox(req, level) {
   }
 }
 async function saveSearch(req, row) {
-  const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
+  const url = env2("SUPABASE_URL"), anon = env2("SUPABASE_ANON_KEY");
   try {
     await fetch(`${url}/rest/v1/searches`, {
       method: "POST",
@@ -388,25 +457,39 @@ async function handle(req) {
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
   let address = "";
   let level = "medium";
+  let warmZips = [];
   try {
     const b = await req.json();
     address = String(b.address ?? "");
     if (b.rehabLevel === "light" || b.rehabLevel === "heavy") level = b.rehabLevel;
+    if (Array.isArray(b.warmZips)) warmZips = b.warmZips.map(String).filter((z) => /^482\d{2}$/.test(z)).slice(0, 5);
   } catch {
     return json({ error: 'Send JSON like { "address": "303 Marston" }.' }, 400);
   }
+  if (warmZips.length) {
+    const warmed = [];
+    for (const z of warmZips) {
+      try {
+        await fetchDetroitSales(z, /* @__PURE__ */ new Date(), countyFetch(6e4));
+        warmed.push(z);
+      } catch {
+      }
+    }
+    return json({ warmed });
+  }
   if (!address.trim()) return json({ error: "Type an address first." }, 400);
+  const county = countyFetch(9e3);
   try {
-    const parcel = await findDetroitParcel(address);
+    const parcel = await findDetroitParcel(address, county);
     if (!parcel) {
-      return json({ error: "A.R.E.S. covers Detroit for now. Try a Detroit street address like 303 Marston." }, 404);
+      return json({ error: "A.R.E.S. covers Detroit for now. Check the house number and street name, like 123 Main St." }, 404);
     }
     if (!parcel.sqft) {
       return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
     }
     const [{ userId, box, network }, sales] = await Promise.all([
       callerBox(req, level),
-      fetchDetroitSales(parcel.zip, /* @__PURE__ */ new Date(), fetch, parcel.location)
+      fetchDetroitSales(parcel.zip, /* @__PURE__ */ new Date(), county, parcel.location)
     ]);
     const result = answer(
       {
@@ -433,14 +516,21 @@ async function handle(req) {
         answer: result
       });
     }
-    return json({ ...result, source: "City of Detroit Office of the Assessor, property sales, last 12 months", parcelId: parcel.parcelId, location: parcel.location });
+    return json({
+      ...result,
+      source: "City of Detroit Office of the Assessor, property sales, last 12 months",
+      parcelId: parcel.parcelId,
+      location: parcel.location,
+      // set when the county didn't answer and saved county data was used instead
+      countyAsOf: county.staleSince()
+    });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/No renovated county sales/.test(msg)) {
       return json({ error: "Not enough renovated sales in this ZIP in the last year to price it." }, 422);
     }
     console.error("lookup failed", msg);
-    return json({ error: "The county data service didn't answer. Try again in a minute." }, 502);
+    return json({ error: "Detroit's county records aren't answering right now.", countyDown: true }, 502);
   }
 }
 

@@ -146,6 +146,75 @@ function userIdFrom(req) {
   }
 }
 
+// supabase/functions/_shared/countyCache.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var HOUR = 36e5;
+function freshFor(url) {
+  if (/sale_date|sales/i.test(url)) return 6 * HOUR;
+  return 30 * 24 * HOUR;
+}
+var keyOf = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
+function countyFetch(timeoutMs = 9e3) {
+  const url = env("SUPABASE_URL"), key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
+  let down = false;
+  let oldest = null;
+  async function read(k) {
+    if (!db) return null;
+    try {
+      const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
+      return r.ok ? (await r.json())[0] ?? null : null;
+    } catch {
+      return null;
+    }
+  }
+  async function save(k, body) {
+    if (!db) return;
+    try {
+      await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
+        method: "POST",
+        headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }),
+        signal: AbortSignal.timeout(4e3)
+      });
+    } catch {
+    }
+  }
+  const answer = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  const f = async (input) => {
+    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const k = keyOf(target);
+    const saved = await read(k);
+    if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer(saved.body);
+    const useSaved = () => {
+      if (!saved) return null;
+      if (!oldest || saved.fetched_at < oldest) oldest = saved.fetched_at;
+      return answer(saved.body);
+    };
+    if (down) {
+      const s = useSaved();
+      if (s) return s;
+      throw new Error("county unavailable");
+    }
+    try {
+      const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const body = await r.json();
+      if (body && body.error) throw new Error("service error");
+      await save(k, body);
+      return answer(body);
+    } catch (e) {
+      down = true;
+      const s = useSaved();
+      if (s) return s;
+      throw e;
+    }
+  };
+  f.staleSince = () => oldest;
+  f.countyDown = () => down;
+  return f;
+}
+
 // supabase/functions/scout/handler.ts
 var CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -153,19 +222,20 @@ var CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
-var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const auth = req.headers.get("Authorization") ?? "";
-  const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
+  const url = env2("SUPABASE_URL"), anon = env2("SUPABASE_ANON_KEY");
   const h = { Authorization: auth, apikey: anon };
   try {
     const userId = userIdFrom(req);
     if (!userId) return json({ error: "Sign in again to run Scout." }, 401);
     const p = await fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=markets`, { headers: h, signal: AbortSignal.timeout(5e3) });
     const zips = p.ok ? (await p.json())[0]?.markets ?? [] : [];
-    if (!zips.length) return json({ error: "Add your ZIP codes in Me first." }, 400);
-    const leads = await scoutDetroit(zips.slice(0, 10));
+    if (!zips.length) return json({ error: "Add your ZIP codes in Settings first." }, 400);
+    const county = countyFetch(2e4);
+    const leads = await scoutDetroit(zips.slice(0, 10), /* @__PURE__ */ new Date(), county);
     if (leads.length) {
       const r = await fetch(`${url}/rest/v1/leads?on_conflict=user_id,parcel_id`, {
         method: "POST",
@@ -178,10 +248,10 @@ async function handle(req) {
         return json({ error: "Scout found leads but couldn't save them. Try again." }, 500);
       }
     }
-    return json({ found: leads.length, zips });
+    return json({ found: leads.length, zips, countyAsOf: county.staleSince() });
   } catch (e) {
     console.error("scout failed", e instanceof Error ? e.message : String(e));
-    return json({ error: "The county data service didn't answer. Try again in a minute." }, 502);
+    return json({ error: "Detroit's county records aren't answering right now. Your saved leads are still here. Try Scout again in a few minutes.", countyDown: true }, 502);
   }
 }
 

@@ -62,3 +62,10 @@ export const cityLine = (zip?: string | null) => `Detroit, MI${zip ? ` ${zip}` :
 
 /** "$83,900" for placeholders and hints. */
 export const dollars = (n: number | null | undefined) => (n == null ? "" : "$" + Math.round(n).toLocaleString("en-US"));
+
+/** AbortSignal.timeout isn't on every phone's JavaScript engine; build it by hand. */
+export function timeoutSignal(ms: number): AbortSignal {
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
+}

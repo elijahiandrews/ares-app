@@ -267,6 +267,17 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
       ) : (
         <View style={{ flex: 1 }}>
           {inbox}
+          {/* phone header: same on every tab, Settings always one tap away */}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
+            <Pressable onPress={() => setRoute({ tab: "home" })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Today">
+              <Text style={[ui.brand, { fontSize: 20, letterSpacing: 6, marginTop: 0 }]}>A.R.E.S.</Text>
+            </Pressable>
+            <Pressable onPress={() => setRoute({ tab: "me" })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Settings">
+              <View style={{ width: 36, height: 36, borderRadius: 18, borderColor: C.gold, borderWidth: 1, backgroundColor: route.tab === "me" && !route.dealId ? C.tint : "transparent", alignItems: "center", justifyContent: "center" }}>
+                <Feather name="settings" size={17} color={C.gold} />
+              </View>
+            </Pressable>
+          </View>
           {content}
           <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{PHONE_TABS.map((t) => tabButton(t, false))}</View>
           {overlays}

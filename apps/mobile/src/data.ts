@@ -1,4 +1,4 @@
-import { nice, niceRuns } from "./format";
+import { nice, niceRuns, timeoutSignal } from "./format";
 import type { LiveAnswer } from "./api";
 import { supabase } from "./supabase";
 
@@ -265,11 +265,11 @@ export async function setLeadStatus(id: string, status: Lead["status"]) {
   await supabase.from("leads").update({ status }).eq("id", id);
 }
 
-export async function runScout(): Promise<{ found: number; error?: string }> {
+export async function runScout(): Promise<{ found: number; error?: string; countyAsOf?: string | null }> {
   await freshSession();
-  const { data, error } = await supabase.functions.invoke<{ found: number; error?: string }>("scout", { body: {} });
+  const { data, error } = await supabase.functions.invoke<{ found: number; error?: string; countyAsOf?: string | null }>("scout", { body: {}, signal: timeoutSignal(60000) });
   if (error) {
-    let msg = "Scout couldn't reach the county. Try again in a minute.";
+    let msg = "Detroit's county records aren't answering right now. Your saved leads are still here. Try Scout again in a few minutes.";
     try {
       const b = await (error as { context?: Response }).context?.json();
       if (b?.error) msg = b.error;

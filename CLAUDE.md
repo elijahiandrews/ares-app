@@ -27,4 +27,5 @@ For real estate investors and wholesalers. Detroit first (free county data), mor
 ## Supabase
 - Project: `ares-app`, ref `hnonwatsxxmhwypbjtzt`, region us-east-2 (Ohio). Created 2026-11-18.
 - `supabase/migrations/0001_init.sql` is applied there (7 tables, row-level security on all).
+- County answers are saved in `county_cache` (service role only). Lookup and Scout use a fresh copy first, ask the county with a 9–20 s limit, and fall back to the last good copy (`countyAsOf`) when it's slow or down. pg_cron job `warm-county-cache` refreshes sales for every user ZIP every 4 hours. The app falls back to the user's saved searches/deals if nothing else answers.
 - The older project named `ARES` (ref `yfqcmosdmurewxvstgso`) was paused over 400 days and can't be restored; don't use it.

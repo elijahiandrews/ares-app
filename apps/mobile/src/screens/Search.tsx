@@ -1,7 +1,7 @@
 import { cityLine, niceDate } from "../format";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { lookup, type LiveAnswer } from "../api";
+import { CountyDown, lookup, type LiveAnswer } from "../api";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { findDealByAddress, money as $, startDeal, type DealRow } from "../data";
@@ -16,6 +16,9 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
   const [level, setLevel] = useState<Level>("medium");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [countyDown, setCountyDown] = useState(false);
+  // 0 = normal, 1 = county is slow, 2 = very slow
+  const [slow, setSlow] = useState(0);
   const [result, setResult] = useState<LiveAnswer | null>(null);
   const [pulledAt, setPulledAt] = useState<Date | null>(null);
   const [existing, setExisting] = useState<DealRow | null>(null);
@@ -31,6 +34,10 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
     if (busy || !address.trim()) return;
     setBusy(true);
     setError(null);
+    setCountyDown(false);
+    setSlow(0);
+    const t1 = setTimeout(() => setSlow(1), 7000);
+    const t2 = setTimeout(() => setSlow(2), 18000);
     if (!quiet) {
       setResult(null);
       setTarget(undefined);
@@ -48,7 +55,12 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
     } catch (e) {
       setScanning(false);
       setBusy(false);
-      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+      if (e instanceof CountyDown) setCountyDown(true);
+      else setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      setSlow(0);
     }
   }
 
@@ -124,8 +136,26 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
       </View>
 
       {error && <Text style={ui.error}>{error}</Text>}
+      {countyDown && (
+        <View style={[ui.card, { gap: 8, borderColor: C.silver }]}>
+          <Text style={ui.label}>COUNTY RECORDS ARE OFFLINE</Text>
+          <Text style={ui.body}>
+            Detroit's county records aren't answering right now, and A.R.E.S. hasn't priced this address before, so there are no saved numbers to show yet. This is on the county's side; your deals, leads and buyers are all here.
+          </Text>
+          <Pressable style={ui.button} onPress={() => run()} accessibilityRole="button">
+            <Text style={ui.buttonText}>TRY AGAIN</Text>
+          </Pressable>
+        </View>
+      )}
 
       {scanning && <MapScan target={target} address={pending.current?.subject.address} onLocked={onLocked} />}
+      {scanning && slow > 0 && (
+        <Text style={[ui.note, { textAlign: "center" }]}>
+          {slow === 1
+            ? "Detroit's county records are slow right now. Still working…"
+            : "Still waiting on the county. If it doesn't answer, A.R.E.S. shows the last numbers it saved for this address."}
+        </Text>
+      )}
 
       {result && (
         <View style={{ gap: 12 }}>
@@ -135,10 +165,20 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
               {result.subject.address}, {cityLine(result.subject.zip)}
             </Text>
           </View>
-          {pulledAt && (
-            <Text style={[ui.note, { color: C.green }]}>
-              Pulled live from county records at {pulledAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
-            </Text>
+          {result.countyAsOf ? (
+            <View style={[ui.card, { borderColor: C.silver, gap: 4, paddingVertical: 10 }]}>
+              <Text style={[ui.label, { color: C.steel }]}>SAVED COUNTY DATA</Text>
+              <Text style={ui.note}>
+                Detroit's county records didn't answer, so these numbers use county data A.R.E.S. saved{" "}
+                {new Date(result.countyAsOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Tap GO later for a fresh pull.
+              </Text>
+            </View>
+          ) : (
+            pulledAt && (
+              <Text style={[ui.note, { color: C.green }]}>
+                Pulled live from county records at {pulledAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+              </Text>
+            )
           )}
 
           <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 12, alignItems: "stretch" }}>

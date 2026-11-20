@@ -47,14 +47,7 @@ export default function Today() {
 
   return (
     <View style={{ gap: 16 }}>
-      <View style={ui.between}>
-        <Text style={[ui.brand, { fontSize: 28, letterSpacing: 8, marginTop: 4 }]}>A.R.E.S.</Text>
-        <Pressable onPress={() => nav.go({ tab: "me" })} hitSlop={10} accessibilityLabel="Settings">
-          <View style={{ width: 36, height: 36, borderRadius: 18, borderColor: C.gold, borderWidth: 1, alignItems: "center", justifyContent: "center" }}>
-            <Feather name="user" size={17} color={C.gold} />
-          </View>
-        </Pressable>
-      </View>
+      <Text style={ui.h1}>Today</Text>
 
       <View style={[ui.row, { gap: 8 }]}>
         <Stat label="ACTIVE" value={String(active.length)} />
@@ -63,7 +56,7 @@ export default function Today() {
       </View>
 
       <View style={{ gap: 8 }}>
-        <Text style={ui.label}>TODAY</Text>
+        <Text style={ui.label}>DUE TODAY</Text>
         {deals === null && <ActivityIndicator color={C.gold} />}
         {deals && due.length === 0 && <Text style={ui.note}>Nothing due. Follow-ups land here when you send deals to buyers.</Text>}
         {due.map((f) => {
