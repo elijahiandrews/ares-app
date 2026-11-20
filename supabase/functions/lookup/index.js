@@ -452,6 +452,30 @@ async function saveSearch(req, row) {
   } catch {
   }
 }
+async function parcelFromPastSearches(address) {
+  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  const n = normalizeAddress(address).replace(/[%_*,()]/g, "");
+  if (!url || !key || !/^\d+\s+\S/.test(n)) return null;
+  try {
+    const r = await fetch(`${url}/rest/v1/searches?address=ilike.${encodeURIComponent(n + "*")}&select=answer->subject&order=created_at.desc&limit=1`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(3e3)
+    });
+    const row = r.ok ? (await r.json())[0] : null;
+    const sub = row?.subject;
+    if (!sub?.address || !sub.sqft) return null;
+    return {
+      parcelId: "",
+      address: sub.address,
+      zip: sub.zip,
+      sqft: sub.sqft,
+      yearBuilt: sub.yearBuilt ?? null,
+      location: sub.lat != null && sub.lng != null ? { lat: sub.lat, lng: sub.lng } : null
+    };
+  } catch {
+    return null;
+  }
+}
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
@@ -480,7 +504,13 @@ async function handle(req) {
   if (!address.trim()) return json({ error: "Type an address first." }, 400);
   const county = countyFetch(9e3);
   try {
-    const parcel = await findDetroitParcel(address, county);
+    let parcel;
+    try {
+      parcel = await findDetroitParcel(address, county);
+    } catch (e) {
+      parcel = await parcelFromPastSearches(address);
+      if (!parcel) throw e;
+    }
     if (!parcel) {
       return json({ error: "A.R.E.S. covers Detroit for now. Check the house number and street name, like 123 Main St." }, 404);
     }

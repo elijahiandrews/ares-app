@@ -1,7 +1,7 @@
 // Source for the `lookup` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
 import { answer, type BuyBox, type NetworkBuyer } from "../../../packages/engine/src/index";
-import { fetchDetroitSales, findDetroitParcel } from "../../../packages/engine/src/sources/detroit";
+import { fetchDetroitSales, findDetroitParcel, normalizeAddress, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { userIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 
@@ -85,6 +85,35 @@ async function saveSearch(req: Request, row: Record<string, unknown>) {
   }
 }
 
+/**
+ * County parcel server down? Any earlier search of this address (by anyone) already recorded the
+ * house's public facts: address, ZIP, size, year built, location. Use those. Users' numbers stay private.
+ */
+async function parcelFromPastSearches(address: string): Promise<DetroitParcel | null> {
+  const url = env("SUPABASE_URL"), key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const n = normalizeAddress(address).replace(/[%_*,()]/g, "");
+  if (!url || !key || !/^\d+\s+\S/.test(n)) return null;
+  try {
+    const r = await fetch(`${url}/rest/v1/searches?address=ilike.${encodeURIComponent(n + "*")}&select=answer->subject&order=created_at.desc&limit=1`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(3000),
+    });
+    const row = r.ok ? ((await r.json()) as { subject: { address: string; zip: string; sqft: number; yearBuilt?: number; lat?: number | null; lng?: number | null } | null }[])[0] : null;
+    const sub = row?.subject;
+    if (!sub?.address || !sub.sqft) return null;
+    return {
+      parcelId: "",
+      address: sub.address,
+      zip: sub.zip,
+      sqft: sub.sqft,
+      yearBuilt: sub.yearBuilt ?? null,
+      location: sub.lat != null && sub.lng != null ? { lat: sub.lat, lng: sub.lng } : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
@@ -118,7 +147,13 @@ export async function handle(req: Request): Promise<Response> {
 
   const county = countyFetch(9000);
   try {
-    const parcel = await findDetroitParcel(address, county);
+    let parcel: DetroitParcel | null;
+    try {
+      parcel = await findDetroitParcel(address, county);
+    } catch (e) {
+      parcel = await parcelFromPastSearches(address);
+      if (!parcel) throw e;
+    }
     if (!parcel) {
       return json({ error: "A.R.E.S. covers Detroit for now. Check the house number and street name, like 123 Main St." }, 404);
     }
