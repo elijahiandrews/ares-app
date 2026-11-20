@@ -40,8 +40,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "A.R.E.S. adds your photos of a house to its deal so buyers can see it.",
-          "cameraPermission": "A.R.E.S. takes walkthrough photos of a house and adds them to its deal."
+          "photosPermission": "Add your photos of a house to its deal so your buyers can see it.",
+          "cameraPermission": "Take walkthrough photos of a house for its deal."
         }
       ]
     ]

@@ -129,7 +129,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
       {result && (
         <View style={{ gap: 12 }}>
           <View style={s.found}>
-            <Text style={s.foundTitle}>PROPERTY FOUND SIR</Text>
+            <Text style={s.foundTitle}>PROPERTY FOUND</Text>
             <Text style={s.foundAddr}>
               {result.subject.address}, Detroit {result.subject.zip}
             </Text>
