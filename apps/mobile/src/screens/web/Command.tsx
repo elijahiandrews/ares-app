@@ -84,7 +84,7 @@ export default function Command() {
         <AgentNetwork events={events} stats={stats} height={heroH} />
         <Pressable
           onPress={() => setFull(true)}
-          style={{ position: "absolute", right: 12, bottom: 12, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(11,9,7,0.75)", borderColor: C.gold, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 }}
+          style={{ position: "absolute", right: 12, bottom: 12, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: C.gold, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 }}
           accessibilityRole="button"
         >
           <Feather name="maximize-2" size={13} color={C.gold} />
@@ -156,11 +156,11 @@ export default function Command() {
 
       {full && (
         <Modal visible transparent animationType="fade" onRequestClose={() => setFull(false)}>
-          <View style={{ flex: 1, backgroundColor: "#000", justifyContent: "center" }}>
+          <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: "center" }}>
             <AgentNetwork events={events} stats={stats} height={Math.min(height, Math.round(width * 0.5625))} />
             <Pressable
               onPress={() => setFull(false)}
-              style={{ position: "absolute", top: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(11,9,7,0.8)", borderColor: C.gold, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 }}
+              style={{ position: "absolute", top: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: C.gold, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 }}
               accessibilityRole="button"
             >
               <Feather name="minimize-2" size={14} color={C.gold} />

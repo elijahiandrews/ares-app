@@ -28,7 +28,10 @@ export interface NetStats {
 }
 
 const W = 1920, H = 1080;
-const GOLD = "#E9A13B", HOT = "#FFD08A", DIM = "rgba(233,161,59,0.28)", FAINT = "rgba(233,161,59,0.10)", INK = "#F3E7D1", BG = "#060504", RED = "#E0482A", GREEN = "#9FD28B";
+// light palette: off-white paper, dollar green for flow and activity, metallic silver for structure, dark red accents
+const GOLD = "#1E6B44", HOT = "#145232", DIM = "rgba(138,144,151,0.55)", FAINT = "rgba(138,144,151,0.18)", INK = "#1B1F1D", BG = "#F5F3EC", RED = "#8B1A1F", GREEN = "#2F7D4E";
+const SOFT = (a: number) => `rgba(27,31,29,${a})`; // secondary text
+const BRIGHT = "#0E3A24"; // strongest emphasis
 const cl = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = (v: number) => {
   v = cl(v);
@@ -172,7 +175,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
     {
       const g = hexL.getContext("2d")!;
       const r = 26, hw = Math.sqrt(3) * r;
-      g.strokeStyle = "rgba(233,161,59,0.07)";
+      g.strokeStyle = "rgba(138,144,151,0.16)";
       g.lineWidth = 1;
       for (let row = -1; row < H / (r * 1.5) + 1; row++)
         for (let col = -1; col < W / hw + 1; col++) {
@@ -194,7 +197,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.restore();
     };
     const frame = (x: number, y: number, w: number, h: number, o: { cut?: number; fill?: string; stroke?: string } = {}) => {
-      const { cut = 14, fill = "rgba(10,8,5,0.72)", stroke = DIM } = o;
+      const { cut = 14, fill = "rgba(255,255,255,0.88)", stroke = DIM } = o;
       X.save();
       X.beginPath();
       X.moveTo(x + cut, y);
@@ -246,7 +249,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       const [x2, y2] = along(e, Math.max(0, f - back));
       X.save();
       const g = X.createLinearGradient(x2, y2, x, y);
-      g.addColorStop(0, "rgba(255,208,138,0)");
+      g.addColorStop(0, "rgba(30,107,68,0)");
       g.addColorStop(1, hot ? HOT : GOLD);
       X.strokeStyle = g;
       X.lineWidth = hot ? 3 : 2;
@@ -258,7 +261,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.stroke();
       X.shadowBlur = hot ? 22 : 10;
       X.shadowColor = HOT;
-      X.fillStyle = hot ? "#FFF3DA" : HOT;
+      X.fillStyle = hot ? BRIGHT : HOT;
       X.beginPath();
       X.arc(x, y, hot ? 3.6 : 2.4, 0, 7);
       X.fill();
@@ -314,7 +317,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
 
       // floor light, hex lattice, light shafts
       const rg = X.createRadialGradient(960, 480, 40, 960, 480, 900);
-      rg.addColorStop(0, `rgba(120,72,18,${0.28 * on})`);
+      rg.addColorStop(0, `rgba(30,107,68,${0.08 * on})`);
       rg.addColorStop(1, "rgba(0,0,0,0)");
       X.fillStyle = rg;
       X.fillRect(0, 0, W, H);
@@ -322,8 +325,8 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.drawImage(hexL, Math.sin(t * 0.1) * 6, 0);
       X.globalAlpha = 1;
       X.save();
-      X.globalAlpha = 0.06 * on;
-      X.fillStyle = GOLD;
+      X.globalAlpha = 0.05 * on;
+      X.fillStyle = "#8A9097";
       for (let k = 0; k < 5; k++) {
         const sx = ((t * 14 + k * 420) % 2300) - 300;
         X.beginPath();
@@ -345,7 +348,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         const spoke = e.b === "core";
         X.save();
         X.lineWidth = hot ? 2.2 : 1.2;
-        X.strokeStyle = hot ? GOLD : spoke ? "rgba(233,161,59,0.16)" : DIM;
+        X.strokeStyle = hot ? GOLD : spoke ? "rgba(138,144,151,0.35)" : DIM;
         if (spoke) X.setLineDash([4, 7]);
         polyPart(e, 0, rev);
         if (hot) glow(() => X.stroke(), 14, GOLD);
@@ -397,7 +400,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           X.restore();
           glow(() => {
             hexPath(X, 0, 0, 58, 0);
-            X.fillStyle = "rgba(30,20,8,0.9)";
+            X.fillStyle = "#FFFFFF";
             X.fill();
             X.strokeStyle = GOLD;
             X.lineWidth = 2.5;
@@ -423,7 +426,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           X.restore();
           if (!cur) {
             txt("A.R.E.S. CORE", n.x, n.y + 150, { sz: 22, w: 700, c: GOLD, al: "center", ls: 5, a: sc });
-            txt("WAITING FOR YOUR FIRST DEAL", n.x, n.y + 176, { f: "STM", sz: 16, c: "rgba(243,231,209,0.6)", al: "center", ls: 2, a: sc });
+            txt("WAITING FOR YOUR FIRST DEAL", n.x, n.y + 176, { f: "STM", sz: 16, c: SOFT(0.62), al: "center", ls: 2, a: sc });
           }
           return;
         }
@@ -445,14 +448,14 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
             X.stroke();
             X.restore();
             const ping = frac(t * 2);
-            X.strokeStyle = `rgba(255,208,138,${1 - ping})`;
+            X.strokeStyle = `rgba(30,107,68,${1 - ping})`;
             X.lineWidth = 1.5;
             hexPath(X, 0, 0, R + ping * 46);
             X.stroke();
           }
           const body = () => {
             hexPath(X, 0, 0, R);
-            X.fillStyle = isAct ? "rgba(70,44,10,0.95)" : "rgba(20,14,7,0.92)";
+            X.fillStyle = isAct ? "#E3F0E8" : "#FFFFFF";
             X.fill();
             X.strokeStyle = isAct ? HOT : busy ? GOLD : DIM;
             X.lineWidth = isAct ? 2.5 : 1.5;
@@ -461,17 +464,17 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           if (isAct) glow(body, 30, GOLD);
           else body();
           hexPath(X, 0, 0, R - 9);
-          X.strokeStyle = isAct ? "rgba(255,208,138,0.5)" : "rgba(233,161,59,0.18)";
+          X.strokeStyle = isAct ? "rgba(30,107,68,0.45)" : "rgba(138,144,151,0.35)";
           X.lineWidth = 1;
           X.stroke();
-          txt(String((n.i ?? 0) + 1).padStart(2, "0"), 0, -6, { w: 700, sz: 26, c: isAct ? "#FFF3DA" : GOLD, al: "center" });
-          txt(isAct ? "ACTIVE" : busy ? "ONLINE" : "STANDBY", 0, 17, { f: "STM", sz: 12, c: isAct ? HOT : "rgba(243,231,209,0.5)", al: "center", ls: 1 });
+          txt(String((n.i ?? 0) + 1).padStart(2, "0"), 0, -6, { w: 700, sz: 26, c: isAct ? BRIGHT : GOLD, al: "center" });
+          txt(isAct ? "ACTIVE" : busy ? "ONLINE" : "STANDBY", 0, 17, { f: "STM", sz: 12, c: isAct ? HOT : SOFT(0.55), al: "center", ls: 1 });
           X.restore();
           const above = n.y < 480;
           const ly = above ? n.y - 74 : n.y + 74;
           txt(n.l, n.x, ly, { sz: isAct ? 24 : 21, w: 700, c: isAct ? HOT : INK, al: "center", ls: 4, a: sc });
           const c = todayCount[id] ?? 0;
-          txt(c ? `${c} TODAY` : "—", n.x, ly + (above ? -22 : 22), { f: "STM", sz: 15, c: "rgba(233,161,59,0.7)", al: "center", ls: 1, a: sc });
+          txt(c ? `${c} TODAY` : "—", n.x, ly + (above ? -22 : 22), { f: "STM", sz: 15, c: RED, al: "center", ls: 1, a: sc });
           return;
         }
         // ports
@@ -480,12 +483,12 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         const w = 168, h = 42, bx = left ? n.x - w : n.x;
         X.save();
         X.globalAlpha = sc;
-        frame(bx, n.y - h / 2, w, h, { cut: 10, fill: isHot ? "rgba(60,38,10,0.85)" : "rgba(10,8,5,0.8)", stroke: isHot ? GOLD : DIM });
+        frame(bx, n.y - h / 2, w, h, { cut: 10, fill: isHot ? "#E3F0E8" : "#FFFFFF", stroke: isHot ? GOLD : DIM });
         txt(n.l, bx + (left ? w - 12 : 12), n.y, { sz: 16, w: 700, c: isHot ? HOT : INK, al: left ? "right" : "left", ls: 2 });
         X.fillStyle = isHot ? HOT : GOLD;
         X.fillRect(left ? n.x - 4 : n.x, n.y - 4, 8, 8);
         X.restore();
-        txt(left ? "SOURCE" : "OUTPUT", bx + (left ? w : 0), n.y - h / 2 - 11, { f: "STM", sz: 12, c: "rgba(233,161,59,0.55)", al: left ? "right" : "left", ls: 2, a: sc });
+        txt(left ? "SOURCE" : "OUTPUT", bx + (left ? w : 0), n.y - h / 2 - 11, { f: "STM", sz: 12, c: RED, al: left ? "right" : "left", ls: 2, a: sc });
       });
 
       // callout: the real event, typed out
@@ -504,7 +507,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           X.lineTo(n.x < 960 ? cx : cx + w, n.y < 588 ? cy : cy + h);
           X.stroke();
           X.setLineDash([]);
-          frame(cx, cy, w, h, { fill: "rgba(14,10,5,0.94)", stroke: GOLD });
+          frame(cx, cy, w, h, { fill: "rgba(255,255,255,0.97)", stroke: GOLD });
           txt(`${N[act].l} // ${cur.kind.toUpperCase()}`, cx + 22, cy + 28, { sz: 21, w: 700, c: HOT, ls: 3 });
           X.fillStyle = GOLD;
           X.fillRect(cx + 22, cy + 46, w - 44, 1);
@@ -525,7 +528,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       // top bar
       X.save();
       X.globalAlpha = on;
-      X.fillStyle = "rgba(8,6,4,0.85)";
+      X.fillStyle = "rgba(255,255,255,0.92)";
       X.fillRect(0, 0, W, 64);
       X.fillStyle = GOLD;
       X.fillRect(0, 64, W, 1);
@@ -536,10 +539,10 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.closePath();
       X.fill();
       txt("A.R.E.S.", 78, 32, { sz: 30, w: 700, c: INK, ls: 6 });
-      txt("AGENTIC REAL ESTATE SYSTEM", 262, 33, { sz: 17, w: 600, c: "rgba(243,231,209,0.6)", ls: 4 });
-      txt(`DEAL DESK  //  DETROIT, MI  //  ${st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS"}`, W / 2, 33, { sz: 19, w: 700, c: GOLD, al: "center", ls: 5 });
+      txt("AGENTIC REAL ESTATE SYSTEM", 262, 33, { sz: 17, w: 600, c: SOFT(0.62), ls: 4 });
+      txt(`DEAL DESK  //  DETROIT, MI  //  ${st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS"}`, 1050, 33, { sz: 19, w: 700, c: GOLD, al: "center", ls: 5 });
       const blink = Math.floor(t * 2) % 2;
-      X.fillStyle = blink ? GREEN : "rgba(159,210,139,0.3)";
+      X.fillStyle = blink ? GREEN : "rgba(47,125,78,0.3)";
       X.beginPath();
       X.arc(W - 300, 33, 5, 0, 7);
       X.fill();
@@ -560,16 +563,16 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         const rows = evs.slice(0, 18);
         if (!rows.length) {
           ["CORE ONLINE", "LINK  COUNTY SALES", "LINK  PARCEL FILE · TAX", "LINK  BLIGHT · VACANT · LAND BANK", "READY  8 / 8 AGENTS"].forEach((l, j) =>
-            txt(l, x + 22, y + 80 + j * 38, { f: "STM", sz: 15, c: j === 4 ? HOT : "rgba(243,231,209,0.75)" }),
+            txt(l, x + 22, y + 80 + j * 38, { f: "STM", sz: 15, c: j === 4 ? HOT : SOFT(0.78) }),
           );
         }
         rows.forEach((e, j) => {
           const ty = y + 80 + j * 38;
           const fresh = cur?.id === e.id;
-          txt(hhmm(new Date(e.created_at)), x + 22, ty, { f: "STM", sz: 14, c: "rgba(243,231,209,0.45)" });
+          txt(hhmm(new Date(e.created_at)), x + 22, ty, { f: "STM", sz: 14, c: SOFT(0.5) });
           txt(N[agentOf(e)].l.slice(0, 5), x + 82, ty, { f: "STM", sz: 14, c: GOLD });
           const b = (e.body ?? "").toUpperCase();
-          txt(b.length > 22 ? b.slice(0, 21) + "…" : b, x + 148, ty, { f: "STM", sz: 14, c: fresh ? "#FFF3DA" : "rgba(243,231,209,0.75)" });
+          txt(b.length > 22 ? b.slice(0, 21) + "…" : b, x + 148, ty, { f: "STM", sz: 14, c: fresh ? BRIGHT : SOFT(0.78) });
         });
         if (Math.floor(t * 2) % 2) {
           X.fillStyle = HOT;
@@ -596,7 +599,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         rows.forEach(([l, v, max, label], j) => {
           const ty = y + 84 + j * 60;
           const val = Math.round(v * ease(ramp(t, 0.5, 2.5)));
-          txt(l, x + 22, ty, { f: "STM", sz: 15, c: "rgba(243,231,209,0.65)", ls: 1 });
+          txt(l, x + 22, ty, { f: "STM", sz: 15, c: SOFT(0.66), ls: 1 });
           txt(label ?? String(val), x + w - 22, ty + 2, { sz: 36, w: 700, c: INK, al: "right" });
           X.fillStyle = FAINT;
           X.fillRect(x + 22, ty + 18, w - 150, 3);
@@ -610,14 +613,14 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         X.fillRect(x + 22, y2 + 48, w - 44, 1);
         const grow = ease(ramp(t, 1, 3));
         const top = Math.max(st.fixedUp ?? 0, st.asIs ?? 0, 1);
-        ([["AS-IS (INVESTOR BUYS)", st.asIs, "rgba(243,231,209,0.7)"], ["FIXED UP", st.fixedUp, HOT]] as [string, number | null, string][]).forEach(([l, v, c], j) => {
+        ([["AS-IS (INVESTOR BUYS)", st.asIs, SOFT(0.72)], ["FIXED UP", st.fixedUp, HOT]] as [string, number | null, string][]).forEach(([l, v, c], j) => {
           const by = y2 + 84 + j * 56;
-          txt(l, x + 22, by, { f: "STM", sz: 14, c: "rgba(243,231,209,0.65)", ls: 1 });
+          txt(l, x + 22, by, { f: "STM", sz: 14, c: SOFT(0.66), ls: 1 });
           X.fillStyle = c;
           X.fillRect(x + 22, by + 16, (((w - 140) * (v ?? 0)) / top) * grow, 14);
           txt(money(v == null ? null : Math.round(v * grow)), x + w - 22, by + 22, { sz: 26, w: 700, c, al: "right" });
         });
-        txt("FROM YOUR LATEST DEAL'S COUNTY SALES", x + 22, y2 + 192, { f: "STM", sz: 12, c: "rgba(243,231,209,0.45)", ls: 1 });
+        txt("FROM YOUR LATEST DEAL'S COUNTY SALES", x + 22, y2 + 192, { f: "STM", sz: 12, c: SOFT(0.5), ls: 1 });
         const y3 = y2 + 230;
         frame(x, y3, w, 200);
         txt("AGENT LOAD · 7 DAYS", x + 22, y3 + 30, { sz: 20, w: 700, c: GOLD, ls: 3 });
@@ -634,10 +637,10 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           const hh = 100 * lv * on;
           for (let k = 0; k < 10; k++) {
             const sy = base - k * 10;
-            X.fillStyle = k * 10 < hh ? (isAct ? (k > 7 ? "#FFF3DA" : HOT) : "rgba(233,161,59,0.5)") : FAINT;
+            X.fillStyle = k * 10 < hh ? (isAct ? (k > 7 ? BRIGHT : HOT) : "rgba(30,107,68,0.45)") : FAINT;
             X.fillRect(bx, sy - 7, 26, 7);
           }
-          txt(N[id].l.slice(0, 3), bx + 13, base + 16, { f: "STM", sz: 12, c: isAct ? HOT : "rgba(243,231,209,0.6)", al: "center" });
+          txt(N[id].l.slice(0, 3), bx + 13, base + 16, { f: "STM", sz: 12, c: isAct ? HOT : SOFT(0.62), al: "center" });
         });
         X.restore();
       }
@@ -648,8 +651,8 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         X.save();
         X.globalAlpha = on;
         txt("DAILY CYCLE", x0, y - 30, { sz: 17, w: 700, c: GOLD, ls: 4 });
-        txt("06:00", x0, y + 60, { f: "STM", sz: 13, c: "rgba(243,231,209,0.5)" });
-        txt("22:00", x1, y + 60, { f: "STM", sz: 13, c: "rgba(243,231,209,0.5)", al: "right" });
+        txt("06:00", x0, y + 60, { f: "STM", sz: 13, c: SOFT(0.55) });
+        txt("22:00", x1, y + 60, { f: "STM", sz: 13, c: SOFT(0.55), al: "right" });
         X.fillStyle = DIM;
         X.fillRect(x0, y + 28, x1 - x0, 1);
         const tx = (hr: number) => x0 + ((x1 - x0) * (cl(hr, 6, 22) - 6)) / 16;
@@ -663,7 +666,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           .forEach((e) => {
             const d = new Date(e.created_at);
             const px = tx(d.getHours() + d.getMinutes() / 60);
-            X.fillStyle = cur?.id === e.id ? "#FFF3DA" : HOT;
+            X.fillStyle = cur?.id === e.id ? BRIGHT : HOT;
             X.save();
             X.translate(px, y + 28);
             X.rotate(Math.PI / 4);
@@ -689,18 +692,18 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
 
       // flash when a brand-new event lands
       if (cur && pt < 0.25 && cur.id === evs[0]?.id) {
-        X.fillStyle = `rgba(255,208,138,${0.18 * (1 - pt / 0.25)})`;
+        X.fillStyle = `rgba(30,107,68,${0.10 * (1 - pt / 0.25)})`;
         X.fillRect(0, 0, W, H);
       }
       // scanlines + vignette
       X.save();
-      X.globalAlpha = 0.14;
+      X.globalAlpha = 0.025;
       X.fillStyle = "#000";
       for (let yy = 0; yy < H; yy += 3) X.fillRect(0, yy, W, 1);
       X.restore();
       const vg = X.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 1.0);
       vg.addColorStop(0, "rgba(0,0,0,0)");
-      vg.addColorStop(1, "rgba(0,0,0,0.6)");
+      vg.addColorStop(1, "rgba(138,144,151,0.22)");
       X.fillStyle = vg;
       X.fillRect(0, 0, W, H);
     };
@@ -711,5 +714,5 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
     };
   }, []);
 
-  return <View ref={host as never} style={{ width: "100%", height, backgroundColor: BG, borderColor: "#3A2A14", borderWidth: 1 }} />;
+  return <View ref={host as never} style={{ width: "100%", height, backgroundColor: BG, borderColor: "#C9CDD2", borderWidth: 1, borderRadius: 6, overflow: "hidden" }} />;
 }

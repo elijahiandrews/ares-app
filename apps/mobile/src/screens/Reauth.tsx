@@ -22,7 +22,7 @@ export default function Reauth({ email, onDone, onSwitch }: { email: string; onD
 
   return (
     <Modal transparent animationType="fade" visible onRequestClose={() => {}}>
-      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "center", padding: 16 }}>
+      <View style={{ flex: 1, backgroundColor: "rgba(27,31,29,0.45)", justifyContent: "center", padding: 16 }}>
         <View style={[ui.card, { maxWidth: 440, width: "100%", alignSelf: "center", gap: 12 }]}>
           <Text style={ui.label}>SIGN IN TO KEEP GOING</Text>
           <Text style={ui.body}>Your sign-in on this device ended (it was signed out from another device). Everything is saved; you'll pick up right where you are.</Text>

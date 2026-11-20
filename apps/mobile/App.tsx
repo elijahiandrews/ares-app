@@ -106,7 +106,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={ui.screen}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       {loadError && <Text style={[ui.note, { padding: 12, color: C.gold }]}>{loadError}</Text>}
       {body}
       {reauth && (
@@ -222,7 +222,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
         onPress={() => setRoute({ tab: t.key })}
         accessibilityRole="tab"
         accessibilityState={{ selected: on }}
-        style={side ? { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: on ? "rgba(233,161,59,0.12)" : "transparent" } : { flex: 1, alignItems: "center", paddingVertical: 8, gap: 3 }}
+        style={side ? { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: on ? C.tint : "transparent", borderLeftWidth: 3, borderLeftColor: on ? C.gold : "transparent" } : { flex: 1, alignItems: "center", paddingVertical: 8, gap: 3 }}
       >
         <Feather name={t.icon} size={side ? 18 : 20} color={on ? C.gold : C.muted} />
         <Text style={{ color: on ? C.gold : C.muted, fontSize: side ? 14 : 10, fontWeight: "700", letterSpacing: 1 }}>{side ? t.label : t.label.toUpperCase()}</Text>

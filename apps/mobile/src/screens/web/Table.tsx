@@ -35,8 +35,8 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
     : rows;
 
   return (
-    <View style={{ borderColor: C.line, borderWidth: 1, backgroundColor: C.card }}>
-      <View style={{ flexDirection: "row", borderBottomColor: C.line, borderBottomWidth: 1, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: "#120E09" }}>
+    <View style={{ borderColor: C.line, borderWidth: 1, borderRadius: 6, overflow: "hidden", backgroundColor: C.card }}>
+      <View style={{ flexDirection: "row", borderBottomColor: C.line, borderBottomWidth: 1, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: C.sunk }}>
         {columns.map((c) => (
           <Pressable
             key={c.key}
@@ -56,7 +56,7 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
           onPress={onRow ? () => onRow(r) : undefined}
           style={(s) => {
             const hovered = (s as { hovered?: boolean }).hovered;
-            return { flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 14, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: hovered && onRow ? "rgba(233,161,59,0.07)" : "transparent" };
+            return { flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 14, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: hovered && onRow ? C.tint : "transparent" };
           }}
         >
           {columns.map((c) => (
@@ -71,7 +71,7 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
 }
 
 export const Cell = ({ children, strong, color }: { children: React.ReactNode; strong?: boolean; color?: string }) => (
-  <Text style={{ color: color ?? (strong ? C.ink : "#D9CCB4"), fontWeight: strong ? "700" : "500", fontSize: 14 }} numberOfLines={2}>
+  <Text style={{ color: color ?? (strong ? C.ink : "#2B302E"), fontWeight: strong ? "700" : "500", fontSize: 14 }} numberOfLines={2}>
     {children}
   </Text>
 );

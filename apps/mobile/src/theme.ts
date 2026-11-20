@@ -1,15 +1,24 @@
 import { StyleSheet } from "react-native";
 
+/**
+ * Light, easy on the eyes: off-white paper, US-dollar green for money and actions,
+ * metallic silver for structure, dark red only for accents and alerts.
+ * (Key names are kept from the first palette so every screen picks up the new colors.)
+ */
 export const C = {
-  bg: "#0B0907",
-  card: "#16110B",
-  line: "#3A2A14",
-  gold: "#E9A13B",
-  hot: "#FFD08A",
-  ink: "#F3E7D1",
-  muted: "#A89A85",
-  red: "#E0482A",
-  green: "#9FD28B",
+  bg: "#F5F3EC", // off-white page
+  card: "#FFFFFF",
+  sunk: "#ECEBE5", // table headers, quiet panels
+  line: "#C9CDD2", // metallic silver lines
+  silver: "#8A9097",
+  steel: "#4A5057", // section labels
+  gold: "#1E6B44", // primary: dollar green (buttons, links, active)
+  hot: "#145232", // big numbers: deep green
+  ink: "#1B1F1D",
+  muted: "#5F666D",
+  red: "#8B1A1F", // dark red accents and alerts
+  green: "#2F7D4E", // success
+  tint: "rgba(30,107,68,0.10)", // selected chips and rows
 };
 
 export const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
@@ -20,7 +29,7 @@ export const ui = StyleSheet.create({
   brand: { color: C.ink, fontSize: 40, fontWeight: "800", letterSpacing: 10, marginTop: 12 },
   tag: { color: C.gold, fontSize: 16, letterSpacing: 1 },
   h1: { color: C.ink, fontSize: 28, fontWeight: "800" },
-  label: { color: C.gold, fontSize: 12, letterSpacing: 2, fontWeight: "700" },
+  label: { color: C.steel, fontSize: 12, letterSpacing: 2, fontWeight: "800" },
   body: { color: C.ink, fontSize: 15, lineHeight: 21 },
   note: { color: C.muted, fontSize: 13, lineHeight: 18 },
   error: { color: C.red, fontSize: 14 },
@@ -32,22 +41,23 @@ export const ui = StyleSheet.create({
     fontSize: 17,
     paddingHorizontal: 14,
     paddingVertical: 14,
+    borderRadius: 6,
   },
-  button: { backgroundColor: C.gold, padding: 16, alignItems: "center" },
+  button: { backgroundColor: C.gold, padding: 16, alignItems: "center", borderRadius: 6 },
   buttonText: { color: C.bg, fontWeight: "800", letterSpacing: 2 },
-  ghost: { padding: 14, alignItems: "center", borderColor: C.line, borderWidth: 1 },
+  ghost: { padding: 14, alignItems: "center", borderColor: C.silver, borderWidth: 1, borderRadius: 6, backgroundColor: C.card },
   ghostText: { color: C.ink, fontWeight: "700", letterSpacing: 1 },
-  card: { backgroundColor: C.card, borderColor: C.line, borderWidth: 1, padding: 16, gap: 6 },
+  card: { backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: 6, padding: 16, gap: 6 },
   h2: { color: C.ink, fontSize: 20, fontWeight: "800" },
   big: { color: C.hot, fontSize: 28, fontWeight: "800" },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   divider: { borderTopColor: C.line, borderTopWidth: 1, paddingTop: 10, marginTop: 6 },
-  chip: { borderColor: C.line, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 },
-  chipOn: { borderColor: C.gold, backgroundColor: "rgba(233,161,59,0.14)" },
+  chip: { borderColor: C.line, borderWidth: 1, borderRadius: 4, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: C.card },
+  chipOn: { borderColor: C.gold, backgroundColor: C.tint },
   chipText: { color: C.ink, fontSize: 12, fontWeight: "700", letterSpacing: 1 },
   small: { paddingHorizontal: 12, paddingVertical: 9, alignItems: "center", justifyContent: "center" },
-  agent: { color: C.gold, fontSize: 10, letterSpacing: 2, fontWeight: "800" },
+  agent: { color: C.red, fontSize: 10, letterSpacing: 2, fontWeight: "800" },
 });
 
 export const AGENTS: Record<string, string> = {

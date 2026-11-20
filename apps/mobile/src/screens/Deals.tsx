@@ -104,4 +104,4 @@ export default function Deals() {
 }
 
 export const stageColor = (s: string) =>
-  s === "closed" ? C.green : s === "dead" ? C.muted : ["under_contract", "marketing", "assigned", "at_title"].includes(s) ? C.hot : C.gold;
+  s === "closed" ? C.hot : s === "dead" ? C.silver : ["under_contract", "marketing", "assigned", "at_title"].includes(s) ? C.gold : C.steel;

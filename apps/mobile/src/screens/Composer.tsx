@@ -72,7 +72,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
 
   return (
     <Modal transparent animationType="fade" visible onRequestClose={() => onDone({ ok: false, status: "cancelled" })}>
-      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 16 }}>
+      <View style={{ flex: 1, backgroundColor: "rgba(27,31,29,0.45)", justifyContent: "center", padding: 16 }}>
         <View style={[ui.card, { maxWidth: 620, width: "100%", alignSelf: "center", gap: 10, maxHeight: "92%" }]}>
           <Text style={ui.label}>
             {verb} · {req.toName}

@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.ares.app"
@@ -24,8 +24,8 @@
       "favicon": "./assets/favicon.png",
       "output": "single",
       "name": "A.R.E.S.",
-      "backgroundColor": "#0B0907",
-      "themeColor": "#0B0907"
+      "backgroundColor": "#F5F3EC",
+      "themeColor": "#1E6B44"
     },
     "runtimeVersion": {
       "policy": "appVersion"

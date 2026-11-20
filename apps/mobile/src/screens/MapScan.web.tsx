@@ -21,10 +21,10 @@ const LINES = ["PULLING COUNTY PARCELS", "MATCHING THE ADDRESS", "READING 12 MON
 const CSS = `
 @keyframes ares-pulse { 0% { transform: scale(0.4); opacity: 1 } 100% { transform: scale(2.6); opacity: 0 } }
 .ares-target { position: relative; width: 22px; height: 22px; }
-.ares-target .dot { position: absolute; inset: 6px; background: #FFD08A; border-radius: 50%; box-shadow: 0 0 18px #E9A13B; }
-.ares-target .ring { position: absolute; inset: 0; border: 2px solid #E9A13B; border-radius: 50%; animation: ares-pulse 1.4s ease-out infinite; }
-.ares-map .leaflet-control-attribution { background: rgba(11,9,7,0.6); color: #A89A85; font-size: 10px; }
-.ares-map .leaflet-control-attribution a { color: #A89A85; }
+.ares-target .dot { position: absolute; inset: 6px; background: #1E6B44; border: 2px solid #F5F3EC; border-radius: 50%; box-shadow: 0 0 14px rgba(30,107,68,0.9); }
+.ares-target .ring { position: absolute; inset: 0; border: 2px solid #F5F3EC; border-radius: 50%; animation: ares-pulse 1.4s ease-out infinite; }
+.ares-map .leaflet-control-attribution { background: rgba(245,243,236,0.85); color: #4A5057; font-size: 10px; }
+.ares-map .leaflet-control-attribution a { color: #4A5057; }
 `;
 let cssAdded = false;
 
@@ -133,22 +133,22 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
   }, [target]);
 
   const y = sweep.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
-  const corner = { position: "absolute" as const, width: 28, height: 28, borderColor: locked ? C.green : C.hot };
+  const corner = { position: "absolute" as const, width: 28, height: 28, borderColor: locked ? "#9FE0B4" : "#F5F3EC" };
 
   return (
-    <Animated.View style={{ opacity: fade, height: 520, borderColor: locked ? C.gold : C.line, borderWidth: 1, overflow: "hidden", backgroundColor: "#000" }}>
+    <Animated.View style={{ opacity: fade, height: 520, borderColor: locked ? C.gold : C.line, borderWidth: 1, borderRadius: 8, overflow: "hidden", backgroundColor: C.sunk }}>
       <View ref={host as never} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       {/* everything over the map ignores the mouse, so the map can't be moved */}
       <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 500 }}>
-        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: locked ? "rgba(11,9,7,0.12)" : "rgba(11,9,7,0.32)" }} />
+        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: locked ? "rgba(20,30,25,0.05)" : "rgba(20,30,25,0.18)" }} />
         {/* grid */}
         {[20, 40, 60, 80].map((p) => (
-          <View key={"v" + p} style={{ position: "absolute", top: 0, bottom: 0, left: `${p}%`, width: 1, backgroundColor: "rgba(233,161,59,0.10)" }} />
+          <View key={"v" + p} style={{ position: "absolute", top: 0, bottom: 0, left: `${p}%`, width: 1, backgroundColor: "rgba(245,243,236,0.16)" }} />
         ))}
         {[25, 50, 75].map((p) => (
-          <View key={"h" + p} style={{ position: "absolute", left: 0, right: 0, top: `${p}%`, height: 1, backgroundColor: "rgba(233,161,59,0.10)" }} />
+          <View key={"h" + p} style={{ position: "absolute", left: 0, right: 0, top: `${p}%`, height: 1, backgroundColor: "rgba(245,243,236,0.16)" }} />
         ))}
-        {!locked && <Animated.View style={{ position: "absolute", left: 0, right: 0, top: y, height: 2, backgroundColor: C.gold, opacity: 0.8, boxShadow: "0 0 18px #E9A13B" } as object} />}
+        {!locked && <Animated.View style={{ position: "absolute", left: 0, right: 0, top: y, height: 2, backgroundColor: "#F5F3EC", opacity: 0.9, boxShadow: "0 0 16px rgba(30,107,68,0.9)" } as object} />}
 
         {/* reticle */}
         <View style={{ position: "absolute", width: 150, height: 150, left: "50%", top: "50%", marginLeft: -75, marginTop: -75 }}>
@@ -156,31 +156,31 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
           <View style={[corner, { top: 0, right: 0, borderTopWidth: 2, borderRightWidth: 2 }]} />
           <View style={[corner, { bottom: 0, left: 0, borderBottomWidth: 2, borderLeftWidth: 2 }]} />
           <View style={[corner, { bottom: 0, right: 0, borderBottomWidth: 2, borderRightWidth: 2 }]} />
-          <View style={{ position: "absolute", left: 74, top: 60, width: 2, height: 30, backgroundColor: "rgba(255,208,138,0.5)" }} />
-          <View style={{ position: "absolute", top: 74, left: 60, height: 2, width: 30, backgroundColor: "rgba(255,208,138,0.5)" }} />
+          <View style={{ position: "absolute", left: 74, top: 60, width: 2, height: 30, backgroundColor: "rgba(245,243,236,0.6)" }} />
+          <View style={{ position: "absolute", top: 74, left: 60, height: 2, width: 30, backgroundColor: "rgba(245,243,236,0.6)" }} />
         </View>
 
         {/* HUD */}
-        <View style={{ position: "absolute", top: 18, left: 22, gap: 4 }}>
-          <Text style={{ color: locked ? C.green : C.hot, fontSize: 13, letterSpacing: 4, fontWeight: "900" }}>A.R.E.S. · {locked ? "TARGET LOCKED" : "SEARCHING"}</Text>
+        <View style={{ position: "absolute", top: 18, left: 22, gap: 4, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
+          <Text style={{ color: locked ? C.green : C.red, fontSize: 13, letterSpacing: 4, fontWeight: "900" }}>A.R.E.S. · {locked ? "TARGET LOCKED" : "SEARCHING"}</Text>
           <Text style={{ color: C.ink, fontSize: 18, letterSpacing: 3, fontWeight: "700" }}>{locked ? address ?? "" : `${LINES[line]}…`}</Text>
         </View>
-        <View style={{ position: "absolute", top: 18, right: 22, alignItems: "flex-end", gap: 4 }}>
+        <View style={{ position: "absolute", top: 18, right: 22, alignItems: "flex-end", gap: 4, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
           <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>LAT {center.lat.toFixed(5)}</Text>
           <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>LNG {center.lng.toFixed(5)}</Text>
           <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>T+{elapsed.toFixed(1)}s</Text>
         </View>
-        <View style={{ position: "absolute", bottom: 26, left: 22, right: 22, gap: 6 }}>
+        <View style={{ position: "absolute", bottom: 22, left: 22, gap: 6, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
           {LINES.map((l, i) => {
             const done = locked || i < line;
             return (
-              <Text key={l} style={{ color: done ? C.green : i === line ? C.hot : "rgba(168,154,133,0.6)", fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>
+              <Text key={l} style={{ color: done ? C.green : i === line ? C.red : C.silver, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>
                 {done ? "■" : i === line ? "▶" : "□"} {l}
               </Text>
             );
           })}
         </View>
-        <Text style={{ position: "absolute", bottom: 26, right: 22, color: C.muted, fontSize: 11, letterSpacing: 2 }}>LIVE · CITY OF DETROIT COUNTY RECORDS</Text>
+        <Text style={{ position: "absolute", bottom: 22, right: 22, color: C.steel, fontSize: 11, letterSpacing: 2, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>LIVE · CITY OF DETROIT COUNTY RECORDS</Text>
       </View>
     </Animated.View>
   );
