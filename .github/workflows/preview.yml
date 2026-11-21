@@ -60,13 +60,14 @@ jobs:
           eas deploy --prod --non-interactive --dev-domain ares-deal-desk
 
   # The web app at https://acqdesk.app, on Cloudflare Pages (the domain is on Cloudflare too).
-  # Needs two repository secrets: CLOUDFLARE_API_TOKEN (permission: Cloudflare Pages, Edit)
-  # and CLOUDFLARE_ACCOUNT_ID. Skipped until they're set. The Expo deploy above keeps running.
+  # Needs one repository secret: CLOUDFLARE_API_TOKEN (permission: Account > Cloudflare Pages > Edit).
+  # Skipped until it's set. The Expo deploy above keeps running.
   web:
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # not a secret: it only names the Cloudflare account
+      CLOUDFLARE_ACCOUNT_ID: 038f0ef4c30d2bb4caf432b331684676
       EXPO_PUBLIC_BUILD: ${{ github.sha }}
       # links in buyer texts point at the site they were made on
       EXPO_PUBLIC_SITE_URL: https://acqdesk.app
