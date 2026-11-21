@@ -1,4 +1,4 @@
-# A.R.E.S. app
+# AcqDesk app (powered by the A.R.E.S. agent network)
 
 Type in an address, get the deal: what it's really worth, what to offer, and who will buy it.
 For real estate investors and wholesalers. Detroit first (free county data), more markets later.
@@ -9,7 +9,7 @@ For real estate investors and wholesalers. Detroit first (free county data), mor
 - `supabase/migrations` — database schema. Every user table has row-level security.
 
 ## Rules
-- The product is only "A.R.E.S." in copy, agents and messages. No founder or personal names anywhere in code, copy, data or config.
+- The product and company name is "AcqDesk" (domain acqdesk.app, decided 2026-11-21). "A.R.E.S." is the name of the AI agent network inside it ("AcqDesk, powered by the A.R.E.S. agent network"). No founder or personal names anywhere in code, copy, data or config.
 - Built for thousands of users: nothing is hardcoded to one person, market defaults come from each user's onboarding, and every user table is scoped to its owner by row-level security.
 - Every number shown to a user links back to the dated county sales behind it.
 - No agent sends, signs or spends anything until the user taps yes.
