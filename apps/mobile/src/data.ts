@@ -96,6 +96,7 @@ export interface NetworkContact {
   strategy: string | null;
   notes: string | null;
   do_not_contact: boolean;
+  opted_in: boolean;
   source: string | null;
   last_contacted_at: string | null;
 }
@@ -296,6 +297,7 @@ export async function saveNetworkContact(c: Partial<NetworkContact> & { name: st
     strategy: c.strategy ?? null,
     notes: c.notes ?? null,
     do_not_contact: c.do_not_contact ?? false,
+    opted_in: c.opted_in ?? false,
     source: c.source ?? "added by user",
   };
   const q = c.id ? supabase.from("buyer_contacts").update(row).eq("id", c.id) : supabase.from("buyer_contacts").insert(row);

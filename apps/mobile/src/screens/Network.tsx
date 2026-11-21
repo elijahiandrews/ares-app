@@ -15,8 +15,9 @@ interface Form {
   maxPrice: string;
   notes: string;
   doNotContact: boolean;
+  optedIn: boolean;
 }
-const empty: Form = { name: "", phone: "", email: "", zips: "", maxPrice: "", notes: "", doNotContact: false };
+const empty: Form = { name: "", phone: "", email: "", zips: "", maxPrice: "", notes: "", doNotContact: false, optedIn: false };
 
 /** Your buyers and their buy boxes. MATCHMAKER checks every deal against this list. */
 const toForm = (c: NetworkContact): Form => ({
@@ -28,6 +29,7 @@ const toForm = (c: NetworkContact): Form => ({
   maxPrice: c.max_price ? String(c.max_price) : "",
   notes: c.notes ?? "",
   doNotContact: c.do_not_contact,
+  optedIn: c.opted_in,
 });
 
 export default function Network() {
@@ -58,6 +60,7 @@ export default function Network() {
         max_price: parseInt(form.maxPrice.replace(/[^\d]/g, ""), 10) || null,
         notes: form.notes.trim() || null,
         do_not_contact: form.doNotContact,
+        opted_in: form.optedIn && !form.doNotContact,
       });
       setForm(null);
       load();
@@ -104,6 +107,13 @@ export default function Network() {
           <TextInput style={ui.input} placeholder="ZIPs they buy in (blank = any)" placeholderTextColor={C.muted} value={form.zips} onChangeText={(t) => setForm({ ...form, zips: t })} />
           <TextInput style={ui.input} placeholder="Max price (blank = any)" placeholderTextColor={C.muted} keyboardType="number-pad" value={form.maxPrice} onChangeText={(t) => setForm({ ...form, maxPrice: t })} />
           <TextInput style={ui.input} placeholder="Notes" placeholderTextColor={C.muted} value={form.notes} onChangeText={(t) => setForm({ ...form, notes: t })} />
+          <View style={ui.between}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={ui.body}>Agreed to get texts from you</Text>
+              <Text style={ui.note}>Only buyers who said yes get text blasts. A STOP reply turns this off on its own.</Text>
+            </View>
+            <Switch value={form.optedIn && !form.doNotContact} disabled={form.doNotContact} onValueChange={(v) => setForm({ ...form, optedIn: v })} trackColor={{ true: C.gold, false: C.line }} />
+          </View>
           <View style={ui.between}>
             <Text style={ui.body}>Asked not to be contacted</Text>
             <Switch value={form.doNotContact} onValueChange={(v) => setForm({ ...form, doNotContact: v })} trackColor={{ true: C.gold, false: C.line }} />
@@ -172,7 +182,7 @@ export default function Network() {
             { key: "zips", label: "Buys in", flex: 1.2, render: (c) => <Cell>{c.zips.length ? c.zips.join(", ") : "Anywhere"}</Cell> },
             { key: "max", label: "Max price", align: "right", sort: (c) => c.max_price, render: (c) => <Cell>{c.max_price ? money(c.max_price) : "Any"}</Cell> },
             { key: "last", label: "Last sent a deal", flex: 1.2, align: "right", sort: (c) => c.last_contacted_at, render: (c) => <Cell>{c.last_contacted_at ? ago(c.last_contacted_at) : "—"}</Cell> },
-            { key: "dnc", label: "", flex: 0.9, align: "right", render: (c) => (c.do_not_contact ? <Cell color={C.red}>Do not contact</Cell> : <Cell> </Cell>) },
+            { key: "dnc", label: "", flex: 0.9, align: "right", render: (c) => (c.do_not_contact ? <Cell color={C.red}>Do not contact</Cell> : c.opted_in ? <Cell color={C.green}>Texts OK</Cell> : <Cell color={C.muted}>No text OK</Cell>) },
           ]}
         />
       )}
@@ -192,6 +202,7 @@ export default function Network() {
                 maxPrice: c.max_price ? String(c.max_price) : "",
                 notes: c.notes ?? "",
                 doNotContact: c.do_not_contact,
+                optedIn: c.opted_in,
               })
             }
           >

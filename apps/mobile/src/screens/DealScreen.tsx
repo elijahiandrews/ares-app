@@ -291,7 +291,7 @@ function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]
     case "under_contract":
       return box(
         "SEND IT TO BUYERS",
-        deal.contract_path ? "Scroll to Buyers and tap TEXT DEAL. Each buyer gets the contract, photos and numbers; A.R.E.S. sets the follow-ups." : "Attach the signed contract and photos under Documents, then send to buyers.",
+        deal.contract_path ? "Scroll to Buyers and tap TEXT DEAL. Each buyer gets the contract, photos and numbers; Envoy sets the follow-ups." : "Attach the signed contract and photos under Documents, then send to buyers.",
       );
     case "marketing":
       return box("ASSIGN A BUYER", "Who's taking it, and at what price?", (

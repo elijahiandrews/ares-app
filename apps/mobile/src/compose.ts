@@ -65,13 +65,13 @@ export async function openText(phone: string, body: string): Promise<Outcome> {
   }
   // a computer can't text: copy the message so it can be sent from the phone
   const copied = body ? await copy(body) : false;
-  return { ok: true, status: "copied", note: `${copied ? "Message copied. " : ""}Text it to ${phone} from your phone, or open A.R.E.S. on your phone to send it in one tap.` };
+  return { ok: true, status: "copied", note: `${copied ? "Message copied. " : ""}Text it to ${phone} from your phone, or open AcqDesk on your phone to send it in one tap.` };
 }
 
 export async function openCall(phone: string): Promise<Outcome> {
   const num = digits(phone);
   if (!num) return { ok: false, status: "failed", note: "No phone number for this contact." };
-  if (isWeb && !isMobileWeb()) return { ok: true, status: "copied", note: `Call ${phone} from your phone. Calls started in the A.R.E.S. app on your phone are logged automatically.` };
+  if (isWeb && !isMobileWeb()) return { ok: true, status: "copied", note: `Call ${phone} from your phone. Calls started in the AcqDesk app on your phone are logged automatically.` };
   return (await openInPlace(`tel:${num}`)) ? { ok: true, status: "opened" } : { ok: false, status: "failed", note: "This device can't place calls." };
 }
 

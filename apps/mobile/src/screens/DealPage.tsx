@@ -1,3 +1,4 @@
+import Wordmark from "../Wordmark";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { SUPABASE_URL } from "../supabase";
@@ -44,7 +45,7 @@ export default function DealPage({ shareId }: { shareId: string }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 16, maxWidth: 760, width: "100%", alignSelf: "center" }}>
-      <Text style={[ui.h1, { letterSpacing: 6 }]}>A.R.E.S.</Text>
+      <Wordmark size={28} powered />
       {info === null ? (
         <View style={ui.card}>
           <Text style={ui.body}>This deal isn't available anymore. Ask whoever sent it for an updated link.</Text>

@@ -1,3 +1,4 @@
+import Wordmark from "../Wordmark";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { supabase } from "../supabase";
@@ -38,7 +39,7 @@ export default function Auth() {
 
   return (
     <View style={{ gap: 14 }}>
-      <Text style={ui.brand}>A.R.E.S.</Text>
+      <View style={{ marginTop: 12 }}><Wordmark size={40} powered /></View>
       <Text style={ui.tag}>Type in an address. Get the deal.</Text>
       <Text style={[ui.h1, { marginTop: 18 }]}>{mode === "signup" ? "Create your account" : "Welcome back"}</Text>
       <TextInput

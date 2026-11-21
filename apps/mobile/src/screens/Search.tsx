@@ -140,7 +140,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
         <View style={[ui.card, { gap: 8, borderColor: C.silver }]}>
           <Text style={ui.label}>COUNTY RECORDS ARE OFFLINE</Text>
           <Text style={ui.body}>
-            Detroit's county records aren't answering right now, and A.R.E.S. hasn't priced this address before, so there are no saved numbers to show yet. This is on the county's side; your deals, leads and buyers are all here.
+            Detroit's county records aren't answering right now, and AcqDesk hasn't priced this address before, so there are no saved numbers to show yet. This is on the county's side; your deals, leads and buyers are all here.
           </Text>
           <Pressable style={ui.button} onPress={() => run()} accessibilityRole="button">
             <Text style={ui.buttonText}>TRY AGAIN</Text>
@@ -153,7 +153,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
         <Text style={[ui.note, { textAlign: "center" }]}>
           {slow === 1
             ? "Detroit's county records are slow right now. Still working…"
-            : "Still waiting on the county. If it doesn't answer, A.R.E.S. shows the last numbers it saved for this address."}
+            : "Still waiting on the county. If it doesn't answer, AcqDesk shows the last numbers it saved for this address."}
         </Text>
       )}
 
@@ -169,7 +169,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
             <View style={[ui.card, { borderColor: C.silver, gap: 4, paddingVertical: 10 }]}>
               <Text style={[ui.label, { color: C.steel }]}>SAVED COUNTY DATA</Text>
               <Text style={ui.note}>
-                Detroit's county records didn't answer, so these numbers use county data A.R.E.S. saved{" "}
+                Detroit's county records didn't answer, so these numbers use county data AcqDesk saved{" "}
                 {new Date(result.countyAsOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Tap GO later for a fresh pull.
               </Text>
             </View>

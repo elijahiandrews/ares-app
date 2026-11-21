@@ -1,3 +1,4 @@
+import Wordmark from "./src/Wordmark";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, useWindowDimensions, View } from "react-native";
@@ -22,17 +23,19 @@ import Me from "./src/screens/Me";
 import Composer, { type ComposeRequest } from "./src/screens/Composer";
 import PhoneInbox from "./src/screens/PhoneInbox";
 import DealPage from "./src/screens/DealPage";
+import Messages from "./src/screens/Messages";
 import { heartbeat } from "./src/phoneLink";
 import type { Outcome } from "./src/compose";
 
 type TabDef = { key: Tab; label: string; icon: keyof typeof Feather.glyphMap };
 // web: the command center's sidebar
 const WEB_TABS: TabDef[] = [
-  { key: "home", label: "Command center", icon: "grid" },
-  { key: "deals", label: "Deals", icon: "layers" },
-  { key: "leads", label: "Leads", icon: "radio" },
-  { key: "buyers", label: "Buyers", icon: "users" },
   { key: "search", label: "Analyze", icon: "search" },
+  { key: "home", label: "Command center", icon: "grid" },
+  { key: "leads", label: "Leads", icon: "radio" },
+  { key: "deals", label: "Deals", icon: "layers" },
+  { key: "messages", label: "Messages", icon: "message-square" },
+  { key: "buyers", label: "Buyers", icon: "users" },
   { key: "me", label: "Settings", icon: "settings" },
 ];
 // phone: the handheld companion's tab bar, Analyze in the middle
@@ -212,6 +215,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   else if (route.tab === "search") screen = <Search key={route.address ?? "search"} initialAddress={route.address} />;
   else if (route.tab === "deals") screen = <Deals />;
   else if (route.tab === "buyers") screen = <Network />;
+  else if (route.tab === "messages") screen = <Messages />;
   else screen = <Me />;
 
   const content = (
@@ -255,7 +259,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
       {wide ? (
         <View style={{ flex: 1, flexDirection: "row" }}>
           <View style={{ width: 220, borderRightColor: C.line, borderRightWidth: 1, paddingTop: 24, gap: 4 }}>
-            <Text style={[ui.brand, { fontSize: 26, letterSpacing: 6, paddingHorizontal: 16, marginTop: 0, marginBottom: 18 }]}>A.R.E.S.</Text>
+            <View style={{ paddingHorizontal: 16, marginBottom: 18 }}><Wordmark size={26} powered /></View>
             {WEB_TABS.map((t) => tabButton(t, true))}
           </View>
           <View style={{ flex: 1 }}>
@@ -270,13 +274,20 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
           {/* phone header: same on every tab, Settings always one tap away */}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
             <Pressable onPress={() => setRoute({ tab: "home" })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Today">
-              <Text style={[ui.brand, { fontSize: 20, letterSpacing: 6, marginTop: 0 }]}>A.R.E.S.</Text>
+              <Wordmark size={22} />
+            </Pressable>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+            <Pressable onPress={() => setRoute({ tab: "messages" })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Messages">
+              <View style={{ width: 36, height: 36, borderRadius: 18, borderColor: C.gold, borderWidth: 1, backgroundColor: route.tab === "messages" && !route.dealId ? C.tint : "transparent", alignItems: "center", justifyContent: "center" }}>
+                <Feather name="message-square" size={17} color={C.gold} />
+              </View>
             </Pressable>
             <Pressable onPress={() => setRoute({ tab: "me" })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Settings">
               <View style={{ width: 36, height: 36, borderRadius: 18, borderColor: C.gold, borderWidth: 1, backgroundColor: route.tab === "me" && !route.dealId ? C.tint : "transparent", alignItems: "center", justifyContent: "center" }}>
                 <Feather name="settings" size={17} color={C.gold} />
               </View>
             </Pressable>
+            </View>
           </View>
           {content}
           <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{PHONE_TABS.map((t) => tabButton(t, false))}</View>
