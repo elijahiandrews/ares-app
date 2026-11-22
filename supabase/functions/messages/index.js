@@ -190,13 +190,21 @@ async function call2(method, path, body) {
   }
   return text ? JSON.parse(text) : {};
 }
-var telnyxReady = () => !!env("TELNYX_API_KEY") && !!env("TELNYX_MESSAGING_PROFILE_ID");
+var telnyxReady = () => !!env("TELNYX_API_KEY");
+var profileId = null;
+async function messagingProfileId() {
+  if (env("TELNYX_MESSAGING_PROFILE_ID")) return env("TELNYX_MESSAGING_PROFILE_ID");
+  if (profileId) return profileId;
+  const r = await call2("GET", `/messaging_profiles?page[size]=250`);
+  profileId = r.data?.find((p) => p.name.trim().toLowerCase() === "acqdesk")?.id ?? r.data?.[0]?.id ?? null;
+  return profileId;
+}
 async function sendTelnyx(from, to, text, idempotencyKey) {
   const key = env("TELNYX_API_KEY");
   const r = await fetch(`${API2}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
-    body: JSON.stringify({ from, to, text, messaging_profile_id: env("TELNYX_MESSAGING_PROFILE_ID") || void 0 }),
+    body: JSON.stringify({ from, to, text }),
     signal: AbortSignal.timeout(15e3)
   });
   const body = await r.json().catch(() => ({}));
@@ -210,7 +218,7 @@ async function findNumber(areaCode) {
   return r.data?.[0]?.phone_number ?? null;
 }
 async function orderNumber(phone) {
-  const r = await call2("POST", "/number_orders", { phone_numbers: [{ phone_number: phone }], messaging_profile_id: env("TELNYX_MESSAGING_PROFILE_ID") });
+  const r = await call2("POST", "/number_orders", { phone_numbers: [{ phone_number: phone }], messaging_profile_id: await messagingProfileId() });
   const campaign = env("TELNYX_CAMPAIGN_ID");
   if (campaign) await call2("POST", "/10dlc/phone_number_campaigns", { phoneNumber: phone, campaignId: campaign }).catch(() => null);
   return { orderId: r.data?.id ?? null };

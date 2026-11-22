@@ -176,7 +176,7 @@ var ok = () => new Response("ok", { status: 200 });
 async function handle(req) {
   if (req.method !== "POST") return ok();
   const raw = await req.text();
-  const signed = env("TELNYX_PUBLIC_KEY") ? await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp")) : await tokenOk(new URL(req.url).searchParams.get("k"));
+  const signed = env("TELNYX_PUBLIC_KEY") && await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp")) || await tokenOk(new URL(req.url).searchParams.get("k"));
   if (!signed) return new Response("not allowed", { status: 401 });
   try {
     const ev = JSON.parse(raw);

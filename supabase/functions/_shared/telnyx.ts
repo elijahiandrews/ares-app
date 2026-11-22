@@ -32,7 +32,17 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return (text ? JSON.parse(text) : {}) as T;
 }
 
-export const telnyxReady = () => !!env("TELNYX_API_KEY") && !!env("TELNYX_MESSAGING_PROFILE_ID");
+export const telnyxReady = () => !!env("TELNYX_API_KEY");
+
+/** The messaging profile new numbers go on: the TELNYX_MESSAGING_PROFILE_ID secret, or the profile named "AcqDesk". */
+let profileId: string | null = null;
+export async function messagingProfileId(): Promise<string | null> {
+  if (env("TELNYX_MESSAGING_PROFILE_ID")) return env("TELNYX_MESSAGING_PROFILE_ID");
+  if (profileId) return profileId;
+  const r = await call<{ data?: { id: string; name: string }[] }>("GET", `/messaging_profiles?page[size]=250`);
+  profileId = r.data?.find((p) => p.name.trim().toLowerCase() === "acqdesk")?.id ?? r.data?.[0]?.id ?? null;
+  return profileId;
+}
 
 /** One text from a user's AcqDesk number. */
 export async function sendTelnyx(from: string, to: string, text: string, idempotencyKey: string) {
@@ -40,7 +50,7 @@ export async function sendTelnyx(from: string, to: string, text: string, idempot
   const r = await fetch(`${API}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
-    body: JSON.stringify({ from, to, text, messaging_profile_id: env("TELNYX_MESSAGING_PROFILE_ID") || undefined }),
+    body: JSON.stringify({ from, to, text }),
     signal: AbortSignal.timeout(15000),
   });
   const body = (await r.json().catch(() => ({}))) as { data?: { id?: string }; errors?: { detail?: string; title?: string }[] };
@@ -58,7 +68,7 @@ export async function findNumber(areaCode: string | null): Promise<string | null
 
 /** Buy it onto AcqDesk's messaging profile, and attach it to the registered 10DLC campaign when there is one. */
 export async function orderNumber(phone: string): Promise<{ orderId: string | null }> {
-  const r = await call<{ data?: { id?: string } }>("POST", "/number_orders", { phone_numbers: [{ phone_number: phone }], messaging_profile_id: env("TELNYX_MESSAGING_PROFILE_ID") });
+  const r = await call<{ data?: { id?: string } }>("POST", "/number_orders", { phone_numbers: [{ phone_number: phone }], messaging_profile_id: await messagingProfileId() });
   const campaign = env("TELNYX_CAMPAIGN_ID");
   if (campaign) await call("POST", "/10dlc/phone_number_campaigns", { phoneNumber: phone, campaignId: campaign }).catch(() => null);
   return { orderId: r.data?.id ?? null };

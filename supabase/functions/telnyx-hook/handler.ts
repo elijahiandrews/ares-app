@@ -18,9 +18,10 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return ok();
   const raw = await req.text();
   // Telnyx's Ed25519 signature when a public key is set; otherwise a secret token in the webhook URL (?k=...).
-  const signed = env("TELNYX_PUBLIC_KEY")
-    ? await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp"))
-    : await tokenOk(new URL(req.url).searchParams.get("k"));
+  // Either check is enough: the token keeps texts flowing if the signature check ever misfires.
+  const signed =
+    (env("TELNYX_PUBLIC_KEY") && (await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp")))) ||
+    (await tokenOk(new URL(req.url).searchParams.get("k")));
   if (!signed) return new Response("not allowed", { status: 401 });
   try {
     const ev = JSON.parse(raw) as Event;
