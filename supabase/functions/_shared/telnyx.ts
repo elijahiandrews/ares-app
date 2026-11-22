@@ -1,5 +1,5 @@
 // Telnyx v2, with AcqDesk's own account. Docs: https://developers.telnyx.com
-import { env } from "./db";
+import { env, eq, select } from "./db";
 
 const API = "https://api.telnyx.com/v2";
 
@@ -93,4 +93,29 @@ export async function verifyTelnyx(raw: string, signatureB64: string | null, tim
   } catch {
     return false;
   }
+}
+
+/** Where a number stands: its order, its status, its messaging profile, and whether that profile's webhook points at telnyx-hook. No keys or tokens are returned. */
+export async function numberHealth(phone: string) {
+  const line = await select<{ provider_number_id: string | null }>(`sms_lines?from_number=${eq(phone)}&select=provider_number_id`);
+  const orderId = line[0]?.provider_number_id ?? null;
+  const order = orderId ? await call<{ data?: { status?: string; requirements_met?: boolean } }>("GET", `/number_orders/${orderId}`).catch(() => null) : null;
+  const q = new URLSearchParams({ "filter[phone_number]": phone });
+  const n = (await call<{ data?: { phone_number: string; status?: string; messaging_profile_id?: string | null }[] }>("GET", `/phone_numbers?${q}`)).data?.find((x) => x.phone_number === phone);
+  const msg = await call<{ data?: { messaging_profile_id?: string | null; features?: unknown } }>("GET", `/phone_numbers/${encodeURIComponent(phone)}/messaging`).catch(() => null);
+  const pid = msg?.data?.messaging_profile_id ?? n?.messaging_profile_id ?? null;
+  const prof = pid ? await call<{ data?: { name?: string; enabled?: boolean; webhook_url?: string | null; webhook_api_version?: string } }>("GET", `/messaging_profiles/${pid}`).catch(() => null) : null;
+  const hook = prof?.data?.webhook_url ?? "";
+  return {
+    orderStatus: order?.data?.status ?? null,
+    requirementsMet: order?.data?.requirements_met ?? null,
+    owned: !!n,
+    numberStatus: n?.status ?? null,
+    profileName: prof?.data?.name ?? null,
+    profileEnabled: prof?.data?.enabled ?? null,
+    webhookApi: prof?.data?.webhook_api_version ?? null,
+    webhookSet: !!hook,
+    webhookHost: hook ? new URL(hook).host + new URL(hook).pathname : null,
+    webhookHasToken: hook.includes("k="),
+  };
 }

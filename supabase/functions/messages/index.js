@@ -228,6 +228,29 @@ async function ownedNumber(phone) {
   const r = await call2("GET", `/phone_numbers?${q}`);
   return r.data?.find((n) => n.phone_number === phone) ?? null;
 }
+async function numberHealth(phone) {
+  const line2 = await select(`sms_lines?from_number=${eq(phone)}&select=provider_number_id`);
+  const orderId = line2[0]?.provider_number_id ?? null;
+  const order = orderId ? await call2("GET", `/number_orders/${orderId}`).catch(() => null) : null;
+  const q = new URLSearchParams({ "filter[phone_number]": phone });
+  const n = (await call2("GET", `/phone_numbers?${q}`)).data?.find((x) => x.phone_number === phone);
+  const msg = await call2("GET", `/phone_numbers/${encodeURIComponent(phone)}/messaging`).catch(() => null);
+  const pid = msg?.data?.messaging_profile_id ?? n?.messaging_profile_id ?? null;
+  const prof = pid ? await call2("GET", `/messaging_profiles/${pid}`).catch(() => null) : null;
+  const hook = prof?.data?.webhook_url ?? "";
+  return {
+    orderStatus: order?.data?.status ?? null,
+    requirementsMet: order?.data?.requirements_met ?? null,
+    owned: !!n,
+    numberStatus: n?.status ?? null,
+    profileName: prof?.data?.name ?? null,
+    profileEnabled: prof?.data?.enabled ?? null,
+    webhookApi: prof?.data?.webhook_api_version ?? null,
+    webhookSet: !!hook,
+    webhookHost: hook ? new URL(hook).host + new URL(hook).pathname : null,
+    webhookHasToken: hook.includes("k=")
+  };
+}
 
 // supabase/functions/messages/handler.ts
 var CORS = {
@@ -345,7 +368,10 @@ async function handle(req) {
           carrier = e instanceof TelnyxError ? `${e.status}` : "unreachable";
         }
       }
-      return json({ apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), profile, carrier });
+      const out = { apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), profile, carrier };
+      const phone = e164(String(b.phone ?? ""));
+      if (phone && telnyxReady()) out.number = await numberHealth(phone).catch((e) => ({ error: e instanceof TelnyxError ? `${e.status} ${e.message}` : "unreachable" }));
+      return json(out);
     }
     const userId = userIdFrom(req);
     if (!userId) return json({ error: "Sign in again to use Messages." }, 401);

@@ -5,7 +5,7 @@ import { userIdFrom } from "../_shared/auth";
 import { e164, env, eq, insert, remove, select, update } from "../_shared/db";
 import { DialpadError, checkKey, createWebhook, deleteSubscription, deleteWebhook, sendSms, subscribeSms } from "../_shared/dialpad";
 import { makeDraft } from "../_shared/drafts";
-import { TelnyxError, findNumber, messagingProfileId, orderNumber, ownedNumber, sendTelnyx, telnyxReady } from "../_shared/telnyx";
+import { TelnyxError, findNumber, messagingProfileId, numberHealth, orderNumber, ownedNumber, sendTelnyx, telnyxReady } from "../_shared/telnyx";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -142,7 +142,10 @@ export async function handle(req: Request): Promise<Response> {
           carrier = e instanceof TelnyxError ? `${e.status}` : "unreachable";
         }
       }
-      return json({ apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), profile, carrier });
+      const out: Record<string, unknown> = { apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), profile, carrier };
+      const phone = e164(String(b.phone ?? ""));
+      if (phone && telnyxReady()) out.number = await numberHealth(phone).catch((e) => ({ error: e instanceof TelnyxError ? `${e.status} ${e.message}` : "unreachable" }));
+      return json(out);
     }
 
     const userId = userIdFrom(req);
