@@ -55,10 +55,20 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
-export async function dialpadStatus(): Promise<{ from_number: string; connected_at: string } | null> {
-  const { data } = await supabase.rpc("dialpad_status");
-  return ((data as { from_number: string; connected_at: string }[] | null) ?? [])[0] ?? null;
+export interface Line {
+  provider: "telnyx" | "dialpad";
+  from_number: string;
 }
+/** The user's texting line, or null if they don't have one yet. */
+export async function lineStatus(): Promise<Line | null> {
+  const { data, error } = await supabase.rpc("sms_line_status");
+  if (error) throw new Error("Couldn't load Messages.");
+  return ((data as Line[] | null) ?? [])[0] ?? null;
+}
+/** AcqDesk gives the user a local number (the user tapped "Get my number"). */
+export const getNumber = (areaCode: string) => call<{ ok: boolean; fromNumber: string }>({ action: "get_number", areaCode });
+/** Use a number already bought in AcqDesk's Telnyx account. */
+export const claimNumber = (phone: string) => call<{ ok: boolean; fromNumber: string }>({ action: "claim_number", phone });
 export const connectDialpad = (apiKey: string, fromNumber: string) => call<{ ok: boolean; fromNumber: string; replies: boolean }>({ action: "connect", apiKey, fromNumber });
 export const disconnectDialpad = () => call<{ ok: boolean }>({ action: "disconnect" });
 

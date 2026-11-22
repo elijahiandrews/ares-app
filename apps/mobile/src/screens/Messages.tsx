@@ -8,9 +8,11 @@ import { nicePhone } from "../format";
 import {
   approveCampaign,
   askEnvoy,
+  claimNumber,
   connectDialpad,
   deleteCampaign,
-  dialpadStatus,
+  getNumber,
+  lineStatus,
   disconnectDialpad,
   listCampaigns,
   listenForMessages,
@@ -20,6 +22,7 @@ import {
   saveCampaign,
   sendText,
   type Campaign,
+  type Line,
   type Msg,
   type Thread,
 } from "../messages";
@@ -30,10 +33,10 @@ import {
  */
 export default function Messages() {
   const nav = useNav();
-  const [status, setStatus] = useState<{ from_number: string } | null | undefined>(undefined);
+  const [status, setStatus] = useState<Line | null | undefined>(undefined);
   const [tab, setTab] = useState<"inbox" | "blasts">("inbox");
 
-  const loadStatus = useCallback(async () => setStatus(await dialpadStatus().catch(() => null)), []);
+  const loadStatus = useCallback(async () => setStatus(await lineStatus().catch(() => null)), []);
   useEffect(() => {
     loadStatus();
   }, [loadStatus, nav.version]);
@@ -45,7 +48,7 @@ export default function Messages() {
         <Text style={ui.agent}>ENVOY</Text>
       </View>
       {status === undefined && <ActivityIndicator color={C.gold} />}
-      {status === null && <Connect onDone={loadStatus} />}
+      {status === null && <GetNumber onDone={loadStatus} />}
       {status && (
         <>
           <View style={[ui.between, { flexWrap: "wrap" }]}>
@@ -61,25 +64,88 @@ export default function Messages() {
                 </Pressable>
               ))}
             </View>
-            <Text style={ui.note}>Texting from {nicePhone(status.from_number)} through Dialpad</Text>
+            <Text style={ui.note}>
+              Your texting number: {nicePhone(status.from_number)}
+              {status.provider === "dialpad" ? " (Dialpad)" : ""}
+            </Text>
           </View>
           {tab === "inbox" ? <Inbox /> : <Blasts />}
-          <Pressable
-            onPress={async () => {
-              await disconnectDialpad().catch(() => null);
-              loadStatus();
-            }}
-            accessibilityRole="button"
-          >
-            <Text style={[ui.note, { textDecorationLine: "underline" }]}>Disconnect Dialpad</Text>
-          </Pressable>
+          {status.provider === "dialpad" && (
+            <Pressable
+              onPress={async () => {
+                await disconnectDialpad().catch(() => null);
+                loadStatus();
+              }}
+              accessibilityRole="button"
+            >
+              <Text style={[ui.note, { textDecorationLine: "underline" }]}>Disconnect Dialpad</Text>
+            </Pressable>
+          )}
         </>
       )}
     </View>
   );
 }
 
-/** One-time setup: the user's own Dialpad API key and number. */
+/** First run: AcqDesk gives the user a local texting number in one tap. Dialpad users can connect theirs instead. */
+function GetNumber({ onDone }: { onDone: () => void }) {
+  const nav = useNav();
+  const fromProfile = (nav.profile.phone ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "").slice(0, 3);
+  const [area, setArea] = useState(fromProfile || "313");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [more, setMore] = useState<"none" | "dialpad" | "claim">("none");
+  const [claim, setClaim] = useState("");
+  async function go(kind: "new" | "claim") {
+    setBusy(true);
+    setErr(null);
+    try {
+      if (kind === "new") await getNumber(area);
+      else await claimNumber(claim);
+      onDone();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't set up your number. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={{ gap: 12, maxWidth: 640 }}>
+      <View style={[ui.card, { gap: 10 }]}>
+        <Text style={ui.label}>YOUR TEXTING NUMBER</Text>
+        <Text style={ui.body}>
+          Get a local number for your deals. Text buyers and sellers from it right here, and Envoy reads every reply and drafts your answer. You edit it and tap send. Blasts go only to buyers who agreed to your texts, and a STOP reply opts them out on the spot.
+        </Text>
+        <Text style={ui.note}>Area code you want</Text>
+        <TextInput style={[ui.input, { maxWidth: 160 }]} value={area} onChangeText={(t) => setArea(t.replace(/\D/g, "").slice(0, 3))} keyboardType="number-pad" placeholder="313" placeholderTextColor={C.muted} accessibilityLabel="Area code" />
+        {err && <Text style={ui.error}>{err}</Text>}
+        <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go("new")} disabled={busy} accessibilityRole="button">
+          {busy && more === "none" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>GET MY NUMBER</Text>}
+        </Pressable>
+        <Text style={ui.note}>Included with AcqDesk. If that area code is sold out, you get another US number.</Text>
+      </View>
+      <View style={ui.row}>
+        <Pressable onPress={() => setMore(more === "dialpad" ? "none" : "dialpad")} accessibilityRole="button">
+          <Text style={[ui.note, { textDecorationLine: "underline" }]}>I already use Dialpad</Text>
+        </Pressable>
+        <Pressable onPress={() => setMore(more === "claim" ? "none" : "claim")} accessibilityRole="button">
+          <Text style={[ui.note, { textDecorationLine: "underline" }]}>I have an AcqDesk number already</Text>
+        </Pressable>
+      </View>
+      {more === "dialpad" && <Connect onDone={onDone} />}
+      {more === "claim" && (
+        <View style={[ui.card, { gap: 10 }]}>
+          <TextInput style={ui.input} value={claim} onChangeText={setClaim} keyboardType="phone-pad" placeholder="The number, like (313) 555-0100" placeholderTextColor={C.muted} accessibilityLabel="Your AcqDesk number" />
+          <Pressable style={[ui.button, (!claim || busy) && { opacity: 0.6 }]} onPress={() => go("claim")} disabled={!claim || busy} accessibilityRole="button">
+            <Text style={ui.buttonText}>USE THIS NUMBER</Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** For users who already pay for Dialpad: their own API key and number. */
 function Connect({ onDone }: { onDone: () => void }) {
   const [key, setKey] = useState("");
   const [num, setNum] = useState("");
@@ -101,9 +167,6 @@ function Connect({ onDone }: { onDone: () => void }) {
   return (
     <View style={[ui.card, { gap: 10, maxWidth: 640 }]}>
       <Text style={ui.label}>CONNECT DIALPAD</Text>
-      <Text style={ui.body}>
-        Text buyers and sellers from your own Dialpad number, right here. Envoy reads every reply and drafts your answer. You edit it and tap send. Blasts go only to buyers who agreed to get your texts, and a STOP reply opts them out on the spot.
-      </Text>
       <Text style={ui.note}>
         In Dialpad, go to Admin Settings, then My Company, then Authentication, and create an API key. Turn on message content so replies show up here. Paste it below with the Dialpad number you text from.
       </Text>

@@ -149,6 +149,78 @@ Draft my next text.` }]
   }
 }
 
+// supabase/functions/_shared/drafts.ts
+var site = () => env("SITE_URL") || "https://acqdesk.app";
+async function makeDraft(t) {
+  const history = (await select(`sms_messages?thread_id=${eq(t.id)}&status=neq.draft&status=neq.cancelled&select=direction,body,status&order=created_at.desc&limit=12`)).reverse();
+  const deal = t.deal_id ? (await select(`deals?id=${eq(t.deal_id)}&select=address,zip,assignment_price,buyer_price,arv_low,arv_high,rehab,share_id`))[0] : null;
+  const facts = deal ? { address: deal.address, zip: deal.zip, price: deal.assignment_price ?? deal.buyer_price, arv_low: deal.arv_low, arv_high: deal.arv_high, rehab: deal.rehab, share_link: deal.share_id ? `${site()}/?d=${deal.share_id}` : null } : null;
+  const r = await draftReply(history, facts, t.name);
+  await remove("sms_messages", `thread_id=${eq(t.id)}&status=eq.draft`).catch(() => null);
+  await insert("sms_messages", { user_id: t.user_id, thread_id: t.id, direction: "out", body: r.text, status: "draft", agent: "envoy" }, { returning: false });
+  return { draft: r.text, ai: r.ai };
+}
+
+// supabase/functions/_shared/telnyx.ts
+var API2 = "https://api.telnyx.com/v2";
+var TelnyxError = class extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+};
+async function call2(method, path, body) {
+  const key = env("TELNYX_API_KEY");
+  if (!key) throw new TelnyxError(0, "Texting isn't set up on the server yet.");
+  const r = await fetch(`${API2}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: body === void 0 ? void 0 : JSON.stringify(body),
+    signal: AbortSignal.timeout(15e3)
+  });
+  const text = await r.text();
+  if (!r.ok) {
+    let msg = text;
+    try {
+      const j = JSON.parse(text);
+      msg = j.errors?.map((e) => e.detail || e.title).filter(Boolean).join("; ") || text;
+    } catch {
+    }
+    throw new TelnyxError(r.status, msg.slice(0, 300));
+  }
+  return text ? JSON.parse(text) : {};
+}
+var telnyxReady = () => !!env("TELNYX_API_KEY") && !!env("TELNYX_MESSAGING_PROFILE_ID");
+async function sendTelnyx(from, to, text, idempotencyKey) {
+  const key = env("TELNYX_API_KEY");
+  const r = await fetch(`${API2}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify({ from, to, text, messaging_profile_id: env("TELNYX_MESSAGING_PROFILE_ID") || void 0 }),
+    signal: AbortSignal.timeout(15e3)
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new TelnyxError(r.status, (body.errors ?? []).map((e) => e.detail || e.title).join("; ") || `HTTP ${r.status}`);
+  return { id: body.data?.id ?? null };
+}
+async function findNumber(areaCode) {
+  const q = new URLSearchParams({ "filter[country_code]": "US", "filter[features][]": "sms", "filter[limit]": "1" });
+  if (areaCode) q.set("filter[national_destination_code]", areaCode);
+  const r = await call2("GET", `/available_phone_numbers?${q}`);
+  return r.data?.[0]?.phone_number ?? null;
+}
+async function orderNumber(phone) {
+  const r = await call2("POST", "/number_orders", { phone_numbers: [{ phone_number: phone }], messaging_profile_id: env("TELNYX_MESSAGING_PROFILE_ID") });
+  const campaign = env("TELNYX_CAMPAIGN_ID");
+  if (campaign) await call2("POST", "/10dlc/phone_number_campaigns", { phoneNumber: phone, campaignId: campaign }).catch(() => null);
+  return { orderId: r.data?.id ?? null };
+}
+async function ownedNumber(phone) {
+  const q = new URLSearchParams({ "filter[phone_number]": phone });
+  const r = await call2("GET", `/phone_numbers?${q}`);
+  return r.data?.find((n) => n.phone_number === phone) ?? null;
+}
+
 // supabase/functions/messages/handler.ts
 var CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -157,7 +229,6 @@ var CORS = {
 };
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 var STOP_LINE = "Reply STOP to opt out.";
-var site = () => env("SITE_URL") || "https://acqdesk.app";
 function randomSecret() {
   const b = new Uint8Array(24);
   crypto.getRandomValues(b);
@@ -165,6 +236,16 @@ function randomSecret() {
 }
 async function account(userId) {
   return (await select(`dialpad_accounts?user_id=${eq(userId)}&select=*`))[0] ?? null;
+}
+async function line(userId) {
+  return (await select(`sms_lines?user_id=${eq(userId)}&select=user_id,provider,from_number`))[0] ?? null;
+}
+async function sendVia(l, to, text, msgId) {
+  if (l.provider === "telnyx") return (await sendTelnyx(l.from_number, to, text, msgId)).id;
+  const acct = await account(l.user_id);
+  if (!acct) throw new DialpadError(401, "Dialpad isn't connected.");
+  const r = await sendSms(acct.api_key, acct.from_number, to, text);
+  return r.id != null ? String(r.id) : null;
 }
 async function upsertThread(userId, phone, name, contactId, dealId) {
   const existing = (await select(`sms_threads?user_id=${eq(userId)}&phone=${eq(phone)}&select=*`))[0];
@@ -191,7 +272,7 @@ async function allowed(t) {
 async function work(onlyUser, limit = 50) {
   const filter = onlyUser ? `&user_id=${eq(onlyUser)}` : "";
   const queued = await select(`sms_messages?status=eq.queued&direction=eq.out${filter}&select=id,user_id,thread_id,campaign_id,body,direction,status&order=created_at.asc&limit=${limit}`);
-  const accounts = /* @__PURE__ */ new Map();
+  const lines = /* @__PURE__ */ new Map();
   const campaigns = /* @__PURE__ */ new Set();
   let sent = 0, failed = 0;
   const started = Date.now();
@@ -204,25 +285,25 @@ async function work(onlyUser, limit = 50) {
     }).then((r) => r.ok ? r.json() : []).catch(() => []);
     if (!Array.isArray(claimed) || !claimed.length) continue;
     if (m.campaign_id) campaigns.add(m.campaign_id);
-    if (!accounts.has(m.user_id)) accounts.set(m.user_id, await account(m.user_id));
-    const acct = accounts.get(m.user_id);
+    if (!lines.has(m.user_id)) lines.set(m.user_id, await line(m.user_id));
+    const l = lines.get(m.user_id);
     const t = (await select(`sms_threads?id=${eq(m.thread_id)}&select=*`))[0];
-    const why = !acct ? "Dialpad isn't connected." : !t ? "Conversation not found." : await allowed(t);
-    if (why || !acct || !t) {
+    const why = !l ? "Texting isn't set up. Get your number in Messages." : !t ? "Conversation not found." : await allowed(t);
+    if (why || !l || !t) {
       await update("sms_messages", `id=${eq(m.id)}`, { status: "failed", error: why ?? "Can't send." });
       failed++;
       continue;
     }
     try {
-      const r = await sendSms(acct.api_key, acct.from_number, t.phone, m.body);
-      await update("sms_messages", `id=${eq(m.id)}`, { dialpad_id: r.id != null ? String(r.id) : null });
+      const pid = await sendVia(l, t.phone, m.body, m.id);
+      await update("sms_messages", `id=${eq(m.id)}`, { dialpad_id: pid });
       await update("sms_threads", `id=${eq(t.id)}`, { last_at: (/* @__PURE__ */ new Date()).toISOString(), last_preview: m.body.slice(0, 140) });
       sent++;
     } catch (e) {
-      const msg = e instanceof DialpadError ? `Dialpad: ${e.message}` : "Couldn't reach Dialpad.";
+      const msg = e instanceof DialpadError ? `Dialpad: ${e.message}` : e instanceof TelnyxError ? `Carrier: ${e.message}` : "Couldn't reach the texting service.";
       await update("sms_messages", `id=${eq(m.id)}`, { status: "failed", error: msg });
       failed++;
-      if (e instanceof DialpadError && (e.status === 401 || e.status === 403)) accounts.set(m.user_id, null);
+      if ((e instanceof DialpadError || e instanceof TelnyxError) && (e.status === 401 || e.status === 403)) lines.set(m.user_id, null);
     }
     await new Promise((r) => setTimeout(r, 700));
   }
@@ -249,6 +330,30 @@ async function handle(req) {
     if (action === "work") return json(await work(null));
     const userId = userIdFrom(req);
     if (!userId) return json({ error: "Sign in again to use Messages." }, 401);
+    if (action === "get_number") {
+      const existing = await line(userId);
+      if (existing) return json({ ok: true, provider: existing.provider, fromNumber: existing.from_number });
+      if (!telnyxReady()) return json({ error: "Texting numbers aren't switched on yet. Try again soon." }, 503);
+      const area = String(b.areaCode ?? "").replace(/\D/g, "").slice(0, 3) || null;
+      let phone = await findNumber(area);
+      if (!phone && area) phone = await findNumber(null);
+      if (!phone) return json({ error: "No numbers available right now. Try another area code." }, 404);
+      const o = await orderNumber(phone);
+      await insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: phone, provider_number_id: o.orderId }, { returning: false });
+      return json({ ok: true, provider: "telnyx", fromNumber: phone });
+    }
+    if (action === "claim_number") {
+      const phone = e164(String(b.phone ?? ""));
+      if (!phone) return json({ error: "That phone number doesn't look right." }, 400);
+      if (!telnyxReady()) return json({ error: "Texting numbers aren't switched on yet." }, 503);
+      const taken = await select(`sms_lines?from_number=${eq(phone)}&select=user_id`);
+      if (taken.length && taken[0].user_id !== userId) return json({ error: "That number is already in use." }, 409);
+      const n = await ownedNumber(phone);
+      if (!n) return json({ error: "That number isn't in AcqDesk's Telnyx account." }, 404);
+      await remove("sms_lines", `user_id=${eq(userId)}`);
+      await insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: phone, provider_number_id: n.id }, { returning: false });
+      return json({ ok: true, provider: "telnyx", fromNumber: phone });
+    }
     if (action === "connect") {
       const apiKey = String(b.apiKey ?? "").trim();
       const from = e164(String(b.fromNumber ?? ""));
@@ -268,6 +373,8 @@ async function handle(req) {
       const hook = await createWebhook(apiKey, `${env("SUPABASE_URL")}/functions/v1/dialpad-hook?u=${userId}`, secret);
       const sub = await subscribeSms(apiKey, hook.id).catch(() => null);
       await insert("dialpad_accounts", { user_id: userId, api_key: apiKey, from_number: from, webhook_id: String(hook.id), subscription_id: sub ? String(sub.id) : null, webhook_secret: secret, connected_at: (/* @__PURE__ */ new Date()).toISOString() }, { upsert: "user_id", returning: false });
+      await remove("sms_lines", `user_id=${eq(userId)}`);
+      await insert("sms_lines", { user_id: userId, provider: "dialpad", from_number: from }, { returning: false });
       return json({ ok: true, fromNumber: from, replies: !!sub });
     }
     if (action === "disconnect") {
@@ -277,6 +384,7 @@ async function handle(req) {
         if (old.webhook_id) await deleteWebhook(old.api_key, old.webhook_id).catch(() => null);
         await remove("dialpad_accounts", `user_id=${eq(userId)}`);
       }
+      await remove("sms_lines", `user_id=${eq(userId)}&provider=eq.dialpad`);
       return json({ ok: true });
     }
     if (action === "send") {
@@ -292,7 +400,7 @@ async function handle(req) {
       if (!thread) return json({ error: "Conversation not found." }, 404);
       const why = await allowed(thread);
       if (why) return json({ error: why }, 400);
-      if (!await account(userId)) return json({ error: "Connect Dialpad first, in Messages." }, 400);
+      if (!await line(userId)) return json({ error: "Get your texting number first, in Messages." }, 400);
       await remove("sms_messages", `thread_id=${eq(thread.id)}&status=eq.draft`).catch(() => null);
       await insert("sms_messages", { user_id: userId, thread_id: thread.id, direction: "out", body, status: "queued", agent: b.fromDraft ? "envoy" : null }, { returning: false });
       const r = await work(userId, 5);
@@ -302,7 +410,7 @@ async function handle(req) {
       const campaign = (await select(`sms_campaigns?id=${eq(String(b.campaignId ?? ""))}&user_id=${eq(userId)}&select=id,body,deal_id,status`))[0];
       if (!campaign) return json({ error: "Blast not found." }, 404);
       if (campaign.status !== "draft") return json({ error: "This blast was already sent." }, 400);
-      if (!await account(userId)) return json({ error: "Connect Dialpad first." }, 400);
+      if (!await line(userId)) return json({ error: "Get your texting number first, in Messages." }, 400);
       const ids = (Array.isArray(b.contactIds) ? b.contactIds : []).map(String).filter((x) => /^[0-9a-f-]{36}$/.test(x)).slice(0, 2e3);
       if (!ids.length) return json({ error: "Pick who gets it." }, 400);
       const contacts = await select(`buyer_contacts?user_id=${eq(userId)}&id=in.(${ids.join(",")})&select=id,name,phone,opted_in,do_not_contact`);
@@ -337,15 +445,6 @@ ${STOP_LINE}`;
     console.error("messages failed", e instanceof Error ? e.message : String(e));
     return json({ error: "Messages hit a snag. Try again." }, 500);
   }
-}
-async function makeDraft(t) {
-  const history = (await select(`sms_messages?thread_id=${eq(t.id)}&status=neq.draft&status=neq.cancelled&select=direction,body,status&order=created_at.desc&limit=12`)).reverse();
-  const deal = t.deal_id ? (await select(`deals?id=${eq(t.deal_id)}&select=address,zip,assignment_price,buyer_price,arv_low,arv_high,rehab,share_id`))[0] : null;
-  const facts = deal ? { address: deal.address, zip: deal.zip, price: deal.assignment_price ?? deal.buyer_price, arv_low: deal.arv_low, arv_high: deal.arv_high, rehab: deal.rehab, share_link: deal.share_id ? `${site()}/?d=${deal.share_id}` : null } : null;
-  const r = await draftReply(history, facts, t.name);
-  await remove("sms_messages", `thread_id=${eq(t.id)}&status=eq.draft`).catch(() => null);
-  await insert("sms_messages", { user_id: t.user_id, thread_id: t.id, direction: "out", body: r.text, status: "draft", agent: "envoy" }, { returning: false });
-  return { draft: r.text, ai: r.ai };
 }
 
 // supabase/functions/messages/entry.ts

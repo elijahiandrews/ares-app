@@ -120,7 +120,7 @@ Draft my next text.` }]
   }
 }
 
-// supabase/functions/messages/handler.ts
+// supabase/functions/_shared/drafts.ts
 var site = () => env("SITE_URL") || "https://acqdesk.app";
 async function makeDraft(t) {
   const history = (await select(`sms_messages?thread_id=${eq(t.id)}&status=neq.draft&status=neq.cancelled&select=direction,body,status&order=created_at.desc&limit=12`)).reverse();
@@ -130,6 +130,41 @@ async function makeDraft(t) {
   await remove("sms_messages", `thread_id=${eq(t.id)}&status=eq.draft`).catch(() => null);
   await insert("sms_messages", { user_id: t.user_id, thread_id: t.id, direction: "out", body: r.text, status: "draft", agent: "envoy" }, { returning: false });
   return { draft: r.text, ai: r.ai };
+}
+
+// supabase/functions/_shared/inbound.ts
+async function recordInbound(userId, fromRaw, text, providerId) {
+  const from = e164(fromRaw);
+  if (!from) return;
+  let t = (await select(`sms_threads?user_id=${eq(userId)}&phone=${eq(from)}&select=*`))[0];
+  if (!t) {
+    const contacts = await select(`buyer_contacts?user_id=${eq(userId)}&phone=not.is.null&select=id,name,phone`);
+    const c = contacts.find((x) => e164(x.phone) === from);
+    t = (await insert("sms_threads", { user_id: userId, phone: from, name: c?.name ?? null, contact_id: c?.id ?? null }))[0];
+  }
+  if (providerId && (await select(`sms_messages?user_id=${eq(userId)}&dialpad_id=${eq(providerId)}&select=id`)).length) return;
+  await insert("sms_messages", { user_id: userId, thread_id: t.id, direction: "in", body: text, status: "received", dialpad_id: providerId }, { returning: false });
+  const patch = { last_at: (/* @__PURE__ */ new Date()).toISOString(), last_preview: text.slice(0, 140), unread: (t.unread ?? 0) + 1 };
+  if (isStop(text)) {
+    patch.opted_out = true;
+    if (t.contact_id) await update("buyer_contacts", `id=${eq(t.contact_id)}`, { opted_in: false, do_not_contact: true });
+    await update("sms_messages", `thread_id=${eq(t.id)}&status=in.(queued,draft)`, { status: "cancelled" });
+  } else if (isStart(text) && t.opted_out) {
+    patch.opted_out = false;
+    if (t.contact_id) await update("buyer_contacts", `id=${eq(t.contact_id)}`, { opted_in: true, do_not_contact: false });
+  }
+  await update("sms_threads", `id=${eq(t.id)}`, patch);
+  const lastOut = (await select(`sms_messages?thread_id=${eq(t.id)}&direction=eq.out&campaign_id=not.is.null&select=campaign_id&order=created_at.desc&limit=1`))[0];
+  if (lastOut?.campaign_id) {
+    const c = (await select(`sms_campaigns?id=${eq(lastOut.campaign_id)}&select=replies`))[0];
+    if (c) await update("sms_campaigns", `id=${eq(lastOut.campaign_id)}`, { replies: c.replies + 1 });
+  }
+  if (!patch.opted_out) await makeDraft(t).catch((e) => console.error("draft failed", String(e)));
+}
+async function recordStatus(providerId, result) {
+  const status = /deliver/i.test(result) && !/fail/i.test(result) ? "delivered" : /fail|undeliver|reject/i.test(result) ? "failed" : null;
+  if (!status) return;
+  await update("sms_messages", `dialpad_id=${eq(providerId)}`, status === "failed" ? { status, error: `Carrier: ${result}` } : { status });
 }
 
 // supabase/functions/dialpad-hook/handler.ts
@@ -148,40 +183,14 @@ async function handle(req) {
     const dialpadId = ev.id != null ? String(ev.id) : null;
     if (direction === "outbound") {
       if (!dialpadId) return ok();
-      const result = String(ev.message_delivery_result ?? ev.message_status ?? "");
-      const status = /deliver/i.test(result) ? "delivered" : /fail|undeliver|reject/i.test(result) ? "failed" : null;
-      if (status) await update("sms_messages", `user_id=${eq(userId)}&dialpad_id=${eq(dialpadId)}`, status === "failed" ? { status, error: `Carrier: ${result}` } : { status });
+      await recordStatus(dialpadId, String(ev.message_delivery_result ?? ev.message_status ?? ""));
       return ok();
     }
     if (direction !== "inbound" || ev.is_internal) return ok();
-    const from = e164(String(ev.from_number ?? ""));
     const to = (Array.isArray(ev.to_number) ? ev.to_number : [ev.to_number]).map((x) => e164(String(x ?? "")));
-    if (!from || !to.includes(acct.from_number)) return ok();
+    if (!to.includes(acct.from_number)) return ok();
     const text = String(ev.text ?? ev.text_content ?? "").trim() || "(message content not shared by Dialpad: turn on message content export for this API key)";
-    let t = (await select(`sms_threads?user_id=${eq(userId)}&phone=${eq(from)}&select=*`))[0];
-    if (!t) {
-      const contacts = await select(`buyer_contacts?user_id=${eq(userId)}&phone=not.is.null&select=id,name,phone`);
-      const c = contacts.find((x) => e164(x.phone) === from);
-      t = (await insert("sms_threads", { user_id: userId, phone: from, name: c?.name ?? null, contact_id: c?.id ?? null }))[0];
-    }
-    if (dialpadId && (await select(`sms_messages?user_id=${eq(userId)}&dialpad_id=${eq(dialpadId)}&select=id`)).length) return ok();
-    await insert("sms_messages", { user_id: userId, thread_id: t.id, direction: "in", body: text, status: "received", dialpad_id: dialpadId }, { returning: false });
-    const patch = { last_at: (/* @__PURE__ */ new Date()).toISOString(), last_preview: text.slice(0, 140), unread: (t.unread ?? 0) + 1 };
-    if (isStop(text)) {
-      patch.opted_out = true;
-      if (t.contact_id) await update("buyer_contacts", `id=${eq(t.contact_id)}`, { opted_in: false, do_not_contact: true });
-      await update("sms_messages", `thread_id=${eq(t.id)}&status=in.(queued,draft)`, { status: "cancelled" });
-    } else if (isStart(text) && t.opted_out) {
-      patch.opted_out = false;
-      if (t.contact_id) await update("buyer_contacts", `id=${eq(t.contact_id)}`, { opted_in: true, do_not_contact: false });
-    }
-    await update("sms_threads", `id=${eq(t.id)}`, patch);
-    const lastOut = (await select(`sms_messages?thread_id=${eq(t.id)}&direction=eq.out&campaign_id=not.is.null&select=campaign_id&order=created_at.desc&limit=1`))[0];
-    if (lastOut?.campaign_id) {
-      const c = (await select(`sms_campaigns?id=${eq(lastOut.campaign_id)}&select=replies`))[0];
-      if (c) await update("sms_campaigns", `id=${eq(lastOut.campaign_id)}`, { replies: c.replies + 1 });
-    }
-    if (!patch.opted_out) await makeDraft({ ...t, opted_out: false }).catch((e) => console.error("draft failed", String(e)));
+    await recordInbound(userId, String(ev.from_number ?? ""), text, dialpadId);
     return ok();
   } catch (e) {
     console.error("dialpad-hook failed", e instanceof Error ? e.message : String(e));
