@@ -1,6 +1,12 @@
 // Telnyx calls this for every text to or from an AcqDesk number (one webhook on AcqDesk's messaging profile).
 // Signed with Ed25519; anything unsigned is dropped. Routed to the user who owns the number.
-import { e164, eq, select } from "../_shared/db";
+import { e164, env, eq, select } from "../_shared/db";
+
+async function tokenOk(k: string | null): Promise<boolean> {
+  if (!k || k.length < 32) return false;
+  const row = (await select<{ value: string }>(`app_config?key=eq.telnyx_webhook_token&select=value`))[0];
+  return !!row && row.value === k;
+}
 import { recordInbound, recordStatus } from "../_shared/inbound";
 import { verifyTelnyx } from "../_shared/telnyx";
 
@@ -11,7 +17,11 @@ type Event = { data?: { event_type?: string; payload?: { id?: string; text?: str
 export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return ok();
   const raw = await req.text();
-  if (!(await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp")))) return new Response("bad signature", { status: 401 });
+  // Telnyx's Ed25519 signature when a public key is set; otherwise a secret token in the webhook URL (?k=...).
+  const signed = env("TELNYX_PUBLIC_KEY")
+    ? await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp"))
+    : await tokenOk(new URL(req.url).searchParams.get("k"));
+  if (!signed) return new Response("not allowed", { status: 401 });
   try {
     const ev = JSON.parse(raw) as Event;
     const type = ev.data?.event_type ?? "";

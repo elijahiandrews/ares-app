@@ -167,11 +167,17 @@ async function verifyTelnyx(raw, signatureB64, timestamp) {
 }
 
 // supabase/functions/telnyx-hook/handler.ts
+async function tokenOk(k) {
+  if (!k || k.length < 32) return false;
+  const row = (await select(`app_config?key=eq.telnyx_webhook_token&select=value`))[0];
+  return !!row && row.value === k;
+}
 var ok = () => new Response("ok", { status: 200 });
 async function handle(req) {
   if (req.method !== "POST") return ok();
   const raw = await req.text();
-  if (!await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp"))) return new Response("bad signature", { status: 401 });
+  const signed = env("TELNYX_PUBLIC_KEY") ? await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp")) : await tokenOk(new URL(req.url).searchParams.get("k"));
+  if (!signed) return new Response("not allowed", { status: 401 });
   try {
     const ev = JSON.parse(raw);
     const type = ev.data?.event_type ?? "";
