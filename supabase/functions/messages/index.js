@@ -336,6 +336,17 @@ async function handle(req) {
   const action = String(b.action ?? "");
   try {
     if (action === "work") return json(await work(null));
+    if (action === "health") {
+      let profile = false, carrier = "";
+      if (telnyxReady()) {
+        try {
+          profile = !!await messagingProfileId();
+        } catch (e) {
+          carrier = e instanceof TelnyxError ? `${e.status}` : "unreachable";
+        }
+      }
+      return json({ apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), profile, carrier });
+    }
     const userId = userIdFrom(req);
     if (!userId) return json({ error: "Sign in again to use Messages." }, 401);
     if (action === "get_number") {

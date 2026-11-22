@@ -5,7 +5,7 @@ import { userIdFrom } from "../_shared/auth";
 import { e164, env, eq, insert, remove, select, update } from "../_shared/db";
 import { DialpadError, checkKey, createWebhook, deleteSubscription, deleteWebhook, sendSms, subscribeSms } from "../_shared/dialpad";
 import { makeDraft } from "../_shared/drafts";
-import { TelnyxError, findNumber, orderNumber, ownedNumber, sendTelnyx, telnyxReady } from "../_shared/telnyx";
+import { TelnyxError, findNumber, messagingProfileId, orderNumber, ownedNumber, sendTelnyx, telnyxReady } from "../_shared/telnyx";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -132,6 +132,18 @@ export async function handle(req: Request): Promise<Response> {
   try {
     // the every-minute worker (scheduled job) and any signed-in nudge
     if (action === "work") return json(await work(null));
+    if (action === "health") {
+      // Yes/no checks only; never returns a key.
+      let profile = false, carrier = "";
+      if (telnyxReady()) {
+        try {
+          profile = !!(await messagingProfileId());
+        } catch (e) {
+          carrier = e instanceof TelnyxError ? `${e.status}` : "unreachable";
+        }
+      }
+      return json({ apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), profile, carrier });
+    }
 
     const userId = userIdFrom(req);
     if (!userId) return json({ error: "Sign in again to use Messages." }, 401);
