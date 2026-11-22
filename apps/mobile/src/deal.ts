@@ -65,7 +65,7 @@ export async function addPhotos(deal: DealRow, files: PickedFile[]): Promise<Dea
 }
 
 const shareUrl = (deal: Pick<DealRow, "share_id">, f: string) => `${SUPABASE_URL}/functions/v1/share?d=${deal.share_id}&f=${f}`;
-const SITE = process.env.EXPO_PUBLIC_SITE_URL ?? "https://ares-deal-desk.expo.app";
+const SITE = process.env.EXPO_PUBLIC_SITE_URL ?? "https://acqdesk.app";
 /** One short link to the deal's public page: numbers, photos and the signed contract. */
 export const dealPageLink = (deal: Pick<DealRow, "share_id">) => `${SITE}/?d=${deal.share_id}`;
 export const contractLink = (deal: Pick<DealRow, "share_id">) => shareUrl(deal, "contract");
