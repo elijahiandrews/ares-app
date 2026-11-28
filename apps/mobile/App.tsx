@@ -259,7 +259,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
       {wide ? (
         <View style={{ flex: 1, flexDirection: "row" }}>
           <View style={{ width: 220, borderRightColor: C.line, borderRightWidth: 1, paddingTop: 24, gap: 4 }}>
-            <View style={{ paddingHorizontal: 16, marginBottom: 18 }}><Wordmark size={26} powered /></View>
+            <View style={{ paddingHorizontal: 16, marginBottom: 18 }}><Wordmark size={26} /></View>
             {WEB_TABS.map((t) => tabButton(t, true))}
           </View>
           <View style={{ flex: 1 }}>

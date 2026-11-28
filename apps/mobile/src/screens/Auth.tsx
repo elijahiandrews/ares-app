@@ -39,7 +39,7 @@ export default function Auth() {
 
   return (
     <View style={{ gap: 14 }}>
-      <View style={{ marginTop: 12 }}><Wordmark size={40} powered /></View>
+      <View style={{ marginTop: 12 }}><Wordmark size={40} /></View>
       <Text style={ui.tag}>Type in an address. Get the deal.</Text>
       <Text style={[ui.h1, { marginTop: 18 }]}>{mode === "signup" ? "Create your account" : "Welcome back"}</Text>
       <TextInput

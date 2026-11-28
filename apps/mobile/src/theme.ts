@@ -6,19 +6,19 @@ import { StyleSheet } from "react-native";
  * (Key names are kept from the first palette so every screen picks up the new colors.)
  */
 export const C = {
-  bg: "#F5F3EC", // off-white page
+  bg: "#ECEBE6", // warm off-white page (logo background)
   card: "#FFFFFF",
-  sunk: "#ECEBE5", // table headers, quiet panels
-  line: "#C9CDD2", // metallic silver lines
+  sunk: "#E2E1DB", // table headers, quiet panels
+  line: "#CACDD2", // silver lines (logo door)
   silver: "#8A9097",
   steel: "#4A5057", // section labels
-  gold: "#1E6B44", // primary: dollar green (buttons, links, active)
-  hot: "#145232", // big numbers: deep green
+  gold: "#366948", // primary: logo green (buttons, links, active)
+  hot: "#24503A", // big numbers: deep green
   ink: "#1B1F1D",
   muted: "#5F666D",
   red: "#8B1A1F", // dark red accents and alerts
   green: "#2F7D4E", // success
-  tint: "rgba(30,107,68,0.10)", // selected chips and rows
+  tint: "rgba(54,105,72,0.10)", // selected chips and rows
 };
 
 export const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");

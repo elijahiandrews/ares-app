@@ -21,8 +21,8 @@ const LINES = ["PULLING COUNTY PARCELS", "MATCHING THE ADDRESS", "READING 12 MON
 const CSS = `
 @keyframes ares-pulse { 0% { transform: scale(0.4); opacity: 1 } 100% { transform: scale(2.6); opacity: 0 } }
 .ares-target { position: relative; width: 22px; height: 22px; }
-.ares-target .dot { position: absolute; inset: 6px; background: #1E6B44; border: 2px solid #F5F3EC; border-radius: 50%; box-shadow: 0 0 14px rgba(30,107,68,0.9); }
-.ares-target .ring { position: absolute; inset: 0; border: 2px solid #F5F3EC; border-radius: 50%; animation: ares-pulse 1.4s ease-out infinite; }
+.ares-target .dot { position: absolute; inset: 6px; background: #366948; border: 2px solid #ECEBE6; border-radius: 50%; box-shadow: 0 0 14px rgba(54,105,72,0.9); }
+.ares-target .ring { position: absolute; inset: 0; border: 2px solid #ECEBE6; border-radius: 50%; animation: ares-pulse 1.4s ease-out infinite; }
 .ares-map .leaflet-control-attribution { background: rgba(245,243,236,0.85); color: #4A5057; font-size: 10px; }
 .ares-map .leaflet-control-attribution a { color: #4A5057; }
 `;
@@ -135,7 +135,7 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
   const [boxW, setBoxW] = useState(800);
   const narrow = boxW < 600;
   const y = sweep.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
-  const corner = { position: "absolute" as const, width: 28, height: 28, borderColor: locked ? "#9FE0B4" : "#F5F3EC" };
+  const corner = { position: "absolute" as const, width: 28, height: 28, borderColor: locked ? "#9FE0B4" : "#ECEBE6" };
 
   return (
     <Animated.View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} style={{ opacity: fade, height: narrow ? 400 : 520, borderColor: locked ? C.gold : C.line, borderWidth: 1, borderRadius: 8, overflow: "hidden", backgroundColor: C.sunk }}>
@@ -150,7 +150,7 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
         {[25, 50, 75].map((p) => (
           <View key={"h" + p} style={{ position: "absolute", left: 0, right: 0, top: `${p}%`, height: 1, backgroundColor: "rgba(245,243,236,0.16)" }} />
         ))}
-        {!locked && <Animated.View style={{ position: "absolute", left: 0, right: 0, top: y, height: 2, backgroundColor: "#F5F3EC", opacity: 0.9, boxShadow: "0 0 16px rgba(30,107,68,0.9)" } as object} />}
+        {!locked && <Animated.View style={{ position: "absolute", left: 0, right: 0, top: y, height: 2, backgroundColor: "#ECEBE6", opacity: 0.9, boxShadow: "0 0 16px rgba(54,105,72,0.9)" } as object} />}
 
         {/* reticle */}
         <View style={{ position: "absolute", width: 150, height: 150, left: "50%", top: "50%", marginLeft: -75, marginTop: -75 }}>
@@ -164,7 +164,7 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
 
         {/* HUD */}
         <View style={{ position: "absolute", top: 18, left: 22, right: narrow ? 22 : undefined, gap: 4, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
-          <Text style={{ color: locked ? C.green : C.red, fontSize: 13, letterSpacing: 4, fontWeight: "900" }}>A.R.E.S. · {locked ? "TARGET LOCKED" : "SEARCHING"}</Text>
+          <Text style={{ color: locked ? C.green : C.red, fontSize: 13, letterSpacing: 4, fontWeight: "900" }}>ACQDESK · {locked ? "TARGET LOCKED" : "SEARCHING"}</Text>
           <Text style={{ color: C.ink, fontSize: narrow ? 15 : 18, letterSpacing: narrow ? 2 : 3, fontWeight: "700" }}>{locked ? address ?? "" : `${LINES[line]}…`}</Text>
         </View>
         {!narrow && <View style={{ position: "absolute", top: 18, right: 22, alignItems: "flex-end", gap: 4, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>

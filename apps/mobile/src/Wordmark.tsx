@@ -1,21 +1,23 @@
-import { Text, View } from "react-native";
+import { Image, Text, View } from "react-native";
 import { C } from "./theme";
 
+const LOGO = require("../assets/logo.png");
+
 /**
- * The product name. AcqDesk is the product; A.R.E.S. is the agent network that runs inside it.
- * `size` is the font size of the name; `powered` adds the "powered by" line under it.
+ * The AcqDesk logo: the green roof mark, then the name.
+ * `size` is the font size of the name; the mark is drawn a little taller than the letters.
  */
-export default function Wordmark({ size = 32, powered = false, align = "flex-start" }: { size?: number; powered?: boolean; align?: "flex-start" | "center" }) {
+export default function Wordmark({ size = 32, align = "flex-start" }: { size?: number; align?: "flex-start" | "center" }) {
+  const mark = Math.round(size * 1.25);
   return (
-    <View style={{ alignItems: align, gap: 2 }} accessibilityRole="header" accessibilityLabel={powered ? "AcqDesk, powered by the A.R.E.S. agent network" : "AcqDesk"}>
-      <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-        <Text style={{ color: C.ink, fontSize: size, fontWeight: "800", letterSpacing: size * 0.02 }}>Acq</Text>
-        <Text style={{ color: C.gold, fontSize: size, fontWeight: "800", letterSpacing: size * 0.02 }}>Desk</Text>
-        <View style={{ width: Math.max(4, size * 0.16), height: Math.max(4, size * 0.16), backgroundColor: C.red, marginLeft: Math.max(2, size * 0.06), marginBottom: size * 0.2 }} />
+    <View style={{ alignItems: align }} accessibilityRole="header" accessibilityLabel="AcqDesk">
+      <View style={{ flexDirection: "row", alignItems: "center", gap: Math.max(6, size * 0.28) }}>
+        <Image source={LOGO} style={{ width: mark, height: mark }} accessibilityIgnoresInvertColors />
+        <Text style={{ fontSize: size, fontWeight: "800", letterSpacing: size * 0.01 }}>
+          <Text style={{ color: C.ink }}>Acq</Text>
+          <Text style={{ color: C.gold }}>Desk</Text>
+        </Text>
       </View>
-      {powered && (
-        <Text style={{ color: C.steel, fontSize: Math.max(9, size * 0.28), fontWeight: "700", letterSpacing: 1.6 }}>POWERED BY THE A.R.E.S. AGENT NETWORK</Text>
-      )}
     </View>
   );
 }

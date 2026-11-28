@@ -45,7 +45,7 @@ export default function DealPage({ shareId }: { shareId: string }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 16, maxWidth: 760, width: "100%", alignSelf: "center" }}>
-      <Wordmark size={28} powered />
+      <Wordmark size={28} />
       {info === null ? (
         <View style={ui.card}>
           <Text style={ui.body}>This deal isn't available anymore. Ask whoever sent it for an updated link.</Text>

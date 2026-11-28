@@ -29,7 +29,7 @@ export interface NetStats {
 
 const W = 1920, H = 1080;
 // light palette: off-white paper, dollar green for flow and activity, metallic silver for structure, dark red accents
-const GOLD = "#1E6B44", HOT = "#145232", DIM = "rgba(138,144,151,0.55)", FAINT = "rgba(138,144,151,0.18)", INK = "#1B1F1D", BG = "#F5F3EC", RED = "#8B1A1F", GREEN = "#2F7D4E";
+const GOLD = "#366948", HOT = "#24503A", DIM = "rgba(138,144,151,0.55)", FAINT = "rgba(138,144,151,0.18)", INK = "#1B1F1D", BG = "#ECEBE6", RED = "#8B1A1F", GREEN = "#2F7D4E";
 const SOFT = (a: number) => `rgba(27,31,29,${a})`; // secondary text
 const BRIGHT = "#0E3A24"; // strongest emphasis
 const cl = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -58,7 +58,7 @@ const N: Record<string, NodeDef> = {
   logger: { x: 1050, y: 815, l: "LOGGER", k: "ag", i: 5 },
   auditor: { x: 870, y: 815, l: "AUDITOR", k: "ag", i: 6 },
   closer: { x: 684, y: 640, l: "CLOSER", k: "ag", i: 7 },
-  core: { x: 960, y: 480, l: "A.R.E.S. CORE", k: "core" },
+  core: { x: 960, y: 480, l: "ACQDESK CORE", k: "core" },
   buyers: { x: 1340, y: 230, l: "BUYER NETWORK", k: "out" },
   texts: { x: 1340, y: 420, l: "TEXT · EMAIL", k: "out" },
   phone: { x: 1340, y: 600, l: "YOUR PHONE", k: "out" },
@@ -249,7 +249,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       const [x2, y2] = along(e, Math.max(0, f - back));
       X.save();
       const g = X.createLinearGradient(x2, y2, x, y);
-      g.addColorStop(0, "rgba(30,107,68,0)");
+      g.addColorStop(0, "rgba(54,105,72,0)");
       g.addColorStop(1, hot ? HOT : GOLD);
       X.strokeStyle = g;
       X.lineWidth = hot ? 3 : 2;
@@ -317,7 +317,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
 
       // floor light, hex lattice, light shafts
       const rg = X.createRadialGradient(960, 480, 40, 960, 480, 900);
-      rg.addColorStop(0, `rgba(30,107,68,${0.08 * on})`);
+      rg.addColorStop(0, `rgba(54,105,72,${0.08 * on})`);
       rg.addColorStop(1, "rgba(0,0,0,0)");
       X.fillStyle = rg;
       X.fillRect(0, 0, W, H);
@@ -425,7 +425,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           X.restore();
           X.restore();
           if (!cur) {
-            txt("A.R.E.S. CORE", n.x, n.y + 150, { sz: 22, w: 700, c: GOLD, al: "center", ls: 5, a: sc });
+            txt("ACQDESK CORE", n.x, n.y + 150, { sz: 22, w: 700, c: GOLD, al: "center", ls: 5, a: sc });
             txt("WAITING FOR YOUR FIRST DEAL", n.x, n.y + 176, { f: "STM", sz: 16, c: SOFT(0.62), al: "center", ls: 2, a: sc });
           }
           return;
@@ -448,7 +448,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
             X.stroke();
             X.restore();
             const ping = frac(t * 2);
-            X.strokeStyle = `rgba(30,107,68,${1 - ping})`;
+            X.strokeStyle = `rgba(54,105,72,${1 - ping})`;
             X.lineWidth = 1.5;
             hexPath(X, 0, 0, R + ping * 46);
             X.stroke();
@@ -464,7 +464,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           if (isAct) glow(body, 30, GOLD);
           else body();
           hexPath(X, 0, 0, R - 9);
-          X.strokeStyle = isAct ? "rgba(30,107,68,0.45)" : "rgba(138,144,151,0.35)";
+          X.strokeStyle = isAct ? "rgba(54,105,72,0.45)" : "rgba(138,144,151,0.35)";
           X.lineWidth = 1;
           X.stroke();
           txt(String((n.i ?? 0) + 1).padStart(2, "0"), 0, -6, { w: 700, sz: 26, c: isAct ? BRIGHT : GOLD, al: "center" });
@@ -538,7 +538,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.lineTo(51, 40);
       X.closePath();
       X.fill();
-      txt("A.R.E.S.", 78, 32, { sz: 30, w: 700, c: INK, ls: 6 });
+      txt("ACQDESK", 78, 32, { sz: 30, w: 700, c: INK, ls: 6 });
       txt("AGENTIC REAL ESTATE SYSTEM", 262, 33, { sz: 17, w: 600, c: SOFT(0.62), ls: 4 });
       txt(`DEAL DESK  //  DETROIT, MI  //  ${st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS"}`, 1050, 33, { sz: 19, w: 700, c: GOLD, al: "center", ls: 5 });
       const blink = Math.floor(t * 2) % 2;
@@ -636,7 +636,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           const hh = 100 * lv * on;
           for (let k = 0; k < 10; k++) {
             const sy = base - k * 10;
-            X.fillStyle = k * 10 < hh ? (isAct ? (k > 7 ? BRIGHT : HOT) : "rgba(30,107,68,0.45)") : FAINT;
+            X.fillStyle = k * 10 < hh ? (isAct ? (k > 7 ? BRIGHT : HOT) : "rgba(54,105,72,0.45)") : FAINT;
             X.fillRect(bx, sy - 7, 26, 7);
           }
           txt(N[id].l.slice(0, 3), bx + 13, base + 16, { f: "STM", sz: 12, c: isAct ? HOT : SOFT(0.62), al: "center" });
@@ -691,7 +691,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
 
       // flash when a brand-new event lands
       if (cur && pt < 0.25 && cur.id === evs[0]?.id) {
-        X.fillStyle = `rgba(30,107,68,${0.10 * (1 - pt / 0.25)})`;
+        X.fillStyle = `rgba(54,105,72,${0.10 * (1 - pt / 0.25)})`;
         X.fillRect(0, 0, W, H);
       }
       // scanlines + vignette
