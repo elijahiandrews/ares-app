@@ -84,6 +84,10 @@ jobs:
         if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: apps/mobile
         run: npx expo export --platform web --output-dir dist
+      - name: Add the marketing page (/) and move the app to /app
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: apps/mobile
+        run: ../site/build.sh dist
       - name: Create the Pages project (first run only)
         if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: apps/mobile
