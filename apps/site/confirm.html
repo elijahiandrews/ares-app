@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AcqDesk · You're in</title>
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#366948" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; background: #ECEBE6; color: #121513; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 16px; -webkit-font-smoothing: antialiased; }
+  .card { width: 100%; max-width: 460px; background: #fff; border: 1px solid #DCDBD5; border-radius: 28px; padding: 40px 32px; text-align: center; box-shadow: 0 30px 60px -30px rgba(18,21,19,.25); }
+  .logo { width: 72px; height: 72px; }
+  h1 { margin-top: 22px; font-size: 30px; line-height: 1.15; letter-spacing: -0.03em; font-weight: 800; }
+  p { margin-top: 12px; color: #5C625F; font-size: 16px; line-height: 1.55; }
+  .btn { display: block; margin-top: 28px; background: #366948; color: #fff; text-decoration: none; font-weight: 700; font-size: 17px; padding: 16px 24px; border-radius: 999px; }
+  .btn:hover { background: #24503A; }
+  .spin { margin: 28px auto 0; width: 34px; height: 34px; border-radius: 50%; border: 3px solid #E2E1DB; border-top-color: #366948; animation: s 0.9s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  .brand { margin-top: 28px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
+  .brand b { color: #366948; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <main class="card" aria-live="polite">
+    <img class="logo" src="/logo-512.png" alt="AcqDesk" />
+
+    <section id="wait">
+      <h1>Confirming your email…</h1>
+      <div class="spin" role="progressbar" aria-label="Confirming"></div>
+    </section>
+
+    <section id="done" hidden>
+      <h1>You're in. Welcome to AcqDesk.</h1>
+      <p>Your email is confirmed and you're signed in. Set up your markets and buy box, then type in your first address.</p>
+      <a class="btn" href="/app">Open your dashboard</a>
+    </section>
+
+    <section id="fail" hidden>
+      <h1>This link has expired</h1>
+      <p id="why">Confirmation links work once and expire after a while. If you already confirmed, just sign in. Otherwise, sign up again and we'll send a fresh link.</p>
+      <a class="btn" href="/app">Go to sign in</a>
+    </section>
+  </main>
+  <div class="brand">Acq<b>Desk</b></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1/dist/umd/supabase.js"></script>
+<script>
+  (async function () {
+    var show = function (id) { ["wait", "done", "fail"].forEach(function (s) { document.getElementById(s).hidden = s !== id; }); };
+    var q = new URLSearchParams(location.search);
+    var tokenHash = q.get("token_hash");
+    var type = q.get("type") || "email";
+    if (type === "signup") type = "email";
+    if (!tokenHash || !window.supabase) return show("fail");
+    // Same project and public key as the app; the session lands where the app looks for it.
+    var client = window.supabase.createClient(
+      "https://hnonwatsxxmhwypbjtzt.supabase.co",
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc",
+      { auth: { persistSession: true, detectSessionInUrl: false } }
+    );
+    try {
+      var r = await client.auth.verifyOtp({ token_hash: tokenHash, type: type });
+      if (r.error) throw r.error;
+      history.replaceState(null, "", "/confirm");
+      if (type === "recovery") { location.replace("/app"); return; }
+      show("done");
+    } catch (e) {
+      var s = await client.auth.getSession().catch(function () { return null; });
+      if (s && s.data && s.data.session) return show("done");
+      show("fail");
+    }
+  })();
+</script>
+</body>
+</html>
