@@ -1,16 +1,44 @@
 import Wordmark from "../Wordmark";
-import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
-import { supabase } from "../supabase";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from "../supabase";
 import { C, ui } from "../theme";
 
-/** Sign up or sign in with email and password. */
+/** True once Google sign-in is switched on for the project (so the button never leads to an error page). */
+async function googleEnabled(): Promise<boolean> {
+  try {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY } });
+    const j = (await r.json()) as { external?: { google?: boolean } };
+    return !!j.external?.google;
+  } catch {
+    return false;
+  }
+}
+
+/** Sign up or sign in with Google (web), or with email and password. */
 export default function Auth() {
   const [mode, setMode] = useState<"signup" | "signin">("signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "error" | "info"; text: string } | null>(null);
+  const [google, setGoogle] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === "web") googleEnabled().then(setGoogle);
+  }, []);
+
+  async function withGoogle() {
+    setMsg(null);
+    setBusy(true);
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/app` },
+    });
+    if (error) {
+      setBusy(false);
+      setMsg({ kind: "error", text: "Couldn't open Google sign-in. Try again, or use your email." });
+    }
+  }
 
   async function submit() {
     setMsg(null);
@@ -42,6 +70,24 @@ export default function Auth() {
       <View style={{ marginTop: 12 }}><Wordmark size={40} /></View>
       <Text style={ui.tag}>Type in an address. Get the deal.</Text>
       <Text style={[ui.h1, { marginTop: 18 }]}>{mode === "signup" ? "Create your account" : "Welcome back"}</Text>
+      {google && (
+        <>
+          <Pressable
+            style={({ pressed }) => [ui.ghost, { flexDirection: "row", gap: 10, paddingVertical: 16 }, pressed && { opacity: 0.8 }]}
+            onPress={withGoogle}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Continue with Google"
+          >
+            <Text style={[ui.ghostText, { fontSize: 15, letterSpacing: 0.3 }]}>Continue with Google</Text>
+          </Pressable>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
+            <Text style={ui.note}>or use your email</Text>
+            <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
+          </View>
+        </>
+      )}
       <TextInput
         style={ui.input}
         placeholder="Email"

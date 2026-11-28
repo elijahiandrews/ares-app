@@ -13,7 +13,8 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     storage: Platform.OS === "web" ? undefined : AsyncStorage,
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false,
+    // On the web, pick up the session from Google sign-in and email links (#access_token=...).
+    detectSessionInUrl: Platform.OS === "web",
   },
 });
 
