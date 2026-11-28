@@ -2,6 +2,7 @@ import type { DealAnswer } from "@ares/engine";
 import { supabase } from "./supabase";
 import { freshSession, niceAnswer } from "./data";
 import { timeoutSignal } from "./format";
+import { track } from "./pixel";
 
 /**
  * The three answers come from the A.R.E.S. `lookup` function in Supabase,
@@ -71,14 +72,16 @@ async function callLookup(address: string, rehabLevel: string): Promise<LiveAnsw
 }
 
 /**
- * Price an address. If the county is down or slow, A.R.E.S. tries once more, then falls back to
+ * Price an address. If the county is down or slow, AcqDesk tries once more, then falls back to
  * the last numbers saved for that address, marked with when they were pulled (`countyAsOf`).
  */
 export async function lookup(address: string, rehabLevel: "light" | "medium" | "heavy" = "medium"): Promise<LiveAnswer> {
   if (!address.trim()) throw new Error("Type an address first.");
   await freshSession();
   try {
-    return niceAnswer(withLocation(await callLookup(address, rehabLevel))) as LiveAnswer;
+    const a = niceAnswer(withLocation(await callLookup(address, rehabLevel))) as LiveAnswer;
+    track("Search", { content_category: "analysis" });
+    return a;
   } catch (e) {
     if (!(e instanceof CountyDown)) throw e;
   }

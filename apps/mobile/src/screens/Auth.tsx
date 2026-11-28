@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from "../supabase";
 import { C, ui } from "../theme";
+import { track } from "../pixel";
 
 /** True once Google sign-in is switched on for the project (so the button never leads to an error page). */
 async function googleEnabled(): Promise<boolean> {
@@ -49,6 +50,7 @@ export default function Auth() {
       if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
         if (error) throw error;
+        if (data.session) track("CompleteRegistration");
         if (!data.session) {
           setMsg({ kind: "info", text: "Check your email and tap the confirmation link, then sign in here." });
           setMode("signin");
