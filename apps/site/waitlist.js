@@ -14,7 +14,7 @@
     || "direct";
 
   var css = ""
-    + ".wl-msg{flex-basis:100%;font-size:15px;font-weight:600;min-height:1px}.wl-msg.ok{color:#366948}.wl-msg.err{color:#9B2C2C}"
+    + ".wl-msg{flex-basis:100%;font-size:16px;font-weight:600;min-height:1px}.wl-msg.ok{color:#366948}.wl-msg.err{color:#9B2C2C}"
     + ".wl-done input,.wl-done select,.wl-done button{display:none!important}"
     + ".wlm{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(18,21,19,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);opacity:0;transition:opacity .25s ease}"
     + ".wlm.open{opacity:1}"
@@ -25,13 +25,13 @@
     + ".wlm-ai{font-size:.6em;font-weight:800;color:#366948;background:rgba(54,105,72,.12);border-radius:6px;padding:2px 6px;margin-left:6px;vertical-align:middle;position:relative;top:-.1em}"
     + ".wlm-brand{margin-top:10px;font-weight:800;font-size:20px;letter-spacing:-.02em}.wlm-brand b{color:#366948}"
     + ".wlm-card h2{margin-top:16px;font-size:26px;line-height:1.15;letter-spacing:-.03em;font-weight:800}"
-    + ".wlm-card p.sub{margin-top:8px;color:#5C625F;font-size:15px;line-height:1.5}"
+    + ".wlm-card p.sub{margin-top:8px;color:#4A504D;font-size:16px;line-height:1.55}"
     + ".wlm-card form{margin-top:20px;display:flex;flex-direction:column;gap:10px}"
     + ".wlm-card .wl-form input,.wlm-card .wl-form select{flex:none;width:100%;height:auto;font:inherit;font-size:16px;padding:14px 18px;border-radius:999px;border:1px solid #DCDBD5;background:#F7F6F2;color:#121513;outline:none}"
     + ".wlm-card input:focus,.wlm-card select:focus{border-color:#366948;box-shadow:0 0 0 3px rgba(54,105,72,.18)}"
     + ".wlm-card button[type=submit]{font:inherit;font-weight:700;font-size:16px;padding:15px;border:0;border-radius:999px;background:#121513;color:#fff;cursor:pointer}"
     + ".wlm-card button[disabled]{opacity:.6}"
-    + ".wlm-card .fine{margin-top:12px;font-size:12px;color:#8A9097}.wlm-card .fine a{color:#8A9097}"
+    + ".wlm-card .fine{margin-top:12px;font-size:14px;color:#6B716E}.wlm-card .fine a{color:#6B716E}"
     + ".wlm-card .wl-msg{margin-top:4px}";
   var style = document.createElement("style");
   style.textContent = css;
