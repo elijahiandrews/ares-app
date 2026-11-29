@@ -1,0 +1,103 @@
+// Billing rules for Acq. Desk AI: who may check out, which price they get, and who gets the agents.
+// Pure functions only (no Stripe, no database) so the rules are tested here and shared by the
+// `billing` and `billing-hook` edge functions. Plan details: project doc "Payments Rollout".
+
+export type Interval = "monthly" | "annual";
+export type Tier = "founder" | "standard";
+export type LookupKey = `${Tier}_${Interval}`;
+
+/** List prices in cents. Stripe holds the real prices (looked up by lookup key); these are for display and checks. */
+export const PRICES: Record<LookupKey, number> = {
+  founder_monthly: 12900,
+  founder_annual: 129000,
+  standard_monthly: 19900,
+  standard_annual: 199000,
+};
+
+export const FOUNDER_SEATS = 100;
+/** How long a Founder seat is held while the user is on the Stripe Checkout page. Stripe's minimum session life is 30 minutes. */
+export const SEAT_HOLD_MINUTES = 30;
+
+export const lookupKey = (tier: Tier, interval: Interval): LookupKey => `${tier}_${interval}`;
+export const isFounderKey = (k: string): boolean => k === "founder_monthly" || k === "founder_annual";
+
+export type Gate = {
+  /** When waitlist members may start checking out (ISO). Missing = checkout closed. */
+  waitlistOpenAt?: string | null;
+  /** When everyone may start checking out (ISO). Missing = public checkout closed. */
+  publicOpenAt?: string | null;
+};
+
+export type GateAnswer =
+  | { open: true; phase: "waitlist" | "public" }
+  | { open: false; reason: "not_open" | "waitlist_only"; opensAt: string | null };
+
+const t = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
+
+/**
+ * May this user start a checkout right now?
+ * `onWaitlist` = their account email is on the waitlist and they joined before the head start opened.
+ */
+export function checkoutGate(gate: Gate, now: Date, onWaitlist: boolean): GateAnswer {
+  const n = now.getTime();
+  const pub = t(gate.publicOpenAt);
+  const wl = t(gate.waitlistOpenAt);
+  if (!Number.isNaN(pub) && n >= pub) return { open: true, phase: "public" };
+  if (!Number.isNaN(wl) && n >= wl) {
+    return onWaitlist
+      ? { open: true, phase: "waitlist" }
+      : { open: false, reason: "waitlist_only", opensAt: gate.publicOpenAt ?? null };
+  }
+  const next = !Number.isNaN(wl) ? gate.waitlistOpenAt! : gate.publicOpenAt ?? null;
+  return { open: false, reason: "not_open", opensAt: next };
+}
+
+/** Joined the waitlist before the head start opened (later joins don't get the head start). */
+export function earnedHeadStart(joinedAt: string | null | undefined, gate: Gate): boolean {
+  const j = t(joinedAt);
+  const wl = t(gate.waitlistOpenAt);
+  if (Number.isNaN(j)) return false;
+  return Number.isNaN(wl) ? true : j < wl;
+}
+
+/** Stripe subscription statuses that keep the agents working. past_due = card failed, retries still running. */
+const LIVE = new Set(["active", "trialing", "past_due"]);
+export const isLiveStatus = (status: string | null | undefined): boolean => !!status && LIVE.has(status);
+
+/** Statuses after which a Founder seat is gone for good ("lapsed" in the terms). */
+const ENDED = new Set(["canceled", "unpaid", "incomplete_expired"]);
+export const isEndedStatus = (status: string | null | undefined): boolean => !!status && ENDED.has(status);
+
+export type Entitlement = {
+  /** Before this time (ISO) every onboarded account keeps its agents, paid or not. */
+  enforceAt?: string | null;
+  comped?: boolean;
+  status?: string | null;
+};
+
+/** Should the agents run for this account? */
+export function agentsAllowed(e: Entitlement, now: Date): boolean {
+  const enforce = t(e.enforceAt);
+  if (Number.isNaN(enforce) || now.getTime() < enforce) return true;
+  return !!e.comped || isLiveStatus(e.status);
+}
+
+export type SeatState = "held" | "taken" | "lapsed";
+export type SeatChange = "take" | "release" | "lapse" | "keep";
+
+/**
+ * What a Stripe event means for a Founder seat.
+ * - checkout completed -> take the held seat
+ * - checkout expired -> release the hold (someone else can buy it)
+ * - subscription ended (canceled / unpaid) -> lapse for good; lapsed seats are never resold
+ * - anything else (renewals, past_due, cancel-at-period-end, monthly <-> annual) -> keep
+ */
+export function seatChange(event: string, subscriptionStatus?: string | null): SeatChange {
+  if (event === "checkout.session.completed") return "take";
+  if (event === "checkout.session.expired") return "release";
+  if (event === "customer.subscription.deleted") return "lapse";
+  if (event === "customer.subscription.updated" && isEndedStatus(subscriptionStatus)) return "lapse";
+  return "keep";
+}
+
+export const dollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;

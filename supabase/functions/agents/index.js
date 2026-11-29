@@ -682,6 +682,12 @@ async function remove(table, filter) {
   if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
 }
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
+async function rpc(fn, args = {}) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
 
 // supabase/functions/_shared/envoy.ts
 var money2 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
@@ -1133,9 +1139,7 @@ async function handle(req) {
   try {
     if (b.action === "tick") {
       const due = new Date(Date.now() - 15 * 6e4).toISOString();
-      const users = await select(
-        `profiles?onboarded_at=not.is.null&markets=neq.{}&or=(agents_ran_at.is.null,agents_ran_at.lt.${due})&select=id&order=agents_ran_at.asc.nullsfirst&limit=${USERS_PER_TICK}`
-      );
+      const users = await rpc("agents_due", { p_due: due, p_limit: USERS_PER_TICK });
       const key = env2("SUPABASE_SERVICE_ROLE_KEY");
       const results = await Promise.allSettled(
         users.map(async (u) => {
@@ -1162,6 +1166,9 @@ async function handle(req) {
       if (!userId) return json({ error: "Sign in again to run your agents." }, 401);
       const [p] = await select(`profiles?id=${eq(userId)}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "Finish setting up your account first." }, 400);
+      if (!await rpc("agents_allowed", { p_user: p.id })) {
+        return json({ subscribe: true, error: "Your agents run on a paid plan. Subscribe to put them back to work." }, 402);
+      }
       const [lastRun] = await select(`agent_runs?user_id=${eq(p.id)}&select=started_at,finished_at&order=started_at.desc&limit=1`);
       const since = lastRun ? Date.now() - new Date(lastRun.started_at).getTime() : Infinity;
       if (since < 12e4 || lastRun && !lastRun.finished_at && since < 18e4) {

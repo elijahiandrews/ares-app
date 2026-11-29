@@ -45,3 +45,11 @@ export function e164(raw: string | null | undefined): string | null {
   if (d.length === 11 && d.startsWith("1")) return `+${d}`;
   return null;
 }
+
+/** Call a Postgres function through PostgREST as the server. */
+export async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return (text ? JSON.parse(text) : null) as T;
+}

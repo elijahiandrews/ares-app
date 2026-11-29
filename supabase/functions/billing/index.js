@@ -1,0 +1,256 @@
+// packages/engine/src/billing.ts
+var PRICES = {
+  founder_monthly: 12900,
+  founder_annual: 129e3,
+  standard_monthly: 19900,
+  standard_annual: 199e3
+};
+var SEAT_HOLD_MINUTES = 30;
+var lookupKey = (tier, interval) => `${tier}_${interval}`;
+var t = (iso) => iso ? Date.parse(iso) : NaN;
+function checkoutGate(gate2, now, onWaitlist2) {
+  const n = now.getTime();
+  const pub = t(gate2.publicOpenAt);
+  const wl = t(gate2.waitlistOpenAt);
+  if (!Number.isNaN(pub) && n >= pub) return { open: true, phase: "public" };
+  if (!Number.isNaN(wl) && n >= wl) {
+    return onWaitlist2 ? { open: true, phase: "waitlist" } : { open: false, reason: "waitlist_only", opensAt: gate2.publicOpenAt ?? null };
+  }
+  const next = !Number.isNaN(wl) ? gate2.waitlistOpenAt : gate2.publicOpenAt ?? null;
+  return { open: false, reason: "not_open", opensAt: next };
+}
+function earnedHeadStart(joinedAt, gate2) {
+  const j = t(joinedAt);
+  const wl = t(gate2.waitlistOpenAt);
+  if (Number.isNaN(j)) return false;
+  return Number.isNaN(wl) ? true : j < wl;
+}
+var LIVE = /* @__PURE__ */ new Set(["active", "trialing", "past_due"]);
+var isLiveStatus = (status2) => !!status2 && LIVE.has(status2);
+
+// supabase/functions/_shared/auth.ts
+function userIdFrom(req) {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token.split(".")[1];
+  if (!part) return null;
+  try {
+    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    const claims = JSON.parse(json2);
+    return claims.role === "authenticated" && claims.sub ? claims.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+// supabase/functions/_shared/db.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function insert(table, rows, opts = {}) {
+  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
+  if (opts.upsert) prefer.push("resolution=merge-duplicates");
+  const q = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
+  const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
+  return opts.returning === false ? [] : await r.json();
+}
+async function update(table, filter, patch) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
+}
+var eq = (v) => `eq.${encodeURIComponent(v)}`;
+async function rpc(fn, args = {}) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+
+// supabase/functions/_shared/stripe.ts
+var StripeError = class extends Error {
+  constructor(status2, message) {
+    super(message);
+    this.status = status2;
+  }
+};
+function formEncode(obj, prefix = "") {
+  const parts = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === void 0 || v === null) continue;
+    const key = prefix ? `${prefix}[${k}]` : k;
+    if (Array.isArray(v)) {
+      v.forEach((item, i) => {
+        if (item !== null && typeof item === "object") parts.push(formEncode(item, `${key}[${i}]`));
+        else parts.push(`${encodeURIComponent(`${key}[${i}]`)}=${encodeURIComponent(String(item))}`);
+      });
+    } else if (typeof v === "object") {
+      parts.push(formEncode(v, key));
+    } else {
+      parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(v))}`);
+    }
+  }
+  return parts.filter(Boolean).join("&");
+}
+async function stripe(method, path, body, idempotencyKey) {
+  const key = env("STRIPE_SECRET_KEY");
+  if (!key) throw new StripeError(503, "Billing isn't set up yet.");
+  const qs = method === "GET" && body ? `?${formEncode(body)}` : "";
+  const headers2 = { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded" };
+  if (idempotencyKey) headers2["Idempotency-Key"] = idempotencyKey;
+  const r = await fetch(`https://api.stripe.com/v1/${path}${qs}`, {
+    method,
+    headers: headers2,
+    body: method === "POST" && body ? formEncode(body) : void 0,
+    signal: AbortSignal.timeout(15e3)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new StripeError(r.status, data.error?.message ?? `Stripe ${r.status}`);
+  return data;
+}
+var priceCache = null;
+async function pricesByLookupKey(keys) {
+  if (priceCache && Date.now() - priceCache.at < 5 * 6e4 && keys.every((k) => priceCache.byKey[k])) return priceCache.byKey;
+  const res = await stripe("GET", "prices", { lookup_keys: keys, active: "true", limit: 10 });
+  const byKey = { ...priceCache?.byKey ?? {} };
+  for (const p of res.data) if (p.lookup_key) byKey[p.lookup_key] = p;
+  priceCache = { at: Date.now(), byKey };
+  return byKey;
+}
+
+// supabase/functions/billing/handler.ts
+var CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+var json = (body, status2 = 200) => new Response(JSON.stringify(body), { status: status2, headers: { ...CORS, "Content-Type": "application/json" } });
+var site = () => env("SITE_URL") || "https://acqdesk.app";
+async function gate() {
+  const rows = await select(`app_config?key=in.(billing_waitlist_open_at,billing_public_open_at,billing_enforce_at)&select=key,value`);
+  const v = (k) => rows.find((r) => r.key === k)?.value ?? null;
+  return { waitlistOpenAt: v("billing_waitlist_open_at"), publicOpenAt: v("billing_public_open_at"), enforceAt: v("billing_enforce_at") ?? void 0 };
+}
+async function userEmail(userId) {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const r = await fetch(`${env("SUPABASE_URL")}/auth/v1/admin/users/${userId}`, { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) return null;
+  const u = await r.json();
+  return u.email ?? null;
+}
+async function account(userId) {
+  return (await select(`billing_accounts?user_id=${eq(userId)}&select=user_id,stripe_customer_id,status,is_founder,comped`))[0] ?? null;
+}
+async function customerFor(userId, email) {
+  const a = await account(userId);
+  if (a?.stripe_customer_id) return a.stripe_customer_id;
+  const c = await stripe("POST", "customers", { email: email ?? void 0, metadata: { user_id: userId } }, `customer-${userId}`);
+  await insert("billing_accounts", { user_id: userId, stripe_customer_id: c.id, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, { upsert: "user_id", returning: false });
+  return c.id;
+}
+async function lapsedFounder(userId) {
+  return (await select(`founder_seats?user_id=${eq(userId)}&status=eq.lapsed&select=seat_no&limit=1`)).length > 0;
+}
+async function onWaitlist(email, g) {
+  if (!email) return false;
+  const joined = await rpc("waitlist_joined_at", { p_email: email });
+  return earnedHeadStart(joined, g);
+}
+async function status(userId) {
+  const [g, a, email, left] = await Promise.all([gate(), account(userId), userEmail(userId), rpc("founder_seats_left")]);
+  const wl = await onWaitlist(email, g);
+  return {
+    gate: checkoutGate(g, /* @__PURE__ */ new Date(), wl),
+    waitlistHeadStart: wl,
+    founderSeatsLeft: left,
+    prices: PRICES,
+    subscribed: isLiveStatus(a?.status),
+    status: a?.status ?? null,
+    founder: a?.is_founder ?? false,
+    comped: a?.comped ?? false
+  };
+}
+async function checkout(userId, interval) {
+  const [g, a, email] = await Promise.all([gate(), account(userId), userEmail(userId)]);
+  if (isLiveStatus(a?.status)) return json({ error: "You're already subscribed. Manage your plan in Billing.", subscribed: true }, 409);
+  const wl = await onWaitlist(email, g);
+  const open = checkoutGate(g, /* @__PURE__ */ new Date(), wl);
+  if (!open.open) {
+    const error = open.reason === "waitlist_only" ? "Founder early access is open to the waitlist right now. Everyone else can subscribe Jan 2. Joined the waitlist with another email? Sign up with that email." : "Subscriptions open January 1, 2027. Join the waitlist to get a 24-hour head start.";
+    return json({ error, gate: open }, 403);
+  }
+  const seat = await lapsedFounder(userId) ? null : await rpc("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
+  const tier = seat ? "founder" : "standard";
+  const key = lookupKey(tier, interval);
+  const prices = await pricesByLookupKey([key]);
+  const price = prices[key];
+  const releaseHold = () => seat ? update("founder_seats", `seat_no=eq.${seat}&user_id=${eq(userId)}&status=eq.held`, { status: "open", user_id: null, held_until: null, checkout_session_id: null }) : Promise.resolve();
+  if (!price) {
+    await releaseHold();
+    return json({ error: "Billing isn't set up yet." }, 503);
+  }
+  try {
+    const customer = await customerFor(userId, email);
+    const meta = { user_id: userId, tier, seat_no: seat ? String(seat) : "" };
+    const session = await stripe("POST", "checkout/sessions", {
+      mode: "subscription",
+      customer,
+      client_reference_id: userId,
+      line_items: [{ price: price.id, quantity: 1 }],
+      success_url: `${site()}/app?billing=success`,
+      cancel_url: `${site()}/app?billing=cancel`,
+      expires_at: Math.floor(Date.now() / 1e3) + (SEAT_HOLD_MINUTES + 1) * 60,
+      metadata: meta,
+      subscription_data: { metadata: meta },
+      // Managed Payments: Stripe is the merchant of record and handles sales tax. The product needs a
+      // digital tax code (txcd_10103001, SaaS for business use). Set STRIPE_MANAGED_PAYMENTS=off to opt out.
+      managed_payments: { enabled: env("STRIPE_MANAGED_PAYMENTS") === "off" ? "false" : "true" },
+      allow_promotion_codes: "false"
+    });
+    if (seat) await rpc("attach_founder_session", { p_seat: seat, p_user: userId, p_session: session.id });
+    return json({ url: session.url, tier, interval, seat });
+  } catch (e) {
+    await releaseHold().catch(() => null);
+    throw e;
+  }
+}
+async function portal(userId) {
+  const a = await account(userId);
+  if (!a?.stripe_customer_id) return json({ error: "You don't have a subscription yet." }, 400);
+  const configuration = a.is_founder ? env("STRIPE_PORTAL_FOUNDER") : env("STRIPE_PORTAL_STANDARD");
+  if (!configuration) return json({ error: "Billing isn't set up yet." }, 503);
+  const s = await stripe("POST", "billing_portal/sessions", { customer: a.stripe_customer_id, return_url: `${site()}/app`, configuration });
+  return json({ url: s.url });
+}
+async function handle(req) {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const userId = userIdFrom(req);
+  if (!userId) return json({ error: "Sign in again to manage billing." }, 401);
+  let b = {};
+  try {
+    b = await req.json();
+  } catch {
+    return json({ error: "Send JSON." }, 400);
+  }
+  try {
+    if (b.action === "status") return json(await status(userId));
+    if (b.action === "checkout") return await checkout(userId, b.interval === "annual" ? "annual" : "monthly");
+    if (b.action === "portal") return await portal(userId);
+    return json({ error: "Unknown action." }, 400);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("billing failed", b.action, msg);
+    if (e instanceof StripeError && e.status === 503) return json({ error: msg }, 503);
+    return json({ error: "Billing hit a snag. Try again in a minute." }, 500);
+  }
+}
+
+// supabase/functions/billing/entry.ts
+globalThis.Deno.serve(handle);
