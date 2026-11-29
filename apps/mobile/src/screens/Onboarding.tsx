@@ -3,27 +3,32 @@ import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from "rea
 import { supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
 
-type Strategy = "wholesale" | "flip" | "rental";
+type Strategy = "flip" | "rental";
+type Mode = "investor" | "homebuyer";
 
 interface Answers {
   fullName: string;
   phone: string;
   callListening: boolean;
   markets: string;
+  mode: Mode | null;
   strategy: Strategy | null;
+  budget: string;
+  offMarket: boolean;
   priceMin: string;
   priceMax: string;
   minFee: string;
   buyerPct: string;
   homeState: string;
-  buyerList: string;
   light: string;
   medium: string;
   heavy: string;
 }
 
-const STEPS = ["name", "phone", "markets", "strategy", "buybox", "repairs", "state", "buyers"] as const;
-type Step = (typeof STEPS)[number];
+type Step = "name" | "phone" | "markets" | "mode" | "strategy" | "buybox" | "budget" | "repairs" | "state";
+/** Investors pick a strategy and set MAO % + profit; first-time homebuyers set a budget. */
+const stepsFor = (mode: Mode | null): Step[] =>
+  mode === "homebuyer" ? ["name", "phone", "markets", "mode", "budget", "repairs", "state"] : ["name", "phone", "markets", "mode", "strategy", "buybox", "repairs", "state"];
 
 const digits = (s: string) => s.replace(/[^\d]/g, "");
 const toInt = (s: string) => (digits(s) ? parseInt(digits(s), 10) : null);
@@ -38,18 +43,21 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
     phone: "",
     callListening: true,
     markets: "48202",
+    mode: null,
     strategy: null,
+    budget: "",
+    offMarket: false,
     priceMin: "",
     priceMax: "",
     minFee: "10000",
     buyerPct: "70",
     homeState: "MI",
-    buyerList: "",
     light: "25",
     medium: "40",
     heavy: "60",
   });
-  const step: Step = STEPS[i];
+  const STEPS = stepsFor(a.mode);
+  const step: Step = STEPS[Math.min(i, STEPS.length - 1)];
   const set = (patch: Partial<Answers>) => setA((p) => ({ ...p, ...patch }));
 
   function check(): string | null {
@@ -60,8 +68,14 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
         return digits(a.phone).length < 10 ? "Enter a 10-digit phone number." : null;
       case "markets":
         return a.markets.split(/[,\s]+/).filter((z) => /^\d{5}$/.test(z)).length === 0 ? "Enter at least one 5-digit ZIP code." : null;
+      case "mode":
+        return a.mode ? null : "Pick one.";
       case "strategy":
         return a.strategy ? null : "Pick one.";
+      case "budget": {
+        const b = toInt(a.budget);
+        return b !== null && b < 5000 ? "Enter your budget in dollars, like 150000." : null;
+      }
       case "buybox": {
         const pct = toInt(a.buyerPct) ?? 0;
         if (pct < 40 || pct > 95) return "Buyer % should be between 40 and 95.";
@@ -86,6 +100,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
     setBusy(true);
     try {
+      const homebuyer = a.mode === "homebuyer";
       const profile = {
         id: userId,
         email,
@@ -93,10 +108,13 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
         phone: digits(a.phone).slice(-10),
         call_listening: a.callListening,
         markets: a.markets.split(/[,\s]+/).filter((z) => /^\d{5}$/.test(z)),
-        strategy: a.strategy,
-        price_min: toInt(a.priceMin),
-        price_max: toInt(a.priceMax),
-        min_fee: toInt(a.minFee) ?? 0,
+        mode: a.mode ?? "investor",
+        strategy: homebuyer ? null : a.strategy,
+        price_min: homebuyer ? null : toInt(a.priceMin),
+        price_max: homebuyer ? null : toInt(a.priceMax),
+        max_budget: homebuyer ? toInt(a.budget) : null,
+        off_market: homebuyer ? a.offMarket : false,
+        min_fee: homebuyer ? 0 : (toInt(a.minFee) ?? 0),
         buyer_percent_of_arv: (toInt(a.buyerPct) ?? 70) / 100,
         home_state: a.homeState.trim().toUpperCase(),
         rehab_light: toInt(a.light) ?? 25,
@@ -106,23 +124,6 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
       };
       const { data, error: e1 } = await supabase.from("profiles").upsert(profile).select().single();
       if (e1) throw e1;
-
-      // optional pasted buyer list: one buyer per line, "Name, email or phone"
-      const rows = a.buyerList
-        .split("\n")
-        .map((l) => l.split(",").map((x) => x.trim()))
-        .filter((p) => p[0])
-        .map(([name, ...rest]) => ({
-          user_id: userId,
-          name,
-          email: rest.find((x) => x.includes("@")) ?? null,
-          phone: rest.map(digits).find((x) => x.length >= 10) ?? null,
-          source: "uploaded by user",
-        }));
-      if (rows.length) {
-        const { error: e2 } = await supabase.from("buyer_contacts").insert(rows);
-        if (e2) throw e2;
-      }
       onDone(data as Profile);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save. Try again.");
@@ -131,13 +132,13 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
     }
   }
 
-  const choice = (value: Strategy, title: string, sub: string) => (
+  const pick = (selected: boolean, onPress: () => void, key: string, title: string, sub: string) => (
     <Pressable
-      key={value}
-      onPress={() => set({ strategy: value })}
-      style={[ui.card, a.strategy === value && { borderColor: C.gold, borderWidth: 2 }]}
+      key={key}
+      onPress={onPress}
+      style={[ui.card, selected && { borderColor: C.gold, borderWidth: 2 }]}
       accessibilityRole="radio"
-      accessibilityState={{ selected: a.strategy === value }}
+      accessibilityState={{ selected }}
     >
       <Text style={[ui.body, { fontWeight: "800" }]}>{title}</Text>
       <Text style={ui.note}>{sub}</Text>
@@ -182,12 +183,35 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
         </>
       )}
 
+      {step === "mode" && (
+        <>
+          <Text style={ui.h1}>What are you buying for?</Text>
+          {pick(a.mode === "investor", () => set({ mode: "investor" }), "investor", "I'm an investor", "Flip it or rent it out. Your agents find motivated owners and work out your max offer.")}
+          {pick(a.mode === "homebuyer", () => set({ mode: "homebuyer" }), "homebuyer", "I'm a first-time homebuyer", "A home to live in. Your agents show what each home is really worth before you offer.")}
+          <Text style={ui.note}>You can switch later on the Buy box screen.</Text>
+        </>
+      )}
+
       {step === "strategy" && (
         <>
-          <Text style={ui.h1}>How do you make money on a deal?</Text>
-          {choice("wholesale", "Wholesale", "Put it under contract and assign it to a cash buyer for a fee.")}
-          {choice("flip", "Fix and flip", "Buy it, renovate it, sell it retail.")}
-          {choice("rental", "Buy and hold", "Buy it, fix it, rent it out.")}
+          <Text style={ui.h1}>What's your plan for the houses you buy?</Text>
+          {pick(a.strategy === "flip", () => set({ strategy: "flip" }), "flip", "Fix and flip", "Buy it, renovate it, sell it.")}
+          {pick(a.strategy === "rental", () => set({ strategy: "rental" }), "rental", "Buy and hold", "Buy it, fix it, rent it out.")}
+        </>
+      )}
+
+      {step === "budget" && (
+        <>
+          <Text style={ui.h1}>What's the most you can spend?</Text>
+          <Text style={ui.note}>Your agents suggest offers at or under each home's fair value and never above this. Talk to a lender about what you can borrow. Leave it blank for no limit.</Text>
+          <TextInput style={ui.input} value={a.budget} onChangeText={(v) => set({ budget: v })} placeholder="150000" placeholderTextColor={C.muted} keyboardType="number-pad" accessibilityLabel="Max budget" />
+          <View style={[ui.card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={[ui.body, { fontWeight: "700" }]}>Include owners who haven't listed</Text>
+              <Text style={ui.note}>Off by default. When on, Scout also finds homes from public records whose owners might sell.</Text>
+            </View>
+            <Switch value={a.offMarket} onValueChange={(v) => set({ offMarket: v })} trackColor={{ true: C.gold, false: C.line }} accessibilityLabel="Include off-market owners" />
+          </View>
         </>
       )}
 
@@ -210,7 +234,11 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
       {step === "repairs" && (
         <>
           <Text style={ui.h1}>What do repairs cost where you buy?</Text>
-          <Text style={ui.note}>Dollars per square foot, based on your contractors' quotes. Acq. Desk AI uses these for every repair estimate and max offer. You can change them anytime in Settings.</Text>
+          <Text style={ui.note}>
+            {a.mode === "homebuyer"
+              ? "Dollars per square foot. Your agents subtract repairs from each home's fixed-up value to get its fair value. Not sure? Keep these starting numbers; you can change them anytime in Settings."
+              : "Dollars per square foot, based on your contractors' quotes. Acq. Desk AI uses these for every repair estimate and max offer. You can change them anytime in Settings."}
+          </Text>
           {(
             [
               ["light", "Light: paint, floors, fixtures"],
@@ -228,25 +256,9 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
       {step === "state" && (
         <>
-          <Text style={ui.h1}>Which state do you do deals in?</Text>
-          <Text style={ui.note}>Contracts and disclosures follow your state's rules.</Text>
+          <Text style={ui.h1}>Which state are you buying in?</Text>
+          <Text style={ui.note}>Closer's closing checklists follow your state's rules.</Text>
           <TextInput style={ui.input} value={a.homeState} onChangeText={(v) => set({ homeState: v })} autoCapitalize="characters" maxLength={2} accessibilityLabel="State" />
-        </>
-      )}
-
-      {step === "buyers" && (
-        <>
-          <Text style={ui.h1}>Got your own buyers? (optional)</Text>
-          <Text style={ui.note}>One per line: name, then email or phone. Acq. Desk AI adds them next to the buyers it finds in deed records.</Text>
-          <TextInput
-            style={[ui.input, { minHeight: 140, textAlignVertical: "top" }]}
-            value={a.buyerList}
-            onChangeText={(v) => set({ buyerList: v })}
-            placeholder={"Motor City Rehab, deals@example.com\nJane Investor, 313-555-0100"}
-            placeholderTextColor={C.muted}
-            multiline
-            accessibilityLabel="Buyer list"
-          />
         </>
       )}
 
@@ -259,7 +271,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
           </Pressable>
         )}
         <Pressable style={({ pressed }) => [ui.button, { flex: 2 }, pressed && { opacity: 0.8 }]} onPress={next} accessibilityRole="button">
-          {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{i === STEPS.length - 1 ? (a.buyerList.trim() ? "FINISH" : "SKIP AND FINISH") : "NEXT"}</Text>}
+          {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{i === STEPS.length - 1 ? "FINISH" : "NEXT"}</Text>}
         </Pressable>
       </View>
     </View>
