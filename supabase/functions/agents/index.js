@@ -158,6 +158,7 @@ function leadVerdict(a, box) {
   const max = a.offer.maxOffer;
   if (max <= 0) return { fits: false, why: "Repairs and fee eat the whole margin" };
   if (a.valuation.renovatedComps.length < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
+  if (a.subject.sqft > 4e3) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
   if (box.priceMin != null && max < box.priceMin) return { fits: false, why: `Max offer ${money(max)} is under your ${money(box.priceMin)} minimum` };
   if (box.priceMax != null && max > box.priceMax) return { fits: false, why: `Max offer ${money(max)} is over your ${money(box.priceMax)} limit` };
   return { fits: true, why: `Max offer ${money(max)} fits your buy box` };
@@ -702,7 +703,7 @@ var CORS = {
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 var HOUR2 = 36e5;
 var TICK_BUDGET_MS = 11e4;
-var USERS_PER_TICK = 10;
+var USERS_PER_TICK = 25;
 var LEADS_PER_RUN = 4;
 var DEALS_PER_RUN = 2;
 var site2 = () => env2("SITE_URL") || "https://acqdesk.app";
@@ -834,7 +835,7 @@ async function runUser(p, deadline) {
         await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money3(a.offer.maxOffer)}`, { lead_id: l.id });
         if (nearby.length) {
           const top = nearby[0];
-          await log(p.id, "matchmaker", "match", `${nearby.length} cash buyer${nearby.length === 1 ? "" : "s"} bought near ${l.address}, led by ${top.name} (${top.purchasesWithinMile ?? top.purchasesNearby} buys within a mile)`, { lead_id: l.id });
+          await log(p.id, "matchmaker", "match", `${nearby.length} cash buyer${nearby.length === 1 ? "" : "s"} bought near ${l.address}, led by ${top.name} (${top.purchasesWithinMile ?? top.purchasesNearby} buy${(top.purchasesWithinMile ?? top.purchasesNearby) === 1 ? "" : "s"} within a mile)`, { lead_id: l.id });
         }
         await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money3(a.offer.maxOffer)}`, dueInDays: 0, lead_id: l.id }]);
       }
@@ -950,7 +951,7 @@ async function runUser(p, deadline) {
   s.drafts = drafts;
   const local = new Date((/* @__PURE__ */ new Date()).toLocaleString("en-US", { timeZone: "America/Detroit" }));
   const today = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
-  if (local.getHours() >= 7 && p.brief_on !== today) {
+  if (local.getHours() >= 6 && local.getHours() < 12 && p.brief_on !== today) {
     const since = new Date(Date.now() - 24 * HOUR2).toISOString();
     const recent = await select(`deal_events?user_id=${eq(p.id)}&created_at=gt.${since}&kind=neq.followup&select=agent,kind`);
     const counts = {};
@@ -971,7 +972,6 @@ async function runUser(p, deadline) {
 }
 var PROFILE_COLS = "id,markets,strategy,buyer_percent_of_arv,min_fee,price_min,price_max,rehab_light,rehab_medium,rehab_heavy,scout_ran_at,brief_on";
 async function runOne(p, deadline) {
-  await update("profiles", `id=${eq(p.id)}`, { agents_ran_at: (/* @__PURE__ */ new Date()).toISOString() });
   const [run] = await insert("agent_runs", { user_id: p.id });
   try {
     const summary = await runUser(p, deadline);
@@ -997,20 +997,35 @@ async function handle(req) {
     if (b.action === "tick") {
       const due = new Date(Date.now() - 50 * 6e4).toISOString();
       const users = await select(
-        `profiles?onboarded_at=not.is.null&markets=neq.{}&or=(agents_ran_at.is.null,agents_ran_at.lt.${due})&select=${PROFILE_COLS}&order=agents_ran_at.asc.nullsfirst&limit=${USERS_PER_TICK}`
+        `profiles?onboarded_at=not.is.null&markets=neq.{}&or=(agents_ran_at.is.null,agents_ran_at.lt.${due})&select=id&order=agents_ran_at.asc.nullsfirst&limit=${USERS_PER_TICK}`
       );
-      const done = {};
-      for (const p of users) {
-        if (deadline - Date.now() < 3e4) break;
-        done[p.id.slice(0, 8)] = await runOne(p, deadline);
-      }
-      return json({ ran: Object.keys(done).length, waiting: users.length - Object.keys(done).length, done });
+      const key = env2("SUPABASE_SERVICE_ROLE_KEY");
+      const results = await Promise.allSettled(
+        users.map(async (u) => {
+          await update("profiles", `id=${eq(u.id)}`, { agents_ran_at: (/* @__PURE__ */ new Date()).toISOString() });
+          const r = await fetch(`${env2("SUPABASE_URL")}/functions/v1/agents`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "user", id: u.id }),
+            signal: AbortSignal.timeout(14e4)
+          });
+          return r.status;
+        })
+      );
+      return json({ ran: users.length, ok: results.filter((r) => r.status === "fulfilled" && r.value === 200).length });
+    }
+    if (b.action === "user") {
+      if ((req.headers.get("Authorization") ?? "") !== `Bearer ${env2("SUPABASE_SERVICE_ROLE_KEY")}`) return json({ error: "Not allowed." }, 403);
+      const [p] = await select(`profiles?id=${eq(String(b.id ?? ""))}&select=${PROFILE_COLS}`);
+      if (!p) return json({ error: "No such account." }, 404);
+      return json(await runOne(p, deadline));
     }
     if (b.action === "run") {
       const userId = userIdFrom(req);
       if (!userId) return json({ error: "Sign in again to run your agents." }, 401);
       const [p] = await select(`profiles?id=${eq(userId)}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "Finish setting up your account first." }, 400);
+      await update("profiles", `id=${eq(p.id)}`, { agents_ran_at: (/* @__PURE__ */ new Date()).toISOString() });
       return json(await runOne(p, deadline));
     }
     return json({ error: "Unknown action." }, 400);

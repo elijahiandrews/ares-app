@@ -12,6 +12,7 @@ export function leadVerdict(a: DealAnswer, box: BuyBox): { fits: boolean; why: s
   const max = a.offer.maxOffer;
   if (max <= 0) return { fits: false, why: "Repairs and fee eat the whole margin" };
   if (a.valuation.renovatedComps.length < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
+  if (a.subject.sqft > 4000) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
   if (box.priceMin != null && max < box.priceMin) return { fits: false, why: `Max offer ${money(max)} is under your ${money(box.priceMin)} minimum` };
   if (box.priceMax != null && max > box.priceMax) return { fits: false, why: `Max offer ${money(max)} is over your ${money(box.priceMax)} limit` };
   return { fits: true, why: `Max offer ${money(max)} fits your buy box` };

@@ -220,6 +220,7 @@ describe("agents", () => {
     expect(leadVerdict(a({ comps: 1 }), box).fits).toBe(false);
     expect(leadVerdict(a(), { ...box, priceMax: 30000 }).fits).toBe(false);
     expect(leadVerdict(a(), { ...box, priceMin: 50000 }).fits).toBe(false);
+    expect(leadVerdict({ ...a(), subject: { ...subject, sqft: 6400 } }, box).fits).toBe(false);
   });
 
   it("deal checks raise each reminder once, only when it applies", async () => {

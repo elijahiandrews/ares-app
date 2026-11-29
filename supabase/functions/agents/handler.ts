@@ -20,7 +20,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const HOUR = 3_600_000;
 const TICK_BUDGET_MS = 110_000; // stay well inside the function's time limit
-const USERS_PER_TICK = 10;
+const USERS_PER_TICK = 25;
 const LEADS_PER_RUN = 4;
 const DEALS_PER_RUN = 2;
 const site = () => env("SITE_URL") || "https://acqdesk.app";
@@ -195,7 +195,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money(a.offer.maxOffer)}`, { lead_id: l.id });
         if (nearby.length) {
           const top = nearby[0];
-          await log(p.id, "matchmaker", "match", `${nearby.length} cash buyer${nearby.length === 1 ? "" : "s"} bought near ${l.address}, led by ${top.name} (${top.purchasesWithinMile ?? top.purchasesNearby} buys within a mile)`, { lead_id: l.id });
+          await log(p.id, "matchmaker", "match", `${nearby.length} cash buyer${nearby.length === 1 ? "" : "s"} bought near ${l.address}, led by ${top.name} (${top.purchasesWithinMile ?? top.purchasesNearby} buy${(top.purchasesWithinMile ?? top.purchasesNearby) === 1 ? "" : "s"} within a mile)`, { lead_id: l.id });
         }
         await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money(a.offer.maxOffer)}`, dueInDays: 0, lead_id: l.id }]);
       }
@@ -326,10 +326,10 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   }
   s.drafts = drafts;
 
-  // LOGGER: the morning brief, once a day after 7am in Detroit.
+  // LOGGER: the morning brief, once a day between 6am and noon in Detroit.
   const local = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Detroit" }));
   const today = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
-  if (local.getHours() >= 7 && p.brief_on !== today) {
+  if (local.getHours() >= 6 && local.getHours() < 12 && p.brief_on !== today) {
     const since = new Date(Date.now() - 24 * HOUR).toISOString();
     const recent = await select<{ agent: string; kind: string }>(`deal_events?user_id=${eq(p.id)}&created_at=gt.${since}&kind=neq.followup&select=agent,kind`);
     const counts: Partial<Record<AgentName, number>> = {};
@@ -353,7 +353,6 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
 const PROFILE_COLS = "id,markets,strategy,buyer_percent_of_arv,min_fee,price_min,price_max,rehab_light,rehab_medium,rehab_heavy,scout_ran_at,brief_on";
 
 async function runOne(p: Profile, deadline: number) {
-  await update("profiles", `id=${eq(p.id)}`, { agents_ran_at: new Date().toISOString() });
   const [run] = await insert<{ id: number }>("agent_runs", { user_id: p.id });
   try {
     const summary = await runUser(p, deadline);
@@ -369,7 +368,7 @@ async function runOne(p: Profile, deadline: number) {
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  let b: { action?: string } = {};
+  let b: { action?: string; id?: string } = {};
   try {
     b = await req.json();
   } catch {
@@ -378,22 +377,39 @@ export async function handle(req: Request): Promise<Response> {
   const deadline = Date.now() + TICK_BUDGET_MS;
   try {
     if (b.action === "tick") {
+      // Fan out: each account runs in its own request, so one busy account can't starve the rest.
       const due = new Date(Date.now() - 50 * 60_000).toISOString();
-      const users = await select<Profile>(
-        `profiles?onboarded_at=not.is.null&markets=neq.{}&or=(agents_ran_at.is.null,agents_ran_at.lt.${due})&select=${PROFILE_COLS}&order=agents_ran_at.asc.nullsfirst&limit=${USERS_PER_TICK}`,
+      const users = await select<{ id: string }>(
+        `profiles?onboarded_at=not.is.null&markets=neq.{}&or=(agents_ran_at.is.null,agents_ran_at.lt.${due})&select=id&order=agents_ran_at.asc.nullsfirst&limit=${USERS_PER_TICK}`,
       );
-      const done: Record<string, unknown> = {};
-      for (const p of users) {
-        if (deadline - Date.now() < 30_000) break;
-        done[p.id.slice(0, 8)] = await runOne(p, deadline);
-      }
-      return json({ ran: Object.keys(done).length, waiting: users.length - Object.keys(done).length, done });
+      const key = env("SUPABASE_SERVICE_ROLE_KEY");
+      const results = await Promise.allSettled(
+        users.map(async (u) => {
+          await update("profiles", `id=${eq(u.id)}`, { agents_ran_at: new Date().toISOString() });
+          const r = await fetch(`${env("SUPABASE_URL")}/functions/v1/agents`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "user", id: u.id }),
+            signal: AbortSignal.timeout(140_000),
+          });
+          return r.status;
+        }),
+      );
+      return json({ ran: users.length, ok: results.filter((r) => r.status === "fulfilled" && r.value === 200).length });
+    }
+    if (b.action === "user") {
+      // Only the tick (holding the service role key) can run an account this way.
+      if ((req.headers.get("Authorization") ?? "") !== `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`) return json({ error: "Not allowed." }, 403);
+      const [p] = await select<Profile>(`profiles?id=${eq(String((b as { id?: string }).id ?? ""))}&select=${PROFILE_COLS}`);
+      if (!p) return json({ error: "No such account." }, 404);
+      return json(await runOne(p, deadline));
     }
     if (b.action === "run") {
       const userId = userIdFrom(req);
       if (!userId) return json({ error: "Sign in again to run your agents." }, 401);
       const [p] = await select<Profile>(`profiles?id=${eq(userId)}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "Finish setting up your account first." }, 400);
+      await update("profiles", `id=${eq(p.id)}`, { agents_ran_at: new Date().toISOString() });
       return json(await runOne(p, deadline));
     }
     return json({ error: "Unknown action." }, 400);
