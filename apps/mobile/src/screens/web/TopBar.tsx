@@ -67,9 +67,7 @@ export default function TopBar() {
         {latest && (
           <>
             <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.green }} />
-            <Text style={{ color: C.gold, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }}>{(latest.agent ?? "agent").toUpperCase()}</Text>
-            <Text numberOfLines={1} style={{ flexShrink: 1, color: C.ink, fontSize: 13 }}>{niceRuns(latest.body)}</Text>
-            <Text style={{ color: C.muted, fontSize: 12 }}>· {since(latest.created_at)}</Text>
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: C.ink, fontSize: 13, fontWeight: "600" }}>{headline(latest.agent, latest.body)}</Text>
           </>
         )}
       </Pressable>
@@ -91,10 +89,13 @@ export default function TopBar() {
   );
 }
 
-function since(iso: string) {
-  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m} min ago`;
-  const h = Math.floor(m / 60);
-  return h < 24 ? `${h} hr ago` : `${Math.floor(h / 24)} d ago`;
+/** "Offer added 35 Burlingame to your pipeline." The agent, then the first part of what it did, nothing after. */
+function headline(agent: string | null, body: string | null) {
+  const who = agent ? agent[0].toUpperCase() + agent.slice(1) : "Your agents";
+  let what = niceRuns(body ?? "").split(/:| \(|, led by| \u00B7 /)[0].trim().replace(/[.,;]+$/, "");
+  if (!what) return `${who} is working.`;
+  if (/^morning brief/i.test(what)) return `${who} wrote your morning brief.`;
+  // "Added 35 Burlingame…" reads after the agent's name; "157 Englewood fits…" needs a colon
+  const verb = /^[A-Z][a-z]+ed\b|^Drafted|^Scanned|^Moved/.test(what);
+  return verb ? `${who} ${what[0].toLowerCase()}${what.slice(1)}.` : `${who}: ${what}.`;
 }
