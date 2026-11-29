@@ -4,6 +4,7 @@
 //   {"action":"status"}                          -> gate, seats left, prices, your billing state
 //   {"action":"checkout","interval":"monthly"}   -> { url } of a Stripe Checkout page (Founder while seats last)
 //   {"action":"portal"}                          -> { url } of the Stripe billing portal
+//   {"action":"health"} + x-cron-key header      -> which secrets are set, key mode, prices and portals found (no values)
 import { PRICES, SEAT_HOLD_MINUTES, checkoutGate, earnedHeadStart, isLiveStatus, lookupKey, type Gate, type Interval, type Tier } from "../../../packages/engine/src/billing";
 import { userIdFrom } from "../_shared/auth";
 import { env, eq, insert, rpc, select, update } from "../_shared/db";
@@ -138,16 +139,83 @@ async function portal(userId: string) {
   return json({ url: s.url });
 }
 
+/** True when the request carries the server-only cron key (app_config.cron_token), as pg_cron jobs do. */
+async function cronOk(req: Request): Promise<boolean> {
+  const k = req.headers.get("x-cron-key") ?? "";
+  if (k.length < 16) return false;
+  const row = (await select<{ value: string }>(`app_config?key=eq.cron_token&select=value`))[0];
+  return !!row && row.value === k;
+}
+
+/** What kind of Stripe key this is, without ever returning the key itself. */
+function keyKind(k: string): string {
+  if (!k) return "missing";
+  const m = /^(sk|rk)_(test|live)_/.exec(k);
+  return m ? `${m[1] === "rk" ? "restricted" : "secret"} ${m[2]}` : "not a Stripe key";
+}
+
+type Check = { ok: boolean; detail: string };
+async function attempt(fn: () => Promise<string>): Promise<Check> {
+  try {
+    return { ok: true, detail: await fn() };
+  } catch (e) {
+    return { ok: false, detail: e instanceof StripeError ? `Stripe ${e.status}: ${e.message}` : String(e instanceof Error ? e.message : e) };
+  }
+}
+
+/**
+ * Billing health, for the server only (x-cron-key). Says which secrets are set and whether Stripe accepts
+ * the key, finds the four prices and both portal setups. Never returns a secret's value.
+ */
+async function health() {
+  const key = env("STRIPE_SECRET_KEY");
+  const hook = env("STRIPE_WEBHOOK_SECRET");
+  const pf = env("STRIPE_PORTAL_FOUNDER");
+  const ps = env("STRIPE_PORTAL_STANDARD");
+  const secrets = {
+    STRIPE_SECRET_KEY: keyKind(key),
+    STRIPE_WEBHOOK_SECRET: !hook ? "missing" : hook.startsWith("whsec_") ? "set" : "set, but doesn't start with whsec_",
+    STRIPE_PORTAL_FOUNDER: !pf ? "missing" : pf.startsWith("bpc_") ? `set (${pf})` : "set, but not a bpc_ id",
+    STRIPE_PORTAL_STANDARD: !ps ? "missing" : ps.startsWith("bpc_") ? `set (${ps})` : "set, but not a bpc_ id",
+    STRIPE_MANAGED_PAYMENTS: env("STRIPE_MANAGED_PAYMENTS") === "off" ? "off" : "on",
+  };
+  if (!key) return { ready: false, secrets, stripe: null };
+  const keys = ["founder_monthly", "founder_annual", "standard_monthly", "standard_annual"];
+  const prices = await attempt(async () => {
+    const res = await stripe<{ data: { lookup_key: string | null; unit_amount: number; livemode: boolean }[] }>("GET", "prices", { lookup_keys: keys, active: "true", limit: 10 });
+    const found = keys.map((k) => {
+      const p = res.data.find((x) => x.lookup_key === k);
+      return p ? `${k} $${p.unit_amount / 100}${p.livemode ? " (live)" : " (test)"}` : `${k} MISSING`;
+    });
+    if (found.some((f) => f.endsWith("MISSING"))) throw new Error(found.join(", "));
+    return found.join(", ");
+  });
+  const portal = (id: string) =>
+    attempt(async () => {
+      if (!id) throw new Error("secret missing");
+      const c = await stripe<{ active: boolean; livemode: boolean; name: string | null }>("GET", `billing_portal/configurations/${id}`);
+      if (!c.active) throw new Error(`${c.name ?? id} is turned off in Stripe`);
+      return `${c.name ?? id}${c.livemode ? " (live)" : " (test)"}`;
+    });
+  const [portalFounder, portalStandard] = await Promise.all([portal(pf), portal(ps)]);
+  const ready = prices.ok && portalFounder.ok && portalStandard.ok && secrets.STRIPE_WEBHOOK_SECRET === "set";
+  return { ready, secrets, stripe: { prices, portalFounder, portalStandard } };
+}
+
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  const userId = userIdFrom(req);
-  if (!userId) return json({ error: "Sign in again to manage billing." }, 401);
   let b: { action?: string; interval?: string } = {};
   try {
     b = await req.json();
   } catch {
     return json({ error: "Send JSON." }, 400);
   }
+  if (b.action === "health") {
+    if (!(await cronOk(req))) return json({ error: "Not allowed." }, 403);
+    return json(await health());
+  }
+  const userId = userIdFrom(req);
+  if (!userId) return json({ error: "Sign in again to manage billing." }, 401);
   try {
     if (b.action === "status") return json(await status(userId));
     if (b.action === "checkout") return await checkout(userId, b.interval === "annual" ? "annual" : "monthly");

@@ -235,16 +235,71 @@ async function portal(userId) {
   const s = await stripe("POST", "billing_portal/sessions", { customer: a.stripe_customer_id, return_url: `${site()}/app`, configuration });
   return json({ url: s.url });
 }
+async function cronOk(req) {
+  const k = req.headers.get("x-cron-key") ?? "";
+  if (k.length < 16) return false;
+  const row = (await select(`app_config?key=eq.cron_token&select=value`))[0];
+  return !!row && row.value === k;
+}
+function keyKind(k) {
+  if (!k) return "missing";
+  const m = /^(sk|rk)_(test|live)_/.exec(k);
+  return m ? `${m[1] === "rk" ? "restricted" : "secret"} ${m[2]}` : "not a Stripe key";
+}
+async function attempt(fn) {
+  try {
+    return { ok: true, detail: await fn() };
+  } catch (e) {
+    return { ok: false, detail: e instanceof StripeError ? `Stripe ${e.status}: ${e.message}` : String(e instanceof Error ? e.message : e) };
+  }
+}
+async function health() {
+  const key = env("STRIPE_SECRET_KEY");
+  const hook = env("STRIPE_WEBHOOK_SECRET");
+  const pf = env("STRIPE_PORTAL_FOUNDER");
+  const ps = env("STRIPE_PORTAL_STANDARD");
+  const secrets = {
+    STRIPE_SECRET_KEY: keyKind(key),
+    STRIPE_WEBHOOK_SECRET: !hook ? "missing" : hook.startsWith("whsec_") ? "set" : "set, but doesn't start with whsec_",
+    STRIPE_PORTAL_FOUNDER: !pf ? "missing" : pf.startsWith("bpc_") ? `set (${pf})` : "set, but not a bpc_ id",
+    STRIPE_PORTAL_STANDARD: !ps ? "missing" : ps.startsWith("bpc_") ? `set (${ps})` : "set, but not a bpc_ id",
+    STRIPE_MANAGED_PAYMENTS: env("STRIPE_MANAGED_PAYMENTS") === "off" ? "off" : "on"
+  };
+  if (!key) return { ready: false, secrets, stripe: null };
+  const keys = ["founder_monthly", "founder_annual", "standard_monthly", "standard_annual"];
+  const prices = await attempt(async () => {
+    const res = await stripe("GET", "prices", { lookup_keys: keys, active: "true", limit: 10 });
+    const found = keys.map((k) => {
+      const p = res.data.find((x) => x.lookup_key === k);
+      return p ? `${k} $${p.unit_amount / 100}${p.livemode ? " (live)" : " (test)"}` : `${k} MISSING`;
+    });
+    if (found.some((f) => f.endsWith("MISSING"))) throw new Error(found.join(", "));
+    return found.join(", ");
+  });
+  const portal2 = (id) => attempt(async () => {
+    if (!id) throw new Error("secret missing");
+    const c = await stripe("GET", `billing_portal/configurations/${id}`);
+    if (!c.active) throw new Error(`${c.name ?? id} is turned off in Stripe`);
+    return `${c.name ?? id}${c.livemode ? " (live)" : " (test)"}`;
+  });
+  const [portalFounder, portalStandard] = await Promise.all([portal2(pf), portal2(ps)]);
+  const ready = prices.ok && portalFounder.ok && portalStandard.ok && secrets.STRIPE_WEBHOOK_SECRET === "set";
+  return { ready, secrets, stripe: { prices, portalFounder, portalStandard } };
+}
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  const userId = userIdFrom(req);
-  if (!userId) return json({ error: "Sign in again to manage billing." }, 401);
   let b = {};
   try {
     b = await req.json();
   } catch {
     return json({ error: "Send JSON." }, 400);
   }
+  if (b.action === "health") {
+    if (!await cronOk(req)) return json({ error: "Not allowed." }, 403);
+    return json(await health());
+  }
+  const userId = userIdFrom(req);
+  if (!userId) return json({ error: "Sign in again to manage billing." }, 401);
   try {
     if (b.action === "status") return json(await status(userId));
     if (b.action === "checkout") return await checkout(userId, b.interval === "annual" ? "annual" : "monthly");
