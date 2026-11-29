@@ -8,6 +8,7 @@ import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { userIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
+import { fromCron } from "../_shared/cron";
 import { env, eq, hasAccess, insert, NO_ACCESS, rpc, select, update } from "../_shared/db";
 import { makeDraft } from "../_shared/drafts";
 
@@ -455,6 +456,8 @@ export async function handle(req: Request): Promise<Response> {
   const deadline = Date.now() + TICK_BUDGET_MS;
   try {
     if (b.action === "tick") {
+      // Only pg_cron (x-cron-key) or the service role may start a tick; the anon key in the cron command is public.
+      if (!(await fromCron(req))) return json({ error: "Not allowed." }, 403);
       // Fan out: each account runs in its own request, so one busy account can't starve the rest.
       // agents_due: onboarded, has markets, waited 15+ minutes, and is a paid or comped account
       const users = await rpc<{ id: string }[]>("agents_due", { n: USERS_PER_TICK });

@@ -572,8 +572,8 @@ async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl 
 
 // supabase/functions/_shared/auth.ts
 function userIdFrom(req) {
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const part = token.split(".")[1];
+  const token2 = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token2.split(".")[1];
   if (!part) return null;
   try {
     const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
@@ -691,6 +691,19 @@ var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
 var useQuota = (userId, what) => rpc("use_quota", { uid: userId, what });
 var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
+// supabase/functions/_shared/cron.ts
+var token = null;
+async function fromCron(req) {
+  if ((req.headers.get("Authorization") ?? "") === `Bearer ${env2("SUPABASE_SERVICE_ROLE_KEY")}`) return true;
+  const got = req.headers.get("x-cron-key") ?? "";
+  if (!got) return false;
+  if (!token) token = (await select("app_config?key=eq.cron_token&select=value"))[0]?.value ?? null;
+  if (!token || got.length !== token.length) return false;
+  let diff = 0;
+  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ token.charCodeAt(i);
+  return diff === 0;
+}
 
 // packages/engine/src/sms.ts
 function keyword(text) {
@@ -1190,6 +1203,7 @@ async function handle(req) {
   const deadline = Date.now() + TICK_BUDGET_MS;
   try {
     if (b.action === "tick") {
+      if (!await fromCron(req)) return json({ error: "Not allowed." }, 403);
       const users = await rpc("agents_due", { n: USERS_PER_TICK });
       const key = env2("SUPABASE_SERVICE_ROLE_KEY");
       const results = await Promise.allSettled(
