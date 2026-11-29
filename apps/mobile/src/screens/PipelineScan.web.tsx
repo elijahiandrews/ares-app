@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text, View, useWindowDimensions } from "react-native";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { listDeals, money, stageLabel, type DealRow } from "../data";
+import { listDeals, money, stageLabel, type DealListRow, type DealRow } from "../data";
 import { nice } from "../format";
 import { useNav } from "../nav";
 import { C } from "../theme";
@@ -121,7 +121,7 @@ export default function PipelineScan() {
   }, [deals]);
 
   const d = deals?.length ? deals[i % deals.length] : null;
-  const buyer = useMemo(() => d?.answer?.buyers?.[0]?.name ?? null, [d]);
+  const buyer = useMemo(() => (d as DealListRow | null)?.top_buyer ?? null, [d]);
   const narrow = boxW < 700;
   const y = sweep.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   const corner = { position: "absolute" as const, width: 28, height: 28, borderColor: locked ? "#9FE0B4" : "#ECEBE6" };

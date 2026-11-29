@@ -142,10 +142,17 @@ function niceDeal<T extends DealRow | null>(d: T): T {
 }
 const niceEvent = <E extends DealEvent>(e: E): E => ({ ...e, party: nice(e.party), body: niceRuns(e.body) });
 
-export async function listDeals(): Promise<DealRow[]> {
-  const { data, error } = await supabase.from("deals").select("*").order("updated_at", { ascending: false });
+/** Every column a deal list shows. The saved comps (`answer`) stay on the server; open one deal (getDealRow) to get them. */
+const DEAL_LIST_COLS =
+  "id,address,zip,stage,lat,lng,sqft,year_built,arv_low,arv_high,rehab,rehab_level,max_offer,offer_price,contract_price,assignment_price,assigned_buyer,buyer_price,next_step,next_step_at,contract_path,photo_paths,share_id,notes,closed_at,created_at,updated_at,top_buyer:answer->buyers->0->>name,as_is:answer->valuation->>asIsMedian";
+
+export type DealListRow = DealRow & { top_buyer?: string | null; as_is?: string | number | null };
+
+/** Your deals for lists, boards and counts (light: no saved comps). */
+export async function listDeals(): Promise<DealListRow[]> {
+  const { data, error } = await supabase.from("deals").select(DEAL_LIST_COLS).order("updated_at", { ascending: false });
   if (error) throw new Error("Couldn't load your deals.");
-  return ((data ?? []) as DealRow[]).map(niceDeal);
+  return ((data ?? []) as unknown as DealListRow[]).map((d) => niceDeal({ ...d, answer: null }) as DealListRow);
 }
 
 export async function getDealRow(id: string): Promise<DealRow | null> {
@@ -270,6 +277,30 @@ export async function removeParty(id: string) {
   await supabase.from("deal_parties").delete().eq("id", id);
 }
 
+export type LeadFilter = "all" | "off" | "on" | "saved" | "fits";
+
+/** One page of leads, best first, with the filter applied on the server. */
+export async function listLeadsPage(filter: LeadFilter, from: number, size = 100): Promise<{ rows: Lead[]; total: number }> {
+  let q = supabase.from("leads").select("*", { count: "exact" }).neq("status", "dismissed");
+  if (filter === "off" || filter === "on") q = q.eq("market", filter);
+  if (filter === "saved") q = q.eq("status", "saved");
+  if (filter === "fits") q = q.eq("fits_box", true);
+  const { data, count } = await q.order("score", { ascending: false }).order("id").range(from, from + size - 1);
+  return { rows: ((data ?? []) as Lead[]).map((l) => ({ ...l, address: nice(l.address), owner: nice(l.owner), owner_mailing: nice(l.owner_mailing) })), total: count ?? 0 };
+}
+
+/** Lead counts for the funnel and the agent video, without downloading the leads. */
+export async function leadCounts(): Promise<{ total: number; priced: number; fits: number }> {
+  const head = { count: "exact" as const, head: true };
+  const [a, b, c] = await Promise.all([
+    supabase.from("leads").select("id", head).neq("status", "dismissed"),
+    supabase.from("leads").select("id", head).neq("status", "dismissed").not("priced_at", "is", null).not("max_offer", "is", null),
+    supabase.from("leads").select("id", head).neq("status", "dismissed").eq("fits_box", true),
+  ]);
+  return { total: a.count ?? 0, priced: b.count ?? 0, fits: c.count ?? 0 };
+}
+
+/** Every lead (avoid on screens: use listLeadsPage or leadCounts). */
 export async function listLeads(): Promise<Lead[]> {
   // every lead, 1,000 at a time (no cap)
   const data: Lead[] = [];

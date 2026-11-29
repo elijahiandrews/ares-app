@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
-import { ago, listLeads, money, runScout, setLeadStatus, shortDate, type Lead } from "../data";
+import { ago, listLeadsPage, money, runScout, setLeadStatus, shortDate, type Lead, type LeadFilter } from "../data";
 import Table, { Cell } from "./web/Table";
 
 const SIGNAL_LABEL: Record<string, string> = {
@@ -23,12 +23,38 @@ export default function Leads() {
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "off" | "on" | "saved">("all");
+  const [filter, setFilter] = useState<LeadFilter>("all");
+  const [total, setTotal] = useState(0);
+  const [more, setMore] = useState(false);
 
-  const load = useCallback(async () => setLeads(await listLeads().catch(() => [])), []);
+  // Leads come from the server 100 at a time, best first, with the filter applied there.
+  const load = useCallback(async () => {
+    const r = await listLeadsPage(filter, 0).catch(() => ({ rows: [] as Lead[], total: 0 }));
+    setLeads(r.rows);
+    setTotal(r.total);
+  }, [filter]);
   useEffect(() => {
     load();
   }, [load, nav.version]);
+
+  async function showMore() {
+    setMore(true);
+    const r = await listLeadsPage(filter, leads?.length ?? 0).catch(() => null);
+    setMore(false);
+    if (!r) return;
+    setLeads((old) => {
+      const seen = new Set((old ?? []).map((l) => l.id));
+      return [...(old ?? []), ...r.rows.filter((l) => !seen.has(l.id))];
+    });
+    setTotal(r.total);
+  }
+
+  async function setStatus(l: Lead, status: "new" | "saved" | "dismissed") {
+    await setLeadStatus(l.id, status);
+    const gone = status === "dismissed" || (filter === "saved" && status !== "saved");
+    setLeads((old) => (gone ? (old ?? []).filter((x) => x.id !== l.id) : (old ?? []).map((x) => (x.id === l.id ? { ...x, status } : x))));
+    if (gone) setTotal((t) => Math.max(0, t - 1));
+  }
 
   async function scout() {
     setBusy(true);
@@ -42,7 +68,7 @@ export default function Leads() {
     load();
   }
 
-  const shown = (leads ?? []).filter((l) => (filter === "all" ? true : filter === "saved" ? l.status === "saved" : l.market === filter));
+  const shown = leads ?? [];
 
   return (
     <View style={{ gap: 14 }}>
@@ -65,6 +91,7 @@ export default function Leads() {
             ["all", "All"],
             ["off", "Off-market"],
             ["on", "Listed for sale"],
+            ["fits", "Fit your box"],
             ["saved", "Saved"],
           ] as const
         ).map(([k, label]) => (
@@ -75,6 +102,11 @@ export default function Leads() {
       </ScrollView>
 
       {leads === null && <ActivityIndicator color={C.gold} />}
+      {leads && shown.length > 0 && (
+        <Text style={ui.note}>
+          Showing {shown.length.toLocaleString()} of {total.toLocaleString()} leads, best first.
+        </Text>
+      )}
       {leads && shown.length === 0 && <Text style={ui.note}>No leads yet. Tap RUN SCOUT NOW.</Text>}
 
       {nav.wide && leads && shown.length > 0 && (
@@ -110,10 +142,7 @@ export default function Leads() {
                   </Pressable>
                   <Pressable
                     style={[ui.ghost, { paddingHorizontal: 10, paddingVertical: 6 }]}
-                    onPress={async () => {
-                      await setLeadStatus(l.id, "dismissed");
-                      load();
-                    }}
+                    onPress={() => setStatus(l, "dismissed")}
                   >
                     <Text style={[ui.ghostText, { fontSize: 11 }]}>HIDE</Text>
                   </Pressable>
@@ -159,19 +188,13 @@ export default function Leads() {
               </Pressable>
               <Pressable
                 style={[ui.ghost, ui.small, { flex: 1 }]}
-                onPress={async () => {
-                  await setLeadStatus(l.id, l.status === "saved" ? "new" : "saved");
-                  load();
-                }}
+                onPress={() => setStatus(l, l.status === "saved" ? "new" : "saved")}
               >
                 <Text style={ui.ghostText}>{l.status === "saved" ? "SAVED" : "SAVE"}</Text>
               </Pressable>
               <Pressable
                 style={[ui.ghost, ui.small, { flex: 1 }]}
-                onPress={async () => {
-                  await setLeadStatus(l.id, "dismissed");
-                  load();
-                }}
+                onPress={() => setStatus(l, "dismissed")}
               >
                 <Text style={ui.ghostText}>HIDE</Text>
               </Pressable>
@@ -179,6 +202,12 @@ export default function Leads() {
           </View>
         ))}
       </View>
+
+      {leads && shown.length < total && (
+        <Pressable style={[ui.ghost, more && { opacity: 0.7 }]} onPress={showMore} disabled={more} accessibilityRole="button">
+          {more ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>SHOW {Math.min(100, total - shown.length)} MORE</Text>}
+        </Pressable>
+      )}
     </View>
   );
 }
