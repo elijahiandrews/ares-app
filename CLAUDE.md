@@ -1,4 +1,4 @@
-# AcqDesk app
+# Acq.Desk AI app
 
 Type in an address, get the deal: what it's really worth, what to offer, and who will buy it.
 For real estate investors and wholesalers. Detroit first (free county data), more markets later.
@@ -9,7 +9,7 @@ For real estate investors and wholesalers. Detroit first (free county data), mor
 - `supabase/migrations` — database schema. Every user table has row-level security.
 
 ## Rules
-- The product and company name is "AcqDesk" (domain acqdesk.app, decided 2026-11-21). "A.R.E.S." is only an internal name for the agent network: no "powered by A.R.E.S." or other A.R.E.S. text in anything users see (decided 2026-11-28). No founder or personal names anywhere in code, copy, data or config.
+- The product name is "Acq.Desk AI" (renamed 2026-11-28 from "AcqDesk"; domain stays acqdesk.app, email hello@acqdesk.app). Use "Acq.Desk AI" in all copy; the wordmark is "Acq" (ink) ".Desk" (green) plus a small green "AI" tag. "A.R.E.S." is only an internal name for the agent network: no "powered by A.R.E.S." or other A.R.E.S. text in anything users see (decided 2026-11-28). No founder or personal names anywhere in code, copy, data or config.
 - Logo (2026-11-28): green circle `#366948`, cream roof chevron `#F4F3EE`, silver door `#CACDD2`, on page background `#ECEBE6`. App icons are in `apps/mobile/assets`; `Wordmark` shows the mark plus "Acq" (ink) "Desk" (green).
 - Built for thousands of users: nothing is hardcoded to one person, market defaults come from each user's onboarding, and every user table is scoped to its owner by row-level security.
 - Every number shown to a user links back to the dated county sales behind it.

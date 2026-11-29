@@ -87,7 +87,7 @@ export default function Messages() {
   );
 }
 
-/** First run: AcqDesk gives the user a local texting number in one tap. Dialpad users can connect theirs instead. */
+/** First run: Acq.Desk AI gives the user a local texting number in one tap. Dialpad users can connect theirs instead. */
 function GetNumber({ onDone }: { onDone: () => void }) {
   const nav = useNav();
   const fromProfile = (nav.profile.phone ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "").slice(0, 3);
@@ -122,20 +122,20 @@ function GetNumber({ onDone }: { onDone: () => void }) {
         <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go("new")} disabled={busy} accessibilityRole="button">
           {busy && more === "none" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>GET MY NUMBER</Text>}
         </Pressable>
-        <Text style={ui.note}>Included with AcqDesk. If that area code is sold out, you get another US number.</Text>
+        <Text style={ui.note}>Included with Acq.Desk AI. If that area code is sold out, you get another US number.</Text>
       </View>
       <View style={ui.row}>
         <Pressable onPress={() => setMore(more === "dialpad" ? "none" : "dialpad")} accessibilityRole="button">
           <Text style={[ui.note, { textDecorationLine: "underline" }]}>I already use Dialpad</Text>
         </Pressable>
         <Pressable onPress={() => setMore(more === "claim" ? "none" : "claim")} accessibilityRole="button">
-          <Text style={[ui.note, { textDecorationLine: "underline" }]}>I have an AcqDesk number already</Text>
+          <Text style={[ui.note, { textDecorationLine: "underline" }]}>I have an Acq.Desk AI number already</Text>
         </Pressable>
       </View>
       {more === "dialpad" && <Connect onDone={onDone} />}
       {more === "claim" && (
         <View style={[ui.card, { gap: 10 }]}>
-          <TextInput style={ui.input} value={claim} onChangeText={setClaim} keyboardType="phone-pad" placeholder="The number, like (313) 555-0100" placeholderTextColor={C.muted} accessibilityLabel="Your AcqDesk number" />
+          <TextInput style={ui.input} value={claim} onChangeText={setClaim} keyboardType="phone-pad" placeholder="The number, like (313) 555-0100" placeholderTextColor={C.muted} accessibilityLabel="Your Acq.Desk AI number" />
           <Pressable style={[ui.button, (!claim || busy) && { opacity: 0.6 }]} onPress={() => go("claim")} disabled={!claim || busy} accessibilityRole="button">
             <Text style={ui.buttonText}>USE THIS NUMBER</Text>
           </Pressable>
@@ -313,7 +313,7 @@ function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () =>
         ))}
       </View>
       {thread.opted_out ? (
-        <Text style={[ui.note, { color: C.red }]}>They replied STOP. AcqDesk won't text this number unless they text START.</Text>
+        <Text style={[ui.note, { color: C.red }]}>They replied STOP. Acq.Desk AI won't text this number unless they text START.</Text>
       ) : (
         <View style={{ gap: 8 }}>
           {hasDraft && <Text style={[ui.label, { color: C.red }]}>ENVOY'S DRAFT · EDIT, THEN SEND</Text>}

@@ -99,7 +99,7 @@ export default function Me() {
           <Text style={[ui.body, { color: C.green }]}>This phone is linked.</Text>
         )}
         <Text style={ui.note}>
-          Sign in to AcqDesk on your phone and it links to this account automatically. Messages you send from the web dashboard pop up on your phone, edited and ready, and go out from your
+          Sign in to Acq.Desk AI on your phone and it links to this account automatically. Messages you send from the web dashboard pop up on your phone, edited and ready, and go out from your
           own number and email when you tap send.
         </Text>
       </View>

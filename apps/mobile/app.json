@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "AcqDesk",
+    "name": "Acq.Desk AI",
     "slug": "ares-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -23,7 +23,7 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "output": "single",
-      "name": "AcqDesk",
+      "name": "Acq.Desk AI",
       "backgroundColor": "#ECEBE6",
       "themeColor": "#366948"
     },

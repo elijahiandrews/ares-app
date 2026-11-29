@@ -69,7 +69,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
   }
 
   const phoneLine =
-    phone === undefined ? "Checking your phone…" : phone ? `${phone.label ?? "Phone"} linked · ${ago(phone.last_seen)}` : "No phone linked yet. Open AcqDesk on your phone and sign in; it links automatically.";
+    phone === undefined ? "Checking your phone…" : phone ? `${phone.label ?? "Phone"} linked · ${ago(phone.last_seen)}` : "No phone linked yet. Open Acq.Desk AI on your phone and sign in; it links automatically.";
 
   return (
     <Modal transparent animationType="fade" visible onRequestClose={() => onDone({ ok: false, status: "cancelled" })}>
