@@ -683,40 +683,68 @@ async function remove(table, filter) {
 }
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
-// supabase/functions/_shared/envoy.ts
-var money2 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
-var SYSTEM = `You are Envoy, the messaging agent inside Acq. Desk AI, a deal desk for real estate wholesalers and investors.
-You draft ONE text message reply for the user (the wholesaler/investor) to review and send from their own number.
-Rules:
-- Plain, friendly, short: under 300 characters, no emoji, no hashtags, no links unless the deal link is given.
-- Write as the user, in first person. Never say you are an AI.
-- Only use facts given below. Never invent prices, dates, addresses, square footage or promises.
-- No pressure tactics, no guarantees of profit, no legal or financial advice.
-- If they ask something you can't answer from the facts, say the user will check and get back to them.
-- If they want to see the house, offer to set a walkthrough and ask what day works.
-- If they make an offer or ask about price, restate the asking price if given and ask for their best number.
-Return only the text of the message.`;
-function fallback(last, deal) {
-  const t = last.toLowerCase();
-  const where = deal?.address ? ` on ${deal.address}` : "";
-  if (/walk|see it|showing|tour|look at|access|lockbox/.test(t)) return `Happy to get you in${where}. What day and time works for a walkthrough?`;
-  if (/price|how much|best|lowest|number|\$|offer/.test(t)) return deal?.price ? `I'm at ${money2(deal.price)}${where}. What's your best number? I can move fast for a clean cash close.` : `What number works for you${where}? I'll see what I can do.`;
-  if (/comp|arv|value|repairs?|rehab/.test(t)) return deal?.share_link ? `The comps, repair estimate and photos are all here: ${deal.share_link}` : `I'll send over the comps and repair estimate shortly.`;
-  if (/interested|yes|send|details|info|more/.test(t)) return deal?.share_link ? `Great. Everything's here: ${deal.share_link}. Want to set a walkthrough?` : `Great, I'll send the details over. Want to set a walkthrough?`;
-  if (/no|pass|not interested/.test(t)) return `No problem, thanks for the quick reply. I'll keep you posted on the next one.`;
+// packages/engine/src/sms.ts
+function keyword(text) {
+  const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();
+  if (/^(stop|stopall|stop all|unsubscribe|cancel|end|quit|opt out|optout|opt-out|remove me|revoke)$/.test(t)) return "stop";
+  if (/^(start|unstop|subscribe|opt in|optin|opt-in)$/.test(t)) return "start";
+  if (/^(help|info)$/.test(t)) return "help";
+  return null;
+}
+var helpReply = (sender) => `${sender ? `This is ${sender}` : "You're getting texts from a real estate investor"} about a property. Reply STOP to opt out. Msg & data rates may apply.`;
+var money2 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+function fallbackReply(last, who, facts) {
+  const t = ` ${last.toLowerCase().replace(/[^a-z0-9$' ]+/g, " ")} `;
+  const has = (re) => re.test(t);
+  const where = facts?.address ? ` ${facts.address}` : " the house";
+  if (keyword(last) === "help") return helpReply(null);
+  if (has(/\b(not interested|no thanks|no thank you|not selling|wrong number|leave me alone|don't text|dont text)\b/))
+    return who === "seller" ? `Understood, thanks for letting me know. I won't bother you again.` : `No problem, thanks for the quick reply.`;
+  if (who === "seller") {
+    if (has(/\b(how much|price|offer|number|cash|pay|worth|value)\b|\$/)) return `I'd rather go over numbers on a quick call so I get the details right. What's a good time today or tomorrow?`;
+    if (has(/\b(call|phone|talk)\b/)) return `Sounds good. What time works best for a quick call?`;
+    if (has(/\b(who is this|who's this|whos this|how did you get)\b/)) return `Sorry for the confusion. I buy houses in the area and reached out about${where}. Happy to stop texting if you'd like.`;
+    if (has(/\b(yes|yeah|yep|sure|maybe|interested|possibly|depends)\b/)) return `Great. A few quick questions so I can make a fair offer: what shape is it in, and is anyone living there now?`;
+    return `Thanks for getting back to me. Would a quick call work to talk about${where}?`;
+  }
+  if (has(/\b(walk|walkthrough|see it|showing|tour|look at|access|lockbox)\b/)) return `Happy to get you in${facts?.address ? ` at ${facts.address}` : ""}. What day and time works for a walkthrough?`;
+  if (has(/\b(price|how much|best|lowest|number|offer)\b|\$/))
+    return facts?.askingPrice ? `I'm at ${money2(facts.askingPrice)}${facts.address ? ` on ${facts.address}` : ""}. What number works for you?` : `What number works for you? I'll see what I can do.`;
+  if (has(/\b(comps?|arv|repairs?|rehab|photos?|pics?)\b/)) return facts?.shareLink ? `Comps, repairs and photos are here: ${facts.shareLink}` : `I'll send over the comps and repair estimate shortly.`;
+  if (has(/\b(yes|yeah|yep|sure|interested|details|info|more|send)\b/)) return facts?.shareLink ? `Great. Everything's here: ${facts.shareLink}. Want to set a walkthrough?` : `Great, I'll send the details over. Want to set a walkthrough?`;
+  if (has(/\b(no|nope|pass)\b/)) return `No problem, thanks for the quick reply.`;
   return `Thanks for getting back to me. What questions can I answer?`;
 }
-async function draftReply(history, deal, contactName) {
+var samePhone = (a, b) => {
+  const d = (s) => (s ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return !!a && !!b && d(a).length >= 10 && d(a) === d(b);
+};
+
+// supabase/functions/_shared/envoy.ts
+var money3 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
+var SYSTEM = `You are Envoy, the messaging agent inside Acq. Desk AI, an AI acquisitions team for real estate investors and first-time homebuyers.
+You draft ONE text message reply for the user to review, edit and send from their own texting number.
+Rules:
+- Plain, friendly, short: under 300 characters, no emoji, no hashtags, no links unless a deal link is given.
+- Write as the user, in first person. Never say you are an AI or mention Acq. Desk AI.
+- Only use the facts given. Never invent prices, dates, addresses, square footage, condition or promises.
+- No pressure tactics, no guarantees, no legal, tax or financial advice.
+- If they ask something the facts don't answer, say you'll check and get back to them.
+- If they say STOP, are not interested, or ask not to be texted: thank them briefly and say you won't text again.
+- Talking to a SELLER or OWNER: never state an offer, price, value or max offer in a text, even if asked. Offer a quick call to go over numbers and ask what time works. Ask one simple question at a time about the house (condition, who lives there, timing).
+- Talking to a BUYER: you may restate the asking price if given, share the deal link, and offer a walkthrough.
+Return only the text of the message.`;
+async function draftReply(history, who, facts, contactName, sender) {
   const last = [...history].reverse().find((h) => h.direction === "in")?.body ?? "";
+  if (keyword(last) === "help") return { text: helpReply(sender ?? null), ai: false };
+  const safe = who === "buyer" ? facts : { address: facts.address, shareLink: null, askingPrice: null };
   const key = env2("ANTHROPIC_API_KEY");
-  if (!key) return { text: fallback(last, deal), ai: false };
-  const facts = [
-    contactName ? `Contact: ${contactName}` : null,
-    deal?.address ? `Property: ${deal.address}${deal.zip ? `, Detroit, MI ${deal.zip}` : ""}` : null,
-    deal?.price ? `Asking price: ${money2(deal.price)}` : null,
-    deal?.arv_low ? `Fixed-up value from county sales: ${money2(deal.arv_low)}-${money2(deal.arv_high)}` : null,
-    deal?.rehab ? `Estimated repairs: ${money2(deal.rehab)}` : null,
-    deal?.share_link ? `Deal link (photos, comps, contract): ${deal.share_link}` : null
+  if (!key) return { text: fallbackReply(last, who, safe), ai: false };
+  const lines = [
+    `Talking to: ${who === "buyer" ? "a BUYER" : who === "seller" ? "a SELLER/OWNER" : "a contact on the deal (title, attorney, agent...)"}${contactName ? ` named ${contactName}` : ""}`,
+    safe.address ? `Property: ${safe.address}${facts.zip ? `, Detroit, MI ${facts.zip}` : ""}` : null,
+    safe.askingPrice ? `Asking price to buyers: ${money3(safe.askingPrice)}` : null,
+    safe.shareLink ? `Deal link (photos, comps): ${safe.shareLink}` : null
   ].filter(Boolean).join("\n");
   const convo = history.slice(-12).map((h) => `${h.direction === "in" ? "THEM" : "ME"}: ${h.body}`).join("\n");
   try {
@@ -728,7 +756,7 @@ async function draftReply(history, deal, contactName) {
         max_tokens: 200,
         system: SYSTEM,
         messages: [{ role: "user", content: `Facts:
-${facts || "(none)"}
+${lines}
 
 Conversation so far:
 ${convo}
@@ -739,23 +767,42 @@ Draft my next text.` }]
     });
     if (!r.ok) throw new Error(String(r.status));
     const j = await r.json();
-    const text = (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
+    let text = (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim().replace(/^"|"$/g, "");
     if (!text) throw new Error("empty");
+    if (who !== "buyer" && /\$\s?\d|\b\d{2,3}(,\d{3}|k)\b/i.test(text)) text = fallbackReply(last, who, safe);
     return { text: text.slice(0, 480), ai: true };
   } catch {
-    return { text: fallback(last, deal), ai: false };
+    return { text: fallbackReply(last, who, safe), ai: false };
   }
 }
 
 // supabase/functions/_shared/drafts.ts
 var site = () => env2("SITE_URL") || "https://acqdesk.app";
+async function counterpart(t) {
+  if (t.contact_id) return "buyer";
+  if (t.deal_id && t.phone) {
+    const parties = await select(`deal_parties?deal_id=${eq(t.deal_id)}&phone=not.is.null&select=role,phone`).catch(() => []);
+    const p = parties.find((x) => samePhone(x.phone, t.phone));
+    if (p?.role === "buyer") return "buyer";
+    if (p && p.role !== "seller") return "other";
+  }
+  return "seller";
+}
 async function makeDraft(t) {
-  const history = (await select(`sms_messages?thread_id=${eq(t.id)}&status=neq.draft&status=neq.cancelled&select=direction,body,status&order=created_at.desc&limit=12`)).reverse();
-  const deal = t.deal_id ? (await select(`deals?id=${eq(t.deal_id)}&select=address,zip,assignment_price,buyer_price,arv_low,arv_high,rehab,share_id`))[0] : null;
-  const facts = deal ? { address: deal.address, zip: deal.zip, price: deal.assignment_price ?? deal.buyer_price, arv_low: deal.arv_low, arv_high: deal.arv_high, rehab: deal.rehab, share_link: deal.share_id ? `${site()}/?d=${deal.share_id}` : null } : null;
-  const r = await draftReply(history, facts, t.name);
+  const full = t.phone === void 0 || t.contact_id === void 0 ? (await select(`sms_threads?id=${eq(t.id)}&select=id,user_id,name,deal_id,contact_id,phone`))[0] ?? t : t;
+  const history = (await select(`sms_messages?thread_id=${eq(t.id)}&status=not.in.(draft,cancelled,failed)&select=direction,body&order=created_at.desc&limit=12`)).reverse();
+  const deal = full.deal_id ? (await select(`deals?id=${eq(full.deal_id)}&select=address,zip,assignment_price,buyer_price,share_id`))[0] : null;
+  const sender = (await select(`profiles?id=${eq(full.user_id)}&select=full_name`).catch(() => []))[0]?.full_name ?? null;
+  const who = await counterpart(full);
+  const r = await draftReply(
+    history,
+    who,
+    { address: deal?.address ?? null, zip: deal?.zip ?? null, askingPrice: deal ? deal.assignment_price ?? deal.buyer_price : null, shareLink: deal?.share_id ? `${site()}/?d=${deal.share_id}` : null },
+    full.name,
+    sender
+  );
   await remove("sms_messages", `thread_id=${eq(t.id)}&status=eq.draft`).catch(() => null);
-  await insert("sms_messages", { user_id: t.user_id, thread_id: t.id, direction: "out", body: r.text, status: "draft", agent: "envoy" }, { returning: false });
+  await insert("sms_messages", { user_id: full.user_id, thread_id: t.id, direction: "out", body: r.text, status: "draft", agent: "envoy" }, { returning: false });
   return { draft: r.text, ai: r.ai };
 }
 
@@ -774,7 +821,7 @@ var PRICE_AT_ONCE = 3;
 var DEALS_PER_RUN = 2;
 var site2 = () => env2("SITE_URL") || "https://acqdesk.app";
 var ACTIVE = "(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
-var money3 = (n) => "$" + Math.round(n).toLocaleString("en-US");
+var money4 = (n) => "$" + Math.round(n).toLocaleString("en-US");
 var boxFor = (p, level = "medium") => boxFromProfile(p, level);
 var toNetwork = (cs) => cs.map((c) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, zips: c.zips ?? [], maxPrice: c.max_price, doNotContact: c.do_not_contact }));
 async function log(userId, agent, kind, body, ref = {}) {
@@ -819,7 +866,7 @@ async function addToPipeline(userId, a, fee, address) {
     answer: a,
     priced_at: (/* @__PURE__ */ new Date()).toISOString(),
     stage: "lead",
-    next_step: `Reach the owner: offer up to ${money3(a.offer.maxOffer)}`
+    next_step: `Reach the owner: offer up to ${money4(a.offer.maxOffer)}`
   });
   return d?.id ? { id: d.id, created: true } : null;
 }
@@ -914,7 +961,7 @@ async function runUser(p, deadline) {
       await log(p.id, "pricer", "price", pricedLine(l.address, a), { lead_id: l.id });
       if (v.fits) {
         fits++;
-        await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money3(a.offer.maxOffer)}`, { lead_id: l.id });
+        await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money4(a.offer.maxOffer)}`, { lead_id: l.id });
         if (nearby.length) {
           const top = nearby[0];
           await log(p.id, "matchmaker", "match", `${nearby.length} cash buyer${nearby.length === 1 ? "" : "s"} bought near ${l.address}, led by ${top.name} (${top.purchasesWithinMile ?? top.purchasesNearby} buy${(top.purchasesWithinMile ?? top.purchasesNearby) === 1 ? "" : "s"} within a mile)`, { lead_id: l.id });
@@ -924,9 +971,9 @@ async function runUser(p, deadline) {
         if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
         if (deal?.created) {
           added++;
-          await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money3(a.valuation.lowArv)}\u2013${money3(a.valuation.highArv)}, offer up to ${money3(a.offer.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
+          await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(a.valuation.lowArv)}\u2013${money4(a.valuation.highArv)}, offer up to ${money4(a.offer.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
         }
-        await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money3(a.offer.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
+        await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money4(a.offer.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
       }
     } catch (e) {
       s.pricerError = String(e).slice(0, 200);
@@ -962,16 +1009,16 @@ async function runUser(p, deadline) {
           max_offer: l.max_offer,
           buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee),
           stage: "lead",
-          next_step: `Reach the owner: offer up to ${money3(l.max_offer ?? 0)}`
+          next_step: `Reach the owner: offer up to ${money4(l.max_offer ?? 0)}`
         });
         dealId = d?.id ?? null;
         if (dealId) {
           added++;
-          await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: it fits your new buy box, offer up to ${money3(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
+          await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: it fits your new buy box, offer up to ${money4(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
         }
       }
       await update("leads", `id=${eq(l.id)}`, { status: "deal" });
-      await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money3(l.max_offer ?? 0)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
+      await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money4(l.max_offer ?? 0)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
     }
   }
   s.priced = priced;
@@ -999,7 +1046,7 @@ async function runUser(p, deadline) {
           p.id,
           "pricer",
           "price",
-          d.arv_low == null ? `Priced ${d.address} from county sales: fixed-up ${money3(a.valuation.lowArv)}\u2013${money3(a.valuation.highArv)}, max offer ${money3(a.offer.maxOffer)}` : `New county sales moved ${d.address}: fixed-up value now ${money3(a.valuation.lowArv)}\u2013${money3(a.valuation.highArv)} (was ${money3(d.arv_low)}\u2013${money3(d.arv_high ?? d.arv_low)}), max offer ${money3(a.offer.maxOffer)}`,
+          d.arv_low == null ? `Priced ${d.address} from county sales: fixed-up ${money4(a.valuation.lowArv)}\u2013${money4(a.valuation.highArv)}, max offer ${money4(a.offer.maxOffer)}` : `New county sales moved ${d.address}: fixed-up value now ${money4(a.valuation.lowArv)}\u2013${money4(a.valuation.highArv)} (was ${money4(d.arv_low)}\u2013${money4(d.arv_high ?? d.arv_low)}), max offer ${money4(a.offer.maxOffer)}`,
           { deal_id: d.id }
         );
         repriced++;

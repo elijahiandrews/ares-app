@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { ago, listDeals, listNetwork, type DealRow, type NetworkContact } from "../data";
 import { buyerPitch } from "../compose";
 import { nicePhone } from "../format";
 import {
+  MessagesError,
   approveCampaign,
   askEnvoy,
   claimNumber,
   connectDialpad,
   deleteCampaign,
   getNumber,
-  lineStatus,
   disconnectDialpad,
   listCampaigns,
   listenForMessages,
@@ -20,7 +20,10 @@ import {
   listThreads,
   markRead,
   saveCampaign,
+  retryText,
   sendText,
+  setTextOk,
+  textingStatus,
   type Campaign,
   type Line,
   type Msg,
@@ -28,15 +31,20 @@ import {
 } from "../messages";
 
 /**
- * MESSAGES, run by ENVOY. Two-way texting through the user's own Dialpad number.
+ * MESSAGES, run by ENVOY. Two-way texting from the user's own Acq. Desk AI number (Telnyx) or their Dialpad.
  * Envoy drafts every reply and every blast; nothing goes out until the user taps send or approve.
  */
 export default function Messages() {
   const nav = useNav();
   const [status, setStatus] = useState<Line | null | undefined>(undefined);
+  const [note, setNote] = useState<string | null>(null);
   const [tab, setTab] = useState<"inbox" | "blasts">("inbox");
 
-  const loadStatus = useCallback(async () => setStatus(await lineStatus().catch(() => null)), []);
+  const loadStatus = useCallback(async () => {
+    const s = await textingStatus();
+    setStatus(s.line);
+    setNote(s.canSend === false ? s.note ?? null : null);
+  }, []);
   useEffect(() => {
     loadStatus();
   }, [loadStatus, nav.version]);
@@ -69,6 +77,11 @@ export default function Messages() {
               {status.provider === "dialpad" ? " (Dialpad)" : ""}
             </Text>
           </View>
+          {note && (
+            <View style={[ui.card, { borderColor: C.gold, backgroundColor: C.tint, paddingVertical: 10 }]}>
+              <Text style={ui.body}>{note}</Text>
+            </View>
+          )}
           {tab === "inbox" ? <Inbox /> : <Blasts />}
           {status.provider === "dialpad" && (
             <Pressable
@@ -185,6 +198,7 @@ function Inbox() {
   const nav = useNav();
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [composing, setComposing] = useState(false);
   const [tick, setTick] = useState(0);
   const load = useCallback(async () => setThreads(await listThreads().catch(() => [])), []);
   useEffect(() => {
@@ -195,8 +209,11 @@ function Inbox() {
   const current = threads?.find((t) => t.id === open) ?? null;
   const list = (
     <View style={{ gap: 6, flex: nav.wide ? 0.9 : undefined }}>
+      <Pressable style={ui.ghost} onPress={() => (setComposing(true), setOpen(null))} accessibilityRole="button">
+        <Text style={ui.ghostText}>NEW TEXT</Text>
+      </Pressable>
       {threads === null && <ActivityIndicator color={C.gold} />}
-      {threads?.length === 0 && <Text style={ui.note}>No texts yet. Replies to your blasts and deal texts show up here, with Envoy's draft answer ready.</Text>}
+      {threads?.length === 0 && <Text style={ui.note}>No texts yet. Start one with New text, or send a blast. Replies show up here with Envoy's draft answer ready.</Text>}
       {threads?.map((t) => (
         <Pressable key={t.id} onPress={() => setOpen(t.id)} style={[ui.card, { gap: 2, paddingVertical: 12 }, open === t.id && { borderColor: C.gold, backgroundColor: C.tint }]} accessibilityRole="button">
           <View style={ui.between}>
@@ -207,7 +224,7 @@ function Inbox() {
           </View>
           <View style={ui.between}>
             <Text style={[ui.note, { flex: 1 }]} numberOfLines={1}>
-              {t.opted_out ? "Opted out (STOP)" : t.last_preview ?? ""}
+              {t.opted_out ? "Opted out (STOP)" : t.last_preview || ""}
             </Text>
             {t.unread > 0 && (
               <View style={{ backgroundColor: C.gold, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1 }}>
@@ -220,11 +237,107 @@ function Inbox() {
     </View>
   );
 
-  if (!nav.wide) return current ? <Conversation thread={current} onBack={() => setOpen(null)} tick={tick} /> : list;
+  const started = (id: string) => {
+    setComposing(false);
+    setOpen(id);
+    setTick((t) => t + 1);
+  };
+  const newText = <NewText onClose={() => setComposing(false)} onSent={started} />;
+  if (!nav.wide) return composing ? newText : current ? <Conversation thread={current} onBack={() => setOpen(null)} tick={tick} /> : list;
   return (
     <View style={{ flexDirection: "row", gap: 16, alignItems: "flex-start" }}>
       {list}
-      <View style={{ flex: 1.6 }}>{current ? <Conversation thread={current} tick={tick} /> : <Text style={ui.note}>Pick a conversation.</Text>}</View>
+      <View style={{ flex: 1.6 }}>{composing ? newText : current ? <Conversation thread={current} tick={tick} /> : <Text style={ui.note}>Pick a conversation.</Text>}</View>
+    </View>
+  );
+}
+
+/** "They agreed to get texts from me": the user's own confirmation, required before texting a new number. */
+function TextOkBox({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Pressable onPress={() => onChange(!on)} style={[ui.row, { alignItems: "flex-start", gap: 10 }]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+      <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: on ? C.gold : C.silver, backgroundColor: on ? C.gold : "transparent", marginTop: 1 }} />
+      <Text style={[ui.note, { flex: 1 }]}>They agreed to get texts from me (for example, they gave me this number and said texting is OK). Texting people who didn't agree breaks carrier rules and can get your number blocked.</Text>
+    </Pressable>
+  );
+}
+
+function statusLine(m: Msg) {
+  if (m.direction === "in") return ago(m.created_at);
+  const what = m.status === "queued" ? (m.error ? `Waiting to retry: ${m.error}` : "Sending…") : m.status === "sending" ? "Sending…" : m.status === "delivered" ? "Delivered" : "Sent";
+  return `${what} · ${ago(m.created_at)}${m.agent === "envoy" ? " · Envoy" : ""}`;
+}
+
+/** Start a conversation: an opted-in buyer, or any number the user confirms agreed to texts. */
+function NewText({ onClose, onSent }: { onClose: () => void; onSent: (threadId: string) => void }) {
+  const [buyers, setBuyers] = useState<NetworkContact[]>([]);
+  const [contact, setContact] = useState<NetworkContact | null>(null);
+  const [phone, setPhone] = useState("");
+  const [name, setName] = useState("");
+  const [body, setBody] = useState("");
+  const [ok, setOk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    listNetwork()
+      .then((b) => setBuyers(b.filter((x) => x.opted_in && !x.do_not_contact && x.phone)))
+      .catch(() => setBuyers([]));
+  }, []);
+  const needsOk = !contact;
+  const digits = phone.replace(/\D/g, "");
+  const ready = body.trim().length > 0 && (contact || (digits.length >= 10 && ok));
+
+  async function go() {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await sendText(contact ? { phone: contact.phone!, name: contact.name, contactId: contact.id, body } : { phone, name: name.trim() || null, body, textOk: ok });
+      if (!r.ok && r.error) setErr(r.error);
+      onSent(r.threadId);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't send. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={[ui.card, { gap: 10 }]}>
+      <View style={ui.between}>
+        <Text style={ui.label}>NEW TEXT</Text>
+        <Pressable onPress={onClose} accessibilityRole="button">
+          <Text style={[ui.note, { color: C.gold, fontWeight: "700" }]}>Close</Text>
+        </Pressable>
+      </View>
+      {buyers.length > 0 && (
+        <View style={{ gap: 6 }}>
+          <Text style={ui.note}>Buyers who agreed to your texts:</Text>
+          <View style={[ui.row, { flexWrap: "wrap" }]}>
+            {buyers.slice(0, 12).map((b) => (
+              <Pressable key={b.id} style={[ui.chip, contact?.id === b.id && ui.chipOn]} onPress={() => setContact(contact?.id === b.id ? null : b)} accessibilityRole="button">
+                <Text style={ui.chipText}>{b.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+      {contact ? (
+        <Text style={ui.body}>
+          To {contact.name} · {nicePhone(contact.phone)}
+        </Text>
+      ) : (
+        <>
+          <TextInput style={ui.input} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="Their number, like (313) 555-0100" placeholderTextColor={C.muted} accessibilityLabel="Phone number" />
+          <TextInput style={ui.input} value={name} onChangeText={setName} placeholder="Their name (optional)" placeholderTextColor={C.muted} accessibilityLabel="Name" />
+        </>
+      )}
+      <TextInput style={[ui.input, { minHeight: 110, textAlignVertical: "top" }]} multiline value={body} onChangeText={setBody} placeholder="Your message" placeholderTextColor={C.muted} accessibilityLabel="Message" />
+      <Text style={ui.note}>"Reply STOP to opt out." is added to your first text automatically. {body.length} characters.</Text>
+      {needsOk && <TextOkBox on={ok} onChange={setOk} />}
+      {err && <Text style={ui.error}>{err}</Text>}
+      <Pressable style={[ui.button, (!ready || busy) && { opacity: 0.6 }]} onPress={go} disabled={!ready || busy} accessibilityRole="button">
+        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SEND</Text>}
+      </Pressable>
     </View>
   );
 }
@@ -232,9 +345,22 @@ function Inbox() {
 function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () => void; tick: number }) {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState<"send" | "envoy" | null>(null);
+  const [busy, setBusy] = useState<"send" | "envoy" | "retry" | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [askOk, setAskOk] = useState(false);
+  const [ok, setOk] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   const draftId = useRef<string | null>(null);
+
+  useEffect(() => {
+    setAskOk(false);
+    setOk(false);
+    setErr(null);
+    setInfo(null);
+    setText("");
+    draftId.current = null;
+  }, [thread.id]);
 
   useEffect(() => {
     let alive = true;
@@ -254,7 +380,7 @@ function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () =>
     return () => {
       alive = false;
     };
-  }, [thread.id, tick, thread.unread]);
+  }, [thread.id, tick, thread.unread, reload]);
 
   const shown = (msgs ?? []).filter((m) => m.status !== "draft");
   const hasDraft = (msgs ?? []).some((m) => m.status === "draft" && m.body === text);
@@ -262,15 +388,33 @@ function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () =>
   async function send() {
     setBusy("send");
     setErr(null);
+    setInfo(null);
     try {
-      const r = await sendText({ threadId: thread.id, body: text, fromDraft: hasDraft });
-      if (!r.ok) setErr("Dialpad didn't take it. See the message below for why.");
+      const r = await sendText({ threadId: thread.id, body: text, fromDraft: hasDraft, textOk: askOk && ok ? true : undefined });
       setText("");
       draftId.current = null;
+      setAskOk(false);
+      if (!r.ok) setErr(r.error ?? "The text didn't go through. See why under it.");
+      else if (r.addedOptOut) setInfo('First text in this conversation: "Reply STOP to opt out." was added.');
     } catch (e) {
+      if (e instanceof MessagesError && e.data.needsTextOk) setAskOk(true);
       setErr(e instanceof Error ? e.message : "Couldn't send. Try again.");
     } finally {
       setBusy(null);
+      setReload((n) => n + 1);
+    }
+  }
+  async function retry(id: string) {
+    setBusy("retry");
+    setErr(null);
+    try {
+      const r = await retryText(id);
+      if (!r.ok && r.error) setErr(r.error);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't resend. Try again.");
+    } finally {
+      setBusy(null);
+      setReload((n) => n + 1);
     }
   }
   async function envoy() {
@@ -296,19 +440,36 @@ function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () =>
             </Pressable>
           )}
           <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800" }}>{thread.name ?? nicePhone(thread.phone)}</Text>
-          <Text style={ui.note}>{nicePhone(thread.phone)}</Text>
+          <Text style={ui.note}>
+            {nicePhone(thread.phone)}
+            {thread.text_ok_at ? " · Agreed to texts" : ""}
+          </Text>
         </View>
       </View>
       {msgs === null && <ActivityIndicator color={C.gold} />}
       <View style={{ gap: 8 }}>
         {shown.map((m) => (
           <View key={m.id} style={{ alignSelf: m.direction === "in" ? "flex-start" : "flex-end", maxWidth: "85%", gap: 2 }}>
-            <View style={{ backgroundColor: m.direction === "in" ? C.sunk : C.tint, borderColor: m.direction === "in" ? C.line : C.gold, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
-              <Text style={ui.body}>{m.body}</Text>
+            <View style={{ backgroundColor: m.direction === "in" ? C.sunk : C.tint, borderColor: m.status === "failed" ? C.red : m.direction === "in" ? C.line : C.gold, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, gap: 4 }}>
+              {!!m.body && <Text style={ui.body}>{m.body}</Text>}
+              {(m.media ?? []).map((x, i) => (
+                <Pressable key={i} onPress={() => Linking.openURL(x.url).catch(() => null)} accessibilityRole="link">
+                  <Text style={[ui.note, { color: C.gold, textDecorationLine: "underline" }]}>{/video/.test(x.type ?? "") ? "Open video" : "Open photo"}</Text>
+                </Pressable>
+              ))}
             </View>
-            <Text style={[ui.note, { fontSize: 11, alignSelf: m.direction === "in" ? "flex-start" : "flex-end", color: m.status === "failed" ? C.red : C.muted }]}>
-              {m.direction === "in" ? ago(m.created_at) : m.status === "failed" ? `Not sent: ${m.error ?? "failed"}` : `${m.status === "queued" ? "Sending…" : m.status === "delivered" ? "Delivered" : "Sent"} · ${ago(m.created_at)}${m.agent === "envoy" ? " · Envoy" : ""}`}
-            </Text>
+            {m.status === "failed" ? (
+              <View style={[ui.row, { alignSelf: "flex-end", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }]}>
+                <Text style={[ui.note, { fontSize: 11, color: C.red, flexShrink: 1 }]}>Not sent: {m.error ?? "the carrier didn't take it"}</Text>
+                {!thread.opted_out && (
+                  <Pressable onPress={() => retry(m.id)} disabled={busy !== null} accessibilityRole="button">
+                    <Text style={[ui.note, { fontSize: 11, color: C.gold, fontWeight: "800", textDecorationLine: "underline" }]}>{busy === "retry" ? "Retrying…" : "Retry"}</Text>
+                  </Pressable>
+                )}
+              </View>
+            ) : (
+              <Text style={[ui.note, { fontSize: 11, alignSelf: m.direction === "in" ? "flex-start" : "flex-end", color: C.muted }]}>{statusLine(m)}</Text>
+            )}
           </View>
         ))}
       </View>
@@ -318,15 +479,22 @@ function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () =>
         <View style={{ gap: 8 }}>
           {hasDraft && <Text style={[ui.label, { color: C.red }]}>ENVOY'S DRAFT · EDIT, THEN SEND</Text>}
           <TextInput style={[ui.input, { minHeight: 120, textAlignVertical: "top" }]} multiline value={text} onChangeText={setText} placeholder="Write a reply" placeholderTextColor={C.muted} accessibilityLabel="Reply" />
+          {askOk && <TextOkBox on={ok} onChange={setOk} />}
           {err && <Text style={ui.error}>{err}</Text>}
+          {info && <Text style={[ui.note, { color: C.green }]}>{info}</Text>}
           <View style={ui.row}>
-            <Pressable style={[ui.button, { flex: 2 }, (!text.trim() || busy !== null) && { opacity: 0.6 }]} onPress={send} disabled={!text.trim() || busy !== null} accessibilityRole="button">
+            <Pressable style={[ui.button, { flex: 2 }, (!text.trim() || busy !== null || (askOk && !ok)) && { opacity: 0.6 }]} onPress={send} disabled={!text.trim() || busy !== null || (askOk && !ok)} accessibilityRole="button">
               {busy === "send" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SEND</Text>}
             </Pressable>
             <Pressable style={[ui.ghost, { flex: 1 }]} onPress={envoy} disabled={busy !== null} accessibilityRole="button">
               {busy === "envoy" ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>ENVOY DRAFT</Text>}
             </Pressable>
           </View>
+          {thread.text_ok_at && (
+            <Pressable onPress={() => setTextOk(thread.id, false).catch(() => null)} accessibilityRole="button">
+              <Text style={[ui.note, { fontSize: 11, textDecorationLine: "underline" }]}>They didn't agree to texts after all</Text>
+            </Pressable>
+          )}
         </View>
       )}
     </View>
@@ -490,7 +658,7 @@ function BlastEditor({ start, onClose }: { start: Campaign | null; onClose: () =
       {confirm ? (
         <View style={[ui.card, { borderColor: C.gold, gap: 8 }]}>
           <Text style={ui.body}>
-            Send this text to {picked.size} {picked.size === 1 ? "buyer" : "buyers"} from your Dialpad number?
+            Send this text to {picked.size} {picked.size === 1 ? "buyer" : "buyers"} from your texting number?
           </Text>
           <View style={ui.row}>
             <Pressable style={[ui.button, { flex: 2 }]} onPress={approve} disabled={busy} accessibilityRole="button">
