@@ -235,7 +235,8 @@ var headers = (extra = {}) => {
 async function rpc(fn, args) {
   const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  return await r.json();
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
 }
 var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
 var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";

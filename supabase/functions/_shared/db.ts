@@ -37,7 +37,8 @@ export async function remove(table: string, filter: string): Promise<void> {
 export async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  return (await r.json()) as T;
+  const text = await r.text(); // functions that return void send an empty body
+  return (text ? JSON.parse(text) : null) as T;
 }
 
 /** Agents, Scout and texting numbers are for paid or comped accounts (open to everyone until billing is enforced). */

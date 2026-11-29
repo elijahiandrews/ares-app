@@ -29,7 +29,8 @@ async function remove(table, filter) {
 async function rpc(fn, args) {
   const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  return await r.json();
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
 }
 var useQuota = (userId, what) => rpc("use_quota", { uid: userId, what });
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
