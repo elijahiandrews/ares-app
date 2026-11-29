@@ -1179,7 +1179,10 @@ async function runUser(p, deadline) {
       `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,has_comps:answer->valuation->lowArv&order=created_at.desc&limit=50`
     );
     let repriced = 0;
-    const due = deals.filter((x) => x.has_comps == null || !x.priced_at || x.priced_at < weekAgo).sort((x, y) => Number(x.has_comps != null) - Number(y.has_comps != null));
+    const hourAgo = new Date(Date.now() - HOUR2).toISOString();
+    const due = await select(
+      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${hourAgo}))&select=id,address,zip,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`
+    );
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15e3) break;
       try {
