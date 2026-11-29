@@ -3,8 +3,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
 import { C, ui } from "../../theme";
-import { completeFollowup, dueFollowups, expectedFee, listDeals, listNetwork, listParties, logEvent, money, stageLabel, type DealEvent, type DealRow } from "../../data";
-import { stageColor } from "../Deals";
+import { completeFollowup, dueFollowups, expectedFee, listDeals, listNetwork, listParties, logEvent, money, type DealEvent, type DealRow } from "../../data";
 import { useAgentFeed } from "../useAgentFeed";
 import PhoneCommand from "./PhoneCommand";
 
@@ -22,7 +21,7 @@ export default function Today() {
   );
 }
 
-/** TODAY: follow-ups with one-tap call/text, and the next move on each deal. On the phone home and the web command center. */
+/** TODAY: follow-ups with one-tap call/text. On the phone home and the web command center. */
 export function TodayBody({ showStats = true, heading = true }: { showStats?: boolean; heading?: boolean }) {
   const nav = useNav();
   const [deals, setDeals] = useState<DealRow[] | null>(null);
@@ -118,24 +117,6 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
         })}
       </View>
 
-      <View style={{ gap: 8 }}>
-        <Text style={ui.label}>NEXT MOVES</Text>
-        {deals && active.length === 0 && (
-          <Pressable style={ui.card} onPress={() => nav.go({ tab: "search" })}>
-            <Text style={ui.body}>No deals yet. Tap Analyze below to price your first house.</Text>
-          </Pressable>
-        )}
-        {active.slice(0, 6).map((d) => (
-          <Pressable key={d.id} style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "deals", dealId: d.id })}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[ui.chipText, { color: stageColor(d.stage), fontSize: 10 }]}>{stageLabel(d.stage).toUpperCase()}</Text>
-              <Text style={{ color: C.ink, fontWeight: "800", fontSize: 16 }}>{d.address}</Text>
-              {d.next_step && <Text style={{ color: C.gold, fontSize: 13 }}>{d.next_step}</Text>}
-            </View>
-            <Feather name="chevron-right" size={20} color={C.muted} />
-          </Pressable>
-        ))}
-      </View>
     </View>
   );
 }
