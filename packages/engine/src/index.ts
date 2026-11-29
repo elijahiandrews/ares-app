@@ -26,4 +26,4 @@ export function answer(
   const network = matchNetwork(networkBuyers, subject, offer.maxOffer + offer.fee);
   return { subject, valuation, offer, buyers, network };
 }
-export { fitsBuyBox, boxFromProfile, type LeadNumbers, type BuyBoxProfile } from "./agents";
+export { fitsBuyBox, boxFromProfile, offerFromShared, sharedFromAnswer, type LeadNumbers, type BuyBoxProfile, type SharedValue } from "./agents";

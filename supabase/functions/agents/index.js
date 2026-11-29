@@ -166,9 +166,6 @@ function fitsBuyBox(n, box) {
   if (box.priceMax != null && max > box.priceMax) return { fits: false, why: `Max offer ${money(max)} is over your ${money(box.priceMax)} limit` };
   return { fits: true, why: `Max offer ${money(max)} fits your buy box` };
 }
-function leadVerdict(a, box) {
-  return fitsBuyBox({ maxOffer: a.offer.maxOffer, comps: a.valuation.renovatedComps.length, sqft: a.subject.sqft, yearBuilt: a.subject.yearBuilt }, box);
-}
 var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
 function boxFromProfile(p, level = "medium") {
   const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
@@ -188,9 +185,28 @@ function boxFromProfile(p, level = "medium") {
     rehabLevel: level
   };
 }
-function pricedLine(address, a) {
-  const n = a.valuation.renovatedComps.length;
-  return `Valued ${address}: fixed-up ${k(a.valuation.lowArv)}\u2013${k(a.valuation.highArv)} from ${n} renovated county sale${n === 1 ? "" : "s"}, repairs about ${k(a.offer.rehab)}, max offer ${money(a.offer.maxOffer)}`;
+function valuedLine(address, lowArv, highArv, n, rehab, max) {
+  return `Valued ${address}: fixed-up ${k(lowArv)}\u2013${k(highArv)} from ${n} renovated county sale${n === 1 ? "" : "s"}, repairs about ${k(rehab)}, max offer ${money(max)}`;
+}
+function sharedFromAnswer(a) {
+  const nearby = a.buyers.filter((b) => (b.purchasesWithinMile ?? b.purchasesNearby) > 0);
+  return {
+    address: a.subject.address,
+    zip: a.subject.zip,
+    sqft: a.subject.sqft,
+    yearBuilt: a.subject.yearBuilt ?? null,
+    lowArv: a.valuation.lowArv,
+    highArv: a.valuation.highArv,
+    comps: a.valuation.renovatedComps.length,
+    buyersNearby: nearby.length,
+    topBuyer: nearby[0]?.name ?? null
+  };
+}
+function offerFromShared(v, box) {
+  const rehab = estimateRehab({ address: v.address, zip: v.zip, sqft: v.sqft, yearBuilt: v.yearBuilt ?? void 0 }, box.rehabPerSqft ?? 40);
+  const o = maxOffer(v.lowArv, rehab, box);
+  const verdict = fitsBuyBox({ maxOffer: o.maxOffer, comps: v.comps, sqft: v.sqft, yearBuilt: v.yearBuilt }, box);
+  return { rehab, maxOffer: o.maxOffer, fee: o.fee, ...verdict, line: valuedLine(v.address, v.lowArv, v.highArv, v.comps, rehab, o.maxOffer) };
 }
 var daysSince = (iso, now) => Math.floor((now.getTime() - new Date(iso).getTime()) / 864e5);
 function dealTasks(d, now = /* @__PURE__ */ new Date()) {
@@ -840,7 +856,7 @@ var json = (body, status = 200) => new Response(JSON.stringify(body), { status, 
 var HOUR2 = 36e5;
 var TICK_BUDGET_MS = 11e4;
 var USERS_PER_TICK = 50;
-var LEADS_PER_RUN = 30;
+var LEADS_PER_RUN = 60;
 var PRICE_AT_ONCE = 3;
 var DEALS_PER_RUN = 2;
 var site2 = () => env2("SITE_URL") || "https://acqdesk.app";
@@ -870,30 +886,69 @@ async function addTasks(userId, tasks) {
   }
   return added;
 }
-async function addToPipeline(userId, a, fee, address) {
+async function addToPipeline(userId, d, fee, address) {
   const existing = await select(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
   if (existing.length) return { id: existing[0].id, created: false };
-  const [d] = await insert("deals", {
+  const [row] = await insert("deals", {
     user_id: userId,
-    address: a.subject.address,
-    zip: a.subject.zip,
-    lat: a.subject.lat ?? null,
-    lng: a.subject.lng ?? null,
-    sqft: a.subject.sqft,
-    year_built: a.subject.yearBuilt ?? null,
-    arv_low: a.valuation.lowArv,
-    arv_high: a.valuation.highArv,
-    rehab: a.offer.rehab,
+    address: d.address,
+    zip: d.zip,
+    lat: d.lat,
+    lng: d.lng,
+    sqft: d.sqft,
+    year_built: d.yearBuilt,
+    arv_low: d.lowArv,
+    arv_high: d.highArv,
+    rehab: d.rehab,
     rehab_level: "medium",
-    max_offer: a.offer.maxOffer,
-    buyer_price: a.offer.maxOffer + fee,
-    answer: a,
+    max_offer: d.maxOffer,
+    buyer_price: d.maxOffer + fee,
+    answer: d.answer,
     priced_at: (/* @__PURE__ */ new Date()).toISOString(),
     stage: "lead",
-    next_step: `Reach the owner: offer up to ${money4(a.offer.maxOffer)}`
+    next_step: `Reach the owner: offer up to ${money4(d.maxOffer)}`
   });
-  return d?.id ? { id: d.id, created: true } : null;
+  return row?.id ? { id: row.id, created: true } : null;
 }
+var SHARED_FRESH_MS = 7 * 24 * HOUR2;
+var SHAREABLE_NOTE = /^(Not found in Detroit parcel records|The county has no size on file|Not enough renovated sales in this ZIP to price it)$/;
+var pgList = (ids) => `(${ids.map((i) => `"${i.replace(/["\\]/g, "")}"`).join(",")})`;
+async function sharedValues(parcelIds) {
+  const ids = [...new Set(parcelIds.filter(Boolean))];
+  if (!ids.length) return /* @__PURE__ */ new Map();
+  const since = new Date(Date.now() - SHARED_FRESH_MS).toISOString();
+  const rows = await select(`parcel_values?parcel_id=in.${encodeURIComponent(pgList(ids))}&priced_at=gt.${since}&select=*`).catch(() => []);
+  return new Map(rows.map((r) => [r.parcel_id, r]));
+}
+async function shareValue(parcelId, r, fallback) {
+  if (!parcelId) return;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  let row;
+  if ("note" in r) {
+    if (!SHAREABLE_NOTE.test(r.note)) return;
+    row = { parcel_id: parcelId, address: fallback.address, zip: fallback.zip ?? "", note: r.note, priced_at: now };
+  } else {
+    const v = sharedFromAnswer(r.a);
+    row = {
+      parcel_id: parcelId,
+      address: v.address,
+      zip: v.zip,
+      sqft: v.sqft,
+      year_built: v.yearBuilt ?? null,
+      lat: r.a.subject.lat ?? null,
+      lng: r.a.subject.lng ?? null,
+      low_arv: v.lowArv,
+      high_arv: v.highArv,
+      comps: v.comps,
+      buyers_nearby: v.buyersNearby,
+      top_buyer: v.topBuyer,
+      note: null,
+      priced_at: now
+    };
+  }
+  await insert("parcel_values", row, { upsert: "parcel_id", returning: false }).catch(() => null);
+}
+var toShared = (r) => r.low_arv != null && r.high_arv != null && r.sqft ? { address: r.address, zip: r.zip, sqft: r.sqft, yearBuilt: r.year_built, lowArv: r.low_arv, highArv: r.high_arv, comps: r.comps ?? 0, buyersNearby: r.buyers_nearby ?? 0, topBuyer: r.top_buyer } : null;
 async function insertNewLeads(rows) {
   const key = env2("SUPABASE_SERVICE_ROLE_KEY");
   const out = [];
@@ -936,7 +991,19 @@ async function runUser(p, deadline) {
   const left = () => deadline - Date.now();
   if (markets.length && (!p.scout_ran_at || Date.now() - new Date(p.scout_ran_at).getTime() > 20 * HOUR2) && left() > 4e4) {
     try {
-      const found = await scoutDetroit(markets, /* @__PURE__ */ new Date(), countyFetch(2e4));
+      const found = [];
+      const seen = /* @__PURE__ */ new Set();
+      let scanned = 0;
+      for (const zip of markets) {
+        if (left() < 4e4) break;
+        for (const l of await scoutDetroit([zip], /* @__PURE__ */ new Date(), countyFetch(2e4))) {
+          if (!seen.has(l.parcel_id)) {
+            seen.add(l.parcel_id);
+            found.push(l);
+          }
+        }
+        scanned++;
+      }
       const fresh = await insertNewLeads(found.map((l) => ({ ...l, user_id: p.id })));
       const land = fresh.filter((l) => l.market === "on").length;
       s.scout = fresh.length;
@@ -946,7 +1013,7 @@ async function runUser(p, deadline) {
         "scan",
         fresh.length ? `Scanned ${markets.join(", ")} and found ${fresh.length} new lead${fresh.length === 1 ? "" : "s"}${land ? ` (${fresh.length - land} off-market, ${land} land bank)` : ""}` : `Scanned ${markets.join(", ")}: no new leads since the last scan`
       );
-      await update("profiles", `id=${eq(p.id)}`, { scout_ran_at: (/* @__PURE__ */ new Date()).toISOString() });
+      if (scanned === markets.length) await update("profiles", `id=${eq(p.id)}`, { scout_ran_at: (/* @__PURE__ */ new Date()).toISOString() });
     } catch (e) {
       s.scoutError = String(e).slice(0, 200);
     }
@@ -956,48 +1023,67 @@ async function runUser(p, deadline) {
     `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`
   );
   const box = boxFor(p);
-  const queue = [...leads];
+  const shared = await sharedValues(leads.map((l) => l.parcel_id ?? ""));
+  let reused = 0;
+  const queue = [...leads].sort((x, y) => Number(shared.has(y.parcel_id ?? "")) - Number(shared.has(x.parcel_id ?? "")));
   const priceLead = async (l) => {
     try {
-      const r = await priceAddress(l.address, box, network, countyFetch(12e3), l.parcel_id);
-      misses = 0;
-      if ("note" in r) {
-        await update("leads", `id=${eq(l.id)}`, { priced_at: (/* @__PURE__ */ new Date()).toISOString(), price_note: r.note });
-        return;
+      const hit = l.parcel_id ? shared.get(l.parcel_id) : void 0;
+      let v;
+      let a = null;
+      let lat, lng;
+      if (hit) {
+        reused++;
+        if (hit.note || !toShared(hit)) {
+          await update("leads", `id=${eq(l.id)}`, { priced_at: (/* @__PURE__ */ new Date()).toISOString(), price_note: hit.note ?? "Not enough renovated sales in this ZIP to price it" });
+          return;
+        }
+        v = toShared(hit);
+        lat = hit.lat;
+        lng = hit.lng;
+      } else {
+        const r = await priceAddress(l.address, box, network, countyFetch(12e3), l.parcel_id);
+        misses = 0;
+        await shareValue(l.parcel_id, r, { address: l.address });
+        if ("note" in r) {
+          await update("leads", `id=${eq(l.id)}`, { priced_at: (/* @__PURE__ */ new Date()).toISOString(), price_note: r.note });
+          return;
+        }
+        a = r.a;
+        v = sharedFromAnswer(a);
+        lat = a.subject.lat ?? null;
+        lng = a.subject.lng ?? null;
       }
-      const a = r.a;
-      const v = leadVerdict(a, box);
-      const nearby = a.buyers.filter((b) => (b.purchasesWithinMile ?? b.purchasesNearby) > 0);
+      const o = offerFromShared(v, box);
       await update("leads", `id=${eq(l.id)}`, {
-        arv_low: a.valuation.lowArv,
-        arv_high: a.valuation.highArv,
-        rehab: a.offer.rehab,
-        max_offer: a.offer.maxOffer,
-        sqft: a.subject.sqft,
-        comps: a.valuation.renovatedComps.length,
-        buyers_nearby: nearby.length,
-        top_buyer: nearby[0]?.name ?? null,
-        fits_box: v.fits,
+        arv_low: v.lowArv,
+        arv_high: v.highArv,
+        rehab: o.rehab,
+        max_offer: o.maxOffer,
+        sqft: v.sqft,
+        comps: v.comps,
+        buyers_nearby: v.buyersNearby,
+        top_buyer: v.topBuyer,
+        fits_box: o.fits,
         priced_at: (/* @__PURE__ */ new Date()).toISOString(),
-        price_note: v.why
+        price_note: o.why
       });
       priced++;
-      await log(p.id, "pricer", "price", pricedLine(l.address, a), { lead_id: l.id });
-      if (v.fits) {
+      await log(p.id, "pricer", "price", o.line, { lead_id: l.id });
+      if (o.fits) {
         fits++;
-        await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money4(a.offer.maxOffer)}`, { lead_id: l.id });
-        if (nearby.length) {
-          const top = nearby[0];
-          await log(p.id, "matchmaker", "match", `${nearby.length} cash buyer${nearby.length === 1 ? "" : "s"} bought near ${l.address}, led by ${top.name} (${top.purchasesWithinMile ?? top.purchasesNearby} buy${(top.purchasesWithinMile ?? top.purchasesNearby) === 1 ? "" : "s"} within a mile)`, { lead_id: l.id });
+        await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money4(o.maxOffer)}`, { lead_id: l.id });
+        if (v.buyersNearby && v.topBuyer) {
+          await log(p.id, "matchmaker", "match", `${v.buyersNearby} cash buyer${v.buyersNearby === 1 ? "" : "s"} bought near ${l.address}, led by ${v.topBuyer}`, { lead_id: l.id });
         }
-        const deal = await addToPipeline(p.id, a, box.minFee, l.address);
+        const deal = await addToPipeline(p.id, { address: v.address, zip: v.zip, lat, lng, sqft: v.sqft, yearBuilt: v.yearBuilt ?? null, lowArv: v.lowArv, highArv: v.highArv, rehab: o.rehab, maxOffer: o.maxOffer, answer: a }, o.fee, l.address);
         const dealId = deal?.id ?? null;
         if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
         if (deal?.created) {
           added++;
-          await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(a.valuation.lowArv)}\u2013${money4(a.valuation.highArv)}, offer up to ${money4(a.offer.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
+          await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(v.lowArv)}\u2013${money4(v.highArv)}, offer up to ${money4(o.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
         }
-        await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money4(a.offer.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
+        await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money4(o.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
       }
     } catch (e) {
       s.pricerError = String(e).slice(0, 200);
@@ -1046,6 +1132,7 @@ async function runUser(p, deadline) {
     }
   }
   s.priced = priced;
+  s.reused = reused;
   s.fits = fits;
   s.added = added;
   const weekAgo = new Date(Date.now() - 7 * 24 * HOUR2).toISOString();
@@ -1053,7 +1140,8 @@ async function runUser(p, deadline) {
     `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,answer&order=created_at.desc&limit=50`
   );
   let repriced = 0;
-  for (const d of deals.filter((x) => !x.priced_at || x.priced_at < weekAgo).slice(0, DEALS_PER_RUN)) {
+  const due = deals.filter((x) => !x.answer || !x.priced_at || x.priced_at < weekAgo).sort((x, y) => Number(!!x.answer) - Number(!!y.answer));
+  for (const d of due.slice(0, DEALS_PER_RUN)) {
     if (left() < 15e3) break;
     try {
       const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? "medium"), network, countyFetch(12e3));
@@ -1075,7 +1163,7 @@ async function runUser(p, deadline) {
         );
         repriced++;
       } else {
-        await update("deals", `id=${eq(d.id)}`, { priced_at: now });
+        await update("deals", `id=${eq(d.id)}`, d.answer ? { priced_at: now } : { answer: a, priced_at: now });
       }
     } catch (e) {
       s.repriceError = String(e).slice(0, 200);
@@ -1170,9 +1258,9 @@ async function runUser(p, deadline) {
     const fitsToday = (await select(`leads?user_id=${eq(p.id)}&fits_box=eq.true&priced_at=gt.${since}&select=id`)).length;
     const end = /* @__PURE__ */ new Date();
     end.setUTCHours(23, 59, 59, 999);
-    const due = (await select(`deal_events?user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&due_at=lte.${end.toISOString()}&select=id`)).length;
+    const due2 = (await select(`deal_events?user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&due_at=lte.${end.toISOString()}&select=id`)).length;
     const waiting = (await select(`sms_messages?user_id=${eq(p.id)}&status=eq.draft&select=id`)).length + (await select(`sms_campaigns?user_id=${eq(p.id)}&status=eq.draft&select=id`)).length;
-    await log(p.id, "logger", "brief", morningBrief(counts, newLeads, fitsToday, due, waiting));
+    await log(p.id, "logger", "brief", morningBrief(counts, newLeads, fitsToday, due2, waiting));
     await update("profiles", `id=${eq(p.id)}`, { brief_on: today });
     s.brief = 1;
   }

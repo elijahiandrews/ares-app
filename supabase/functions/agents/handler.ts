@@ -3,7 +3,7 @@
 // have waited longest. A signed-in user can also call {"action":"run"} to run their own agents now.
 // Agents find, price, match, draft and remind. They never send, sign or spend: every text waits for the user.
 import { answer, matchNetwork, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
-import { boxFromProfile, buyerBlast, dealTasks, leadVerdict, morningBrief, networkTasks, pricedLine, type AgentName, type AgentTask } from "../../../packages/engine/src/agents";
+import { boxFromProfile, buyerBlast, dealTasks, leadVerdict, morningBrief, networkTasks, offerFromShared, pricedLine, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { userIdFrom } from "../_shared/auth";
@@ -22,7 +22,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const HOUR = 3_600_000;
 const TICK_BUDGET_MS = 110_000; // stay well inside the function's time limit
 const USERS_PER_TICK = 50;
-const LEADS_PER_RUN = 30; // up to this many leads valued per run...
+const LEADS_PER_RUN = 60; // up to this many leads valued per run (houses already valued by any account cost no county calls)...
 const PRICE_AT_ONCE = 3; // ...3 at a time, so big accounts work through their backlog in a day or two
 const DEALS_PER_RUN = 2;
 const site = () => env("SITE_URL") || "https://acqdesk.app";
@@ -90,30 +90,76 @@ async function addTasks(userId: string, tasks: (AgentTask & { deal_id?: string |
 }
 
 /** A deal in the pipeline (stage "lead") for a lead that fits the buy box. When the address is already a deal, returns that one. */
-async function addToPipeline(userId: string, a: DealAnswer, fee: number, address: string): Promise<{ id: string; created: boolean } | null> {
+interface PipelineDeal {
+  address: string; zip: string; lat: number | null; lng: number | null; sqft: number; yearBuilt: number | null;
+  lowArv: number; highArv: number; rehab: number; maxOffer: number;
+  /** The full answer with comps, when this run priced it; null when the value came from the shared table (the deal page fetches comps on open). */
+  answer: DealAnswer | null;
+}
+async function addToPipeline(userId: string, d: PipelineDeal, fee: number, address: string): Promise<{ id: string; created: boolean } | null> {
   const existing = await select<{ id: string }>(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
   if (existing.length) return { id: existing[0].id, created: false };
-  const [d] = await insert<{ id: string }>("deals", {
+  const [row] = await insert<{ id: string }>("deals", {
     user_id: userId,
-    address: a.subject.address,
-    zip: a.subject.zip,
-    lat: a.subject.lat ?? null,
-    lng: a.subject.lng ?? null,
-    sqft: a.subject.sqft,
-    year_built: a.subject.yearBuilt ?? null,
-    arv_low: a.valuation.lowArv,
-    arv_high: a.valuation.highArv,
-    rehab: a.offer.rehab,
+    address: d.address,
+    zip: d.zip,
+    lat: d.lat,
+    lng: d.lng,
+    sqft: d.sqft,
+    year_built: d.yearBuilt,
+    arv_low: d.lowArv,
+    arv_high: d.highArv,
+    rehab: d.rehab,
     rehab_level: "medium",
-    max_offer: a.offer.maxOffer,
-    buyer_price: a.offer.maxOffer + fee,
-    answer: a,
+    max_offer: d.maxOffer,
+    buyer_price: d.maxOffer + fee,
+    answer: d.answer,
     priced_at: new Date().toISOString(),
     stage: "lead",
-    next_step: `Reach the owner: offer up to ${money(a.offer.maxOffer)}`,
+    next_step: `Reach the owner: offer up to ${money(d.maxOffer)}`,
   });
-  return d?.id ? { id: d.id, created: true } : null;
+  return row?.id ? { id: row.id, created: true } : null;
 }
+
+/** A row of the shared `parcel_values` table (one per house, for every account). */
+interface ParcelValue {
+  parcel_id: string; address: string; zip: string; sqft: number | null; year_built: number | null; lat: number | null; lng: number | null;
+  low_arv: number | null; high_arv: number | null; comps: number | null; buyers_nearby: number | null; top_buyer: string | null; note: string | null; priced_at: string;
+}
+const SHARED_FRESH_MS = 7 * 24 * HOUR;
+/** Notes that are about the house, not the account, so every account can reuse them. */
+const SHAREABLE_NOTE = /^(Not found in Detroit parcel records|The county has no size on file|Not enough renovated sales in this ZIP to price it)$/;
+const pgList = (ids: string[]) => `(${ids.map((i) => `"${i.replace(/["\\]/g, "")}"`).join(",")})`;
+
+/** Shared values still fresh for these parcels, by parcel id. */
+async function sharedValues(parcelIds: string[]): Promise<Map<string, ParcelValue>> {
+  const ids = [...new Set(parcelIds.filter(Boolean))];
+  if (!ids.length) return new Map();
+  const since = new Date(Date.now() - SHARED_FRESH_MS).toISOString();
+  const rows = await select<ParcelValue>(`parcel_values?parcel_id=in.${encodeURIComponent(pgList(ids))}&priced_at=gt.${since}&select=*`).catch(() => [] as ParcelValue[]);
+  return new Map(rows.map((r) => [r.parcel_id, r]));
+}
+
+/** Save what this run learned about a house, for every account. Best effort: a failure here never stops the run. */
+async function shareValue(parcelId: string | null, r: { a: DealAnswer } | { note: string }, fallback: { address: string; zip?: string | null }) {
+  if (!parcelId) return;
+  const now = new Date().toISOString();
+  let row: Partial<ParcelValue>;
+  if ("note" in r) {
+    if (!SHAREABLE_NOTE.test(r.note)) return;
+    row = { parcel_id: parcelId, address: fallback.address, zip: fallback.zip ?? "", note: r.note, priced_at: now };
+  } else {
+    const v = sharedFromAnswer(r.a);
+    row = {
+      parcel_id: parcelId, address: v.address, zip: v.zip, sqft: v.sqft, year_built: v.yearBuilt ?? null, lat: r.a.subject.lat ?? null, lng: r.a.subject.lng ?? null,
+      low_arv: v.lowArv, high_arv: v.highArv, comps: v.comps, buyers_nearby: v.buyersNearby, top_buyer: v.topBuyer, note: null, priced_at: now,
+    };
+  }
+  await insert("parcel_values", row, { upsert: "parcel_id", returning: false }).catch(() => null);
+}
+
+const toShared = (r: ParcelValue): SharedValue | null =>
+  r.low_arv != null && r.high_arv != null && r.sqft ? { address: r.address, zip: r.zip, sqft: r.sqft, yearBuilt: r.year_built, lowArv: r.low_arv, highArv: r.high_arv, comps: r.comps ?? 0, buyersNearby: r.buyers_nearby ?? 0, topBuyer: r.top_buyer } : null;
 
 /** New leads only: rows that already exist are left alone. */
 async function insertNewLeads(rows: unknown[]): Promise<{ market: string }[]> {
@@ -165,7 +211,20 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   // SCOUT: scan the user's markets once a day.
   if (markets.length && (!p.scout_ran_at || Date.now() - new Date(p.scout_ran_at).getTime() > 20 * HOUR) && left() > 40_000) {
     try {
-      const found = await scoutDetroit(markets, new Date(), countyFetch(20000));
+      // One ZIP at a time: the county answers are cached per query, so accounts that share a ZIP share the scan.
+      const found: Awaited<ReturnType<typeof scoutDetroit>> = [];
+      const seen = new Set<string>();
+      let scanned = 0;
+      for (const zip of markets) {
+        if (left() < 40_000) break;
+        for (const l of await scoutDetroit([zip], new Date(), countyFetch(20000))) {
+          if (!seen.has(l.parcel_id)) {
+            seen.add(l.parcel_id);
+            found.push(l);
+          }
+        }
+        scanned++;
+      }
       const fresh = await insertNewLeads(found.map((l) => ({ ...l, user_id: p.id })));
       const land = fresh.filter((l) => l.market === "on").length;
       s.scout = fresh.length;
@@ -177,7 +236,8 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           ? `Scanned ${markets.join(", ")} and found ${fresh.length} new lead${fresh.length === 1 ? "" : "s"}${land ? ` (${fresh.length - land} off-market, ${land} land bank)` : ""}`
           : `Scanned ${markets.join(", ")}: no new leads since the last scan`,
       );
-      await update("profiles", `id=${eq(p.id)}`, { scout_ran_at: new Date().toISOString() });
+      // a scan cut short by time finishes on the next run
+      if (scanned === markets.length) await update("profiles", `id=${eq(p.id)}`, { scout_ran_at: new Date().toISOString() });
     } catch (e) {
       s.scoutError = String(e).slice(0, 200);
     }
@@ -190,50 +250,72 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`,
   );
   const box = boxFor(p);
-  const queue = [...leads];
+  const shared = await sharedValues(leads.map((l) => l.parcel_id ?? ""));
+  let reused = 0;
+  // leads with a shared value need no county calls, so they go first
+  const queue = [...leads].sort((x, y) => Number(shared.has(y.parcel_id ?? "")) - Number(shared.has(x.parcel_id ?? "")));
   // keep time for the deal checks, tasks and drafts after this; stop early if the county stops answering
   const priceLead = async (l: (typeof leads)[number]) => {
     try {
-      const r = await priceAddress(l.address, box, network, countyFetch(12000), l.parcel_id);
-      misses = 0;
-      if ("note" in r) {
-        await update("leads", `id=${eq(l.id)}`, { priced_at: new Date().toISOString(), price_note: r.note });
-        return;
+      // ANALYST: reuse the shared value when any account priced this house in the last 7 days; otherwise ask the county once and share it
+      const hit = l.parcel_id ? shared.get(l.parcel_id) : undefined;
+      let v: SharedValue;
+      let a: DealAnswer | null = null;
+      let lat: number | null, lng: number | null;
+      if (hit) {
+        reused++;
+        if (hit.note || !toShared(hit)) {
+          await update("leads", `id=${eq(l.id)}`, { priced_at: new Date().toISOString(), price_note: hit.note ?? "Not enough renovated sales in this ZIP to price it" });
+          return;
+        }
+        v = toShared(hit)!;
+        lat = hit.lat;
+        lng = hit.lng;
+      } else {
+        const r = await priceAddress(l.address, box, network, countyFetch(12000), l.parcel_id);
+        misses = 0;
+        await shareValue(l.parcel_id, r, { address: l.address });
+        if ("note" in r) {
+          await update("leads", `id=${eq(l.id)}`, { priced_at: new Date().toISOString(), price_note: r.note });
+          return;
+        }
+        a = r.a;
+        v = sharedFromAnswer(a);
+        lat = a.subject.lat ?? null;
+        lng = a.subject.lng ?? null;
       }
-      const a = r.a;
-      const v = leadVerdict(a, box);
-      const nearby = a.buyers.filter((b) => (b.purchasesWithinMile ?? b.purchasesNearby) > 0);
+      // OFFER: this account's own repairs, max offer and fit (identical to a full valuation; engine test "shared values")
+      const o = offerFromShared(v, box);
       await update("leads", `id=${eq(l.id)}`, {
-        arv_low: a.valuation.lowArv,
-        arv_high: a.valuation.highArv,
-        rehab: a.offer.rehab,
-        max_offer: a.offer.maxOffer,
-        sqft: a.subject.sqft,
-        comps: a.valuation.renovatedComps.length,
-        buyers_nearby: nearby.length,
-        top_buyer: nearby[0]?.name ?? null,
-        fits_box: v.fits,
+        arv_low: v.lowArv,
+        arv_high: v.highArv,
+        rehab: o.rehab,
+        max_offer: o.maxOffer,
+        sqft: v.sqft,
+        comps: v.comps,
+        buyers_nearby: v.buyersNearby,
+        top_buyer: v.topBuyer,
+        fits_box: o.fits,
         priced_at: new Date().toISOString(),
-        price_note: v.why,
+        price_note: o.why,
       });
       priced++;
-      await log(p.id, "pricer", "price", pricedLine(l.address, a), { lead_id: l.id });
-      if (v.fits) {
+      await log(p.id, "pricer", "price", o.line, { lead_id: l.id });
+      if (o.fits) {
         fits++;
-        await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money(a.offer.maxOffer)}`, { lead_id: l.id });
-        if (nearby.length) {
-          const top = nearby[0];
-          await log(p.id, "matchmaker", "match", `${nearby.length} cash buyer${nearby.length === 1 ? "" : "s"} bought near ${l.address}, led by ${top.name} (${top.purchasesWithinMile ?? top.purchasesNearby} buy${(top.purchasesWithinMile ?? top.purchasesNearby) === 1 ? "" : "s"} within a mile)`, { lead_id: l.id });
+        await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money(o.maxOffer)}`, { lead_id: l.id });
+        if (v.buyersNearby && v.topBuyer) {
+          await log(p.id, "matchmaker", "match", `${v.buyersNearby} cash buyer${v.buyersNearby === 1 ? "" : "s"} bought near ${l.address}, led by ${v.topBuyer}`, { lead_id: l.id });
         }
-        // OFFER puts the deal in the pipeline, numbers and comps attached, ready for the user to reach the owner.
-        const deal = await addToPipeline(p.id, a, box.minFee, l.address);
+        // OFFER puts the deal in the pipeline with its numbers (and comps, when this run fetched them), ready for the user to reach the owner.
+        const deal = await addToPipeline(p.id, { address: v.address, zip: v.zip, lat, lng, sqft: v.sqft, yearBuilt: v.yearBuilt ?? null, lowArv: v.lowArv, highArv: v.highArv, rehab: o.rehab, maxOffer: o.maxOffer, answer: a }, o.fee, l.address);
         const dealId = deal?.id ?? null;
         if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
         if (deal?.created) {
           added++;
-          await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(a.valuation.lowArv)}–${money(a.valuation.highArv)}, offer up to ${money(a.offer.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
+          await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(v.lowArv)}–${money(v.highArv)}, offer up to ${money(o.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
         }
-        await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money(a.offer.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
+        await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money(o.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
       }
     } catch (e) {
       s.pricerError = String(e).slice(0, 200);
@@ -273,6 +355,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     }
   }
   s.priced = priced;
+  s.reused = reused;
   s.fits = fits;
   s.added = added;
 
@@ -282,7 +365,9 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,answer&order=created_at.desc&limit=50`,
   );
   let repriced = 0;
-  for (const d of deals.filter((x) => !x.priced_at || x.priced_at < weekAgo).slice(0, DEALS_PER_RUN)) {
+  // deals added from a shared value have numbers but no comps yet: they go first, so their county sales show up within minutes
+  const due = deals.filter((x) => !x.answer || !x.priced_at || x.priced_at < weekAgo).sort((x, y) => Number(!!x.answer) - Number(!!y.answer));
+  for (const d of due.slice(0, DEALS_PER_RUN)) {
     if (left() < 15_000) break;
     try {
       const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? "medium"), network, countyFetch(12000));
@@ -306,7 +391,8 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         );
         repriced++;
       } else {
-        await update("deals", `id=${eq(d.id)}`, { priced_at: now });
+        // same value: keep the numbers, and attach the county sales behind them if the deal has none yet
+        await update("deals", `id=${eq(d.id)}`, d.answer ? { priced_at: now } : { answer: a, priced_at: now });
       }
     } catch (e) {
       s.repriceError = String(e).slice(0, 200);

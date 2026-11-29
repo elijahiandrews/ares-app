@@ -1,5 +1,6 @@
 // What the background agents decide, as pure functions (the `agents` Edge Function does the I/O).
 // Agents find, price, match, draft and remind. Nothing here sends, signs or spends.
+import { estimateRehab, maxOffer } from "./offer";
 import type { BuyBox, DealAnswer } from "./types";
 
 const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
@@ -75,8 +76,52 @@ export function boxFromProfile(p: BuyBoxProfile, level: "light" | "medium" | "he
 
 /** One line for the activity feed when Analyst values a lead. */
 export function pricedLine(address: string, a: DealAnswer): string {
-  const n = a.valuation.renovatedComps.length;
-  return `Valued ${address}: fixed-up ${k(a.valuation.lowArv)}–${k(a.valuation.highArv)} from ${n} renovated county sale${n === 1 ? "" : "s"}, repairs about ${k(a.offer.rehab)}, max offer ${money(a.offer.maxOffer)}`;
+  return valuedLine(address, a.valuation.lowArv, a.valuation.highArv, a.valuation.renovatedComps.length, a.offer.rehab, a.offer.maxOffer);
+}
+
+function valuedLine(address: string, lowArv: number, highArv: number, n: number, rehab: number, max: number): string {
+  return `Valued ${address}: fixed-up ${k(lowArv)}–${k(highArv)} from ${n} renovated county sale${n === 1 ? "" : "s"}, repairs about ${k(rehab)}, max offer ${money(max)}`;
+}
+
+/**
+ * A house's value, worked out once from county sales and shared by every account (table `parcel_values`).
+ * The value doesn't depend on anyone's buy box; repairs, MAO and fit do, so each account applies its own (offerFromShared).
+ */
+export interface SharedValue {
+  address: string;
+  zip: string;
+  sqft: number;
+  yearBuilt?: number | null;
+  lowArv: number;
+  highArv: number;
+  comps: number;
+  /** Market evidence only: recent nearby investor buyers and the most active one. */
+  buyersNearby: number;
+  topBuyer: string | null;
+}
+
+/** The shareable part of a full answer. */
+export function sharedFromAnswer(a: DealAnswer): SharedValue {
+  const nearby = a.buyers.filter((b) => (b.purchasesWithinMile ?? b.purchasesNearby) > 0);
+  return {
+    address: a.subject.address,
+    zip: a.subject.zip,
+    sqft: a.subject.sqft,
+    yearBuilt: a.subject.yearBuilt ?? null,
+    lowArv: a.valuation.lowArv,
+    highArv: a.valuation.highArv,
+    comps: a.valuation.renovatedComps.length,
+    buyersNearby: nearby.length,
+    topBuyer: nearby[0]?.name ?? null,
+  };
+}
+
+/** One account's numbers from a shared value: repairs at its own rate, its max offer, and its buy-box fit. Pure math, no county calls. */
+export function offerFromShared(v: SharedValue, box: BuyBox): { rehab: number; maxOffer: number; fee: number; fits: boolean; why: string; line: string } {
+  const rehab = estimateRehab({ address: v.address, zip: v.zip, sqft: v.sqft, yearBuilt: v.yearBuilt ?? undefined }, box.rehabPerSqft ?? 40);
+  const o = maxOffer(v.lowArv, rehab, box);
+  const verdict = fitsBuyBox({ maxOffer: o.maxOffer, comps: v.comps, sqft: v.sqft, yearBuilt: v.yearBuilt }, box);
+  return { rehab, maxOffer: o.maxOffer, fee: o.fee, ...verdict, line: valuedLine(v.address, v.lowArv, v.highArv, v.comps, rehab, o.maxOffer) };
 }
 
 /** Facts about a deal that the Closer, Envoy, Matchmaker and Auditor checks need. */
