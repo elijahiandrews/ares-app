@@ -86,7 +86,7 @@
       + '<button type="submit">Join the waitlist</button>'
       + '<p class="wl-msg" role="status" aria-live="polite"></p>'
       + '</form>'
-      + '<p class="fine">No spam. Unsubscribe anytime. <a href="/privacy">Privacy</a></p>'
+      + '<p class="fine"><a href="/privacy">Privacy Policy</a></p>'
       + '</div>';
     document.body.appendChild(wrap);
     store.set(SEEN, "shown");
