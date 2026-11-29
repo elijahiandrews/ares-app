@@ -73,6 +73,13 @@ export default function Me() {
         </View>
       </Pressable>
 
+      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>PLAN & BILLING</Text>
+          <Text style={[ui.note, { color: C.gold }]}>See your plan, Founder seats and billing →</Text>
+        </View>
+      </Pressable>
+
       <View style={ui.card}>
         <Text style={ui.label}>YOUR LOCAL REPAIR PRICES ($ PER SQ FT)</Text>
         <Text style={ui.note}>From your contractors' quotes. Every repair estimate uses these; houses built before 1950 add 15%.</Text>

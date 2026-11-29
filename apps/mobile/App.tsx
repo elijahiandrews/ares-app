@@ -22,6 +22,7 @@ import DealScreen from "./src/screens/DealScreen";
 import Network from "./src/screens/Network";
 import Me from "./src/screens/Me";
 import BuyBox from "./src/screens/BuyBox";
+import Billing, { captureBillingReturn } from "./src/screens/Billing";
 import Composer, { type ComposeRequest } from "./src/screens/Composer";
 import PhoneInbox from "./src/screens/PhoneInbox";
 import DealPage from "./src/screens/DealPage";
@@ -169,7 +170,8 @@ function Plain({ children }: { children: React.ReactNode }) {
 function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
   const { width } = useWindowDimensions();
   const wide = width >= 900;
-  const [route, setRoute] = useState<Route>({ tab: "home" });
+  // back from Stripe Checkout (?billing=success|cancel): open Plan & billing
+  const [route, setRoute] = useState<Route>(() => (captureBillingReturn() ? { tab: "billing" } : { tab: "home" }));
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [composeReq, setComposeReq] = useState<ComposeRequest | null>(null);
@@ -220,6 +222,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   else if (route.tab === "buyers") screen = <Network />;
   else if (route.tab === "messages") screen = <Messages />;
   else if (route.tab === "buybox") screen = <BuyBox />;
+  else if (route.tab === "billing") screen = <Billing />;
   else screen = <Me />;
 
   const content = (

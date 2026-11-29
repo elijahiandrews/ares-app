@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { isNoAccess } from "../../billing";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
@@ -42,7 +43,10 @@ export default function AgentStatus() {
     try {
       const { data, error } = await supabase.functions.invoke<Record<string, number | string | boolean>>("agents", { body: { action: "run" } });
       if (error) throw error;
-      if (data?.error) nav.toast(String(data.error));
+      if (data?.error) {
+        nav.toast(String(data.error));
+        if (isNoAccess(String(data.error))) nav.go({ tab: "billing" });
+      }
       else {
         const bits: string[] = [];
         if (Number(data?.scout)) bits.push(`found ${data!.scout} new leads`);

@@ -3,7 +3,7 @@ import type { Profile } from "./supabase";
 import type { Outcome } from "./compose";
 import type { ComposeRequest } from "./screens/Composer";
 
-export type Tab = "home" | "leads" | "search" | "deals" | "messages" | "buyers" | "buybox" | "me";
+export type Tab = "home" | "leads" | "search" | "deals" | "messages" | "buyers" | "buybox" | "billing" | "me";
 
 export interface Route {
   tab: Tab;
