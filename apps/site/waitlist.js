@@ -79,7 +79,7 @@
       + '<img src="/logo-512.png" alt="" />'
       + '<div class="wlm-brand">Acq. <b>Desk</b><span class="wlm-ai">AI</span></div>'
       + '<h2 id="wlm-title">Lock in Founder pricing</h2>'
-      + '<p class="sub">Acq. Desk AI launches January 1, 2027. Join the waitlist for first access: the first 100 people to subscribe keep their price for life.</p>'
+      + '<p class="sub">Your AI acquisitions team launches January 1, 2027. Join the waitlist for first access: the first 100 people to subscribe keep their price for life.</p>'
       + '<form class="wl-form" novalidate>'
       + '<input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />'
       + '<select name="role" aria-label="I\'m a"><option value="">I\'m a…</option><option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option></select>'

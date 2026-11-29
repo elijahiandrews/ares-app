@@ -78,7 +78,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 
 CTA = """<div class="cta-box">
   <h2 style="margin:0;color:#fff">Get your deal with just an address</h2>
-  <p>Acq. Desk AI shows the fixed-up value from county sales, your max offer with the math, and the cash buyers who bought nearby. It launches January 1, 2027, and the first 100 paid members lock in Founder pricing for life. Join the waitlist for first access.</p>
+  <p>Acq. Desk AI is your AI acquisitions team: agents that find off-market houses, price them from county sales, set your max offer and work sellers and buyers for you. It launches January 1, 2027, and the first 100 paid members lock in Founder pricing for life. Join the waitlist for first access.</p>
   <a class="btn" href="/#waitlist">Join the waitlist</a>
 </div>"""
 
@@ -140,12 +140,12 @@ def build():
     <p class="lede">Everything you need to write about Acq. Desk AI.</p>
 
     <h2>About Acq. Desk AI</h2>
-    <p>Acq. Desk AI is an AI deal desk for real estate investors and wholesalers. Type in an address and Acq. Desk AI shows what the house is really worth from recent county sales, the maximum offer that leaves room for repairs and a fee, and the cash buyers who have been buying nearby, ranked from public deed records. Every number links back to the dated sale behind it.</p>
-    <p>Behind the app is a network of eight AI agents, each with one job: finding leads, pricing, making offers, matching buyers, drafting texts, keeping records, checking the numbers and preparing paperwork. Nothing is sent, signed or spent until the user approves it.</p>
+    <p>Acq. Desk AI runs the acquisition side of a real estate investing business. A team of eight AI agents works each user's markets around the clock: finding off-market owners in public county records, valuing houses from recent renovated sales, setting a maximum offer from the user's own buy box, lining up the cash buyers active nearby, drafting every text to sellers and buyers, and tracking each deal to closing. Investors can buy direct instead of paying a wholesaler's fee, and wholesalers can find and move deals faster.</p>
+    <p>Every number links back to the dated public record behind it, and nothing is sent, signed or spent until the user approves it.</p>
 
     <h2>Fast facts</h2>
     <table>
-      <tr><th>Product</th><td>Acq. Desk AI, an AI deal desk for investors and wholesalers</td></tr>
+      <tr><th>Product</th><td>Acq. Desk AI, an AI acquisitions team for real estate investors and wholesalers</td></tr>
       <tr><th>Website</th><td><a href="/?home">acqdesk.app</a></td></tr>
       <tr><th>Launch</th><td>January 1, 2027 (waitlist open now)</td></tr>
       <tr><th>Available</th><td>On the web, with iPhone and Android apps coming</td></tr>
@@ -155,7 +155,7 @@ def build():
     </table>
 
     <h2>Boilerplate</h2>
-    <p><i>Acq. Desk AI is an AI deal desk for real estate investors and wholesalers. From a single address, it values a property from recent county sales, calculates a maximum offer, and ranks the cash buyers most likely to buy it, with every number traceable to public records. Learn more at acqdesk.app.</i></p>
+    <p><i>Acq. Desk AI is an AI acquisitions team for real estate investors and wholesalers. Its agents find off-market deals in public county records, price them from recent sales, set a maximum offer and keep sellers and buyers moving, so investors can buy direct instead of paying a wholesaler. Learn more at acqdesk.app.</i></p>
 
     <h2>Logo and images</h2>
     <p>Please use the logo as provided: don't stretch, recolor or add effects. The mark is a green circle (#366948) with a cream roof (#F4F3EE) and a silver door (#CACDD2).</p>

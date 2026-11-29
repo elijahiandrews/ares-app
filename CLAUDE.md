@@ -19,6 +19,9 @@ For real estate investors and wholesalers. Detroit first (free county data), mor
 - Agents: Pricer, Offer, Matchmaker answer the search; Scout, Envoy, Logger, Auditor, Closer work deals. All eight are in the beta.
 - Onboarding collects: name, email, phone (call listening), markets, strategy, buy box, state, optional buyer list.
 
+- Agent runtime (2026-11-28): the `agents` Edge Function, run by pg_cron job `agents-tick` every 10 minutes, fans out one request per account (accounts run about hourly). Scout scans daily; Pricer values up to 4 new leads per run and re-checks active deals weekly; Offer/Matchmaker flag leads that fit the buy box; Matchmaker drafts blasts (status draft) for deals being marketed; Envoy, Closer and Auditor add `followup` tasks with a `task_key` (never duplicated; done tasks stay quiet 7 days); Logger writes a morning brief (6am-noon Detroit). Decisions live in `packages/engine/src/agents.ts` (tested). Agents never send, sign or spend. Runs are logged in `agent_runs` (service role only).
+- Positioning (2026-11-28): "Your AI acquisitions team": agents run the acquisition side of the business so investors can buy direct and "fire your wholesaler". Hero line stays "Get your deal with just an address".
+
 ## Commands
 - `npm install` at the repo root (npm workspaces).
 - `npm test` — engine tests (vitest).
