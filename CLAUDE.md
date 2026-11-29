@@ -16,6 +16,7 @@ For real estate investors and wholesalers. Detroit first (free county data), mor
 - No agent sends, signs or spends anything until the user taps yes.
 - Text messages only to contacts who opted in; honor STOP. Recorded calls play a "this call is recorded" notice.
 - Contracts and disclosures follow the user's state (onboarding `home_state`).
+- Human steps (2026-11-29): when a step needs a person (an approval prompt that timed out, a secret, a password, a sign-in, a payment), ask the user directly in chat with exactly what to tap or do, wait for it, then carry on. Don't leave it as a "pending" note. Anything Claude can do itself, it does without asking.
 - Agents: Analyst (renamed from Pricer 2026-11-28; still stored as `pricer` in `deal_events.agent`, shown as Analyst everywhere), Offer, Matchmaker answer the search; Scout, Envoy, Logger, Auditor, Closer work deals. All eight are in the beta.
 - Onboarding collects: name, email, phone (call listening), markets, strategy, buy box, state, optional buyer list.
 
