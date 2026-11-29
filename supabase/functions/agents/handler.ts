@@ -158,6 +158,40 @@ async function shareValue(parcelId: string | null, r: { a: DealAnswer } | { note
   await insert("parcel_values", row, { upsert: "parcel_id", returning: false }).catch(() => null);
 }
 
+/**
+ * The shared valuing worker (cron `value-parcels`, between ticks): values the best houses any account is waiting on,
+ * once each, and saves them for everyone. The value doesn't depend on a buy box, so a default box is used here;
+ * each account applies its own on its next run (offerFromShared).
+ */
+const VALUES_PER_RUN = 80;
+const VALUE_AT_ONCE = 4;
+async function valueParcels(deadline: number) {
+  const todo = await rpc<{ parcel_id: string; address: string; zip: string | null; waiting: number }[]>("parcels_to_value", { n: VALUES_PER_RUN });
+  const box = boxFromProfile({});
+  const county = countyFetch(12000);
+  let valued = 0, noted = 0, failed = 0, misses = 0;
+  const queue = [...(todo ?? [])];
+  await Promise.all(
+    Array.from({ length: VALUE_AT_ONCE }, async () => {
+      while (queue.length && deadline - Date.now() > 20_000 && misses < 6) {
+        const t = queue.shift()!;
+        try {
+          const r = await priceAddress(t.address, box, [], county, t.parcel_id);
+          misses = 0;
+          await shareValue(t.parcel_id, r, { address: t.address, zip: t.zip });
+          if ("note" in r) noted++;
+          else valued++;
+        } catch (e) {
+          misses++;
+          failed++;
+          await insert("parcel_value_tries", { parcel_id: t.parcel_id, tried_at: new Date().toISOString(), error: String(e).slice(0, 200) }, { upsert: "parcel_id", returning: false }).catch(() => null);
+        }
+      }
+    }),
+  );
+  return { picked: todo?.length ?? 0, valued, noted, failed, countyDown: county.countyDown() };
+}
+
 const toShared = (r: ParcelValue): SharedValue | null =>
   r.low_arv != null && r.high_arv != null && r.sqft ? { address: r.address, zip: r.zip, sqft: r.sqft, yearBuilt: r.year_built, lowArv: r.low_arv, highArv: r.high_arv, comps: r.comps ?? 0, buyersNearby: r.buyers_nearby ?? 0, topBuyer: r.top_buyer } : null;
 
@@ -561,6 +595,10 @@ export async function handle(req: Request): Promise<Response> {
         }),
       );
       return json({ ran: users.length, ok: results.filter((r) => r.status === "fulfilled" && r.value === 200).length });
+    }
+    if (b.action === "values") {
+      if (!(await fromCron(req))) return json({ error: "Not allowed." }, 403);
+      return json(await valueParcels(deadline));
     }
     if (b.action === "user") {
       // Only the tick (holding the service role key) can run an account this way.

@@ -948,6 +948,34 @@ async function shareValue(parcelId, r, fallback) {
   }
   await insert("parcel_values", row, { upsert: "parcel_id", returning: false }).catch(() => null);
 }
+var VALUES_PER_RUN = 80;
+var VALUE_AT_ONCE = 4;
+async function valueParcels(deadline) {
+  const todo = await rpc("parcels_to_value", { n: VALUES_PER_RUN });
+  const box = boxFromProfile({});
+  const county = countyFetch(12e3);
+  let valued = 0, noted = 0, failed = 0, misses = 0;
+  const queue = [...todo ?? []];
+  await Promise.all(
+    Array.from({ length: VALUE_AT_ONCE }, async () => {
+      while (queue.length && deadline - Date.now() > 2e4 && misses < 6) {
+        const t = queue.shift();
+        try {
+          const r = await priceAddress(t.address, box, [], county, t.parcel_id);
+          misses = 0;
+          await shareValue(t.parcel_id, r, { address: t.address, zip: t.zip });
+          if ("note" in r) noted++;
+          else valued++;
+        } catch (e) {
+          misses++;
+          failed++;
+          await insert("parcel_value_tries", { parcel_id: t.parcel_id, tried_at: (/* @__PURE__ */ new Date()).toISOString(), error: String(e).slice(0, 200) }, { upsert: "parcel_id", returning: false }).catch(() => null);
+        }
+      }
+    })
+  );
+  return { picked: todo?.length ?? 0, valued, noted, failed, countyDown: county.countyDown() };
+}
 var toShared = (r) => r.low_arv != null && r.high_arv != null && r.sqft ? { address: r.address, zip: r.zip, sqft: r.sqft, yearBuilt: r.year_built, lowArv: r.low_arv, highArv: r.high_arv, comps: r.comps ?? 0, buyersNearby: r.buyers_nearby ?? 0, topBuyer: r.top_buyer } : null;
 async function insertNewLeads(rows) {
   const key = env2("SUPABASE_SERVICE_ROLE_KEY");
@@ -1307,6 +1335,10 @@ async function handle(req) {
         })
       );
       return json({ ran: users.length, ok: results.filter((r) => r.status === "fulfilled" && r.value === 200).length });
+    }
+    if (b.action === "values") {
+      if (!await fromCron(req)) return json({ error: "Not allowed." }, 403);
+      return json(await valueParcels(deadline));
     }
     if (b.action === "user") {
       if ((req.headers.get("Authorization") ?? "") !== `Bearer ${env2("SUPABASE_SERVICE_ROLE_KEY")}`) return json({ error: "Not allowed." }, 403);
