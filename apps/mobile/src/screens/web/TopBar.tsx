@@ -92,7 +92,7 @@ export default function TopBar() {
 /** "Offer added 35 Burlingame to your pipeline." The agent, then the first part of what it did, nothing after. */
 function headline(agent: string | null, body: string | null) {
   const who = agent ? agent[0].toUpperCase() + agent.slice(1) : "Your agents";
-  let what = niceRuns(body ?? "").split(/:| \(|, led by| \u00B7 /)[0].trim().replace(/[.,;]+$/, "");
+  let what = niceRuns(body ?? "").split(/:| \(|, led by| \u00B7 |\. /)[0].trim().replace(/[.,;]+$/, "");
   if (!what) return `${who} is working.`;
   if (/^morning brief/i.test(what)) return `${who} wrote your morning brief.`;
   // "Added 35 Burlingame…" reads after the agent's name; "157 Englewood fits…" needs a colon
