@@ -3,6 +3,8 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
 import { C } from "../../theme";
+import { supabase } from "../../supabase";
+import { niceRuns } from "../../format";
 import { ago, linkedPhone, type Device } from "../../phoneLink";
 
 /** WEB: analyze from anywhere, see the linked phone, get to settings. */
@@ -10,6 +12,28 @@ export default function TopBar() {
   const nav = useNav();
   const [q, setQ] = useState("");
   const [phone, setPhone] = useState<Device | null | undefined>(undefined);
+  const [latest, setLatest] = useState<{ agent: string | null; body: string | null; created_at: string } | null>(null);
+  const [, tick] = useState(0);
+
+  // the newest thing an agent did, live
+  useEffect(() => {
+    const load = async () => {
+      const { data } = await supabase.from("deal_events").select("agent, body, created_at").neq("kind", "followup").not("agent", "is", null).order("created_at", { ascending: false }).limit(1);
+      setLatest(data?.[0] ?? null);
+    };
+    load();
+    const ch = supabase
+      .channel(`topbar-${nav.profile.id}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "deal_events", filter: `user_id=eq.${nav.profile.id}` }, load)
+      .subscribe();
+    const poll = setInterval(load, 60000);
+    const clock = setInterval(() => tick((n) => n + 1), 30000);
+    return () => {
+      supabase.removeChannel(ch);
+      clearInterval(poll);
+      clearInterval(clock);
+    };
+  }, [nav.profile.id]);
 
   useEffect(() => {
     const check = () => linkedPhone().then(setPhone).catch(() => setPhone(null));
@@ -39,7 +63,16 @@ export default function TopBar() {
           accessibilityLabel="Analyze an address"
         />
       </View>
-      <View style={{ flex: 1 }} />
+      <Pressable onPress={() => nav.go({ tab: "home" })} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }} accessibilityRole="button" accessibilityLabel="Latest agent activity">
+        {latest && (
+          <>
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.green }} />
+            <Text style={{ color: C.gold, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }}>{(latest.agent ?? "agent").toUpperCase()}</Text>
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: C.ink, fontSize: 13 }}>{niceRuns(latest.body)}</Text>
+            <Text style={{ color: C.muted, fontSize: 12 }}>· {since(latest.created_at)}</Text>
+          </>
+        )}
+      </Pressable>
       <Pressable
         onPress={() => nav.go({ tab: "me" })}
         style={{ flexDirection: "row", alignItems: "center", gap: 8, borderColor: live ? C.green : C.line, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 }}
@@ -56,4 +89,12 @@ export default function TopBar() {
       </Pressable>
     </View>
   );
+}
+
+function since(iso: string) {
+  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h} hr ago` : `${Math.floor(h / 24)} d ago`;
 }

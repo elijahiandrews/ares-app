@@ -3,7 +3,7 @@ import { ActivityIndicator, Modal, Pressable, Text, View, useWindowDimensions } 
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
 import { C, ui } from "../../theme";
-import { expectedFee, listDeals, money, type DealRow } from "../../data";
+import { expectedFee, listDeals, listLeads, money, type DealRow, type Lead } from "../../data";
 import AgentNetwork from "./AgentNetwork";
 import { TodayBody } from "../phone/Today";
 import { AgentGrid } from "../phone/PhoneCommand";
@@ -17,12 +17,15 @@ export default function Command() {
   const nav = useNav();
   const { width, height } = useWindowDimensions();
   const [deals, setDeals] = useState<DealRow[] | null>(null);
+  const [leads, setLeads] = useState<Lead[]>([]);
   const { events, stats } = useAgentFeed();
   const [full, setFull] = useState(false);
   const [boxW, setBoxW] = useState(1100);
 
   const load = useCallback(async () => {
-    setDeals(await listDeals().catch(() => []));
+    const [d, l] = await Promise.all([listDeals().catch(() => []), listLeads().catch(() => [])]);
+    setDeals(d);
+    setLeads(l);
   }, []);
   useEffect(() => {
     load();
@@ -51,13 +54,25 @@ export default function Command() {
       {deals === null ? (
         <ActivityIndicator color={C.gold} />
       ) : (
+        <View style={{ gap: 18 }}>
+        {/* the deal funnel: every house the agents found, carried step by step toward a closing */}
+        <View style={{ flexDirection: "row", alignItems: "stretch" }}>
+          {[
+            { label: "Leads found", value: leads.length, sub: `in ${(nav.profile.markets ?? []).join(", ") || "your markets"}`, go: () => nav.go({ tab: "leads" }) },
+            { label: "Priced", value: leads.filter((l) => l.priced_at && l.max_offer != null).length, sub: "valued from county sales", go: () => nav.go({ tab: "leads" }) },
+            { label: "Fit your box", value: leads.filter((l) => l.fits_box).length, sub: "worth an offer", go: () => nav.go({ tab: "leads" }) },
+            { label: "In pipeline", value: active.length, sub: "active deals", go: () => nav.go({ tab: "deals" }) },
+            { label: "Under contract", value: contracted.length, sub: `${money(contracted.reduce((a, d) => a + (expectedFee(d) ?? 0), 0))} in fees`, go: () => nav.go({ tab: "deals" }) },
+            { label: "Closed", value: (deals ?? []).filter((d) => d.stage === "closed").length, sub: `${money(closedFees)} this month`, go: () => nav.go({ tab: "deals" }) },
+          ].map((f, i) => (
+            <View key={f.label} style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
+              {i > 0 && <Feather name="chevron-right" size={18} color={C.line} style={{ marginHorizontal: 2 }} />}
+              <Funnel {...f} first={i === 0} />
+            </View>
+          ))}
+        </View>
         <View style={{ flexDirection: "row", gap: 18, alignItems: "flex-start" }}>
           <View style={{ flex: 1.4, gap: 14 }}>
-            <View style={{ flexDirection: "row", gap: 12 }}>
-              <Kpi label="Under contract" value={String(contracted.length)} onPress={() => nav.go({ tab: "deals" })} />
-              <Kpi label="Fees in pipeline" value={money(contracted.reduce((a, d) => a + (expectedFee(d) ?? 0), 0))} />
-              <Kpi label="Closed this month" value={money(closedFees)} />
-            </View>
             <TodayBody showStats={false} />
           </View>
           <View style={{ flex: 1, gap: 14 }}>
@@ -84,6 +99,7 @@ export default function Command() {
             </Pressable>
           </View>
         </View>
+        </View>
       )}
 
       {full && (
@@ -105,11 +121,12 @@ export default function Command() {
   );
 }
 
-function Kpi({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) {
+function Funnel({ label, value, sub, go, first }: { label: string; value: number; sub: string; go: () => void; first: boolean }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={[ui.card, { flex: 1, paddingVertical: 14 }]}>
-      <Text style={[ui.label, { fontSize: 10 }]}>{label.toUpperCase()}</Text>
-      <Text style={{ color: C.hot, fontSize: 24, fontWeight: "800" }}>{value}</Text>
+    <Pressable onPress={go} style={[ui.card, { flex: 1, paddingVertical: 14, paddingHorizontal: 14, gap: 2 }, first && { borderColor: C.gold }]} accessibilityRole="button">
+      <Text style={[ui.label, { fontSize: 10 }]} numberOfLines={1}>{label.toUpperCase()}</Text>
+      <Text style={{ color: value ? C.hot : C.muted, fontSize: 26, fontWeight: "800" }}>{value.toLocaleString("en-US")}</Text>
+      <Text style={[ui.note, { fontSize: 12 }]} numberOfLines={1}>{sub}</Text>
     </Pressable>
   );
 }

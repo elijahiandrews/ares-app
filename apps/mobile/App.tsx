@@ -13,6 +13,7 @@ import Auth from "./src/screens/Auth";
 import Onboarding from "./src/screens/Onboarding";
 import Search from "./src/screens/Search";
 import Command from "./src/screens/web/Command";
+import AgentStatus from "./src/screens/web/AgentStatus";
 import TopBar from "./src/screens/web/TopBar";
 import Today from "./src/screens/phone/Today";
 import Leads from "./src/screens/Leads";
@@ -261,6 +262,8 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
           <View style={{ width: 220, borderRightColor: C.line, borderRightWidth: 1, paddingTop: 24, gap: 4 }}>
             <View style={{ paddingHorizontal: 16, marginBottom: 18 }}><Wordmark size={24} /></View>
             {WEB_TABS.map((t) => tabButton(t, true))}
+            <View style={{ flex: 1 }} />
+            <AgentStatus />
           </View>
           <View style={{ flex: 1 }}>
             <TopBar />

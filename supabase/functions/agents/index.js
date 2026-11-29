@@ -1081,6 +1081,11 @@ async function handle(req) {
       if (!userId) return json({ error: "Sign in again to run your agents." }, 401);
       const [p] = await select(`profiles?id=${eq(userId)}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "Finish setting up your account first." }, 400);
+      const [lastRun] = await select(`agent_runs?user_id=${eq(p.id)}&select=started_at,finished_at&order=started_at.desc&limit=1`);
+      const since = lastRun ? Date.now() - new Date(lastRun.started_at).getTime() : Infinity;
+      if (since < 12e4 || lastRun && !lastRun.finished_at && since < 18e4) {
+        return json({ busy: true, error: lastRun && !lastRun.finished_at ? "Your agents are working right now. Their results show up in the log as they land." : "Your agents just ran. Give them a couple of minutes." });
+      }
       await update("profiles", `id=${eq(p.id)}`, { agents_ran_at: (/* @__PURE__ */ new Date()).toISOString() });
       return json(await runOne(p, deadline));
     }
