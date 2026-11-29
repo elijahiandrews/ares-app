@@ -512,7 +512,7 @@ async function handle(req) {
       if (!parcel) throw e;
     }
     if (!parcel) {
-      return json({ error: "Acq.Desk AI covers Detroit for now. Check the house number and street name, like 123 Main St." }, 404);
+      return json({ error: "Acq. Desk AI covers Detroit for now. Check the house number and street name, like 123 Main St." }, 404);
     }
     if (!parcel.sqft) {
       return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);

@@ -164,9 +164,9 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
           <TextInput style={ui.input} value={a.phone} onChangeText={(v) => set({ phone: v })} placeholder="(313) 555-0100" placeholderTextColor={C.muted} keyboardType="phone-pad" autoComplete="tel" accessibilityLabel="Phone number" />
           <View style={[ui.card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
             <View style={{ flex: 1, gap: 4 }}>
-              <Text style={[ui.body, { fontWeight: "700" }]}>Let Acq.Desk AI listen to my deal calls</Text>
+              <Text style={[ui.body, { fontWeight: "700" }]}>Let Acq. Desk AI listen to my deal calls</Text>
               <Text style={ui.note}>
-                Calls you make from a deal are logged for you now. Coming next: calls run through your Acq.Desk AI line, get transcribed, and Logger fills in the price, condition and next step. A short "this call is recorded" notice plays at the start of each call.
+                Calls you make from a deal are logged for you now. Coming next: calls run through your Acq. Desk AI line, get transcribed, and Logger fills in the price, condition and next step. A short "this call is recorded" notice plays at the start of each call.
               </Text>
             </View>
             <Switch value={a.callListening} onValueChange={(v) => set({ callListening: v })} trackColor={{ true: C.gold, false: C.line }} accessibilityLabel="Call listening" />
@@ -207,14 +207,14 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
           )}
           <Text style={ui.label}>CASH BUYERS PAY UP TO THIS % OF THE FIXED-UP VALUE</Text>
           <TextInput style={ui.input} value={a.buyerPct} onChangeText={(v) => set({ buyerPct: v })} keyboardType="number-pad" accessibilityLabel="Buyer percent of after-repair value" />
-          <Text style={ui.note}>70% is the common rule. Acq.Desk AI uses it to work out your max offer.</Text>
+          <Text style={ui.note}>70% is the common rule. Acq. Desk AI uses it to work out your max offer.</Text>
         </>
       )}
 
       {step === "repairs" && (
         <>
           <Text style={ui.h1}>What do repairs cost where you buy?</Text>
-          <Text style={ui.note}>Dollars per square foot, based on your contractors' quotes. Acq.Desk AI uses these for every repair estimate and max offer. You can change them anytime in Settings.</Text>
+          <Text style={ui.note}>Dollars per square foot, based on your contractors' quotes. Acq. Desk AI uses these for every repair estimate and max offer. You can change them anytime in Settings.</Text>
           {(
             [
               ["light", "Light: paint, floors, fixtures"],
@@ -241,7 +241,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
       {step === "buyers" && (
         <>
           <Text style={ui.h1}>Got your own buyers? (optional)</Text>
-          <Text style={ui.note}>One per line: name, then email or phone. Acq.Desk AI adds them next to the buyers it finds in deed records.</Text>
+          <Text style={ui.note}>One per line: name, then email or phone. Acq. Desk AI adds them next to the buyers it finds in deed records.</Text>
           <TextInput
             style={[ui.input, { minHeight: 140, textAlignVertical: "top" }]}
             value={a.buyerList}

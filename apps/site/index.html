@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Acq.Desk AI · Type in an address. Get the deal.</title>
-<meta name="description" content="Acq.Desk AI is the AI deal desk for real estate investors and wholesalers. Type in an address and get what it's really worth from county sales, your max offer, and the cash buyers who bought nearby." />
+<title>Acq. Desk AI · Type in an address. Get the deal.</title>
+<meta name="description" content="Acq. Desk AI is the AI deal desk for real estate investors and wholesalers. Type in an address and get what it's really worth from county sales, your max offer, and the cash buyers who bought nearby." />
 <meta name="theme-color" content="#366948" />
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/logo-512.png" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="canonical" href="https://acqdesk.app/" />
 <meta property="og:type" content="website" />
-<meta property="og:site_name" content="Acq.Desk AI" />
-<meta property="og:title" content="Acq.Desk AI · Type in an address. Get the deal." />
+<meta property="og:site_name" content="Acq. Desk AI" />
+<meta property="og:title" content="Acq. Desk AI · Type in an address. Get the deal." />
 <meta property="og:description" content="What it's really worth, what to offer, and who will buy it. From public county records, in seconds." />
 <meta property="og:url" content="https://acqdesk.app/" />
 <meta property="og:image" content="https://acqdesk.app/og.png" />
@@ -198,6 +198,21 @@
     .pill.big { width: 100%; }
   }
 .ai { font-style: normal; font-size: 0.58em; font-weight: 800; letter-spacing: 0.02em; color: #366948; background: rgba(54,105,72,0.12); border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; position: relative; top: -0.1em; }
+
+  /* waitlist */
+  .wl-form { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 10px; max-width: 560px; }
+  .wl-form input, .wl-form select { flex: 1 1 220px; min-width: 0; font: inherit; font-size: 16px; padding: 15px 20px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); outline: none; }
+  .wl-form input:focus, .wl-form select:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(54,105,72,.18); }
+  .wl-form button { cursor: pointer; border: 0; font-family: inherit; }
+  .wl-form button[disabled] { opacity: .6; cursor: default; }
+  .wl-msg { flex-basis: 100%; font-size: 15px; font-weight: 600; min-height: 1px; }
+  .wl-msg.ok { color: var(--green); }
+  .wl-msg.err { color: #9B2C2C; }
+  .wl-full { margin: 30px auto 0; justify-content: center; }
+  .wl-full input, .wl-full select { flex-basis: 100%; border-color: rgba(255,255,255,.3); }
+  .wl-full button { flex-basis: 100%; }
+  .cta .wl-msg.ok, .cta .wl-msg.err { color: #fff; }
+  .wl-done input, .wl-done select, .wl-done button { display: none; }
 </style>
 <!-- Metricool tracker -->
 <script>function loadScript(a){var b=document.getElementsByTagName("head")[0],c=document.createElement("script");c.type="text/javascript",c.src="https://tracker.metricool.com/resources/be.js",c.onreadystatechange=a,c.onload=a,b.appendChild(c)}loadScript(function(){beTracker.t({hash:"ea2676c773f499297aba2a0137dd661f"})});</script>
@@ -221,14 +236,14 @@
 
 <nav>
   <div class="wrap">
-    <a class="brand" href="/" aria-label="Acq.Desk AI home"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b><i class="ai">AI</i></span></a>
+    <a class="brand" href="/" aria-label="Acq. Desk AI home"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b><i class="ai">AI</i></span></a>
     <div class="links">
       <a class="text" href="#how">How it works</a>
       <a class="text" href="#agents">Agents</a>
       <a class="text" href="#faq">FAQ</a>
       <a class="text" href="/blog">Blog</a>
       <a class="text" href="/app">Log in</a>
-      <a class="pill dark" href="/app">Start free</a>
+      <a class="pill dark" href="#waitlist">Join the waitlist</a>
     </div>
   </div>
 </nav>
@@ -236,19 +251,20 @@
 <header class="hero">
   <div class="wrap">
     <div>
-      <h1>Meet Acq.Desk AI<span class="soft">Get your deal with just an address</span></h1>
+      <h1>Meet Acq. Desk AI<span class="soft">Get your deal with just an address</span></h1>
       <p class="lede">The AI deal desk for investors and wholesalers. Type in an address and get what it's really worth from real county sales, your max offer, and the cash buyers who bought nearby.</p>
-      <div class="ctas">
-        <a class="pill dark big" href="/app">Analyze a house free</a>
-        <a class="pill ghost big" href="#how">See how it works</a>
-      </div>
-      <p class="fine">Free during the beta. No card needed.</p>
+      <form class="wl-form wl-hero" novalidate>
+        <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
+        <button class="pill dark big" type="submit">Join the waitlist</button>
+        <p class="wl-msg" role="status" aria-live="polite"></p>
+      </form>
+      <p class="fine">Get early access when we officially launch. No spam, unsubscribe anytime.</p>
     </div>
 
     <div class="phones" aria-hidden="true">
       <div class="phone a"><div class="notch"></div><div class="screen">
         <div class="sbar"><span>9:41</span><span>● ● ●</span></div>
-        <div class="appbar"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b><i class="ai">AI</i></span></div>
+        <div class="appbar"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b><i class="ai">AI</i></span></div>
         <div class="search">1234 Example St<span>ANALYZE</span></div>
         <div class="map"><i class="b" style="left:22%;top:30%"></i><i class="b" style="left:70%;top:24%"></i><i class="b" style="left:64%;top:72%"></i><i class="b" style="left:30%;top:70%"></i><i class="pin"></i></div>
         <div class="m-card"><div class="m-label">FIXED-UP VALUE</div><div class="m-big">$118k – $132k</div><small style="color:var(--muted);font-size:10px">From 9 renovated county sales in the ZIP</small></div>
@@ -287,7 +303,7 @@
 
 <section class="block" id="how">
   <div class="wrap center">
-    <h2>What does Acq.Desk AI include?</h2>
+    <h2>What does Acq. Desk AI include?</h2>
     <p class="sub">Everything a deal needs, from the first address to the assignment, in one place.</p>
   </div>
   <div class="wrap include">
@@ -304,8 +320,8 @@
 
 <section class="block why">
   <div class="wrap center">
-    <h2>Why Acq.Desk AI?</h2>
-    <p class="sub">Most deal tools guess. Acq.Desk AI shows its receipts.</p>
+    <h2>Why Acq. Desk AI?</h2>
+    <p class="sub">Most deal tools guess. Acq. Desk AI shows its receipts.</p>
   </div>
   <div class="wrap why-grid">
     <div class="why-card"><div class="num">1</div><h3>Numbers you can check</h3><p>Every value and every comp traces back to a real, dated county sale. No black-box estimates.</p></div>
@@ -319,7 +335,7 @@
     <div>
       <span class="badge">NEW</span>
       <h2>Messages, run by your agents</h2>
-      <p class="sub" style="margin-left:0">Text buyers and sellers from your own Acq.Desk AI number, and let Envoy keep every conversation moving.</p>
+      <p class="sub" style="margin-left:0">Text buyers and sellers from your own Acq. Desk AI number, and let Envoy keep every conversation moving.</p>
       <ul>
         <li>Get a local business number in one tap. Your personal number stays private.</li>
         <li>Blast a deal to the buyers who opted in, with STOP handled for you.</li>
@@ -358,14 +374,20 @@
   </div>
 </section>
 
-<section class="cta">
+<section class="cta" id="waitlist">
   <img src="/logo-512.png" alt="" />
-  <h2>Type in an address. Get the deal.</h2>
-  <p>Detroit is live now, with more markets coming. Create your account and analyze your first house in under a minute.</p>
-  <div class="ctas">
-    <a class="pill light big" href="/app">Analyze a house free</a>
-    <a class="pill line big" href="#faq">Questions?</a>
-  </div>
+  <h2>Get on the waitlist for launch</h2>
+  <p>Acq. Desk AI opens to everyone soon, starting in Detroit. Join the list and we'll email you the moment your spot is ready.</p>
+  <form class="wl-form wl-full" novalidate>
+    <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
+    <select name="role" aria-label="I'm a">
+      <option value="">I'm a…</option>
+      <option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option>
+    </select>
+    <input type="text" name="market" placeholder="Your market (city or ZIP)" autocomplete="address-level2" aria-label="Your market" />
+    <button class="pill light big" type="submit">Join the waitlist</button>
+    <p class="wl-msg" role="status" aria-live="polite"></p>
+  </form>
 </section>
 
 <section class="block" id="faq">
@@ -374,24 +396,27 @@
     <p class="sub">The short answers. Ask us anything else once you're inside.</p>
   </div>
   <div class="wrap faq">
-    <details><summary>Which markets does Acq.Desk AI cover?</summary><p>Detroit, Michigan, today, because its county sales and deed records are public and current. More markets are being added; tell us yours when you sign up.</p></details>
+    <details><summary>Which markets does Acq. Desk AI cover?</summary><p>Detroit, Michigan, today, because its county sales and deed records are public and current. More markets are being added; tell us yours when you sign up.</p></details>
     <details><summary>Where do the numbers come from?</summary><p>From the City of Detroit's public property sales and parcel records for the last 12 months. Every value links to the dated sales behind it, so you can check it yourself.</p></details>
-    <details><summary>Does Acq.Desk AI text people on its own?</summary><p>No. Envoy drafts messages, but nothing is sent, signed or spent until you tap yes. Blasts only go to contacts who agreed to get texts, and anyone who replies STOP is removed automatically.</p></details>
-    <details><summary>Who owns my leads and buyer list?</summary><p>You do. Your leads, deals and buyer contacts are private to your account, and nobody else on Acq.Desk AI can see them.</p></details>
-    <details><summary>Is there a phone app?</summary><p>Acq.Desk AI works in any browser on your phone or computer today. Native iPhone and Android apps are on the way.</p></details>
-    <details><summary>What does it cost?</summary><p>Acq.Desk AI is free while it's in beta. You'll get plenty of notice before paid plans start.</p></details>
+    <details><summary>Does Acq. Desk AI text people on its own?</summary><p>No. Envoy drafts messages, but nothing is sent, signed or spent until you tap yes. Blasts only go to contacts who agreed to get texts, and anyone who replies STOP is removed automatically.</p></details>
+    <details><summary>Who owns my leads and buyer list?</summary><p>You do. Your leads, deals and buyer contacts are private to your account, and nobody else on Acq. Desk AI can see them.</p></details>
+    <details><summary>Is there a phone app?</summary><p>Acq. Desk AI works in any browser on your phone or computer today. Native iPhone and Android apps are on the way.</p></details>
+    <details><summary>When can I start using it?</summary><p>We're opening Acq. Desk AI in waves, starting with Detroit investors and wholesalers. Join the waitlist and we'll email you as soon as your spot is ready.</p></details>
+    <details><summary>What will it cost?</summary><p>People on the waitlist get early access first. We'll share pricing with you before you ever pay anything.</p></details>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
-    <a class="brand" href="/"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b><i class="ai">AI</i></span></a>
+    <a class="brand" href="/"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b><i class="ai">AI</i></span></a>
     <div class="links">
       <a href="#how">How it works</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">Log in</a>
     </div>
-    <small>© 2026 Acq.Desk AI</small>
+    <small>© 2026 Acq. Desk AI</small>
   </div>
 </footer>
 
+
+<script src="/waitlist.js" defer></script>
 </body>
 </html>

@@ -87,7 +87,7 @@ var sendSms = (key, from, to, text) => call(key, "POST", "/sms", { from_number: 
 
 // supabase/functions/_shared/envoy.ts
 var money = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
-var SYSTEM = `You are Envoy, the messaging agent inside Acq.Desk AI, a deal desk for real estate wholesalers and investors.
+var SYSTEM = `You are Envoy, the messaging agent inside Acq. Desk AI, a deal desk for real estate wholesalers and investors.
 You draft ONE text message reply for the user (the wholesaler/investor) to review and send from their own number.
 Rules:
 - Plain, friendly, short: under 300 characters, no emoji, no hashtags, no links unless the deal link is given.
@@ -394,7 +394,7 @@ async function handle(req) {
       const taken = await select(`sms_lines?from_number=${eq(phone)}&select=user_id`);
       if (taken.length && taken[0].user_id !== userId) return json({ error: "That number is already in use." }, 409);
       const n = await ownedNumber(phone);
-      if (!n) return json({ error: "That number isn't in Acq.Desk AI's Telnyx account." }, 404);
+      if (!n) return json({ error: "That number isn't in Acq. Desk AI's Telnyx account." }, 404);
       await remove("sms_lines", `user_id=${eq(userId)}`);
       await insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: phone, provider_number_id: n.id }, { returning: false });
       return json({ ok: true, provider: "telnyx", fromNumber: phone });

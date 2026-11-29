@@ -1,4 +1,4 @@
-// Messages: give the user an Acq.Desk AI texting number (Telnyx) or connect their Dialpad, approve blasts,
+// Messages: give the user an Acq. Desk AI texting number (Telnyx) or connect their Dialpad, approve blasts,
 // send approved texts, and ask Envoy for a draft.
 // Signed-in users only (the gateway verifies the JWT). The send worker also runs here every minute.
 import { userIdFrom } from "../_shared/auth";
@@ -151,7 +151,7 @@ export async function handle(req: Request): Promise<Response> {
     const userId = userIdFrom(req);
     if (!userId) return json({ error: "Sign in again to use Messages." }, 401);
 
-    // The user tapped "Get my number": Acq.Desk AI buys a local number for them (about $1/month).
+    // The user tapped "Get my number": Acq. Desk AI buys a local number for them (about $1/month).
     if (action === "get_number") {
       const existing = await line(userId);
       if (existing) return json({ ok: true, provider: existing.provider, fromNumber: existing.from_number });
@@ -165,7 +165,7 @@ export async function handle(req: Request): Promise<Response> {
       return json({ ok: true, provider: "telnyx", fromNumber: phone });
     }
 
-    // Use a number already bought in Acq.Desk AI's Telnyx account (set up by hand in the Telnyx portal).
+    // Use a number already bought in Acq. Desk AI's Telnyx account (set up by hand in the Telnyx portal).
     if (action === "claim_number") {
       const phone = e164(String(b.phone ?? ""));
       if (!phone) return json({ error: "That phone number doesn't look right." }, 400);
@@ -173,7 +173,7 @@ export async function handle(req: Request): Promise<Response> {
       const taken = await select<{ user_id: string }>(`sms_lines?from_number=${eq(phone)}&select=user_id`);
       if (taken.length && taken[0].user_id !== userId) return json({ error: "That number is already in use." }, 409);
       const n = await ownedNumber(phone);
-      if (!n) return json({ error: "That number isn't in Acq.Desk AI's Telnyx account." }, 404);
+      if (!n) return json({ error: "That number isn't in Acq. Desk AI's Telnyx account." }, 404);
       await remove("sms_lines", `user_id=${eq(userId)}`);
       await insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: phone, provider_number_id: n.id }, { returning: false });
       return json({ ok: true, provider: "telnyx", fromNumber: phone });

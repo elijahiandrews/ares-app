@@ -47,7 +47,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <meta property="og:type" content="{og_type}" />
-<meta property="og:site_name" content="Acq.Desk AI" />
+<meta property="og:site_name" content="Acq. Desk AI" />
 <meta property="og:title" content="{t}" />
 <meta property="og:description" content="{d}" />
 <meta property="og:url" content="{url}" />
@@ -62,23 +62,24 @@ def page(path, title, description, body, ld=None, og_type="website"):
 </head>
 <body>
 <nav><div class="wrap">
-  <a class="brand" href="/?home" aria-label="Acq.Desk AI home"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b><i class="ai">AI</i></span></a>
-  <div class="navlinks"><a class="t" href="/blog">Blog</a><a class="t" href="/press">Press</a><a class="pill" href="/app">Open Acq.Desk AI</a></div>
+  <a class="brand" href="/?home" aria-label="Acq. Desk AI home"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b><i class="ai">AI</i></span></a>
+  <div class="navlinks"><a class="t" href="/blog">Blog</a><a class="t" href="/press">Press</a><a class="pill" href="/#waitlist">Join the waitlist</a></div>
 </div></nav>
 {body}
 <footer><div class="wrap">
-  <span>© 2026 Acq.Desk AI</span>
+  <span>© 2026 Acq. Desk AI</span>
   <span class="links"><a href="/?home">Home</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></span>
 </div></footer>
+<script src="/waitlist.js" defer></script>
 </body>
 </html>
 """
 
 
 CTA = """<div class="cta-box">
-  <h2 style="margin:0;color:#fff">Run the numbers on a real house</h2>
-  <p>Type in a Detroit address and Acq.Desk AI shows the fixed-up value from county sales, your max offer with the math, and the cash buyers who bought nearby.</p>
-  <a class="btn" href="/app">Analyze a house free</a>
+  <h2 style="margin:0;color:#fff">Get your deal with just an address</h2>
+  <p>Acq. Desk AI shows the fixed-up value from county sales, your max offer with the math, and the cash buyers who bought nearby. Join the waitlist for early access at launch.</p>
+  <a class="btn" href="/#waitlist">Join the waitlist</a>
 </div>"""
 
 
@@ -99,8 +100,8 @@ def build():
             "description": p["description"],
             "datePublished": p["date"],
             "dateModified": p["date"],
-            "author": {"@type": "Organization", "name": "Acq.Desk AI"},
-            "publisher": {"@type": "Organization", "name": "Acq.Desk AI", "logo": {"@type": "ImageObject", "url": f"{BASE}/logo-512.png"}},
+            "author": {"@type": "Organization", "name": "Acq. Desk AI"},
+            "publisher": {"@type": "Organization", "name": "Acq. Desk AI", "logo": {"@type": "ImageObject", "url": f"{BASE}/logo-512.png"}},
             "mainEntityOfPage": f"{BASE}{path}",
             "image": f"{BASE}/og.png",
         }
@@ -108,12 +109,12 @@ def build():
   <div class="crumbs"><a href="/blog">Blog</a> · {html.escape(p['tag'])}</div>
   <article class="doc">
     <h1>{html.escape(p['title'])}</h1>
-    <p class="meta">{nice_date(p['date'])} · {p['minutes']} min read · Acq.Desk AI Team</p>
+    <p class="meta">{nice_date(p['date'])} · {p['minutes']} min read · Acq. Desk AI Team</p>
     {p['body']}
     {CTA}
   </article>
 </main>"""
-        (SITE / "blog" / f"{p['slug']}.html").write_text(page(path, f"{p['title']} · Acq.Desk AI", p["description"], body, ld, "article"))
+        (SITE / "blog" / f"{p['slug']}.html").write_text(page(path, f"{p['title']} · Acq. Desk AI", p["description"], body, ld, "article"))
         written.append((path, p["date"]))
 
     cards = "\n".join(
@@ -122,29 +123,29 @@ def build():
     )
     body = f"""<main class="wrap">
   <div style="margin-top:40px">
-    <h1>The Acq.Desk AI Blog</h1>
+    <h1>The Acq. Desk AI Blog</h1>
     <p class="lede">Plain-English guides for real estate investors and wholesalers: valuing houses from county records, making offers that work, and finding the buyers who close.</p>
   </div>
   <div class="posts">
 {cards}
   </div>
 </main>"""
-    ld = {"@context": "https://schema.org", "@type": "Blog", "name": "The Acq.Desk AI Blog", "url": f"{BASE}/blog"}
-    (SITE / "blog" / "index.html").write_text(page("/blog", "Blog · Acq.Desk AI", "Guides for real estate investors and wholesalers on ARV, max offers, cash buyers and AI deal analysis.", body, ld))
+    ld = {"@context": "https://schema.org", "@type": "Blog", "name": "The Acq. Desk AI Blog", "url": f"{BASE}/blog"}
+    (SITE / "blog" / "index.html").write_text(page("/blog", "Blog · Acq. Desk AI", "Guides for real estate investors and wholesalers on ARV, max offers, cash buyers and AI deal analysis.", body, ld))
     written.append(("/blog", posts[0]["date"]))
 
     press_body = """<main class="wrap">
   <article class="doc" style="margin-top:40px">
     <h1>Press</h1>
-    <p class="lede">Everything you need to write about Acq.Desk AI.</p>
+    <p class="lede">Everything you need to write about Acq. Desk AI.</p>
 
-    <h2>About Acq.Desk AI</h2>
-    <p>Acq.Desk AI is an AI deal desk for real estate investors and wholesalers. Type in an address and Acq.Desk AI shows what the house is really worth from recent county sales, the maximum offer that leaves room for repairs and a fee, and the cash buyers who have been buying nearby, ranked from public deed records. Every number links back to the dated sale behind it.</p>
+    <h2>About Acq. Desk AI</h2>
+    <p>Acq. Desk AI is an AI deal desk for real estate investors and wholesalers. Type in an address and Acq. Desk AI shows what the house is really worth from recent county sales, the maximum offer that leaves room for repairs and a fee, and the cash buyers who have been buying nearby, ranked from public deed records. Every number links back to the dated sale behind it.</p>
     <p>Behind the app is a network of eight AI agents, each with one job: finding leads, pricing, making offers, matching buyers, drafting texts, keeping records, checking the numbers and preparing paperwork. Nothing is sent, signed or spent until the user approves it.</p>
 
     <h2>Fast facts</h2>
     <table>
-      <tr><th>Product</th><td>Acq.Desk AI, an AI deal desk for investors and wholesalers</td></tr>
+      <tr><th>Product</th><td>Acq. Desk AI, an AI deal desk for investors and wholesalers</td></tr>
       <tr><th>Website</th><td><a href="/?home">acqdesk.app</a></td></tr>
       <tr><th>Launched</th><td>November 2026, in beta</td></tr>
       <tr><th>Available</th><td>On the web, with iPhone and Android apps coming</td></tr>
@@ -154,22 +155,22 @@ def build():
     </table>
 
     <h2>Boilerplate</h2>
-    <p><i>Acq.Desk AI is an AI deal desk for real estate investors and wholesalers. From a single address, it values a property from recent county sales, calculates a maximum offer, and ranks the cash buyers most likely to buy it, with every number traceable to public records. Learn more at acqdesk.app.</i></p>
+    <p><i>Acq. Desk AI is an AI deal desk for real estate investors and wholesalers. From a single address, it values a property from recent county sales, calculates a maximum offer, and ranks the cash buyers most likely to buy it, with every number traceable to public records. Learn more at acqdesk.app.</i></p>
 
     <h2>Logo and images</h2>
     <p>Please use the logo as provided: don't stretch, recolor or add effects. The mark is a green circle (#366948) with a cream roof (#F4F3EE) and a silver door (#CACDD2).</p>
     <div class="kit">
-      <a href="/logo-512.png" download="acqdesk-logo.png"><img src="/logo-512.png" alt="Acq.Desk AI logo mark" />Logo mark (PNG)</a>
-      <a href="/apple-touch-icon.png" download="acqdesk-app-icon.png"><img src="/apple-touch-icon.png" alt="Acq.Desk AI app icon" />App icon (PNG)</a>
-      <a href="/og.png" download="acqdesk-banner.png"><img src="/og.png" alt="Acq.Desk AI banner" />Banner (PNG)</a>
+      <a href="/logo-512.png" download="acqdesk-logo.png"><img src="/logo-512.png" alt="Acq. Desk AI logo mark" />Logo mark (PNG)</a>
+      <a href="/apple-touch-icon.png" download="acqdesk-app-icon.png"><img src="/apple-touch-icon.png" alt="Acq. Desk AI app icon" />App icon (PNG)</a>
+      <a href="/og.png" download="acqdesk-banner.png"><img src="/og.png" alt="Acq. Desk AI banner" />Banner (PNG)</a>
     </div>
 
     <h2>Press contact</h2>
     <p>For interviews, demos or more information, email <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
   </article>
 </main>"""
-    ld = {"@context": "https://schema.org", "@type": "Organization", "name": "Acq.Desk AI", "url": BASE, "logo": f"{BASE}/logo-512.png", "email": "hello@acqdesk.app"}
-    (SITE / "press.html").write_text(page("/press", "Press · Acq.Desk AI", "Acq.Desk AI press kit: company facts, boilerplate, logos and contact.", press_body, ld))
+    ld = {"@context": "https://schema.org", "@type": "Organization", "name": "Acq. Desk AI", "url": BASE, "logo": f"{BASE}/logo-512.png", "email": "hello@acqdesk.app"}
+    (SITE / "press.html").write_text(page("/press", "Press · Acq. Desk AI", "Acq. Desk AI press kit: company facts, boilerplate, logos and contact.", press_body, ld))
     written.append(("/press", "2026-11-28"))
 
     urls = [("/", "2026-11-28"), ("/terms", "2026-11-28"), ("/privacy", "2026-11-28")] + written

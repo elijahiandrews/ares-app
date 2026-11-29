@@ -1,0 +1,106 @@
+// Waitlist for the official launch: handles every .wl-form on the page, and shows a one-time popup
+// on a visitor's first visit. Joins go to the join_waitlist RPC (public anon key, insert-only).
+(function () {
+  var RPC = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/join_waitlist";
+  var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc";
+  var SEEN = "acq_waitlist_seen";
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  };
+  var q = new URLSearchParams(location.search);
+  var source = ["utm_source", "utm_campaign"].map(function (k) { return q.get(k); }).filter(Boolean).join(" / ")
+    || (document.referrer && document.referrer.indexOf(location.host) < 0 ? document.referrer.replace(/^https?:\/\//, "").split("/")[0] : "")
+    || "direct";
+
+  var css = ""
+    + ".wl-msg{flex-basis:100%;font-size:15px;font-weight:600;min-height:1px}.wl-msg.ok{color:#366948}.wl-msg.err{color:#9B2C2C}"
+    + ".wl-done input,.wl-done select,.wl-done button{display:none!important}"
+    + ".wlm{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(18,21,19,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);opacity:0;transition:opacity .25s ease}"
+    + ".wlm.open{opacity:1}"
+    + ".wlm-card{position:relative;width:100%;max-width:420px;background:#fff;border-radius:28px;padding:36px 28px 26px;text-align:center;box-shadow:0 40px 80px -30px rgba(18,21,19,.5);transform:translateY(12px);transition:transform .25s ease;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#121513}"
+    + ".wlm.open .wlm-card{transform:none}"
+    + ".wlm-x{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:0;background:#F1F0EB;color:#121513;font-size:20px;line-height:36px;cursor:pointer}"
+    + ".wlm-card img{width:60px;height:60px}"
+    + ".wlm-ai{font-size:.6em;font-weight:800;color:#366948;background:rgba(54,105,72,.12);border-radius:6px;padding:2px 6px;margin-left:6px;vertical-align:middle;position:relative;top:-.1em}"
+    + ".wlm-brand{margin-top:10px;font-weight:800;font-size:20px;letter-spacing:-.02em}.wlm-brand b{color:#366948}"
+    + ".wlm-card h2{margin-top:16px;font-size:26px;line-height:1.15;letter-spacing:-.03em;font-weight:800}"
+    + ".wlm-card p.sub{margin-top:8px;color:#5C625F;font-size:15px;line-height:1.5}"
+    + ".wlm-card form{margin-top:20px;display:flex;flex-direction:column;gap:10px}"
+    + ".wlm-card .wl-form input,.wlm-card .wl-form select{flex:none;width:100%;height:auto;font:inherit;font-size:16px;padding:14px 18px;border-radius:999px;border:1px solid #DCDBD5;background:#F7F6F2;color:#121513;outline:none}"
+    + ".wlm-card input:focus,.wlm-card select:focus{border-color:#366948;box-shadow:0 0 0 3px rgba(54,105,72,.18)}"
+    + ".wlm-card button[type=submit]{font:inherit;font-weight:700;font-size:16px;padding:15px;border:0;border-radius:999px;background:#121513;color:#fff;cursor:pointer}"
+    + ".wlm-card button[disabled]{opacity:.6}"
+    + ".wlm-card .fine{margin-top:12px;font-size:12px;color:#8A9097}.wlm-card .fine a{color:#8A9097}"
+    + ".wlm-card .wl-msg{margin-top:4px}";
+  var style = document.createElement("style");
+  style.textContent = css;
+  document.head.appendChild(style);
+
+  function wire(form, onJoined) {
+    form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      var msg = form.querySelector(".wl-msg"), btn = form.querySelector("button[type=submit]");
+      var email = (form.email.value || "").trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) { msg.className = "wl-msg err"; msg.textContent = "Enter a valid email."; return; }
+      btn.disabled = true; msg.className = "wl-msg"; msg.textContent = "";
+      try {
+        var r = await fetch(RPC, {
+          method: "POST",
+          headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ p_email: email, p_role: form.role ? form.role.value : null, p_market: form.market ? form.market.value : null, p_source: source }),
+        });
+        if (!r.ok) throw new Error(String(r.status));
+        store.set(SEEN, "joined");
+        form.classList.add("wl-done");
+        msg.className = "wl-msg ok";
+        msg.textContent = "You're on the list. We'll email you the moment your spot is ready.";
+        try { if (window.fbq) window.fbq("track", "Lead"); } catch (e) {}
+        if (onJoined) onJoined();
+      } catch (e) {
+        btn.disabled = false; msg.className = "wl-msg err"; msg.textContent = "Couldn't add you just now. Please try again.";
+      }
+    });
+  }
+  document.querySelectorAll(".wl-form").forEach(function (f) { wire(f); });
+
+  // One-time popup on the first visit.
+  if (store.get(SEEN) || /[?&]nopopup\b/.test(location.search)) return;
+  setTimeout(function () {
+    if (store.get(SEEN)) return;
+    var wrap = document.createElement("div");
+    wrap.className = "wlm";
+    wrap.setAttribute("role", "dialog");
+    wrap.setAttribute("aria-modal", "true");
+    wrap.setAttribute("aria-labelledby", "wlm-title");
+    wrap.innerHTML = ''
+      + '<div class="wlm-card">'
+      + '<button class="wlm-x" type="button" aria-label="Close">&times;</button>'
+      + '<img src="/logo-512.png" alt="" />'
+      + '<div class="wlm-brand">Acq. <b>Desk</b><span class="wlm-ai">AI</span></div>'
+      + '<h2 id="wlm-title">Get early access</h2>'
+      + '<p class="sub">Acq. Desk AI is launching soon. Join the waitlist and get your deal with just an address before everyone else.</p>'
+      + '<form class="wl-form" novalidate>'
+      + '<input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />'
+      + '<select name="role" aria-label="I\'m a"><option value="">I\'m a…</option><option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option></select>'
+      + '<button type="submit">Join the waitlist</button>'
+      + '<p class="wl-msg" role="status" aria-live="polite"></p>'
+      + '</form>'
+      + '<p class="fine">No spam. Unsubscribe anytime. <a href="/privacy">Privacy</a></p>'
+      + '</div>';
+    document.body.appendChild(wrap);
+    store.set(SEEN, "shown");
+    var last = document.activeElement;
+    function close() {
+      wrap.classList.remove("open");
+      document.removeEventListener("keydown", onKey);
+      setTimeout(function () { wrap.remove(); if (last && last.focus) last.focus(); }, 250);
+    }
+    function onKey(e) { if (e.key === "Escape") close(); }
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) close(); });
+    wrap.querySelector(".wlm-x").addEventListener("click", close);
+    document.addEventListener("keydown", onKey);
+    wire(wrap.querySelector("form"), function () { setTimeout(close, 2200); });
+    requestAnimationFrame(function () { wrap.classList.add("open"); wrap.querySelector("input").focus({ preventScroll: true }); });
+  }, 1500);
+})();
