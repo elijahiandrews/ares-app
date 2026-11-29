@@ -62,7 +62,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 </head>
 <body>
 <nav><div class="wrap">
-  <a class="brand" href="/?home" aria-label="Acq.Desk AI home"><img src="/logo-512.png" alt="" /><span>Acq<b>.Desk</b><i class="ai">AI</i></span></a>
+  <a class="brand" href="/?home" aria-label="Acq.Desk AI home"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b><i class="ai">AI</i></span></a>
   <div class="navlinks"><a class="t" href="/blog">Blog</a><a class="t" href="/press">Press</a><a class="pill" href="/app">Open Acq.Desk AI</a></div>
 </div></nav>
 {body}

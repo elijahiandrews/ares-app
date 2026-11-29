@@ -14,8 +14,8 @@ export default function Wordmark({ size = 32, align = "flex-start" }: { size?: n
       <View style={{ flexDirection: "row", alignItems: "center", gap: Math.max(6, size * 0.28) }}>
         <Image source={LOGO} style={{ width: mark, height: mark }} accessibilityIgnoresInvertColors />
         <Text style={{ fontSize: size, fontWeight: "800", letterSpacing: size * 0.01 }}>
-          <Text style={{ color: C.ink }}>Acq</Text>
-          <Text style={{ color: C.gold }}>.Desk</Text>
+          <Text style={{ color: C.ink }}>Acq.</Text>
+          <Text style={{ color: C.gold }}>Desk</Text>
         </Text>
         <View style={{ backgroundColor: C.tint, borderRadius: size * 0.18, paddingHorizontal: size * 0.2, paddingVertical: size * 0.04, marginLeft: -size * 0.12 }}>
           <Text style={{ color: C.gold, fontSize: size * 0.55, fontWeight: "800", letterSpacing: size * 0.01 }}>AI</Text>
