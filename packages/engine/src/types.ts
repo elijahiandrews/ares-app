@@ -31,10 +31,20 @@ export interface Subject {
 /** What the user told us at onboarding that changes the math. */
 export interface BuyBox {
   strategy: "wholesale" | "flip" | "rental";
-  buyerPercentOfArv: number; // e.g. 0.70
-  minFee: number; // dollars the user wants to make
+  /** Investor (default): MAO = ARV x % - repairs - profit target. Homebuyer: fair as-is value, capped at the budget. */
+  mode?: "investor" | "homebuyer";
+  buyerPercentOfArv: number; // e.g. 0.70 (the MAO %)
+  /** Investor mode: the profit the user wants per deal (stored as profiles.min_fee). */
+  minFee: number;
+  /** Lowest and highest price the user will pay (a second filter on the max offer). */
   priceMin?: number;
   priceMax?: number;
+  /** Homebuyer mode: the most they can spend. */
+  maxBudget?: number;
+  sqftMin?: number;
+  sqftMax?: number;
+  /** Only houses built this year or later. */
+  yearBuiltMin?: number;
   /** Local repair cost, $ per sq ft, for the chosen rehab level. Default 40. */
   rehabPerSqft?: number;
   rehabLevel?: "light" | "medium" | "heavy";

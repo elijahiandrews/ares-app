@@ -21,6 +21,7 @@ import Deals from "./src/screens/Deals";
 import DealScreen from "./src/screens/DealScreen";
 import Network from "./src/screens/Network";
 import Me from "./src/screens/Me";
+import BuyBox from "./src/screens/BuyBox";
 import Composer, { type ComposeRequest } from "./src/screens/Composer";
 import PhoneInbox from "./src/screens/PhoneInbox";
 import DealPage from "./src/screens/DealPage";
@@ -34,6 +35,7 @@ const WEB_TABS: TabDef[] = [
   { key: "search", label: "Analyze", icon: "search" },
   { key: "home", label: "Command center", icon: "grid" },
   { key: "leads", label: "Leads", icon: "radio" },
+  { key: "buybox", label: "Buy box", icon: "crosshair" },
   { key: "deals", label: "Deals", icon: "layers" },
   { key: "messages", label: "Messages", icon: "message-square" },
   { key: "buyers", label: "Buyers", icon: "users" },
@@ -217,6 +219,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   else if (route.tab === "deals") screen = <Deals />;
   else if (route.tab === "buyers") screen = <Network />;
   else if (route.tab === "messages") screen = <Messages />;
+  else if (route.tab === "buybox") screen = <BuyBox />;
   else screen = <Me />;
 
   const content = (

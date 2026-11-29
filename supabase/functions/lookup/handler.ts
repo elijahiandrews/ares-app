@@ -1,6 +1,6 @@
 // Source for the `lookup` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
-import { answer, type BuyBox, type NetworkBuyer } from "../../../packages/engine/src/index";
+import { answer, boxFromProfile, type BuyBox, type BuyBoxProfile, type NetworkBuyer } from "../../../packages/engine/src/index";
 import { fetchDetroitSales, findDetroitParcel, normalizeAddress, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { userIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
@@ -34,32 +34,14 @@ async function callerBox(req: Request, level: Level): Promise<{ userId: string |
     if (!userId) return fallback;
     const h = { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5000) };
     const [r, n] = await Promise.all([
-      fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,buyer_percent_of_arv,min_fee,price_min,price_max,rehab_light,rehab_medium,rehab_heavy`, h),
+      fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy`, h),
       fetch(`${url}/rest/v1/buyer_contacts?select=id,name,phone,email,zips,max_price,do_not_contact`, h),
     ]);
-    const p = r.ok
-      ? ((await r.json()) as {
-          strategy: BuyBox["strategy"] | null; buyer_percent_of_arv: number; min_fee: number; price_min: number | null; price_max: number | null;
-          rehab_light: number; rehab_medium: number; rehab_heavy: number;
-        }[])[0]
-      : undefined;
+    const p = r.ok ? ((await r.json()) as (BuyBoxProfile & { strategy: string | null })[])[0] : undefined;
     const rows = n.ok ? ((await n.json()) as { id: string; name: string; phone: string | null; email: string | null; zips: string[] | null; max_price: number | null; do_not_contact: boolean }[]) : [];
     const network: NetworkBuyer[] = rows.map((b) => ({ id: b.id, name: b.name, phone: b.phone, email: b.email, zips: b.zips ?? [], maxPrice: b.max_price, doNotContact: b.do_not_contact }));
-    const rate = p ? Number(p[`rehab_${level}`]) || DEFAULT_RATES[level] : DEFAULT_RATES[level];
-    if (!p?.strategy) return { userId, box: { ...fallback.box, rehabPerSqft: rate }, network };
-    return {
-      userId,
-      network,
-      box: {
-        strategy: p.strategy,
-        buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
-        minFee: p.min_fee ?? 0,
-        priceMin: p.price_min ?? undefined,
-        priceMax: p.price_max ?? undefined,
-        rehabPerSqft: rate,
-        rehabLevel: level,
-      },
-    };
+    if (!p?.strategy) return { userId, box: fallback.box, network };
+    return { userId, network, box: boxFromProfile(p, level) };
   } catch {
     return fallback;
   }

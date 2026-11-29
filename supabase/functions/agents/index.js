@@ -54,8 +54,21 @@ function rehabMath(subject, perSqft = 40, level) {
   return `$${perSqft}/sq ft x ${subject.sqft.toLocaleString("en-US")} sq ft` + (level ? ` (${level} rehab, your local price)` : "") + (old ? ` + 15% for a pre-1950 house` : "") + ` = $${estimateRehab(subject, perSqft).toLocaleString("en-US")}`;
 }
 function maxOffer(lowArv, rehab, box) {
+  const $ = (n) => `$${n.toLocaleString("en-US")}`;
+  if (box.mode === "homebuyer") {
+    const fair = Math.max(0, roundDown(lowArv - rehab));
+    const capped = box.maxBudget != null && box.maxBudget > 0 && box.maxBudget < fair;
+    const max2 = capped ? roundDown(box.maxBudget) : fair;
+    return {
+      maxOffer: max2,
+      buyerMaxPrice: lowArv,
+      rehab,
+      fee: 0,
+      math: `fixed-up ${$(lowArv)} - repairs ${$(rehab)} = ${$(fair)}` + (capped ? `, capped at your ${$(max2)} budget` : "")
+    };
+  }
   const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
-  const fee = box.strategy === "wholesale" ? box.minFee : 0;
+  const fee = Math.max(0, box.minFee || 0);
   const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
   const pct = Math.round(box.buyerPercentOfArv * 100);
   return {
@@ -63,7 +76,7 @@ function maxOffer(lowArv, rehab, box) {
     buyerMaxPrice,
     rehab,
     fee,
-    math: `${pct}% of $${lowArv.toLocaleString("en-US")} = $${buyerMaxPrice.toLocaleString("en-US")} - rehab $${rehab.toLocaleString("en-US")}` + (fee ? ` - your fee $${fee.toLocaleString("en-US")}` : "") + ` = $${max.toLocaleString("en-US")}`
+    math: `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? ` - your profit ${$(fee)}` : "") + ` = ${$(max)}`
   };
 }
 
@@ -138,30 +151,42 @@ function matchNetwork(network, subject, price) {
   }));
 }
 
-// packages/engine/src/index.ts
-function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), networkBuyers = []) {
-  const withMiles = sales.map((s) => ({ ...s, miles: milesFrom(subject, s) }));
-  const classified = classifySales(withMiles);
-  const valuation = valueFromSales(subject, classified);
-  const perSqft = box.rehabPerSqft ?? 40;
-  const rehab = estimateRehab(subject, perSqft);
-  const offer = { ...maxOffer(valuation.lowArv, rehab, box), rehabMath: rehabMath(subject, perSqft, box.rehabLevel) };
-  const buyers = rankBuyers(subject, classified, offer.maxOffer || offer.buyerMaxPrice, today, 5);
-  const network = matchNetwork(networkBuyers, subject, offer.maxOffer + offer.fee);
-  return { subject, valuation, offer, buyers, network };
-}
-
 // packages/engine/src/agents.ts
 var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 var k = (n) => n >= 1e3 ? `$${Math.round(n / 1e3)}k` : money(n);
-function leadVerdict(a, box) {
-  const max = a.offer.maxOffer;
-  if (max <= 0) return { fits: false, why: "Repairs and fee eat the whole margin" };
-  if (a.valuation.renovatedComps.length < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
-  if (a.subject.sqft > 4e3) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
+function fitsBuyBox(n, box) {
+  const max = n.maxOffer;
+  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : "Repairs and your profit eat the whole margin" };
+  if (n.comps < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
+  if (n.sqft > 4e3) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
+  if (box.sqftMin != null && n.sqft < box.sqftMin) return { fits: false, why: `${n.sqft.toLocaleString("en-US")} sq ft is under your ${box.sqftMin.toLocaleString("en-US")} sq ft minimum` };
+  if (box.sqftMax != null && n.sqft > box.sqftMax) return { fits: false, why: `${n.sqft.toLocaleString("en-US")} sq ft is over your ${box.sqftMax.toLocaleString("en-US")} sq ft maximum` };
+  if (box.yearBuiltMin != null && n.yearBuilt && n.yearBuilt < box.yearBuiltMin) return { fits: false, why: `Built in ${n.yearBuilt}, before ${box.yearBuiltMin}` };
   if (box.priceMin != null && max < box.priceMin) return { fits: false, why: `Max offer ${money(max)} is under your ${money(box.priceMin)} minimum` };
   if (box.priceMax != null && max > box.priceMax) return { fits: false, why: `Max offer ${money(max)} is over your ${money(box.priceMax)} limit` };
   return { fits: true, why: `Max offer ${money(max)} fits your buy box` };
+}
+function leadVerdict(a, box) {
+  return fitsBuyBox({ maxOffer: a.offer.maxOffer, comps: a.valuation.renovatedComps.length, sqft: a.subject.sqft, yearBuilt: a.subject.yearBuilt }, box);
+}
+var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
+function boxFromProfile(p, level = "medium") {
+  const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
+  const strategy = p.strategy === "wholesale" || p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
+  return {
+    strategy,
+    mode: p.mode === "homebuyer" ? "homebuyer" : "investor",
+    buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
+    minFee: p.min_fee ?? 1e4,
+    priceMin: opt(p.price_min),
+    priceMax: opt(p.price_max),
+    maxBudget: opt(p.max_budget),
+    sqftMin: opt(p.sqft_min),
+    sqftMax: opt(p.sqft_max),
+    yearBuiltMin: opt(p.year_built_min),
+    rehabPerSqft: rates[level],
+    rehabLevel: level
+  };
 }
 function pricedLine(address, a) {
   const n = a.valuation.renovatedComps.length;
@@ -213,6 +238,19 @@ function morningBrief(counts, newLeads, fits, dueToday, drafts) {
   if (drafts) parts.push(`${drafts} draft${drafts === 1 ? "" : "s"} waiting for your OK`);
   if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);
   return parts.length ? `Morning brief: ${parts.join(", ")}.` : "Morning brief: a quiet night. Your agents are watching your markets.";
+}
+
+// packages/engine/src/index.ts
+function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), networkBuyers = []) {
+  const withMiles = sales.map((s) => ({ ...s, miles: milesFrom(subject, s) }));
+  const classified = classifySales(withMiles);
+  const valuation = valueFromSales(subject, classified);
+  const perSqft = box.rehabPerSqft ?? 40;
+  const rehab = estimateRehab(subject, perSqft);
+  const offer = { ...maxOffer(valuation.lowArv, rehab, box), rehabMath: rehabMath(subject, perSqft, box.rehabLevel) };
+  const buyers = rankBuyers(subject, classified, offer.maxOffer || offer.buyerMaxPrice, today, 5);
+  const network = matchNetwork(networkBuyers, subject, offer.maxOffer + offer.fee);
+  return { subject, valuation, offer, buyers, network };
 }
 
 // packages/engine/src/sources/detroit.ts
@@ -737,18 +775,7 @@ var DEALS_PER_RUN = 2;
 var site2 = () => env2("SITE_URL") || "https://acqdesk.app";
 var ACTIVE = "(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
 var money3 = (n) => "$" + Math.round(n).toLocaleString("en-US");
-function boxFor(p, level = "medium") {
-  const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
-  return {
-    strategy: p.strategy ?? "wholesale",
-    buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
-    minFee: p.min_fee ?? 1e4,
-    priceMin: p.price_min ?? void 0,
-    priceMax: p.price_max ?? void 0,
-    rehabPerSqft: rates[level],
-    rehabLevel: level
-  };
-}
+var boxFor = (p, level = "medium") => boxFromProfile(p, level);
 var toNetwork = (cs) => cs.map((c) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, zips: c.zips ?? [], maxPrice: c.max_price, doNotContact: c.do_not_contact }));
 async function log(userId, agent, kind, body, ref = {}) {
   await insert("deal_events", { user_id: userId, agent, kind, body, deal_id: ref.deal_id ?? null, lead_id: ref.lead_id ?? null }, { returning: false });
@@ -912,6 +939,41 @@ async function runUser(p, deadline) {
       while (queue.length && left() > 35e3 && misses < 4) await priceLead(queue.shift());
     })
   );
+  if (left() > 3e4) {
+    const fitting = await select(
+      `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,owner_mailing&order=score.desc&limit=20`
+    );
+    for (const l of fitting) {
+      if (left() < 25e3) break;
+      const existing = await select(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
+      let dealId = existing[0]?.id ?? null;
+      if (!dealId) {
+        const [d] = await insert("deals", {
+          user_id: p.id,
+          address: l.address,
+          zip: l.zip,
+          lat: l.lat,
+          lng: l.lng,
+          sqft: l.sqft,
+          arv_low: l.arv_low,
+          arv_high: l.arv_high,
+          rehab: l.rehab,
+          rehab_level: "medium",
+          max_offer: l.max_offer,
+          buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee),
+          stage: "lead",
+          next_step: `Reach the owner: offer up to ${money3(l.max_offer ?? 0)}`
+        });
+        dealId = d?.id ?? null;
+        if (dealId) {
+          added++;
+          await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: it fits your new buy box, offer up to ${money3(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
+        }
+      }
+      await update("leads", `id=${eq(l.id)}`, { status: "deal" });
+      await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money3(l.max_offer ?? 0)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
+    }
+  }
   s.priced = priced;
   s.fits = fits;
   s.added = added;
@@ -1045,7 +1107,7 @@ async function runUser(p, deadline) {
   }
   return s;
 }
-var PROFILE_COLS = "id,markets,strategy,buyer_percent_of_arv,min_fee,price_min,price_max,rehab_light,rehab_medium,rehab_heavy,scout_ran_at,brief_on";
+var PROFILE_COLS = "id,markets,strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy,scout_ran_at,brief_on";
 async function runOne(p, deadline) {
   const [run] = await insert("agent_runs", { user_id: p.id });
   try {

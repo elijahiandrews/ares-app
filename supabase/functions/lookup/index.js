@@ -54,8 +54,21 @@ function rehabMath(subject, perSqft = 40, level) {
   return `$${perSqft}/sq ft x ${subject.sqft.toLocaleString("en-US")} sq ft` + (level ? ` (${level} rehab, your local price)` : "") + (old ? ` + 15% for a pre-1950 house` : "") + ` = $${estimateRehab(subject, perSqft).toLocaleString("en-US")}`;
 }
 function maxOffer(lowArv, rehab, box) {
+  const $ = (n) => `$${n.toLocaleString("en-US")}`;
+  if (box.mode === "homebuyer") {
+    const fair = Math.max(0, roundDown(lowArv - rehab));
+    const capped = box.maxBudget != null && box.maxBudget > 0 && box.maxBudget < fair;
+    const max2 = capped ? roundDown(box.maxBudget) : fair;
+    return {
+      maxOffer: max2,
+      buyerMaxPrice: lowArv,
+      rehab,
+      fee: 0,
+      math: `fixed-up ${$(lowArv)} - repairs ${$(rehab)} = ${$(fair)}` + (capped ? `, capped at your ${$(max2)} budget` : "")
+    };
+  }
   const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
-  const fee = box.strategy === "wholesale" ? box.minFee : 0;
+  const fee = Math.max(0, box.minFee || 0);
   const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
   const pct = Math.round(box.buyerPercentOfArv * 100);
   return {
@@ -63,7 +76,7 @@ function maxOffer(lowArv, rehab, box) {
     buyerMaxPrice,
     rehab,
     fee,
-    math: `${pct}% of $${lowArv.toLocaleString("en-US")} = $${buyerMaxPrice.toLocaleString("en-US")} - rehab $${rehab.toLocaleString("en-US")}` + (fee ? ` - your fee $${fee.toLocaleString("en-US")}` : "") + ` = $${max.toLocaleString("en-US")}`
+    math: `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? ` - your profit ${$(fee)}` : "") + ` = ${$(max)}`
   };
 }
 
@@ -136,6 +149,27 @@ function matchNetwork(network, subject, price) {
       b.maxPrice != null ? `up to $${b.maxPrice.toLocaleString("en-US")}` : null
     ].filter(Boolean).join(", ")
   }));
+}
+
+// packages/engine/src/agents.ts
+var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
+function boxFromProfile(p, level = "medium") {
+  const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
+  const strategy = p.strategy === "wholesale" || p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
+  return {
+    strategy,
+    mode: p.mode === "homebuyer" ? "homebuyer" : "investor",
+    buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
+    minFee: p.min_fee ?? 1e4,
+    priceMin: opt(p.price_min),
+    priceMax: opt(p.price_max),
+    maxBudget: opt(p.max_budget),
+    sqftMin: opt(p.sqft_min),
+    sqftMax: opt(p.sqft_max),
+    yearBuiltMin: opt(p.year_built_min),
+    rehabPerSqft: rates[level],
+    rehabLevel: level
+  };
 }
 
 // packages/engine/src/index.ts
@@ -412,27 +446,14 @@ async function callerBox(req, level) {
     if (!userId) return fallback;
     const h = { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5e3) };
     const [r, n] = await Promise.all([
-      fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,buyer_percent_of_arv,min_fee,price_min,price_max,rehab_light,rehab_medium,rehab_heavy`, h),
+      fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy`, h),
       fetch(`${url}/rest/v1/buyer_contacts?select=id,name,phone,email,zips,max_price,do_not_contact`, h)
     ]);
     const p = r.ok ? (await r.json())[0] : void 0;
     const rows = n.ok ? await n.json() : [];
     const network = rows.map((b) => ({ id: b.id, name: b.name, phone: b.phone, email: b.email, zips: b.zips ?? [], maxPrice: b.max_price, doNotContact: b.do_not_contact }));
-    const rate = p ? Number(p[`rehab_${level}`]) || DEFAULT_RATES[level] : DEFAULT_RATES[level];
-    if (!p?.strategy) return { userId, box: { ...fallback.box, rehabPerSqft: rate }, network };
-    return {
-      userId,
-      network,
-      box: {
-        strategy: p.strategy,
-        buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
-        minFee: p.min_fee ?? 0,
-        priceMin: p.price_min ?? void 0,
-        priceMax: p.price_max ?? void 0,
-        rehabPerSqft: rate,
-        rehabLevel: level
-      }
-    };
+    if (!p?.strategy) return { userId, box: fallback.box, network };
+    return { userId, network, box: boxFromProfile(p, level) };
   } catch {
     return fallback;
   }

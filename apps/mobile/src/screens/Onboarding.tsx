@@ -199,15 +199,11 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
             <TextInput style={[ui.input, { flex: 1 }]} value={a.priceMin} onChangeText={(v) => set({ priceMin: v })} placeholder="Lowest price" placeholderTextColor={C.muted} keyboardType="number-pad" accessibilityLabel="Lowest price" />
             <TextInput style={[ui.input, { flex: 1 }]} value={a.priceMax} onChangeText={(v) => set({ priceMax: v })} placeholder="Highest price" placeholderTextColor={C.muted} keyboardType="number-pad" accessibilityLabel="Highest price" />
           </View>
-          {a.strategy === "wholesale" && (
-            <>
-              <Text style={ui.label}>THE FEE YOU WANT PER DEAL ($)</Text>
-              <TextInput style={ui.input} value={a.minFee} onChangeText={(v) => set({ minFee: v })} keyboardType="number-pad" accessibilityLabel="Minimum fee" />
-            </>
-          )}
-          <Text style={ui.label}>CASH BUYERS PAY UP TO THIS % OF THE FIXED-UP VALUE</Text>
+          <Text style={ui.label}>THE PROFIT YOU WANT PER DEAL ($)</Text>
+          <TextInput style={ui.input} value={a.minFee} onChangeText={(v) => set({ minFee: v })} keyboardType="number-pad" accessibilityLabel="Profit per deal" />
+          <Text style={ui.label}>YOUR MAX OFFER IS THIS % OF THE FIXED-UP VALUE (MINUS REPAIRS AND PROFIT)</Text>
           <TextInput style={ui.input} value={a.buyerPct} onChangeText={(v) => set({ buyerPct: v })} keyboardType="number-pad" accessibilityLabel="Buyer percent of after-repair value" />
-          <Text style={ui.note}>70% is the common rule. Acq. Desk AI uses it to work out your max offer.</Text>
+          <Text style={ui.note}>70% is the common rule. You can fine-tune all of this later on the Buy box screen.</Text>
         </>
       )}
 

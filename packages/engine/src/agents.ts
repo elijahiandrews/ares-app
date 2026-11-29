@@ -7,15 +7,70 @@ const k = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}k` : money(n));
 
 export type AgentName = "scout" | "pricer" | "offer" | "matchmaker" | "envoy" | "logger" | "auditor" | "closer";
 
-/** Does a priced lead fit the user's buy box? */
-export function leadVerdict(a: DealAnswer, box: BuyBox): { fits: boolean; why: string } {
-  const max = a.offer.maxOffer;
-  if (max <= 0) return { fits: false, why: "Repairs and fee eat the whole margin" };
-  if (a.valuation.renovatedComps.length < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
-  if (a.subject.sqft > 4000) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
+/** The numbers a buy-box check needs (from a fresh valuation, or saved on a lead). */
+export interface LeadNumbers {
+  maxOffer: number;
+  comps: number;
+  sqft: number;
+  yearBuilt?: number | null;
+}
+
+/** Does a house fit the user's buy box? */
+export function fitsBuyBox(n: LeadNumbers, box: BuyBox): { fits: boolean; why: string } {
+  const max = n.maxOffer;
+  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : "Repairs and your profit eat the whole margin" };
+  if (n.comps < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
+  if (n.sqft > 4000) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
+  if (box.sqftMin != null && n.sqft < box.sqftMin) return { fits: false, why: `${n.sqft.toLocaleString("en-US")} sq ft is under your ${box.sqftMin.toLocaleString("en-US")} sq ft minimum` };
+  if (box.sqftMax != null && n.sqft > box.sqftMax) return { fits: false, why: `${n.sqft.toLocaleString("en-US")} sq ft is over your ${box.sqftMax.toLocaleString("en-US")} sq ft maximum` };
+  if (box.yearBuiltMin != null && n.yearBuilt && n.yearBuilt < box.yearBuiltMin) return { fits: false, why: `Built in ${n.yearBuilt}, before ${box.yearBuiltMin}` };
   if (box.priceMin != null && max < box.priceMin) return { fits: false, why: `Max offer ${money(max)} is under your ${money(box.priceMin)} minimum` };
   if (box.priceMax != null && max > box.priceMax) return { fits: false, why: `Max offer ${money(max)} is over your ${money(box.priceMax)} limit` };
   return { fits: true, why: `Max offer ${money(max)} fits your buy box` };
+}
+
+/** Does a priced lead fit the user's buy box? */
+export function leadVerdict(a: DealAnswer, box: BuyBox): { fits: boolean; why: string } {
+  return fitsBuyBox({ maxOffer: a.offer.maxOffer, comps: a.valuation.renovatedComps.length, sqft: a.subject.sqft, yearBuilt: a.subject.yearBuilt }, box);
+}
+
+/** The buy-box settings saved on a profile (snake_case columns). */
+export interface BuyBoxProfile {
+  strategy?: string | null;
+  mode?: string | null;
+  buyer_percent_of_arv?: number | string | null;
+  min_fee?: number | null;
+  price_min?: number | null;
+  price_max?: number | null;
+  max_budget?: number | null;
+  sqft_min?: number | null;
+  sqft_max?: number | null;
+  year_built_min?: number | null;
+  rehab_light?: number | null;
+  rehab_medium?: number | null;
+  rehab_heavy?: number | null;
+}
+
+const opt = (v: number | null | undefined) => (v == null || !(Number(v) > 0) ? undefined : Number(v));
+
+/** One buy box from a profile: the agents, the search and the Buy box screen all use this. */
+export function boxFromProfile(p: BuyBoxProfile, level: "light" | "medium" | "heavy" = "medium"): BuyBox {
+  const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
+  const strategy = p.strategy === "wholesale" || p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
+  return {
+    strategy,
+    mode: p.mode === "homebuyer" ? "homebuyer" : "investor",
+    buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
+    minFee: p.min_fee ?? 10000,
+    priceMin: opt(p.price_min),
+    priceMax: opt(p.price_max),
+    maxBudget: opt(p.max_budget),
+    sqftMin: opt(p.sqft_min),
+    sqftMax: opt(p.sqft_max),
+    yearBuiltMin: opt(p.year_built_min),
+    rehabPerSqft: rates[level],
+    rehabLevel: level,
+  };
 }
 
 /** One line for the activity feed when Analyst values a lead. */

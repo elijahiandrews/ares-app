@@ -10,16 +10,13 @@ const num = (s: string) => {
   return d ? Number(d) : null;
 };
 
-/** Your buy box, local repair prices and markets. Every number in the app uses these. */
+/** Local repair prices, phone link and account. The buy box has its own screen (BuyBox). */
 export default function Me() {
   const nav = useNav();
   const p = nav.profile;
   const [f, setF] = useState({
     fullName: p.full_name ?? "",
     phone: p.phone ?? "",
-    markets: (p.markets ?? []).join(", "),
-    buyerPct: String(Math.round(Number(p.buyer_percent_of_arv) * 100)),
-    fee: String(p.min_fee ?? 10000),
     light: String(p.rehab_light ?? 25),
     medium: String(p.rehab_medium ?? 40),
     heavy: String(p.rehab_heavy ?? 60),
@@ -35,13 +32,9 @@ export default function Me() {
   async function save() {
     setBusy(true);
     setMsg(null);
-    const pct = num(f.buyerPct);
     const patch = {
       full_name: f.fullName.trim() || null,
       phone: f.phone.replace(/[^\d+]/g, "") || null,
-      markets: f.markets.split(/[,\s]+/).filter((z) => /^\d{5}$/.test(z)),
-      buyer_percent_of_arv: pct && pct > 1 && pct <= 100 ? pct / 100 : p.buyer_percent_of_arv,
-      min_fee: num(f.fee) ?? p.min_fee,
       rehab_light: num(f.light) ?? p.rehab_light,
       rehab_medium: num(f.medium) ?? p.rehab_medium,
       rehab_heavy: num(f.heavy) ?? p.rehab_heavy,
@@ -70,14 +63,15 @@ export default function Me() {
       )}
       <Text style={ui.h1}>Settings</Text>
 
-      <View style={ui.card}>
-        <Text style={ui.label}>YOUR BUY BOX</Text>
-        <View style={ui.row}>
-          {field("Buyers pay (% of fixed-up value)", "buyerPct", { kb: "number-pad" })}
-          {field("Your fee ($)", "fee", { kb: "number-pad" })}
+      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "buybox" })} accessibilityRole="button">
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>YOUR BUY BOX</Text>
+          <Text style={ui.body}>
+            {p.mode === "homebuyer" ? "First-time homebuyer" : "Investor"} · {(p.markets ?? []).join(", ") || "no ZIPs yet"}
+          </Text>
+          <Text style={[ui.note, { color: C.gold }]}>Edit what your agents look for →</Text>
         </View>
-        {field("Your ZIPs (Scout and buyer matching)", "markets", { hint: "48202, 48206" })}
-      </View>
+      </Pressable>
 
       <View style={ui.card}>
         <Text style={ui.label}>YOUR LOCAL REPAIR PRICES ($ PER SQ FT)</Text>

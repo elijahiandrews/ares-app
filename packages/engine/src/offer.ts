@@ -23,12 +23,26 @@ export function rehabMath(subject: Subject, perSqft = 40, level?: string): strin
 }
 
 /**
- * Most the user should pay:
- * what a cash buyer pays (ARV x buyer %) minus rehab minus the user's fee.
+ * Most the user should pay.
+ * Investor: what the house is worth fixed up x the user's % (MAO %), minus repairs, minus the user's profit target.
+ * Homebuyer: the fair as-is value (fixed-up value minus repairs), never above the user's budget.
  */
 export function maxOffer(lowArv: number, rehab: number, box: BuyBox): Offer {
+  const $ = (n: number) => `$${n.toLocaleString("en-US")}`;
+  if (box.mode === "homebuyer") {
+    const fair = Math.max(0, roundDown(lowArv - rehab));
+    const capped = box.maxBudget != null && box.maxBudget > 0 && box.maxBudget < fair;
+    const max = capped ? roundDown(box.maxBudget!) : fair;
+    return {
+      maxOffer: max,
+      buyerMaxPrice: lowArv,
+      rehab,
+      fee: 0,
+      math: `fixed-up ${$(lowArv)} - repairs ${$(rehab)} = ${$(fair)}` + (capped ? `, capped at your ${$(max)} budget` : ""),
+    };
+  }
   const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
-  const fee = box.strategy === "wholesale" ? box.minFee : 0;
+  const fee = Math.max(0, box.minFee || 0);
   const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
   const pct = Math.round(box.buyerPercentOfArv * 100);
   return {
@@ -37,9 +51,9 @@ export function maxOffer(lowArv: number, rehab: number, box: BuyBox): Offer {
     rehab,
     fee,
     math:
-      `${pct}% of $${lowArv.toLocaleString("en-US")} = $${buyerMaxPrice.toLocaleString("en-US")}` +
-      ` - rehab $${rehab.toLocaleString("en-US")}` +
-      (fee ? ` - your fee $${fee.toLocaleString("en-US")}` : "") +
-      ` = $${max.toLocaleString("en-US")}`,
+      `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)}` +
+      ` - rehab ${$(rehab)}` +
+      (fee ? ` - your profit ${$(fee)}` : "") +
+      ` = ${$(max)}`,
   };
 }

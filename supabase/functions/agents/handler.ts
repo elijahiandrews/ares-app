@@ -3,7 +3,7 @@
 // have waited longest. A signed-in user can also call {"action":"run"} to run their own agents now.
 // Agents find, price, match, draft and remind. They never send, sign or spend: every text waits for the user.
 import { answer, matchNetwork, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
-import { buyerBlast, dealTasks, leadVerdict, morningBrief, networkTasks, pricedLine, type AgentName, type AgentTask } from "../../../packages/engine/src/agents";
+import { boxFromProfile, buyerBlast, dealTasks, leadVerdict, morningBrief, networkTasks, pricedLine, type AgentName, type AgentTask } from "../../../packages/engine/src/agents";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { userIdFrom } from "../_shared/auth";
@@ -34,6 +34,11 @@ interface Profile {
   min_fee: number | null;
   price_min: number | null;
   price_max: number | null;
+  mode: string | null;
+  max_budget: number | null;
+  sqft_min: number | null;
+  sqft_max: number | null;
+  year_built_min: number | null;
   rehab_light: number | null;
   rehab_medium: number | null;
   rehab_heavy: number | null;
@@ -51,18 +56,8 @@ interface Deal {
 const ACTIVE = "(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
 const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
 
-function boxFor(p: Profile, level: "light" | "medium" | "heavy" = "medium"): BuyBox {
-  const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
-  return {
-    strategy: p.strategy ?? "wholesale",
-    buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
-    minFee: p.min_fee ?? 10000,
-    priceMin: p.price_min ?? undefined,
-    priceMax: p.price_max ?? undefined,
-    rehabPerSqft: rates[level],
-    rehabLevel: level,
-  };
-}
+// one buy box for the agents, the search and the Buy box screen (packages/engine)
+const boxFor = (p: Profile, level: "light" | "medium" | "heavy" = "medium"): BuyBox => boxFromProfile(p, level);
 
 const toNetwork = (cs: Contact[]): NetworkBuyer[] => cs.map((c) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, zips: c.zips ?? [], maxPrice: c.max_price, doNotContact: c.do_not_contact }));
 
@@ -250,6 +245,32 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       while (queue.length && left() > 35_000 && misses < 4) await priceLead(queue.shift()!);
     }),
   );
+  // OFFER: leads that fit after a buy box change (re-checked from the Buy box screen) join the pipeline too
+  if (left() > 30_000) {
+    const fitting = await select<{ id: string; address: string; zip: string | null; lat: number | null; lng: number | null; sqft: number | null; arv_low: number | null; arv_high: number | null; rehab: number | null; max_offer: number | null; owner_mailing: string | null }>(
+      `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,owner_mailing&order=score.desc&limit=20`,
+    );
+    for (const l of fitting) {
+      if (left() < 25_000) break;
+      const existing = await select<{ id: string }>(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
+      let dealId = existing[0]?.id ?? null;
+      if (!dealId) {
+        const [d] = await insert<{ id: string }>("deals", {
+          user_id: p.id, address: l.address, zip: l.zip, lat: l.lat, lng: l.lng, sqft: l.sqft,
+          arv_low: l.arv_low, arv_high: l.arv_high, rehab: l.rehab, rehab_level: "medium", max_offer: l.max_offer,
+          buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee), stage: "lead",
+          next_step: `Reach the owner: offer up to ${money(l.max_offer ?? 0)}`,
+        });
+        dealId = d?.id ?? null;
+        if (dealId) {
+          added++;
+          await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: it fits your new buy box, offer up to ${money(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
+        }
+      }
+      await update("leads", `id=${eq(l.id)}`, { status: "deal" });
+      await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money(l.max_offer ?? 0)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
+    }
+  }
   s.priced = priced;
   s.fits = fits;
   s.added = added;
@@ -407,7 +428,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   return s;
 }
 
-const PROFILE_COLS = "id,markets,strategy,buyer_percent_of_arv,min_fee,price_min,price_max,rehab_light,rehab_medium,rehab_heavy,scout_ran_at,brief_on";
+const PROFILE_COLS = "id,markets,strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy,scout_ran_at,brief_on";
 
 async function runOne(p: Profile, deadline: number) {
   const [run] = await insert<{ id: number }>("agent_runs", { user_id: p.id });

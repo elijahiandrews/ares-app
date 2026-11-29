@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answer, classifySales, maxOffer, normalizeBuyer, rankBuyers, valueFromSales } from "../src";
+import { answer, boxFromProfile, classifySales, fitsBuyBox, maxOffer, normalizeBuyer, rankBuyers, valueFromSales } from "../src";
 import { classify, salesQueryUrl, toSales } from "../src/sources/detroit";
 import type { Sale, Subject } from "../src";
 
@@ -242,5 +242,37 @@ describe("agents", () => {
       "Morning brief: Scout found 14 new leads, Analyst valued 4 (2 fit your buy box), Matchmaker made 2 buyer matches, 1 draft waiting for your OK, 3 tasks due today.",
     );
     expect(morningBrief({}, 0, 0, 0, 0)).toContain("quiet night");
+  });
+});
+
+describe("buy box", () => {
+  it("investor MAO subtracts the profit target for every strategy", () => {
+    const o = maxOffer(200000, 50000, { strategy: "flip", buyerPercentOfArv: 0.7, minFee: 20000 });
+    expect(o.maxOffer).toBe(70000); // 140,000 - 50,000 - 20,000
+    expect(o.math).toContain("your profit $20,000");
+  });
+  it("homebuyer offer is the as-is value, capped at the budget", () => {
+    expect(maxOffer(200000, 50000, { strategy: "flip", mode: "homebuyer", buyerPercentOfArv: 0.7, minFee: 20000 }).maxOffer).toBe(150000);
+    const capped = maxOffer(200000, 50000, { strategy: "flip", mode: "homebuyer", buyerPercentOfArv: 0.7, minFee: 0, maxBudget: 120000 });
+    expect(capped.maxOffer).toBe(120000);
+    expect(capped.math).toContain("budget");
+  });
+  it("filters on size, age and price", () => {
+    const box = boxFromProfile({ strategy: "flip", price_min: 30000, price_max: 100000, sqft_min: 900, sqft_max: 2000, year_built_min: 1920 });
+    const n = { maxOffer: 60000, comps: 5, sqft: 1400, yearBuilt: 1950 };
+    expect(fitsBuyBox(n, box).fits).toBe(true);
+    expect(fitsBuyBox({ ...n, sqft: 800 }, box).why).toContain("minimum");
+    expect(fitsBuyBox({ ...n, sqft: 2400 }, box).why).toContain("maximum");
+    expect(fitsBuyBox({ ...n, yearBuilt: 1910 }, box).why).toContain("1910");
+    expect(fitsBuyBox({ ...n, maxOffer: 120000 }, box).fits).toBe(false);
+    expect(fitsBuyBox({ ...n, maxOffer: 20000 }, box).fits).toBe(false);
+    expect(fitsBuyBox({ ...n, yearBuilt: null }, box).fits).toBe(true); // unknown age doesn't block
+  });
+  it("reads a profile with sane defaults", () => {
+    const b = boxFromProfile({});
+    expect(b.mode).toBe("investor");
+    expect(b.buyerPercentOfArv).toBe(0.7);
+    expect(b.priceMax).toBeUndefined();
+    expect(boxFromProfile({ mode: "homebuyer", max_budget: 150000 }).maxBudget).toBe(150000);
   });
 });
