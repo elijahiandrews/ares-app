@@ -11,13 +11,13 @@ export default function Wordmark({ size = 32, align = "flex-start" }: { size?: n
   const mark = Math.round(size * 1.25);
   return (
     <View style={{ alignItems: align }} accessibilityRole="header" accessibilityLabel="Acq. Desk AI">
-      <View style={{ flexDirection: "row", alignItems: "center", gap: Math.max(6, size * 0.28) }}>
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "nowrap", gap: Math.max(6, size * 0.28) }}>
         <Image source={LOGO} style={{ width: mark, height: mark }} accessibilityIgnoresInvertColors />
-        <Text style={{ fontSize: size, fontWeight: "800", letterSpacing: size * 0.01 }}>
-          <Text style={{ color: C.ink }}>Acq. </Text>
+        <Text numberOfLines={1} style={{ fontSize: size, fontWeight: "800", letterSpacing: size * 0.01, flexShrink: 0 }}>
+          <Text style={{ color: C.ink }}>Acq.{"\u00A0"}</Text>
           <Text style={{ color: C.gold }}>Desk</Text>
         </Text>
-        <View style={{ backgroundColor: C.tint, borderRadius: size * 0.18, paddingHorizontal: size * 0.2, paddingVertical: size * 0.04, marginLeft: -size * 0.12 }}>
+        <View style={{ backgroundColor: C.tint, borderRadius: size * 0.18, paddingHorizontal: size * 0.2, paddingVertical: size * 0.04, marginLeft: -size * 0.12, flexShrink: 0 }}>
           <Text style={{ color: C.gold, fontSize: size * 0.55, fontWeight: "800", letterSpacing: size * 0.01 }}>AI</Text>
         </View>
       </View>
