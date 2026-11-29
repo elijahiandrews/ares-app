@@ -36,6 +36,18 @@ async function account(userId: string): Promise<Account | null> {
   return (await select<Account>(`dialpad_accounts?user_id=${eq(userId)}&select=*`))[0] ?? null;
 }
 
+/**
+ * How texts go out (Elijah's decision, Nov 29): "phone" = from the user's own phone (person-to-person, no carrier
+ * registration needed); "line" = from the user's Acq. Desk AI number (needs 10DLC). Set by app_config.texting_mode;
+ * missing means "phone". A connected Dialpad always texts from Dialpad (Dialpad handles its own registration).
+ */
+async function textingMode(l: Line | null): Promise<"phone" | "line"> {
+  if (l?.provider === "dialpad") return "line";
+  const row = (await select<{ value: string }>(`app_config?key=eq.texting_mode&select=value`).catch(() => []))[0];
+  return row?.value === "line" ? "line" : "phone";
+}
+const PHONE_MODE = "Texts go from your own phone right now. Use the Text button, and your phone sends it from your number.";
+
 /** Is the user's line ready to send and receive? Plain words for the Messages screen. */
 async function readiness(l: Line) {
   if (l.provider === "dialpad") return { canSend: true, note: null as string | null };
@@ -108,10 +120,12 @@ export async function handle(req: Request): Promise<Response> {
     // The Messages screen: the user's line, and whether carriers will take texts from it yet.
     if (action === "status") {
       const l = await line(userId);
-      if (!l) return json({ line: null });
+      const mode = await textingMode(l);
+      if (!l) return json({ line: null, mode });
+      if (mode === "phone") return json({ line: { provider: l.provider, from_number: l.from_number }, mode, canSend: false, note: null });
       const r = await readiness(l);
       const stuck = (await select<{ id: string }>(`sms_messages?user_id=${eq(userId)}&status=eq.failed&error_code=not.is.null&select=id&limit=50`)).length;
-      return json({ line: { provider: l.provider, from_number: l.from_number }, ...r, failedRecently: stuck });
+      return json({ line: { provider: l.provider, from_number: l.from_number }, mode, ...r, failedRecently: stuck });
     }
 
     // The user tapped "Get my number": Acq. Desk AI buys a local number for them (about $1/month).
@@ -183,6 +197,7 @@ export async function handle(req: Request): Promise<Response> {
 
     // One text, approved by the user tapping Send. A new number needs textOk: the user confirms the person agreed to texts.
     if (action === "send") {
+      if ((await textingMode(await line(userId))) === "phone") return json({ error: PHONE_MODE, mode: "phone" }, 409);
       const raw = String(b.body ?? "").trim();
       if (!raw) return json({ error: "Write a message first." }, 400);
       if (raw.length > MAX_TEXT) return json({ error: `That's too long for a text (${raw.length} of ${MAX_TEXT} characters).` }, 400);
@@ -240,6 +255,7 @@ export async function handle(req: Request): Promise<Response> {
 
     // Approve a blast: queue it to every opted-in buyer picked. Sending runs in the background.
     if (action === "approve") {
+      if ((await textingMode(await line(userId))) === "phone") return json({ error: PHONE_MODE, mode: "phone" }, 409);
       const campaign = (await select<{ id: string; body: string; deal_id: string | null; status: string }>(`sms_campaigns?id=${eq(String(b.campaignId ?? ""))}&user_id=${eq(userId)}&select=id,body,deal_id,status`))[0];
       if (!campaign) return json({ error: "Blast not found." }, 404);
       if (campaign.status !== "draft") return json({ error: "This blast was already sent." }, 400);

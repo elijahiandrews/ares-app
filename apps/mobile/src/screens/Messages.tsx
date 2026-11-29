@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { ago, getDealRow, listDeals, listNetwork, type DealRow, type NetworkContact } from "../data";
-import { buyerPitch } from "../compose";
+import { buyerPitch, outcomeVerb, type Outcome } from "../compose";
 import { nicePhone } from "../format";
 import {
   MessagesError,
@@ -16,6 +16,7 @@ import {
   disconnectDialpad,
   listCampaigns,
   listenForMessages,
+  markCampaignTexted,
   listMessages,
   listThreads,
   markRead,
@@ -37,12 +38,14 @@ import {
 export default function Messages() {
   const nav = useNav();
   const [status, setStatus] = useState<Line | null | undefined>(undefined);
+  const [mode, setMode] = useState<"phone" | "line">("phone");
   const [note, setNote] = useState<string | null>(null);
   const [tab, setTab] = useState<"inbox" | "blasts">("inbox");
 
   const loadStatus = useCallback(async () => {
     const s = await textingStatus();
     setStatus(s.line);
+    setMode(s.mode);
     setNote(s.canSend === false ? s.note ?? null : null);
   }, []);
   useEffect(() => {
@@ -56,8 +59,9 @@ export default function Messages() {
         <Text style={ui.agent}>ENVOY</Text>
       </View>
       {status === undefined && <ActivityIndicator color={C.gold} />}
-      {status === null && <GetNumber onDone={loadStatus} />}
-      {status && (
+      {status !== undefined && mode === "phone" && <PhoneTexting />}
+      {status === null && mode === "line" && <GetNumber onDone={loadStatus} />}
+      {status && mode === "line" && (
         <>
           <View style={[ui.between, { flexWrap: "wrap" }]}>
             <View style={ui.row}>
@@ -95,6 +99,55 @@ export default function Messages() {
             </Pressable>
           )}
         </>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Phone mode (the default): every text goes from the user's own phone and number, one tap each. That's a
+ * person-to-person text, so carriers need no business registration. Replies arrive on the phone, not here.
+ */
+function PhoneTexting() {
+  const nav = useNav();
+  const [tab, setTab] = useState<"new" | "blasts">("new");
+  const [done, setDone] = useState<string | null>(null);
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={[ui.card, { backgroundColor: C.tint, paddingVertical: 10, gap: 4 }]}>
+        <Text style={ui.body}>Texts go from your own phone, from your number. Envoy writes them, you check them, and one tap sends each one.</Text>
+        <Text style={ui.note}>
+          {Platform.OS === "web"
+            ? "On the computer, each text goes to your linked phone to send. Replies come to your phone."
+            : "Replies come to your phone's Messages app."}
+        </Text>
+      </View>
+      <View style={ui.row}>
+        {(
+          [
+            ["new", "New text"],
+            ["blasts", "Text blasts"],
+          ] as const
+        ).map(([k, label]) => (
+          <Pressable key={k} style={[ui.chip, tab === k && ui.chipOn]} onPress={() => (setTab(k), setDone(null))} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+            <Text style={ui.chipText}>{label.toUpperCase()}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {done && <Text style={[ui.note, { color: C.green }]}>{done}</Text>}
+      {tab === "new" ? (
+        <NewText
+          key={done ?? "new"}
+          onClose={() => setDone(null)}
+          onSent={() => null}
+          viaPhone={async (to, name, body) => {
+            const o = await nav.compose({ channel: "text", toName: name ?? nicePhone(to), toAddress: to, body });
+            if (o.ok) setDone(`Done: ${outcomeVerb(o, "text")} ${name ?? nicePhone(to)}.`);
+            return o;
+          }}
+        />
+      ) : (
+        <Blasts viaPhone />
       )}
     </View>
   );
@@ -269,7 +322,16 @@ function statusLine(m: Msg) {
 }
 
 /** Start a conversation: an opted-in buyer, or any number the user confirms agreed to texts. */
-function NewText({ onClose, onSent }: { onClose: () => void; onSent: (threadId: string) => void }) {
+function NewText({
+  onClose,
+  onSent,
+  viaPhone,
+}: {
+  onClose: () => void;
+  onSent: (threadId: string) => void;
+  /** phone mode: hand the text to the user's phone instead of sending it from the in-app number */
+  viaPhone?: (to: string, name: string | null, body: string) => Promise<Outcome>;
+}) {
   const [buyers, setBuyers] = useState<NetworkContact[]>([]);
   const [contact, setContact] = useState<NetworkContact | null>(null);
   const [phone, setPhone] = useState("");
@@ -291,6 +353,11 @@ function NewText({ onClose, onSent }: { onClose: () => void; onSent: (threadId: 
     setBusy(true);
     setErr(null);
     try {
+      if (viaPhone) {
+        const o = await viaPhone(contact ? contact.phone! : phone, contact ? contact.name : name.trim() || null, body);
+        if (!o.ok && o.status !== "cancelled") setErr(o.note ?? "Couldn't open your phone's messages.");
+        return;
+      }
       const r = await sendText(contact ? { phone: contact.phone!, name: contact.name, contactId: contact.id, body } : { phone, name: name.trim() || null, body, textOk: ok });
       if (!r.ok && r.error) setErr(r.error);
       onSent(r.threadId);
@@ -332,7 +399,7 @@ function NewText({ onClose, onSent }: { onClose: () => void; onSent: (threadId: 
         </>
       )}
       <TextInput style={[ui.input, { minHeight: 110, textAlignVertical: "top" }]} multiline value={body} onChangeText={setBody} placeholder="Your message" placeholderTextColor={C.muted} accessibilityLabel="Message" />
-      <Text style={ui.note}>"Reply STOP to opt out." is added to your first text automatically. {body.length} characters.</Text>
+      <Text style={ui.note}>{viaPhone ? `Goes from your phone. ${body.length} characters.` : `"Reply STOP to opt out." is added to your first text automatically. ${body.length} characters.`}</Text>
       {needsOk && <TextOkBox on={ok} onChange={setOk} />}
       {err && <Text style={ui.error}>{err}</Text>}
       <Pressable style={[ui.button, (!ready || busy) && { opacity: 0.6 }]} onPress={go} disabled={!ready || busy} accessibilityRole="button">
@@ -501,7 +568,7 @@ function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () =>
   );
 }
 
-function Blasts() {
+function Blasts({ viaPhone = false }: { viaPhone?: boolean }) {
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
   const [editing, setEditing] = useState<Campaign | "new" | null>(null);
   const [tick, setTick] = useState(0);
@@ -510,14 +577,18 @@ function Blasts() {
   }, [tick]);
   useEffect(() => listenForMessages(() => setTick((t) => t + 1)), []);
 
-  if (editing) return <BlastEditor start={editing === "new" ? null : editing} onClose={() => (setEditing(null), setTick((t) => t + 1))} />;
+  if (editing) return <BlastEditor viaPhone={viaPhone} start={editing === "new" ? null : editing} onClose={() => (setEditing(null), setTick((t) => t + 1))} />;
   return (
     <View style={{ gap: 10 }}>
       <Pressable style={ui.button} onPress={() => setEditing("new")} accessibilityRole="button">
         <Text style={ui.buttonText}>NEW TEXT BLAST</Text>
       </Pressable>
       {campaigns === null && <ActivityIndicator color={C.gold} />}
-      {campaigns?.length === 0 && <Text style={ui.note}>No blasts yet. Pick a deal and Envoy writes the text; you choose which opted-in buyers get it and approve it.</Text>}
+      {campaigns?.length === 0 && (
+        <Text style={ui.note}>
+          No blasts yet. Pick a deal and Envoy writes the text; you choose which opted-in buyers get it{viaPhone ? ", then text them one by one from your phone." : " and approve it."}
+        </Text>
+      )}
       {campaigns?.map((c) => (
         <Pressable key={c.id} style={[ui.card, { gap: 4 }]} onPress={() => c.status === "draft" && setEditing(c)} accessibilityRole="button">
           <View style={ui.between}>
@@ -529,7 +600,8 @@ function Blasts() {
           </Text>
           {c.status !== "draft" && (
             <Text style={ui.note}>
-              {c.sent} of {c.recipients} sent{c.failed ? ` · ${c.failed} failed` : ""} · {c.replies} {c.replies === 1 ? "reply" : "replies"}
+              {c.sent} of {c.recipients} sent{c.failed ? ` · ${c.failed} failed` : ""}
+              {viaPhone ? " from your phone" : ` · ${c.replies} ${c.replies === 1 ? "reply" : "replies"}`}
             </Text>
           )}
         </Pressable>
@@ -538,7 +610,8 @@ function Blasts() {
   );
 }
 
-function BlastEditor({ start, onClose }: { start: Campaign | null; onClose: () => void }) {
+function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | null; onClose: () => void; viaPhone?: boolean }) {
+  const nav = useNav();
   const [name, setName] = useState(start?.name ?? "");
   const [body, setBody] = useState(start?.body ?? "");
   const [dealId, setDealId] = useState<string | null>(start?.deal_id ?? null);
@@ -548,6 +621,9 @@ function BlastEditor({ start, onClose }: { start: Campaign | null; onClose: () =
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // phone mode: the saved blast and who has been texted so far
+  const [run, setRun] = useState<Campaign | null>(null);
+  const [texted, setTexted] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     listDeals().then((d) => setDeals(d.filter((x) => x.stage !== "dead" && x.stage !== "closed"))).catch(() => null);
@@ -577,6 +653,26 @@ function BlastEditor({ start, onClose }: { start: Campaign | null; onClose: () =
       return null;
     }
     return saveCampaign({ id: start?.id, name: name.trim(), body: body.trim(), deal_id: dealId });
+  }
+
+  /** Phone mode: save the blast, then text each picked buyer from the phone, one tap each. */
+  async function startPhoneRun() {
+    setMsg(null);
+    try {
+      const c = await save();
+      if (c) setRun(c);
+    } catch (e) {
+      setMsg({ kind: "error", text: e instanceof Error ? e.message : "Couldn't save." });
+    }
+  }
+  async function textOne(b: NetworkContact) {
+    const text = /\bstop\b/i.test(body) ? body.trim() : `${body.trim()}\nReply STOP to opt out.`;
+    const o = await nav.compose({ channel: "text", toName: b.name, toAddress: b.phone!, body: text, agent: "envoy" });
+    if (o.ok) setTexted((t) => new Set(t).add(b.id));
+  }
+  async function finishPhoneRun() {
+    if (run && texted.size) await markCampaignTexted(run.id, texted.size).catch(() => null);
+    onClose();
   }
 
   async function approve() {
@@ -656,7 +752,50 @@ function BlastEditor({ start, onClose }: { start: Campaign | null; onClose: () =
       )}
 
       {msg && <Text style={msg.kind === "ok" ? [ui.note, { color: C.green }] : ui.error}>{msg.text}</Text>}
-      {confirm ? (
+      {viaPhone && run ? (
+        <View style={[ui.card, { borderColor: C.gold, gap: 8 }]}>
+          <Text style={ui.body}>
+            Tap each buyer to text them from your phone. {texted.size} of {picked.size} done.
+          </Text>
+          {eligible
+            .filter((b) => picked.has(b.id))
+            .map((b) => {
+              const isDone = texted.has(b.id);
+              return (
+                <View key={b.id} style={[ui.between, { paddingVertical: 4 }]}>
+                  <Text style={[ui.body, { flex: 1 }]}>
+                    {b.name} · {nicePhone(b.phone)}
+                  </Text>
+                  <Pressable style={[isDone ? ui.ghost : ui.button, { paddingHorizontal: 14 }]} onPress={() => textOne(b)} accessibilityRole="button">
+                    <Text style={isDone ? ui.ghostText : ui.buttonText}>{isDone ? "TEXTED" : "TEXT"}</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          <Pressable style={ui.ghost} onPress={finishPhoneRun} accessibilityRole="button">
+            <Text style={ui.ghostText}>{texted.size ? "DONE" : "CLOSE"}</Text>
+          </Pressable>
+        </View>
+      ) : viaPhone ? (
+        <View style={ui.row}>
+          <Pressable style={[ui.button, { flex: 2 }, (picked.size === 0 || !body.trim()) && { opacity: 0.6 }]} disabled={picked.size === 0 || !body.trim()} onPress={startPhoneRun} accessibilityRole="button">
+            <Text style={ui.buttonText}>TEXT THEM ONE BY ONE ({picked.size})</Text>
+          </Pressable>
+          <Pressable
+            style={[ui.ghost, { flex: 1 }]}
+            onPress={async () => {
+              try {
+                if (await save()) onClose();
+              } catch (e) {
+                setMsg({ kind: "error", text: e instanceof Error ? e.message : "Couldn't save." });
+              }
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={ui.ghostText}>SAVE DRAFT</Text>
+          </Pressable>
+        </View>
+      ) : confirm ? (
         <View style={[ui.card, { borderColor: C.gold, gap: 8 }]}>
           <Text style={ui.body}>
             Send this text to {picked.size} {picked.size === 1 ? "buyer" : "buyers"} from your texting number?
