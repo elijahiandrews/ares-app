@@ -40,7 +40,7 @@ const WEB_TABS: TabDef[] = [
 ];
 // phone: the handheld companion's tab bar, Analyze in the middle
 const PHONE_TABS: TabDef[] = [
-  { key: "home", label: "Today", icon: "sun" },
+  { key: "home", label: "Command", icon: "grid" },
   { key: "leads", label: "Leads", icon: "radio" },
   { key: "search", label: "Analyze", icon: "search" },
   { key: "deals", label: "Deals", icon: "layers" },
@@ -273,7 +273,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
           {inbox}
           {/* phone header: same on every tab, Settings always one tap away */}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
-            <Pressable onPress={() => setRoute({ tab: "home" })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Today">
+            <Pressable onPress={() => setRoute({ tab: "home" })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Command center">
               <Wordmark size={22} />
             </Pressable>
             <View style={{ flexDirection: "row", gap: 10 }}>

@@ -5,11 +5,25 @@ import { useNav } from "../../nav";
 import { C, ui } from "../../theme";
 import { completeFollowup, dueFollowups, expectedFee, listDeals, listNetwork, listParties, logEvent, money, stageLabel, type DealEvent, type DealRow } from "../../data";
 import { stageColor } from "../Deals";
+import { useAgentFeed } from "../useAgentFeed";
+import PhoneCommand from "./PhoneCommand";
 
 type Due = DealEvent & { deals: { address: string } | null };
 
-/** PHONE HOME: what to do right now. Follow-ups with one-tap call/text, and the next move on each deal. */
+/** PHONE HOME: the command center (live agents and system log), then what to do right now. */
 export default function Today() {
+  const { events, stats } = useAgentFeed();
+  return (
+    <View style={{ gap: 16 }}>
+      <Text style={ui.h1}>Command center</Text>
+      <PhoneCommand events={events} stats={stats} />
+      <TodayBody />
+    </View>
+  );
+}
+
+/** TODAY: follow-ups with one-tap call/text, and the next move on each deal. On the phone home and the web command center. */
+export function TodayBody({ showStats = true, heading = true }: { showStats?: boolean; heading?: boolean }) {
   const nav = useNav();
   const [deals, setDeals] = useState<DealRow[] | null>(null);
   const [due, setDue] = useState<Due[]>([]);
@@ -50,13 +64,15 @@ export default function Today() {
 
   return (
     <View style={{ gap: 16 }}>
-      <Text style={ui.h1}>Today</Text>
+      {heading && <Text style={[ui.h1, { fontSize: 22 }]}>Today</Text>}
 
-      <View style={[ui.row, { gap: 8 }]}>
-        <Stat label="ACTIVE" value={String(active.length)} />
-        <Stat label="DUE" value={String(due.length)} hot={due.length > 0} />
-        <Stat label="EXPECTED FEES" value={money(pipeline)} />
-      </View>
+      {showStats && (
+        <View style={[ui.row, { gap: 8 }]}>
+          <Stat label="ACTIVE" value={String(active.length)} />
+          <Stat label="DUE" value={String(due.length)} hot={due.length > 0} />
+          <Stat label="EXPECTED FEES" value={money(pipeline)} />
+        </View>
+      )}
 
       <View style={{ gap: 8 }}>
         <Text style={ui.label}>DUE TODAY</Text>
