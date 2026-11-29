@@ -4,10 +4,12 @@ import { env, eq, select } from "./db";
 const API = "https://api.telnyx.com/v2";
 
 export class TelnyxError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public code: string | null = null) {
     super(message);
   }
 }
+type ApiErrors = { errors?: { code?: string | number; title?: string; detail?: string }[] };
+const firstCode = (j: ApiErrors) => (j.errors?.[0]?.code != null ? String(j.errors[0].code) : null);
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const key = env("TELNYX_API_KEY");
@@ -20,14 +22,15 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   });
   const text = await r.text();
   if (!r.ok) {
-    let msg = text;
+    let msg = text, code: string | null = null;
     try {
-      const j = JSON.parse(text) as { errors?: { title?: string; detail?: string }[] };
+      const j = JSON.parse(text) as ApiErrors;
       msg = j.errors?.map((e) => e.detail || e.title).filter(Boolean).join("; ") || text;
+      code = firstCode(j);
     } catch {
       // keep raw
     }
-    throw new TelnyxError(r.status, msg.slice(0, 300));
+    throw new TelnyxError(r.status, msg.slice(0, 300), code);
   }
   return (text ? JSON.parse(text) : {}) as T;
 }
@@ -47,14 +50,15 @@ export async function messagingProfileId(): Promise<string | null> {
 /** One text from a user's AcqDesk number. */
 export async function sendTelnyx(from: string, to: string, text: string, idempotencyKey: string) {
   const key = env("TELNYX_API_KEY");
+  if (!key) throw new TelnyxError(401, "Texting isn't set up on the server yet.");
   const r = await fetch(`${API}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ from, to, text }),
     signal: AbortSignal.timeout(15000),
   });
-  const body = (await r.json().catch(() => ({}))) as { data?: { id?: string }; errors?: { detail?: string; title?: string }[] };
-  if (!r.ok) throw new TelnyxError(r.status, (body.errors ?? []).map((e) => e.detail || e.title).join("; ") || `HTTP ${r.status}`);
+  const body = (await r.json().catch(() => ({}))) as { data?: { id?: string } } & ApiErrors;
+  if (!r.ok) throw new TelnyxError(r.status, (body.errors ?? []).map((e) => e.detail || e.title).join("; ") || `HTTP ${r.status}`, firstCode(body));
   return { id: body.data?.id ?? null };
 }
 
@@ -70,8 +74,20 @@ export async function findNumber(areaCode: string | null): Promise<string | null
 export async function orderNumber(phone: string): Promise<{ orderId: string | null }> {
   const r = await call<{ data?: { id?: string } }>("POST", "/number_orders", { phone_numbers: [{ phone_number: phone }], messaging_profile_id: await messagingProfileId() });
   const campaign = env("TELNYX_CAMPAIGN_ID");
-  if (campaign) await call("POST", "/10dlc/phone_number_campaigns", { phoneNumber: phone, campaignId: campaign }).catch(() => null);
+  if (campaign) await assignCampaign(phone).catch((e) => console.error("10DLC assignment failed", e instanceof Error ? e.message : String(e)));
   return { orderId: r.data?.id ?? null };
+}
+
+/** Attach a number to the registered 10DLC campaign (TELNYX_CAMPAIGN_ID). Carriers block business texts from numbers that aren't. */
+export async function assignCampaign(phone: string) {
+  const campaign = env("TELNYX_CAMPAIGN_ID");
+  if (!campaign) throw new TelnyxError(0, "No 10DLC campaign is set (TELNYX_CAMPAIGN_ID).");
+  return call("POST", "/10dlc/phone_number_campaigns", { phoneNumber: phone, campaignId: campaign });
+}
+
+/** Point the messaging profile's webhooks at telnyx-hook, with the URL token as a backup to the signature, and a failover URL. */
+export async function repairWebhook(profile: string, hookUrl: string) {
+  return call("PATCH", `/messaging_profiles/${profile}`, { webhook_url: hookUrl, webhook_failover_url: hookUrl, webhook_api_version: "2", enabled: true });
 }
 
 /** A number already in AcqDesk's Telnyx account (e.g. one bought by hand in the portal). */
@@ -118,4 +134,49 @@ export async function numberHealth(phone: string) {
     webhookHost: hook ? new URL(hook).host + new URL(hook).pathname : null,
     webhookHasToken: hook.includes("k="),
   };
+}
+
+const last4 = (p?: string | null) => (p ? `…${String(p).slice(-4)}` : null);
+const settle = async <T>(f: () => Promise<T>): Promise<T | { error: string }> => {
+  try {
+    return await f();
+  } catch (e) {
+    return { error: e instanceof TelnyxError ? `${e.status} ${e.message}`.slice(0, 200) : "unreachable" };
+  }
+};
+
+/**
+ * Deep check for a texting number: 10DLC brand and campaign, whether the number is attached to the campaign,
+ * the number's messaging settings, and Telnyx's own records of recent texts to and from it.
+ * Answers "why aren't texts arriving?" without opening the Telnyx portal. Never returns keys, tokens or full phone numbers.
+ */
+/** Is this number attached to a 10DLC campaign, and how far along is that? One Telnyx call. */
+export const campaignAssignment = (phone: string) =>
+  settle(async () => {
+    const r = await call<Record<string, unknown>>("GET", `/10dlc/phone_number_campaigns/${encodeURIComponent(phone)}`);
+    return { campaignId: r.campaignId ?? null, status: r.assignmentStatus ?? r.status ?? null, failure: r.failureReasons ?? null };
+  });
+
+export async function doctor(phone: string) {
+  const campaignSecret = env("TELNYX_CAMPAIGN_ID");
+  const assignment = await campaignAssignment(phone);
+  const brands = await settle(async () => {
+    const r = await call<{ records?: Record<string, unknown>[] }>("GET", `/10dlc/brand?page=1&recordsPerPage=10`);
+    return (r.records ?? []).map((b) => ({ brandId: b.brandId, name: b.displayName ?? b.companyName, entity: b.entityType, identity: b.identityStatus, status: b.status }));
+  });
+  const campaigns = await settle(async () => {
+    const r = await call<{ records?: Record<string, unknown>[] }>("GET", `/10dlc/campaign?page=1&recordsPerPage=10`);
+    return (r.records ?? []).map((c) => ({ campaignId: c.campaignId, brandId: c.brandId, usecase: c.usecase, status: c.campaignStatus ?? c.status, submitted: c.submissionStatus ?? null, failure: c.failureReasons ?? null }));
+  });
+  const messaging = await settle(async () => {
+    const r = await call<{ data?: Record<string, unknown> }>("GET", `/phone_numbers/${encodeURIComponent(phone)}/messaging`);
+    const d = r.data ?? {};
+    return { product: d.messaging_product ?? null, traffic: d.traffic_type ?? null, features: d.features ?? null, eligible: d.eligible_messaging_products ?? null, health: d.health ?? null, type: d.type ?? null };
+  });
+  const records = await settle(async () => {
+    const q = new URLSearchParams({ "filter[record_type]": "messaging", "page[size]": "10" });
+    const r = await call<{ data?: Record<string, unknown>[] }>("GET", `/detail_records?${q}`);
+    return (r.data ?? []).map((m) => ({ at: m.created_at ?? m.sent_at, direction: m.direction, status: m.status, from: last4(m.cli as string), to: last4(m.cld as string), errors: m.errors ?? m.error_code ?? null }));
+  });
+  return { campaignSecretSet: !!campaignSecret, campaignSecretMatches: campaignSecret ? (assignment as { campaignId?: unknown }).campaignId === campaignSecret : null, assignment, brands, campaigns, messaging, records };
 }

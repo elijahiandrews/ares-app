@@ -1,47 +1,56 @@
-// What happens when a text comes in, for any provider: save it, handle STOP/START, count blast replies,
-// and have Envoy draft the answer for the user to approve.
-import { e164, eq, insert, select, update } from "./db";
-import { isStart, isStop } from "./dialpad";
+// What happens when a text comes in, for any provider: one atomic database step (sms_record_inbound) saves it,
+// handles STOP/START, counts blast replies and bumps unread; then Envoy drafts the answer in the background.
+// Throws when the text couldn't be saved, so the webhook answers 500 and the carrier retries (retries are de-duplicated).
+import { deliveryStatus, keyword } from "../../../packages/engine/src/sms";
+import { e164, env, eq, rpc } from "./db";
 import { makeDraft } from "./drafts";
 
-type Thread = { id: string; user_id: string; phone: string; name: string | null; contact_id: string | null; deal_id: string | null; opted_out: boolean; unread: number };
+export type Media = { url: string; type?: string | null }[] | null;
 
-export async function recordInbound(userId: string, fromRaw: string, text: string, providerId: string | null) {
-  const from = e164(fromRaw);
-  if (!from) return;
-  let t = (await select<Thread>(`sms_threads?user_id=${eq(userId)}&phone=${eq(from)}&select=*`))[0];
-  if (!t) {
-    const contacts = await select<{ id: string; name: string; phone: string | null }>(`buyer_contacts?user_id=${eq(userId)}&phone=not.is.null&select=id,name,phone`);
-    const c = contacts.find((x) => e164(x.phone) === from);
-    t = (await insert<Thread>("sms_threads", { user_id: userId, phone: from, name: c?.name ?? null, contact_id: c?.id ?? null }))[0];
-  }
-  // save it once, even if the provider retries
-  if (providerId && (await select(`sms_messages?user_id=${eq(userId)}&dialpad_id=${eq(providerId)}&select=id`)).length) return;
-  await insert("sms_messages", { user_id: userId, thread_id: t.id, direction: "in", body: text, status: "received", dialpad_id: providerId }, { returning: false });
-
-  const patch: Record<string, unknown> = { last_at: new Date().toISOString(), last_preview: text.slice(0, 140), unread: (t.unread ?? 0) + 1 };
-  if (isStop(text)) {
-    patch.opted_out = true;
-    if (t.contact_id) await update("buyer_contacts", `id=${eq(t.contact_id)}`, { opted_in: false, do_not_contact: true });
-    await update("sms_messages", `thread_id=${eq(t.id)}&status=in.(queued,draft)`, { status: "cancelled" });
-  } else if (isStart(text) && t.opted_out) {
-    patch.opted_out = false;
-    if (t.contact_id) await update("buyer_contacts", `id=${eq(t.contact_id)}`, { opted_in: true, do_not_contact: false });
-  }
-  await update("sms_threads", `id=${eq(t.id)}`, patch);
-
-  const lastOut = (await select<{ campaign_id: string | null }>(`sms_messages?thread_id=${eq(t.id)}&direction=eq.out&campaign_id=not.is.null&select=campaign_id&order=created_at.desc&limit=1`))[0];
-  if (lastOut?.campaign_id) {
-    const c = (await select<{ replies: number }>(`sms_campaigns?id=${eq(lastOut.campaign_id)}&select=replies`))[0];
-    if (c) await update("sms_campaigns", `id=${eq(lastOut.campaign_id)}`, { replies: c.replies + 1 });
-  }
-
-  if (!patch.opted_out) await makeDraft(t).catch((e) => console.error("draft failed", String(e)));
+/** Run work after the response is sent (Supabase Edge Runtime), so carriers get their 200 in milliseconds. */
+export function later(p: Promise<unknown>) {
+  const rt = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
+  const safe = p.catch((e) => console.error("background job failed", e instanceof Error ? e.message : String(e)));
+  if (rt?.waitUntil) rt.waitUntil(safe);
+  return safe;
 }
 
-/** Delivery result for a text we sent. */
-export async function recordStatus(providerId: string, result: string) {
-  const status = /deliver/i.test(result) && !/fail/i.test(result) ? "delivered" : /fail|undeliver|reject/i.test(result) ? "failed" : null;
-  if (!status) return;
-  await update("sms_messages", `dialpad_id=${eq(providerId)}`, status === "failed" ? { status, error: `Carrier: ${result}` } : { status });
+type Saved = { status: "new" | "duplicate"; thread_id?: string; opted_out?: boolean; name?: string | null; deal_id?: string | null; contact_id?: string | null };
+
+export async function recordInbound(userId: string, fromRaw: string, text: string, providerId: string | null, media: Media = null): Promise<Saved | null> {
+  const from = e164(fromRaw);
+  if (!from) return null;
+  const body = text.trim() || (media?.length ? "" : "(empty message)");
+  const saved = await rpc<Saved>("sms_record_inbound", { p_user: userId, p_from: from, p_body: body, p_provider_id: providerId, p_media: media?.length ? media : null, p_keyword: keyword(body) });
+  if (saved.status === "new" && saved.thread_id && !saved.opted_out) {
+    later(makeDraft({ id: saved.thread_id, user_id: userId, name: saved.name ?? null, deal_id: saved.deal_id ?? null, contact_id: saved.contact_id ?? null, phone: from }));
+  }
+  return saved;
+}
+
+/**
+ * Delivery result for a text we sent. The carrier can report back before the worker has saved the provider id,
+ * so if nothing matched, wait a moment and try once more.
+ */
+export async function recordStatus(providerId: string, result: string, error?: { code?: string | null; detail?: string | null } | null) {
+  const status = deliveryStatus(result);
+  if (!status || status === "sent") return;
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const patch =
+    status === "failed"
+      ? { status, error: `Not delivered${error?.detail ? `: ${error.detail.slice(0, 160)}` : ` (${result})`}`, error_code: error?.code ?? null }
+      : { status };
+  for (let i = 0; i < 2; i++) {
+    const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/sms_messages?dialpad_id=${eq(providerId)}&direction=eq.out&status=in.(sending,sent,delivered)`, {
+      method: "PATCH",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Prefer: "return=representation" },
+      body: JSON.stringify(patch),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) throw new Error(`status update: ${r.status}`);
+    const rows = (await r.json()) as { campaign_id: string | null }[];
+    if (rows.length) return rows[0].campaign_id;
+    await new Promise((res) => setTimeout(res, 1500));
+  }
+  return null;
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { nice, niceRuns } from "../format";
-import { listDeals, listLeads, listNetwork } from "../data";
+import { leadCounts, listDeals, listNetwork } from "../data";
 import { useNav } from "../nav";
 import { supabase } from "../supabase";
 import type { NetEvent, NetStats } from "./web/AgentNetwork";
@@ -26,16 +26,16 @@ export function useAgentFeed() {
   }, []);
 
   const loadStats = useCallback(async () => {
-    const [d, l, n] = await Promise.all([listDeals().catch(() => []), listLeads().catch(() => []), listNetwork().catch(() => [])]);
+    const [d, l, n] = await Promise.all([listDeals().catch(() => []), leadCounts().catch(() => ({ total: 0, priced: 0, fits: 0 })), listNetwork().catch(() => [])]);
     const active = d.filter((x) => x.stage !== "closed" && x.stage !== "dead");
-    const latest = d.find((x) => x.answer);
+    const latest = d.find((x) => x.as_is != null);
     setStats({
       zips: nav.profile.markets ?? [],
-      leads: l.length,
+      leads: l.total,
       buyers: n.length,
       activeDeals: active.length,
       underContract: active.filter((x) => ["under_contract", "marketing", "assigned", "at_title"].includes(x.stage)).length,
-      asIs: latest?.answer?.valuation.asIsMedian ?? null,
+      asIs: latest?.as_is != null ? Number(latest.as_is) : null,
       fixedUp: latest?.arv_low ?? null,
     });
   }, [nav.profile.markets]);

@@ -12,6 +12,67 @@ function userIdFrom(req) {
   }
 }
 
+// packages/engine/src/sms.ts
+function keyword(text) {
+  const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();
+  if (/^(stop|stopall|stop all|unsubscribe|cancel|end|quit|opt out|optout|opt-out|remove me|revoke)$/.test(t)) return "stop";
+  if (/^(start|unstop|subscribe|opt in|optin|opt-in)$/.test(t)) return "start";
+  if (/^(help|info)$/.test(t)) return "help";
+  return null;
+}
+var STOP_LINE = "Reply STOP to opt out.";
+var MAX_TEXT = 1600;
+var hasOptOut = (body) => /\bstop\b/i.test(body);
+function withOptOut(body, firstInThread) {
+  const b = body.trim();
+  if (!firstInThread || hasOptOut(b)) return b;
+  return `${b}
+${STOP_LINE}`;
+}
+var helpReply = (sender) => `${sender ? `This is ${sender}` : "You're getting texts from a real estate investor"} about a property. Reply STOP to opt out. Msg & data rates may apply.`;
+function sendProblem(status, detail, code) {
+  const d = `${code ?? ""} ${detail}`.toLowerCase();
+  if (status === 0 || status >= 500) return { message: "The texting service didn't answer. It will try again in a minute.", retry: true };
+  if (status === 429 || /too many|rate limit|throttl|exceeded.*limit|limit.*exceeded/.test(d)) return { message: "Sending limit reached. It will try again in a minute.", retry: true };
+  if (String(code) === "40300" || /opted.?out|stop message|unsubscribed|blocked due to stop/.test(d)) return { message: "They replied STOP to this number, so carriers block texts to them.", retry: false, optedOut: true };
+  if (String(code) === "10039" || /account level|not permitted at this account|verified (destination|number)|unverified/.test(d))
+    return { message: "Texting isn't fully switched on for your number yet (carrier account verification pending). Tap Retry once it's on.", retry: false, lineProblem: true };
+  if (/10dlc|campaign|not registered|unregistered|registration|brand/.test(d))
+    return { message: "Your texting number isn't approved for business texting (10DLC) yet. Carriers block texts until it is.", retry: false, lineProblem: true };
+  if (status === 401 || status === 403 || /unauthori[sz]ed|forbidden|api key/.test(d)) return { message: `The texting account needs attention${detail ? ` (${detail.slice(0, 100)})` : ""}. Tap Retry once it's fixed.`, retry: false, lineProblem: true };
+  if (/landline|not sms.?capable|not.*mobile|invalid.*(destination|to number|phone)|unreachable|not in service|not routable|unallocated/.test(d))
+    return { message: "That number can't get texts (a landline, or not in service). Try calling instead.", retry: false };
+  if (/spam|filtered|content|blocked/.test(d)) return { message: "The carrier blocked this text as possible spam. Try shorter, plainer wording without links.", retry: false };
+  return { message: `The carrier didn't take it${detail ? `: ${detail.slice(0, 140)}` : "."}`, retry: false };
+}
+var money = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+function fallbackReply(last, who, facts) {
+  const t = ` ${last.toLowerCase().replace(/[^a-z0-9$' ]+/g, " ")} `;
+  const has = (re) => re.test(t);
+  const where = facts?.address ? ` ${facts.address}` : " the house";
+  if (keyword(last) === "help") return helpReply(null);
+  if (has(/\b(not interested|no thanks|no thank you|not selling|wrong number|leave me alone|don't text|dont text)\b/))
+    return who === "seller" ? `Understood, thanks for letting me know. I won't bother you again.` : `No problem, thanks for the quick reply.`;
+  if (who === "seller") {
+    if (has(/\b(how much|price|offer|number|cash|pay|worth|value)\b|\$/)) return `I'd rather go over numbers on a quick call so I get the details right. What's a good time today or tomorrow?`;
+    if (has(/\b(call|phone|talk)\b/)) return `Sounds good. What time works best for a quick call?`;
+    if (has(/\b(who is this|who's this|whos this|how did you get)\b/)) return `Sorry for the confusion. I buy houses in the area and reached out about${where}. Happy to stop texting if you'd like.`;
+    if (has(/\b(yes|yeah|yep|sure|maybe|interested|possibly|depends)\b/)) return `Great. A few quick questions so I can make a fair offer: what shape is it in, and is anyone living there now?`;
+    return `Thanks for getting back to me. Would a quick call work to talk about${where}?`;
+  }
+  if (has(/\b(walk|walkthrough|see it|showing|tour|look at|access|lockbox)\b/)) return `Happy to get you in${facts?.address ? ` at ${facts.address}` : ""}. What day and time works for a walkthrough?`;
+  if (has(/\b(price|how much|best|lowest|number|offer)\b|\$/))
+    return facts?.askingPrice ? `I'm at ${money(facts.askingPrice)}${facts.address ? ` on ${facts.address}` : ""}. What number works for you?` : `What number works for you? I'll see what I can do.`;
+  if (has(/\b(comps?|arv|repairs?|rehab|photos?|pics?)\b/)) return facts?.shareLink ? `Comps, repairs and photos are here: ${facts.shareLink}` : `I'll send over the comps and repair estimate shortly.`;
+  if (has(/\b(yes|yeah|yep|sure|interested|details|info|more|send)\b/)) return facts?.shareLink ? `Great. Everything's here: ${facts.shareLink}. Want to set a walkthrough?` : `Great, I'll send the details over. Want to set a walkthrough?`;
+  if (has(/\b(no|nope|pass)\b/)) return `No problem, thanks for the quick reply.`;
+  return `Thanks for getting back to me. What questions can I answer?`;
+}
+var samePhone = (a, b) => {
+  const d = (s) => (s ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return !!a && !!b && d(a).length >= 10 && d(a) === d(b);
+};
+
 // supabase/functions/_shared/db.ts
 var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var base = () => `${env("SUPABASE_URL")}/rest/v1`;
@@ -95,40 +156,31 @@ var deleteSubscription = (key, id) => call(key, "DELETE", `/subscriptions/sms/${
 var sendSms = (key, from, to, text) => call(key, "POST", "/sms", { from_number: from, to_numbers: [to], text });
 
 // supabase/functions/_shared/envoy.ts
-var money = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
-var SYSTEM = `You are Envoy, the messaging agent inside Acq. Desk AI, a deal desk for real estate wholesalers and investors.
-You draft ONE text message reply for the user (the wholesaler/investor) to review and send from their own number.
+var money2 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
+var SYSTEM = `You are Envoy, the messaging agent inside Acq. Desk AI, an AI acquisitions team for real estate investors and first-time homebuyers.
+You draft ONE text message reply for the user to review, edit and send from their own texting number.
 Rules:
-- Plain, friendly, short: under 300 characters, no emoji, no hashtags, no links unless the deal link is given.
-- Write as the user, in first person. Never say you are an AI.
-- Only use facts given below. Never invent prices, dates, addresses, square footage or promises.
-- No pressure tactics, no guarantees of profit, no legal or financial advice.
-- If they ask something you can't answer from the facts, say the user will check and get back to them.
-- If they want to see the house, offer to set a walkthrough and ask what day works.
-- If they make an offer or ask about price, restate the asking price if given and ask for their best number.
+- Plain, friendly, short: under 300 characters, no emoji, no hashtags, no links unless a deal link is given.
+- Write as the user, in first person. Never say you are an AI or mention Acq. Desk AI.
+- Only use the facts given. Never invent prices, dates, addresses, square footage, condition or promises.
+- No pressure tactics, no guarantees, no legal, tax or financial advice.
+- If they ask something the facts don't answer, say you'll check and get back to them.
+- If they say STOP, are not interested, or ask not to be texted: thank them briefly and say you won't text again.
+- Talking to a SELLER or OWNER: never state an offer, price, value or max offer in a text, even if asked. Offer a quick call to go over numbers and ask what time works. Ask one simple question at a time about the house (condition, who lives there, timing).
+- Talking to a BUYER: you may restate the asking price if given, share the deal link, and offer a walkthrough.
 Return only the text of the message.`;
-function fallback(last, deal) {
-  const t = last.toLowerCase();
-  const where = deal?.address ? ` on ${deal.address}` : "";
-  if (/walk|see it|showing|tour|look at|access|lockbox/.test(t)) return `Happy to get you in${where}. What day and time works for a walkthrough?`;
-  if (/price|how much|best|lowest|number|\$|offer/.test(t)) return deal?.price ? `I'm at ${money(deal.price)}${where}. What's your best number? I can move fast for a clean cash close.` : `What number works for you${where}? I'll see what I can do.`;
-  if (/comp|arv|value|repairs?|rehab/.test(t)) return deal?.share_link ? `The comps, repair estimate and photos are all here: ${deal.share_link}` : `I'll send over the comps and repair estimate shortly.`;
-  if (/interested|yes|send|details|info|more/.test(t)) return deal?.share_link ? `Great. Everything's here: ${deal.share_link}. Want to set a walkthrough?` : `Great, I'll send the details over. Want to set a walkthrough?`;
-  if (/no|pass|not interested/.test(t)) return `No problem, thanks for the quick reply. I'll keep you posted on the next one.`;
-  return `Thanks for getting back to me. What questions can I answer?`;
-}
-async function draftReply(history, deal, contactName, allowAi = async () => true) {
+async function draftReply(history, who, facts, contactName, sender, allowAi = async () => true) {
   const last = [...history].reverse().find((h) => h.direction === "in")?.body ?? "";
+  if (keyword(last) === "help") return { text: helpReply(sender ?? null), ai: false };
+  const safe = who === "buyer" ? facts : { address: facts.address, shareLink: null, askingPrice: null };
   const key = env("ANTHROPIC_API_KEY");
-  if (!key) return { text: fallback(last, deal), ai: false };
-  if (!await allowAi().catch(() => false)) return { text: fallback(last, deal), ai: false };
-  const facts = [
-    contactName ? `Contact: ${contactName}` : null,
-    deal?.address ? `Property: ${deal.address}${deal.zip ? `, Detroit, MI ${deal.zip}` : ""}` : null,
-    deal?.price ? `Asking price: ${money(deal.price)}` : null,
-    deal?.arv_low ? `Fixed-up value from county sales: ${money(deal.arv_low)}-${money(deal.arv_high)}` : null,
-    deal?.rehab ? `Estimated repairs: ${money(deal.rehab)}` : null,
-    deal?.share_link ? `Deal link (photos, comps, contract): ${deal.share_link}` : null
+  if (!key) return { text: fallbackReply(last, who, safe), ai: false };
+  if (!await allowAi().catch(() => false)) return { text: fallbackReply(last, who, safe), ai: false };
+  const lines = [
+    `Talking to: ${who === "buyer" ? "a BUYER" : who === "seller" ? "a SELLER/OWNER" : "a contact on the deal (title, attorney, agent...)"}${contactName ? ` named ${contactName}` : ""}`,
+    safe.address ? `Property: ${safe.address}${facts.zip ? `, Detroit, MI ${facts.zip}` : ""}` : null,
+    safe.askingPrice ? `Asking price to buyers: ${money2(safe.askingPrice)}` : null,
+    safe.shareLink ? `Deal link (photos, comps): ${safe.shareLink}` : null
   ].filter(Boolean).join("\n");
   const convo = history.slice(-12).map((h) => `${h.direction === "in" ? "THEM" : "ME"}: ${h.body}`).join("\n");
   try {
@@ -140,7 +192,7 @@ async function draftReply(history, deal, contactName, allowAi = async () => true
         max_tokens: 200,
         system: SYSTEM,
         messages: [{ role: "user", content: `Facts:
-${facts || "(none)"}
+${lines}
 
 Conversation so far:
 ${convo}
@@ -151,34 +203,56 @@ Draft my next text.` }]
     });
     if (!r.ok) throw new Error(String(r.status));
     const j = await r.json();
-    const text = (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
+    let text = (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim().replace(/^"|"$/g, "");
     if (!text) throw new Error("empty");
+    if (who !== "buyer" && /\$\s?\d|\b\d{2,3}(,\d{3}|k)\b/i.test(text)) text = fallbackReply(last, who, safe);
     return { text: text.slice(0, 480), ai: true };
   } catch {
-    return { text: fallback(last, deal), ai: false };
+    return { text: fallbackReply(last, who, safe), ai: false };
   }
 }
 
 // supabase/functions/_shared/drafts.ts
 var site = () => env("SITE_URL") || "https://acqdesk.app";
+async function counterpart(t) {
+  if (t.contact_id) return "buyer";
+  if (t.deal_id && t.phone) {
+    const parties = await select(`deal_parties?deal_id=${eq(t.deal_id)}&phone=not.is.null&select=role,phone`).catch(() => []);
+    const p = parties.find((x) => samePhone(x.phone, t.phone));
+    if (p?.role === "buyer") return "buyer";
+    if (p && p.role !== "seller") return "other";
+  }
+  return "seller";
+}
 async function makeDraft(t) {
-  const history = (await select(`sms_messages?thread_id=${eq(t.id)}&status=neq.draft&status=neq.cancelled&select=direction,body,status&order=created_at.desc&limit=12`)).reverse();
-  const deal = t.deal_id ? (await select(`deals?id=${eq(t.deal_id)}&select=address,zip,assignment_price,buyer_price,arv_low,arv_high,rehab,share_id`))[0] : null;
-  const facts = deal ? { address: deal.address, zip: deal.zip, price: deal.assignment_price ?? deal.buyer_price, arv_low: deal.arv_low, arv_high: deal.arv_high, rehab: deal.rehab, share_link: deal.share_id ? `${site()}/?d=${deal.share_id}` : null } : null;
-  const r = await draftReply(history, facts, t.name, () => useQuota(t.user_id, "ai_drafts"));
+  const full = t.phone === void 0 || t.contact_id === void 0 ? (await select(`sms_threads?id=${eq(t.id)}&select=id,user_id,name,deal_id,contact_id,phone`))[0] ?? t : t;
+  const history = (await select(`sms_messages?thread_id=${eq(t.id)}&status=not.in.(draft,cancelled,failed)&select=direction,body&order=created_at.desc&limit=12`)).reverse();
+  const deal = full.deal_id ? (await select(`deals?id=${eq(full.deal_id)}&select=address,zip,assignment_price,buyer_price,share_id`))[0] : null;
+  const sender = (await select(`profiles?id=${eq(full.user_id)}&select=full_name`).catch(() => []))[0]?.full_name ?? null;
+  const who = await counterpart(full);
+  const r = await draftReply(
+    history,
+    who,
+    { address: deal?.address ?? null, zip: deal?.zip ?? null, askingPrice: deal ? deal.assignment_price ?? deal.buyer_price : null, shareLink: deal?.share_id ? `${site()}/?d=${deal.share_id}` : null },
+    full.name,
+    sender,
+    () => useQuota(full.user_id, "ai_drafts")
+  );
   await remove("sms_messages", `thread_id=${eq(t.id)}&status=eq.draft`).catch(() => null);
-  await insert("sms_messages", { user_id: t.user_id, thread_id: t.id, direction: "out", body: r.text, status: "draft", agent: "envoy" }, { returning: false });
+  await insert("sms_messages", { user_id: full.user_id, thread_id: t.id, direction: "out", body: r.text, status: "draft", agent: "envoy" }, { returning: false });
   return { draft: r.text, ai: r.ai };
 }
 
 // supabase/functions/_shared/telnyx.ts
 var API2 = "https://api.telnyx.com/v2";
 var TelnyxError = class extends Error {
-  constructor(status, message) {
+  constructor(status, message, code = null) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 };
+var firstCode = (j) => j.errors?.[0]?.code != null ? String(j.errors[0].code) : null;
 async function call2(method, path, body) {
   const key = env("TELNYX_API_KEY");
   if (!key) throw new TelnyxError(0, "Texting isn't set up on the server yet.");
@@ -190,13 +264,14 @@ async function call2(method, path, body) {
   });
   const text = await r.text();
   if (!r.ok) {
-    let msg = text;
+    let msg = text, code = null;
     try {
       const j = JSON.parse(text);
       msg = j.errors?.map((e) => e.detail || e.title).filter(Boolean).join("; ") || text;
+      code = firstCode(j);
     } catch {
     }
-    throw new TelnyxError(r.status, msg.slice(0, 300));
+    throw new TelnyxError(r.status, msg.slice(0, 300), code);
   }
   return text ? JSON.parse(text) : {};
 }
@@ -211,6 +286,7 @@ async function messagingProfileId() {
 }
 async function sendTelnyx(from, to, text, idempotencyKey) {
   const key = env("TELNYX_API_KEY");
+  if (!key) throw new TelnyxError(401, "Texting isn't set up on the server yet.");
   const r = await fetch(`${API2}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
@@ -218,7 +294,7 @@ async function sendTelnyx(from, to, text, idempotencyKey) {
     signal: AbortSignal.timeout(15e3)
   });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new TelnyxError(r.status, (body.errors ?? []).map((e) => e.detail || e.title).join("; ") || `HTTP ${r.status}`);
+  if (!r.ok) throw new TelnyxError(r.status, (body.errors ?? []).map((e) => e.detail || e.title).join("; ") || `HTTP ${r.status}`, firstCode(body));
   return { id: body.data?.id ?? null };
 }
 async function findNumber(areaCode) {
@@ -230,8 +306,16 @@ async function findNumber(areaCode) {
 async function orderNumber(phone) {
   const r = await call2("POST", "/number_orders", { phone_numbers: [{ phone_number: phone }], messaging_profile_id: await messagingProfileId() });
   const campaign = env("TELNYX_CAMPAIGN_ID");
-  if (campaign) await call2("POST", "/10dlc/phone_number_campaigns", { phoneNumber: phone, campaignId: campaign }).catch(() => null);
+  if (campaign) await assignCampaign(phone).catch((e) => console.error("10DLC assignment failed", e instanceof Error ? e.message : String(e)));
   return { orderId: r.data?.id ?? null };
+}
+async function assignCampaign(phone) {
+  const campaign = env("TELNYX_CAMPAIGN_ID");
+  if (!campaign) throw new TelnyxError(0, "No 10DLC campaign is set (TELNYX_CAMPAIGN_ID).");
+  return call2("POST", "/10dlc/phone_number_campaigns", { phoneNumber: phone, campaignId: campaign });
+}
+async function repairWebhook(profile, hookUrl) {
+  return call2("PATCH", `/messaging_profiles/${profile}`, { webhook_url: hookUrl, webhook_failover_url: hookUrl, webhook_api_version: "2", enabled: true });
 }
 async function ownedNumber(phone) {
   const q = new URLSearchParams({ "filter[phone_number]": phone });
@@ -261,54 +345,86 @@ async function numberHealth(phone) {
     webhookHasToken: hook.includes("k=")
   };
 }
-
-// supabase/functions/messages/handler.ts
-var CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS"
+var last4 = (p) => p ? `\u2026${String(p).slice(-4)}` : null;
+var settle = async (f) => {
+  try {
+    return await f();
+  } catch (e) {
+    return { error: e instanceof TelnyxError ? `${e.status} ${e.message}`.slice(0, 200) : "unreachable" };
+  }
 };
-var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
-var STOP_LINE = "Reply STOP to opt out.";
-function randomSecret() {
-  const b = new Uint8Array(24);
-  crypto.getRandomValues(b);
-  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+var campaignAssignment = (phone) => settle(async () => {
+  const r = await call2("GET", `/10dlc/phone_number_campaigns/${encodeURIComponent(phone)}`);
+  return { campaignId: r.campaignId ?? null, status: r.assignmentStatus ?? r.status ?? null, failure: r.failureReasons ?? null };
+});
+async function doctor(phone) {
+  const campaignSecret = env("TELNYX_CAMPAIGN_ID");
+  const assignment = await campaignAssignment(phone);
+  const brands = await settle(async () => {
+    const r = await call2("GET", `/10dlc/brand?page=1&recordsPerPage=10`);
+    return (r.records ?? []).map((b) => ({ brandId: b.brandId, name: b.displayName ?? b.companyName, entity: b.entityType, identity: b.identityStatus, status: b.status }));
+  });
+  const campaigns = await settle(async () => {
+    const r = await call2("GET", `/10dlc/campaign?page=1&recordsPerPage=10`);
+    return (r.records ?? []).map((c) => ({ campaignId: c.campaignId, brandId: c.brandId, usecase: c.usecase, status: c.campaignStatus ?? c.status, submitted: c.submissionStatus ?? null, failure: c.failureReasons ?? null }));
+  });
+  const messaging = await settle(async () => {
+    const r = await call2("GET", `/phone_numbers/${encodeURIComponent(phone)}/messaging`);
+    const d = r.data ?? {};
+    return { product: d.messaging_product ?? null, traffic: d.traffic_type ?? null, features: d.features ?? null, eligible: d.eligible_messaging_products ?? null, health: d.health ?? null, type: d.type ?? null };
+  });
+  const records = await settle(async () => {
+    const q = new URLSearchParams({ "filter[record_type]": "messaging", "page[size]": "10" });
+    const r = await call2("GET", `/detail_records?${q}`);
+    return (r.data ?? []).map((m) => ({ at: m.created_at ?? m.sent_at, direction: m.direction, status: m.status, from: last4(m.cli), to: last4(m.cld), errors: m.errors ?? m.error_code ?? null }));
+  });
+  return { campaignSecretSet: !!campaignSecret, campaignSecretMatches: campaignSecret ? assignment.campaignId === campaignSecret : null, assignment, brands, campaigns, messaging, records };
 }
-async function account(userId) {
-  return (await select(`dialpad_accounts?user_id=${eq(userId)}&select=*`))[0] ?? null;
-}
+
+// supabase/functions/_shared/outbound.ts
+var MAX_ATTEMPTS = 4;
+var STUCK_MS = 5 * 6e4;
 async function line(userId) {
   return (await select(`sms_lines?user_id=${eq(userId)}&select=user_id,provider,from_number`))[0] ?? null;
 }
 async function sendVia(l, to, text, msgId) {
   if (l.provider === "telnyx") return (await sendTelnyx(l.from_number, to, text, msgId)).id;
-  const acct = await account(l.user_id);
+  const acct = (await select(`dialpad_accounts?user_id=${eq(l.user_id)}&select=api_key,from_number`))[0];
   if (!acct) throw new DialpadError(401, "Dialpad isn't connected.");
   const r = await sendSms(acct.api_key, acct.from_number, to, text);
   return r.id != null ? String(r.id) : null;
 }
-async function upsertThread(userId, phone, name, contactId, dealId) {
+async function upsertThread(userId, phone, name, contactId, dealId, textOk = false) {
   const existing = (await select(`sms_threads?user_id=${eq(userId)}&phone=${eq(phone)}&select=*`))[0];
   if (existing) {
     const patch = {};
     if (name && !existing.name) patch.name = name;
     if (contactId && !existing.contact_id) patch.contact_id = contactId;
-    if (dealId) patch.deal_id = dealId;
+    if (dealId && existing.deal_id !== dealId) patch.deal_id = dealId;
+    if (textOk && !existing.text_ok_at) patch.text_ok_at = (/* @__PURE__ */ new Date()).toISOString();
     if (Object.keys(patch).length) await update("sms_threads", `id=${eq(existing.id)}`, patch);
     return { ...existing, ...patch };
   }
-  return (await insert("sms_threads", { user_id: userId, phone, name, contact_id: contactId, deal_id: dealId }))[0];
+  const row = { user_id: userId, phone, name, contact_id: contactId, deal_id: dealId, text_ok_at: textOk ? (/* @__PURE__ */ new Date()).toISOString() : null };
+  try {
+    return (await insert("sms_threads", row))[0];
+  } catch {
+    return (await select(`sms_threads?user_id=${eq(userId)}&phone=${eq(phone)}&select=*`))[0];
+  }
 }
 async function allowed(t) {
-  if (t.opted_out) return "They replied STOP.";
+  if (t.opted_out) return "They replied STOP. You can't text this number unless they text START.";
   if (t.contact_id) {
     const c = (await select(`buyer_contacts?id=${eq(t.contact_id)}&select=opted_in,do_not_contact`))[0];
-    if (c?.do_not_contact) return "Marked do not contact.";
+    if (c?.do_not_contact) return "This contact is marked do not contact.";
     if (c?.opted_in) return null;
   }
+  if (t.text_ok_at) return null;
   const inbound = await select(`sms_messages?thread_id=${eq(t.id)}&direction=eq.in&select=id&limit=1`);
-  return inbound.length ? null : "Not opted in to texts yet. Mark them as opted in on Buyers first.";
+  return inbound.length ? null : "They haven't agreed to texts yet. Confirm they agreed (Text OK), or wait for them to text you first.";
+}
+async function firstOut(threadId) {
+  return !(await select(`sms_messages?thread_id=${eq(threadId)}&direction=eq.out&status=in.(queued,sending,sent,delivered)&select=id&limit=1`)).length;
 }
 function nextMorning(now = /* @__PURE__ */ new Date()) {
   const local = new Date(now.toLocaleString("en-US", { timeZone: "America/Detroit" }));
@@ -318,28 +434,43 @@ function nextMorning(now = /* @__PURE__ */ new Date()) {
   t.setHours(6, 0, 0, 0);
   return new Date(t.getTime() + offsetMs).toISOString();
 }
+async function patchWhere(filter, patch) {
+  const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/sms_messages?${filter}`, {
+    method: "PATCH",
+    headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json", Prefer: "return=representation" },
+    body: JSON.stringify(patch),
+    signal: AbortSignal.timeout(8e3)
+  }).catch(() => null);
+  if (!r || !r.ok) return [];
+  return await r.json().catch(() => []);
+}
+async function unstick() {
+  const before = new Date(Date.now() - STUCK_MS).toISOString();
+  const stuck = await select(`sms_messages?status=eq.sending&sent_at=lt.${before}&dialpad_id=is.null&select=id,user_id,attempts&limit=100`);
+  const lines = /* @__PURE__ */ new Map();
+  for (const m of stuck) {
+    if (!lines.has(m.user_id)) lines.set(m.user_id, await line(m.user_id));
+    const telnyx = lines.get(m.user_id)?.provider === "telnyx";
+    if (telnyx && m.attempts < MAX_ATTEMPTS) await patchWhere(`id=${eq(m.id)}&status=eq.sending`, { status: "queued" });
+    else await patchWhere(`id=${eq(m.id)}&status=eq.sending`, { status: "failed", error: "Sending didn't confirm. Check with them before you resend." });
+  }
+}
 async function work(onlyUser, limit = 50) {
+  await unstick().catch((e) => console.error("unstick failed", String(e)));
   const filter = onlyUser ? `&user_id=${eq(onlyUser)}` : "";
   const now = (/* @__PURE__ */ new Date()).toISOString();
-  const queued = await select(`sms_messages?status=eq.queued&direction=eq.out${filter}&or=(hold_until.is.null,hold_until.lt.${now})&select=id,user_id,thread_id,campaign_id,body,direction,status&order=created_at.asc&limit=${limit}`);
+  const queued = await select(`sms_messages?status=eq.queued&direction=eq.out${filter}&or=(hold_until.is.null,hold_until.lt.${now})&select=id,user_id,thread_id,campaign_id,body,attempts&order=created_at.asc&limit=${limit}`);
   const capped = /* @__PURE__ */ new Set();
   const lines = /* @__PURE__ */ new Map();
+  const broken = /* @__PURE__ */ new Map();
   const campaigns = /* @__PURE__ */ new Set();
-  let sent = 0, failed = 0;
+  let sent = 0, failed = 0, retrying = 0;
   const started = Date.now();
   for (const m of queued) {
     if (Date.now() - started > 1e5) break;
-    const claimed = await fetch(`${env("SUPABASE_URL")}/rest/v1/sms_messages?id=${eq(m.id)}&status=eq.queued`, {
-      method: "PATCH",
-      headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json", Prefer: "return=representation" },
-      body: JSON.stringify({ status: "sent", sent_at: (/* @__PURE__ */ new Date()).toISOString() })
-    }).then((r) => r.ok ? r.json() : []).catch(() => []);
-    if (!Array.isArray(claimed) || !claimed.length) continue;
-    if (capped.has(m.user_id) || !await useQuota(m.user_id, "texts_out").catch(() => false)) {
-      capped.add(m.user_id);
-      await update("sms_messages", `id=${eq(m.id)}`, { status: "queued", sent_at: null, hold_until: nextMorning(), error: "Daily text limit reached. It goes out tomorrow morning." });
-      continue;
-    }
+    if (broken.has(m.user_id)) continue;
+    const claimed = await patchWhere(`id=${eq(m.id)}&status=eq.queued`, { status: "sending", sent_at: (/* @__PURE__ */ new Date()).toISOString(), attempts: (m.attempts ?? 0) + 1 });
+    if (!claimed.length) continue;
     if (m.campaign_id) campaigns.add(m.campaign_id);
     if (!lines.has(m.user_id)) lines.set(m.user_id, await line(m.user_id));
     const l = lines.get(m.user_id);
@@ -350,29 +481,82 @@ async function work(onlyUser, limit = 50) {
       failed++;
       continue;
     }
+    if (capped.has(m.user_id) || !await useQuota(m.user_id, "texts_out").catch(() => false)) {
+      capped.add(m.user_id);
+      await update("sms_messages", `id=${eq(m.id)}`, { status: "queued", sent_at: null, attempts: m.attempts ?? 0, hold_until: nextMorning(), error: "Daily text limit reached. It goes out tomorrow morning." });
+      retrying++;
+      continue;
+    }
     try {
       const pid = await sendVia(l, t.phone, m.body, m.id);
-      await update("sms_messages", `id=${eq(m.id)}`, { dialpad_id: pid, hold_until: null, error: null });
+      await update("sms_messages", `id=${eq(m.id)}`, { status: "sent", dialpad_id: pid, error: null, error_code: null, hold_until: null });
       await update("sms_threads", `id=${eq(t.id)}`, { last_at: (/* @__PURE__ */ new Date()).toISOString(), last_preview: m.body.slice(0, 140) });
       sent++;
     } catch (e) {
-      const msg = e instanceof DialpadError ? `Dialpad: ${e.message}` : e instanceof TelnyxError ? `Carrier: ${e.message}` : "Couldn't reach the texting service.";
-      await update("sms_messages", `id=${eq(m.id)}`, { status: "failed", error: msg });
-      failed++;
-      if ((e instanceof DialpadError || e instanceof TelnyxError) && (e.status === 401 || e.status === 403)) lines.set(m.user_id, null);
+      const status = e instanceof TelnyxError || e instanceof DialpadError ? e.status : 0;
+      const code = e instanceof TelnyxError ? e.code : null;
+      const p = sendProblem(status, e instanceof Error ? e.message : "", code);
+      console.warn("send failed", l.provider, status, code ?? "", (e instanceof Error ? e.message : String(e)).slice(0, 200));
+      const canRetry = p.retry && (m.attempts ?? 0) + 1 < MAX_ATTEMPTS && !(l.provider === "dialpad" && status === 0);
+      if (canRetry) {
+        await update("sms_messages", `id=${eq(m.id)}`, { status: "queued", error: p.message });
+        retrying++;
+      } else {
+        await update("sms_messages", `id=${eq(m.id)}`, { status: "failed", error: !p.retry ? p.message : status === 0 ? "Sending didn't confirm. Check with them before you resend." : "The texting service kept failing. Tap Retry to try again.", error_code: code });
+        if (p.optedOut) await update("sms_threads", `id=${eq(t.id)}`, { opted_out: true });
+        if (p.lineProblem) broken.set(m.user_id, p.message);
+        failed++;
+      }
     }
     await new Promise((r) => setTimeout(r, 700));
   }
   for (const id of campaigns) await recount(id);
-  return { sent, failed };
+  return { sent, failed, retrying };
 }
 async function recount(campaignId) {
   const rows = await select(`sms_messages?campaign_id=${eq(campaignId)}&direction=eq.out&select=status`);
   const sentN = rows.filter((r) => r.status === "sent" || r.status === "delivered").length;
   const failedN = rows.filter((r) => r.status === "failed").length;
-  const left = rows.filter((r) => r.status === "queued").length;
+  const left = rows.filter((r) => r.status === "queued" || r.status === "sending").length;
   await update("sms_campaigns", `id=${eq(campaignId)}`, { sent: sentN, failed: failedN, ...left === 0 ? { status: "done" } : {} });
 }
+async function queueText(userId, threadId, body, opts = {}) {
+  await insert("sms_messages", { user_id: userId, thread_id: threadId, campaign_id: opts.campaignId ?? null, direction: "out", body, status: "queued", agent: opts.agent ?? null }, { returning: false });
+}
+
+// supabase/functions/messages/handler.ts
+var CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+function randomSecret() {
+  const b = new Uint8Array(24);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+async function cronOk(req) {
+  const k = req.headers.get("x-cron-key") ?? "";
+  if (k.length < 16) return false;
+  const row = (await select(`app_config?key=eq.cron_token&select=value`))[0];
+  return !!row && row.value === k;
+}
+async function account(userId) {
+  return (await select(`dialpad_accounts?user_id=${eq(userId)}&select=*`))[0] ?? null;
+}
+async function readiness(l) {
+  if (l.provider === "dialpad") return { canSend: true, note: null };
+  if (!telnyxReady()) return { canSend: false, note: "Texting is being switched on. Your texts are saved and go out as soon as it is." };
+  if (!env("TELNYX_CAMPAIGN_ID")) return { canSend: false, note: "Your number is waiting on carrier approval for business texting (10DLC). Until then carriers may block texts." };
+  const a = await campaignAssignment(l.from_number).catch(() => null);
+  const st = String(a?.status ?? "").toUpperCase();
+  if (!a || a.error) return { canSend: false, note: "Your number isn't attached to the approved texting campaign yet. Carriers may block texts until it is." };
+  if (/FAIL|REJECT/.test(st)) return { canSend: false, note: "Carrier approval for your number failed. Acq. Desk AI support has to fix it before texts can go out." };
+  if (st && !/ASSIGNED|ACTIVE|SUCCESS|COMPLETE/.test(st)) return { canSend: false, note: "Your number is being approved by the carriers (usually a few hours). Texts may be blocked until then." };
+  return { canSend: true, note: null };
+}
+var one = (s, n = 80) => s == null ? null : String(s).trim().slice(0, n) || null;
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   let b = {};
@@ -383,7 +567,11 @@ async function handle(req) {
   }
   const action = String(b.action ?? "");
   try {
-    if (action === "work") return json(await work(null));
+    if (action === "work") {
+      if (await cronOk(req)) return json(await work(null));
+      const uid = userIdFrom(req);
+      return uid ? json(await work(uid, 20)) : json({ error: "Not allowed." }, 403);
+    }
     if (action === "health") {
       let profile = false, carrier = "";
       if (telnyxReady()) {
@@ -393,13 +581,35 @@ async function handle(req) {
           carrier = e instanceof TelnyxError ? `${e.status}` : "unreachable";
         }
       }
-      const out = { apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), profile, carrier };
+      const out = { apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), campaignSet: !!env("TELNYX_CAMPAIGN_ID"), anthropic: !!env("ANTHROPIC_API_KEY"), profile, carrier };
       const phone = e164(String(b.phone ?? ""));
       if (phone && telnyxReady()) out.number = await numberHealth(phone).catch((e) => ({ error: e instanceof TelnyxError ? `${e.status} ${e.message}` : "unreachable" }));
+      if (phone && telnyxReady() && b.deep && await cronOk(req)) out.deep = await doctor(phone);
+      return json(out);
+    }
+    if (action === "repair") {
+      if (!await cronOk(req)) return json({ error: "Not allowed." }, 403);
+      const out = {};
+      const pid = await messagingProfileId();
+      const token = (await select(`app_config?key=eq.telnyx_webhook_token&select=value`))[0]?.value;
+      if (pid && token) {
+        out.webhook = await repairWebhook(pid, `${env("SUPABASE_URL")}/functions/v1/telnyx-hook?k=${token}`).then(() => "ok", (e) => e instanceof TelnyxError ? `${e.status} ${e.message}` : "unreachable");
+      }
+      if (env("TELNYX_CAMPAIGN_ID")) {
+        const lines = await select(`sms_lines?provider=eq.telnyx&select=from_number`);
+        out.assigned = await Promise.all(lines.map((l) => assignCampaign(l.from_number).then(() => `\u2026${l.from_number.slice(-4)} ok`, (e) => `\u2026${l.from_number.slice(-4)} ${e instanceof TelnyxError ? `${e.status} ${e.message}` : "unreachable"}`)));
+      }
       return json(out);
     }
     const userId = userIdFrom(req);
     if (!userId) return json({ error: "Sign in again to use Messages." }, 401);
+    if (action === "status") {
+      const l = await line(userId);
+      if (!l) return json({ line: null });
+      const r = await readiness(l);
+      const stuck = (await select(`sms_messages?user_id=${eq(userId)}&status=eq.failed&error_code=not.is.null&select=id&limit=50`)).length;
+      return json({ line: { provider: l.provider, from_number: l.from_number }, ...r, failedRecently: stuck });
+    }
     if (action === "get_number") {
       if (!await hasAccess(userId)) return json({ error: NO_ACCESS }, 402);
       const existing = await line(userId);
@@ -424,6 +634,7 @@ async function handle(req) {
       if (!n) return json({ error: "That number isn't in Acq. Desk AI's Telnyx account." }, 404);
       await remove("sms_lines", `user_id=${eq(userId)}`);
       await insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: phone, provider_number_id: n.id }, { returning: false });
+      if (env("TELNYX_CAMPAIGN_ID")) await assignCampaign(phone).catch(() => null);
       return json({ ok: true, provider: "telnyx", fromNumber: phone });
     }
     if (action === "connect") {
@@ -460,23 +671,54 @@ async function handle(req) {
       return json({ ok: true });
     }
     if (action === "send") {
-      const body = String(b.body ?? "").trim();
-      if (!body) return json({ error: "Write a message first." }, 400);
+      const raw = String(b.body ?? "").trim();
+      if (!raw) return json({ error: "Write a message first." }, 400);
+      if (raw.length > MAX_TEXT) return json({ error: `That's too long for a text (${raw.length} of ${MAX_TEXT} characters).` }, 400);
       let thread;
-      if (b.threadId) thread = (await select(`sms_threads?id=${eq(String(b.threadId))}&user_id=${eq(userId)}&select=*`))[0];
-      else {
+      if (b.threadId) {
+        thread = (await select(`sms_threads?id=${eq(String(b.threadId))}&user_id=${eq(userId)}&select=*`))[0];
+        if (thread && b.textOk && !thread.text_ok_at) {
+          await update("sms_threads", `id=${eq(thread.id)}`, { text_ok_at: (/* @__PURE__ */ new Date()).toISOString() });
+          thread.text_ok_at = (/* @__PURE__ */ new Date()).toISOString();
+        }
+      } else {
         const phone = e164(String(b.phone ?? ""));
         if (!phone) return json({ error: "That phone number doesn't look right." }, 400);
-        thread = await upsertThread(userId, phone, b.name ?? null, b.contactId ?? null, b.dealId ?? null);
+        const mine = await line(userId);
+        if (mine && mine.from_number === phone) return json({ error: "That's your own texting number." }, 400);
+        const contactId = typeof b.contactId === "string" && /^[0-9a-f-]{36}$/.test(b.contactId) ? b.contactId : null;
+        const dealId = typeof b.dealId === "string" && /^[0-9a-f-]{36}$/.test(b.dealId) ? b.dealId : null;
+        thread = await upsertThread(userId, phone, one(b.name), contactId, dealId, !!b.textOk);
       }
       if (!thread) return json({ error: "Conversation not found." }, 404);
       const why = await allowed(thread);
-      if (why) return json({ error: why }, 400);
+      if (why) return json({ error: why, needsTextOk: !thread.opted_out, threadId: thread.id }, 400);
       if (!await line(userId)) return json({ error: "Get your texting number first, in Messages." }, 400);
+      const body = withOptOut(raw, await firstOut(thread.id));
       await remove("sms_messages", `thread_id=${eq(thread.id)}&status=eq.draft`).catch(() => null);
-      await insert("sms_messages", { user_id: userId, thread_id: thread.id, direction: "out", body, status: "queued", agent: b.fromDraft ? "envoy" : null }, { returning: false });
+      await queueText(userId, thread.id, body, { agent: b.fromDraft ? "envoy" : null });
       const r = await work(userId, 5);
-      return json({ ok: r.failed === 0, threadId: thread.id, ...r });
+      const last = (await select(`sms_messages?thread_id=${eq(thread.id)}&direction=eq.out&status=neq.draft&select=id,status,error&order=created_at.desc&limit=1`))[0];
+      return json({ ok: last?.status !== "failed", threadId: thread.id, status: last?.status ?? "queued", error: last?.status === "failed" ? last.error : null, addedOptOut: body !== raw, ...r });
+    }
+    if (action === "retry") {
+      const m = (await select(`sms_messages?id=${eq(String(b.messageId ?? ""))}&user_id=${eq(userId)}&select=id,thread_id,status,direction`))[0];
+      if (!m || m.direction !== "out") return json({ error: "Text not found." }, 404);
+      if (m.status !== "failed") return json({ error: "That text isn't stuck." }, 400);
+      const t = (await select(`sms_threads?id=${eq(m.thread_id)}&select=*`))[0];
+      const why = t ? await allowed(t) : "Conversation not found.";
+      if (why) return json({ error: why }, 400);
+      await update("sms_messages", `id=${eq(m.id)}`, { status: "queued", error: null, error_code: null, attempts: 0, dialpad_id: null });
+      const r = await work(userId, 5);
+      const now = (await select(`sms_messages?id=${eq(m.id)}&select=status,error`))[0];
+      return json({ ok: now?.status !== "failed", status: now?.status, error: now?.status === "failed" ? now.error : null, ...r });
+    }
+    if (action === "text_ok") {
+      const t = (await select(`sms_threads?id=${eq(String(b.threadId ?? ""))}&user_id=${eq(userId)}&select=*`))[0];
+      if (!t) return json({ error: "Conversation not found." }, 404);
+      if (t.opted_out) return json({ error: "They replied STOP. Only they can turn texts back on, by texting START." }, 400);
+      await update("sms_threads", `id=${eq(t.id)}`, { text_ok_at: b.on === false ? null : (/* @__PURE__ */ new Date()).toISOString() });
+      return json({ ok: true });
     }
     if (action === "approve") {
       const campaign = (await select(`sms_campaigns?id=${eq(String(b.campaignId ?? ""))}&user_id=${eq(userId)}&select=id,body,deal_id,status`))[0];
@@ -486,7 +728,8 @@ async function handle(req) {
       const ids = (Array.isArray(b.contactIds) ? b.contactIds : []).map(String).filter((x) => /^[0-9a-f-]{36}$/.test(x)).slice(0, 2e3);
       if (!ids.length) return json({ error: "Pick who gets it." }, 400);
       const contacts = await select(`buyer_contacts?user_id=${eq(userId)}&id=in.(${ids.join(",")})&select=id,name,phone,opted_in,do_not_contact`);
-      const text = campaign.body.includes("STOP") ? campaign.body : `${campaign.body}
+      if (campaign.body.length > MAX_TEXT - 30) return json({ error: "That blast is too long for a text. Trim it a little." }, 400);
+      const text = hasOptOut(campaign.body) ? campaign.body : `${campaign.body}
 ${STOP_LINE}`;
       let queued = 0, skipped = 0;
       for (const c of contacts) {
@@ -500,11 +743,11 @@ ${STOP_LINE}`;
           skipped++;
           continue;
         }
-        await insert("sms_messages", { user_id: userId, thread_id: t.id, campaign_id: campaign.id, direction: "out", body: text, status: "queued", agent: "envoy" }, { returning: false });
+        await queueText(userId, t.id, text, { campaignId: campaign.id, agent: "envoy" });
         queued++;
       }
       await update("sms_campaigns", `id=${eq(campaign.id)}`, { status: queued ? "sending" : "done", recipients: queued, approved_at: (/* @__PURE__ */ new Date()).toISOString() });
-      const r = queued ? await work(userId, 20) : { sent: 0, failed: 0 };
+      const r = queued ? await work(userId, 20) : { sent: 0, failed: 0, retrying: 0 };
       return json({ ok: true, queued, skipped, ...r });
     }
     if (action === "draft") {

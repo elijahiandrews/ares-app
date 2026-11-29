@@ -3,7 +3,7 @@ import { ActivityIndicator, Modal, Pressable, Text, View, useWindowDimensions } 
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
 import { C, ui } from "../../theme";
-import { expectedFee, listDeals, listLeads, money, type DealRow, type Lead } from "../../data";
+import { expectedFee, leadCounts, listDeals, money, type DealRow } from "../../data";
 import AgentNetwork from "./AgentNetwork";
 import { TodayBody } from "../phone/Today";
 import { AgentGrid } from "../phone/PhoneCommand";
@@ -17,15 +17,15 @@ export default function Command() {
   const nav = useNav();
   const { width, height } = useWindowDimensions();
   const [deals, setDeals] = useState<DealRow[] | null>(null);
-  const [leads, setLeads] = useState<Lead[]>([]);
+  const [counts, setCounts] = useState({ total: 0, priced: 0, fits: 0 });
   const { events, stats } = useAgentFeed();
   const [full, setFull] = useState(false);
   const [boxW, setBoxW] = useState(1100);
 
   const load = useCallback(async () => {
-    const [d, l] = await Promise.all([listDeals().catch(() => []), listLeads().catch(() => [])]);
+    const [d, c] = await Promise.all([listDeals().catch(() => []), leadCounts().catch(() => null)]);
     setDeals(d);
-    setLeads(l);
+    if (c) setCounts(c);
   }, []);
   useEffect(() => {
     load();
@@ -58,9 +58,9 @@ export default function Command() {
         {/* the deal funnel: every house the agents found, carried step by step toward a closing */}
         <View style={{ flexDirection: "row", alignItems: "stretch" }}>
           {[
-            { label: "Leads found", value: leads.length, sub: `in ${(nav.profile.markets ?? []).join(", ") || "your markets"}`, go: () => nav.go({ tab: "leads" }) },
-            { label: "Priced", value: leads.filter((l) => l.priced_at && l.max_offer != null).length, sub: "valued from county sales", go: () => nav.go({ tab: "leads" }) },
-            { label: "Fit your box", value: leads.filter((l) => l.fits_box).length, sub: "worth an offer", go: () => nav.go({ tab: "leads" }) },
+            { label: "Leads found", value: counts.total, sub: `in ${(nav.profile.markets ?? []).join(", ") || "your markets"}`, go: () => nav.go({ tab: "leads" }) },
+            { label: "Priced", value: counts.priced, sub: "valued from county sales", go: () => nav.go({ tab: "leads" }) },
+            { label: "Fit your box", value: counts.fits, sub: "worth an offer", go: () => nav.go({ tab: "leads" }) },
             { label: "In pipeline", value: active.length, sub: "active deals", go: () => nav.go({ tab: "deals" }) },
             { label: "Under contract", value: contracted.length, sub: `${money(contracted.reduce((a, d) => a + (expectedFee(d) ?? 0), 0))} in fees`, go: () => nav.go({ tab: "deals" }) },
             { label: "Closed", value: (deals ?? []).filter((d) => d.stage === "closed").length, sub: `${money(closedFees)} this month`, go: () => nav.go({ tab: "deals" }) },

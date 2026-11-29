@@ -12,6 +12,7 @@ export interface Thread {
   last_preview: string | null;
   unread: number;
   opted_out: boolean;
+  text_ok_at: string | null;
 }
 export interface Msg {
   id: string;
@@ -19,9 +20,10 @@ export interface Msg {
   campaign_id: string | null;
   direction: "in" | "out";
   body: string;
-  status: "draft" | "queued" | "sent" | "delivered" | "failed" | "received" | "cancelled";
+  status: "draft" | "queued" | "sending" | "sent" | "delivered" | "failed" | "received" | "cancelled";
   agent: string | null;
   error: string | null;
+  media: { url: string; type?: string | null }[] | null;
   created_at: string;
 }
 export interface Campaign {
@@ -38,20 +40,29 @@ export interface Campaign {
   created_at: string;
 }
 
+/** A Messages error with the server's details (e.g. needsTextOk when the person hasn't agreed to texts yet). */
+export class MessagesError extends Error {
+  constructor(message: string, public data: Record<string, unknown> = {}) {
+    super(message);
+  }
+}
+
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   await freshSession();
   const { data, error } = await supabase.functions.invoke<T & { error?: string }>("messages", { body, signal: timeoutSignal(90000) });
   if (error) {
-    let msg = "Messages hit a snag. Try again.";
+    let msg = "Messages hit a snag. Check your connection and try again.";
+    let extra: Record<string, unknown> = {};
     try {
       const j = await (error as { context?: Response }).context?.json();
       if (j?.error) msg = j.error;
+      extra = j ?? {};
     } catch {
       // keep default
     }
-    throw new Error(msg);
+    throw new MessagesError(msg, extra);
   }
-  if (data && (data as { error?: string }).error) throw new Error((data as { error: string }).error);
+  if (data && (data as { error?: string }).error) throw new MessagesError((data as { error: string }).error, data as Record<string, unknown>);
   return data as T;
 }
 
@@ -65,7 +76,22 @@ export async function lineStatus(): Promise<Line | null> {
   if (error) throw new Error("Couldn't load Messages.");
   return ((data as Line[] | null) ?? [])[0] ?? null;
 }
-/** AcqDesk gives the user a local number (the user tapped "Get my number"). */
+export interface TextingStatus {
+  line: Line | null;
+  /** false while carriers won't take texts from the number yet (10DLC approval), with a plain-words note */
+  canSend?: boolean;
+  note?: string | null;
+}
+/** The line plus whether carriers will take texts from it yet. Never throws: falls back to the plain line check. */
+export async function textingStatus(): Promise<TextingStatus> {
+  try {
+    return await call<TextingStatus>({ action: "status" });
+  } catch {
+    return { line: await lineStatus().catch(() => null), canSend: true, note: null };
+  }
+}
+
+/** Acq. Desk AI gives the user a local number (the user tapped "Get my number"). */
 export const getNumber = (areaCode: string) => call<{ ok: boolean; fromNumber: string }>({ action: "get_number", areaCode });
 /** Use a number already bought in AcqDesk's Telnyx account. */
 export const claimNumber = (phone: string) => call<{ ok: boolean; fromNumber: string }>({ action: "claim_number", phone });
@@ -83,9 +109,25 @@ export async function listMessages(threadId: string): Promise<Msg[]> {
 export async function markRead(threadId: string) {
   await supabase.from("sms_threads").update({ unread: 0 }).eq("id", threadId);
 }
-/** The user tapped Send: the server checks opt-in, then sends through Dialpad. */
-export const sendText = (p: { threadId?: string; phone?: string; name?: string | null; contactId?: string | null; dealId?: string | null; body: string; fromDraft?: boolean }) =>
-  call<{ ok: boolean; threadId: string; sent: number; failed: number }>({ action: "send", ...p });
+export interface SendResult {
+  ok: boolean;
+  threadId: string;
+  status: Msg["status"];
+  error: string | null;
+  /** the first text in a conversation gets "Reply STOP to opt out." added */
+  addedOptOut: boolean;
+}
+/**
+ * The user tapped Send: the server checks they may be texted, then sends from the user's texting number.
+ * textOk = the user confirms this person agreed to get texts from them (needed for a new number).
+ * Throws MessagesError with data.needsTextOk when that confirmation is missing.
+ */
+export const sendText = (p: { threadId?: string; phone?: string; name?: string | null; contactId?: string | null; dealId?: string | null; body: string; fromDraft?: boolean; textOk?: boolean }) =>
+  call<SendResult>({ action: "send", ...p });
+/** Resend a failed text. */
+export const retryText = (messageId: string) => call<{ ok: boolean; status: Msg["status"]; error: string | null }>({ action: "retry", messageId });
+/** The user confirms (or takes back) that this person agreed to get texts. */
+export const setTextOk = (threadId: string, on = true) => call<{ ok: boolean }>({ action: "text_ok", threadId, on });
 /** Ask Envoy for a fresh reply draft. */
 export const askEnvoy = (threadId: string) => call<{ draft: string; ai: boolean }>({ action: "draft", threadId });
 
@@ -106,17 +148,16 @@ export const deleteCampaign = async (id: string) => {
 /** The user approved the blast: queue it to the picked, opted-in buyers. */
 export const approveCampaign = (campaignId: string, contactIds: string[]) => call<{ queued: number; skipped: number; sent: number; failed: number }>({ action: "approve", campaignId, contactIds });
 
-/** Live updates for the inbox. */
+/** Live updates for the inbox: only this user's rows (filtered at the server, so it scales). */
 export function listenForMessages(onChange: () => void): () => void {
-  // Only this account's rows: an unfiltered listener makes the database check every account's texts against every open inbox.
   let ch: ReturnType<typeof supabase.channel> | null = null;
   let stopped = false;
   supabase.auth.getSession().then(({ data }) => {
     const uid = data.session?.user.id;
-    if (!uid || stopped) return;
+    if (stopped || !uid) return;
     const filter = `user_id=eq.${uid}`;
     ch = supabase
-      .channel(`sms-${uid}-${Math.random().toString(36).slice(2, 8)}`)
+      .channel(`sms-${uid}-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "sms_messages", filter }, onChange)
       .on("postgres_changes", { event: "*", schema: "public", table: "sms_threads", filter }, onChange)
       .subscribe();
