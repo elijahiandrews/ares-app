@@ -5,6 +5,7 @@
 import { e164, eq, select } from "../_shared/db";
 import { verifyJwt } from "../_shared/dialpad";
 import { recordInbound, recordStatus } from "../_shared/inbound";
+import { recount } from "../_shared/outbound";
 
 const ok = () => new Response("ok", { status: 200 });
 
@@ -26,7 +27,8 @@ export async function handle(req: Request): Promise<Response> {
 
     if (direction === "outbound") {
       if (!dialpadId) return ok();
-      await recordStatus(dialpadId, String(ev.message_delivery_result ?? ev.message_status ?? ""));
+      const campaign = await recordStatus(dialpadId, String(ev.message_delivery_result ?? ev.message_status ?? ""));
+      if (campaign) await recount(campaign);
       return ok();
     }
     if (direction !== "inbound" || ev.is_internal) return ok();
@@ -37,6 +39,6 @@ export async function handle(req: Request): Promise<Response> {
     return ok();
   } catch (e) {
     console.error("dialpad-hook failed", e instanceof Error ? e.message : String(e));
-    return ok(); // never make Dialpad retry forever on our bug
+    return new Response("try again", { status: 500 }); // Dialpad retries; repeats are de-duplicated by its message id
   }
 }
