@@ -128,12 +128,26 @@ async function checkout(userId: string, interval: Interval) {
   }
 }
 
+/**
+ * Billing-portal setup ids (bpc_…). They aren't secrets, so they can live in app_config
+ * (stripe_portal_founder / stripe_portal_standard); an env secret of the same name wins if set.
+ */
+async function portalIds(): Promise<{ founder: string; standard: string; source: string }> {
+  const ef = env("STRIPE_PORTAL_FOUNDER");
+  const es = env("STRIPE_PORTAL_STANDARD");
+  if (ef && es) return { founder: ef, standard: es, source: "secrets" };
+  const rows = await select<{ key: string; value: string }>(`app_config?key=in.(stripe_portal_founder,stripe_portal_standard)&select=key,value`);
+  const v = (k: string) => rows.find((r) => r.key === k)?.value ?? "";
+  return { founder: ef || v("stripe_portal_founder"), standard: es || v("stripe_portal_standard"), source: ef || es ? "secrets + app_config" : "app_config" };
+}
+
 async function portal(userId: string) {
   const a = await account(userId);
   if (!a?.stripe_customer_id) return json({ error: "You don't have a subscription yet." }, 400);
   // Founder and Standard members get separate portal setups, so nobody can switch tiers in the portal.
   // Never fall back to Stripe's default portal setup: it could offer the other tier's prices.
-  const configuration = a.is_founder ? env("STRIPE_PORTAL_FOUNDER") : env("STRIPE_PORTAL_STANDARD");
+  const ids = await portalIds();
+  const configuration = a.is_founder ? ids.founder : ids.standard;
   if (!configuration) return json({ error: "Billing isn't set up yet." }, 503);
   const s = await stripe<{ url: string }>("POST", "billing_portal/sessions", { customer: a.stripe_customer_id, return_url: `${site()}/app`, configuration });
   return json({ url: s.url });
@@ -170,13 +184,14 @@ async function attempt(fn: () => Promise<string>): Promise<Check> {
 async function health() {
   const key = env("STRIPE_SECRET_KEY");
   const hook = env("STRIPE_WEBHOOK_SECRET");
-  const pf = env("STRIPE_PORTAL_FOUNDER");
-  const ps = env("STRIPE_PORTAL_STANDARD");
+  const ids = await portalIds();
+  const pf = ids.founder;
+  const ps = ids.standard;
   const secrets = {
     STRIPE_SECRET_KEY: keyKind(key),
     STRIPE_WEBHOOK_SECRET: !hook ? "missing" : hook.startsWith("whsec_") ? "set" : "set, but doesn't start with whsec_",
-    STRIPE_PORTAL_FOUNDER: !pf ? "missing" : pf.startsWith("bpc_") ? `set (${pf})` : "set, but not a bpc_ id",
-    STRIPE_PORTAL_STANDARD: !ps ? "missing" : ps.startsWith("bpc_") ? `set (${ps})` : "set, but not a bpc_ id",
+    portal_founder: !pf ? "missing" : pf.startsWith("bpc_") ? `set (${pf}, from ${ids.source})` : "set, but not a bpc_ id",
+    portal_standard: !ps ? "missing" : ps.startsWith("bpc_") ? `set (${ps}, from ${ids.source})` : "set, but not a bpc_ id",
     STRIPE_MANAGED_PAYMENTS: env("STRIPE_MANAGED_PAYMENTS") === "off" ? "off" : "on",
   };
   if (!key) return { ready: false, secrets, stripe: null };
