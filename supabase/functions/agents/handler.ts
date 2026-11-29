@@ -21,7 +21,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const HOUR = 3_600_000;
 const TICK_BUDGET_MS = 110_000; // stay well inside the function's time limit
 const USERS_PER_TICK = 50;
-const LEADS_PER_RUN = 6;
+const LEADS_PER_RUN = 30; // up to this many leads valued per run...
+const PRICE_AT_ONCE = 3; // ...3 at a time, so big accounts work through their backlog in a day or two
 const DEALS_PER_RUN = 2;
 const site = () => env("SITE_URL") || "https://acqdesk.app";
 
@@ -193,14 +194,15 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`,
   );
   const box = boxFor(p);
-  for (const l of leads) {
-    if (left() < 15_000 || misses >= 2) break;
+  const queue = [...leads];
+  // keep time for the deal checks, tasks and drafts after this; stop early if the county stops answering
+  const priceLead = async (l: (typeof leads)[number]) => {
     try {
       const r = await priceAddress(l.address, box, network, countyFetch(12000), l.parcel_id);
       misses = 0;
       if ("note" in r) {
         await update("leads", `id=${eq(l.id)}`, { priced_at: new Date().toISOString(), price_note: r.note });
-        continue;
+        return;
       }
       const a = r.a;
       const v = leadVerdict(a, box);
@@ -242,7 +244,12 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       misses++;
       await update("leads", `id=${eq(l.id)}`, { price_note: "The county didn't answer; Analyst will try again" }).catch(() => null); // county trouble: skip this one, try the next; it comes back next run
     }
-  }
+  };
+  await Promise.all(
+    Array.from({ length: PRICE_AT_ONCE }, async () => {
+      while (queue.length && left() > 35_000 && misses < 4) await priceLead(queue.shift()!);
+    }),
+  );
   s.priced = priced;
   s.fits = fits;
   s.added = added;

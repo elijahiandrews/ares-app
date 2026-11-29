@@ -731,7 +731,8 @@ var json = (body, status = 200) => new Response(JSON.stringify(body), { status, 
 var HOUR2 = 36e5;
 var TICK_BUDGET_MS = 11e4;
 var USERS_PER_TICK = 50;
-var LEADS_PER_RUN = 6;
+var LEADS_PER_RUN = 30;
+var PRICE_AT_ONCE = 3;
 var DEALS_PER_RUN = 2;
 var site2 = () => env2("SITE_URL") || "https://acqdesk.app";
 var ACTIVE = "(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
@@ -857,14 +858,14 @@ async function runUser(p, deadline) {
     `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`
   );
   const box = boxFor(p);
-  for (const l of leads) {
-    if (left() < 15e3 || misses >= 2) break;
+  const queue = [...leads];
+  const priceLead = async (l) => {
     try {
       const r = await priceAddress(l.address, box, network, countyFetch(12e3), l.parcel_id);
       misses = 0;
       if ("note" in r) {
         await update("leads", `id=${eq(l.id)}`, { priced_at: (/* @__PURE__ */ new Date()).toISOString(), price_note: r.note });
-        continue;
+        return;
       }
       const a = r.a;
       const v = leadVerdict(a, box);
@@ -905,7 +906,12 @@ async function runUser(p, deadline) {
       misses++;
       await update("leads", `id=${eq(l.id)}`, { price_note: "The county didn't answer; Analyst will try again" }).catch(() => null);
     }
-  }
+  };
+  await Promise.all(
+    Array.from({ length: PRICE_AT_ONCE }, async () => {
+      while (queue.length && left() > 35e3 && misses < 4) await priceLead(queue.shift());
+    })
+  );
   s.priced = priced;
   s.fits = fits;
   s.added = added;
