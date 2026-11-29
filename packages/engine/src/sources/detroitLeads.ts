@@ -78,7 +78,7 @@ export function buildLeads(
   parcels: ParcelRow[],
   extra: { blight: Set<string>; vacant: Set<string>; landBank: Map<string, { lat: number | null; lng: number | null }> },
   today = new Date(),
-  limit = 150,
+  limit = Infinity, // no cap: every lead that qualifies
 ): ScoutLead[] {
   const leads: ScoutLead[] = [];
   const seen = new Set<string>();
@@ -149,20 +149,34 @@ export function leadQueryUrls(zips: string[], today = new Date()) {
 
 type Rows<T> = { features?: { attributes: T }[]; error?: unknown };
 
-async function get<T>(url: string, fetchImpl: typeof fetch): Promise<T[]> {
+type Page<T> = Rows<T> & { exceededTransferLimit?: boolean };
+
+async function getPage<T>(url: string, fetchImpl: typeof fetch): Promise<Page<T>> {
   for (let i = 0; i < 2; i++) {
     try {
       const r = await fetchImpl(url, { signal: AbortSignal.timeout(20000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const b = (await r.json()) as Rows<T>;
+      const b = (await r.json()) as Page<T>;
       if (b.error) throw new Error("service error");
-      return (b.features ?? []).map((f) => f.attributes);
+      return b;
     } catch (e) {
       if (i === 1) throw e;
       await new Promise((r) => setTimeout(r, 800));
     }
   }
-  return [];
+  return {};
+}
+
+/** Every row a county query matches: the service hands back 2,000 at a time, so page through them all. */
+async function get<T>(url: string, fetchImpl: typeof fetch, maxPages = 100): Promise<T[]> {
+  const out: T[] = [];
+  for (let page = 0; page < maxPages; page++) {
+    const b = await getPage<T>(page ? `${url}&orderByFields=parcel_id&resultOffset=${out.length}` : `${url}&orderByFields=parcel_id`, fetchImpl);
+    const rows = (b.features ?? []).map((f) => f.attributes);
+    out.push(...rows);
+    if (!b.exceededTransferLimit || !rows.length) break;
+  }
+  return out;
 }
 
 /** Run Scout for a set of Detroit ZIPs. */
@@ -182,7 +196,7 @@ export async function scoutDetroit(zips: string[], today = new Date(), fetchImpl
 
   // blight, vacant and land bank parcels the first query didn't return: look them up (limited to the user's ZIPs)
   const have = new Set(parcels.map((p) => p.parcel_id));
-  const missing = [...new Set([...blightSet, ...vacantSet, ...lbMap.keys()])].filter((id) => !have.has(id)).slice(0, 1500);
+  const missing = [...new Set([...blightSet, ...vacantSet, ...lbMap.keys()])].filter((id) => !have.has(id));
   const more: ParcelRow[] = [];
   for (let i = 0; i < missing.length; i += 100) {
     more.push(...(await get<ParcelRow>(u.parcelsById(missing.slice(i, i + 100)), fetchImpl).catch(() => [])));

@@ -187,7 +187,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
                 <Text style={ui.label}>1 · WHAT IT'S REALLY WORTH</Text>
-                <Text style={ui.agent}>PRICER</Text>
+                <Text style={ui.agent}>ANALYST</Text>
               </View>
               <Text style={ui.big}>
                 {$(result.valuation.lowArv)} – {$(result.valuation.highArv)}

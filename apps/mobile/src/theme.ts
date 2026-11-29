@@ -62,7 +62,7 @@ export const ui = StyleSheet.create({
 
 export const AGENTS: Record<string, string> = {
   scout: "SCOUT",
-  pricer: "PRICER",
+  pricer: "ANALYST",
   offer: "OFFER",
   matchmaker: "MATCHMAKER",
   envoy: "ENVOY",

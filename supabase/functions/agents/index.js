@@ -208,7 +208,7 @@ function buyerBlast(d) {
 function morningBrief(counts, newLeads, fits, dueToday, drafts) {
   const parts = [];
   if (newLeads) parts.push(`Scout found ${newLeads} new lead${newLeads === 1 ? "" : "s"}`);
-  if (counts.pricer) parts.push(`Pricer valued ${counts.pricer}${fits ? ` (${fits} fit your buy box)` : ""}`);
+  if (counts.pricer) parts.push(`Analyst valued ${counts.pricer}${fits ? ` (${fits} fit your buy box)` : ""}`);
   if (counts.matchmaker) parts.push(`Matchmaker made ${counts.matchmaker} buyer match${counts.matchmaker === 1 ? "" : "es"}`);
   if (drafts) parts.push(`${drafts} draft${drafts === 1 ? "" : "s"} waiting for your OK`);
   if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);
@@ -421,7 +421,7 @@ function parcelSignals(p, today = /* @__PURE__ */ new Date()) {
   return out;
 }
 var scoreSignals = (signals) => signals.reduce((a, s) => a + SIGNAL_POINTS[s], 0);
-function buildLeads(parcels, extra, today = /* @__PURE__ */ new Date(), limit = 150) {
+function buildLeads(parcels, extra, today = /* @__PURE__ */ new Date(), limit = Infinity) {
   const leads = [];
   const seen = /* @__PURE__ */ new Set();
   for (const p of parcels) {
@@ -485,20 +485,30 @@ function leadQueryUrls(zips, today = /* @__PURE__ */ new Date()) {
     parcelFields
   };
 }
-async function get(url, fetchImpl) {
+async function getPage(url, fetchImpl) {
   for (let i = 0; i < 2; i++) {
     try {
       const r = await fetchImpl(url, { signal: AbortSignal.timeout(2e4) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const b = await r.json();
       if (b.error) throw new Error("service error");
-      return (b.features ?? []).map((f) => f.attributes);
+      return b;
     } catch (e) {
       if (i === 1) throw e;
       await new Promise((r) => setTimeout(r, 800));
     }
   }
-  return [];
+  return {};
+}
+async function get(url, fetchImpl, maxPages = 100) {
+  const out = [];
+  for (let page = 0; page < maxPages; page++) {
+    const b = await getPage(page ? `${url}&orderByFields=parcel_id&resultOffset=${out.length}` : `${url}&orderByFields=parcel_id`, fetchImpl);
+    const rows = (b.features ?? []).map((f) => f.attributes);
+    out.push(...rows);
+    if (!b.exceededTransferLimit || !rows.length) break;
+  }
+  return out;
 }
 async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl = fetch) {
   const z = zips.filter((x) => /^\d{5}$/.test(x));
@@ -514,7 +524,7 @@ async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl 
   const vacantSet = new Set(vacant.map((v) => v.parcel_id).filter(Boolean));
   const lbMap = new Map(landBank.filter((l) => l.parcel_id).map((l) => [l.parcel_id, { lat: l.latitude ?? null, lng: l.longitude ?? null }]));
   const have = new Set(parcels.map((p) => p.parcel_id));
-  const missing = [.../* @__PURE__ */ new Set([...blightSet, ...vacantSet, ...lbMap.keys()])].filter((id) => !have.has(id)).slice(0, 1500);
+  const missing = [.../* @__PURE__ */ new Set([...blightSet, ...vacantSet, ...lbMap.keys()])].filter((id) => !have.has(id));
   const more = [];
   for (let i = 0; i < missing.length; i += 100) {
     more.push(...await get(u.parcelsById(missing.slice(i, i + 100)), fetchImpl).catch(() => []));
@@ -786,16 +796,19 @@ async function addToPipeline(userId, a, fee, address) {
   return d?.id ? { id: d.id, created: true } : null;
 }
 async function insertNewLeads(rows) {
-  if (!rows.length) return [];
   const key = env2("SUPABASE_SERVICE_ROLE_KEY");
-  const r = await fetch(`${env2("SUPABASE_URL")}/rest/v1/leads?on_conflict=user_id,parcel_id&select=market`, {
-    method: "POST",
-    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=representation" },
-    body: JSON.stringify(rows),
-    signal: AbortSignal.timeout(15e3)
-  });
-  if (!r.ok) throw new Error(`leads insert ${r.status} ${await r.text()}`);
-  return await r.json();
+  const out = [];
+  for (let i = 0; i < rows.length; i += 500) {
+    const r = await fetch(`${env2("SUPABASE_URL")}/rest/v1/leads?on_conflict=user_id,parcel_id&select=market`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=representation" },
+      body: JSON.stringify(rows.slice(i, i + 500)),
+      signal: AbortSignal.timeout(15e3)
+    });
+    if (!r.ok) throw new Error(`leads insert ${r.status} ${await r.text()}`);
+    out.push(...await r.json());
+  }
+  return out;
 }
 async function priceAddress(address, box, network, county, parcelId) {
   const parcel = (parcelId ? await findDetroitParcelById(parcelId, county) : null) ?? await findDetroitParcel(address, county);
@@ -890,7 +903,7 @@ async function runUser(p, deadline) {
     } catch (e) {
       s.pricerError = String(e).slice(0, 200);
       misses++;
-      await update("leads", `id=${eq(l.id)}`, { price_note: "The county didn't answer; Pricer will try again" }).catch(() => null);
+      await update("leads", `id=${eq(l.id)}`, { price_note: "The county didn't answer; Analyst will try again" }).catch(() => null);
     }
   }
   s.priced = priced;

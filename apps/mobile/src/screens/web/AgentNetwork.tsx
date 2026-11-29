@@ -51,7 +51,7 @@ const N: Record<string, NodeDef> = {
   blight: { x: 580, y: 560, l: "BLIGHT · VACANT", k: "src" },
   landbank: { x: 580, y: 720, l: "LAND BANK", k: "src" },
   scout: { x: 720, y: 340, l: "SCOUT", k: "ag", i: 0 },
-  pricer: { x: 870, y: 215, l: "PRICER", k: "ag", i: 1 },
+  pricer: { x: 870, y: 215, l: "ANALYST", k: "ag", i: 1 },
   offer: { x: 1050, y: 215, l: "OFFER", k: "ag", i: 2 },
   matchmaker: { x: 1200, y: 340, l: "MATCHMAKER", k: "ag", i: 3 },
   envoy: { x: 1236, y: 640, l: "ENVOY", k: "ag", i: 4 },

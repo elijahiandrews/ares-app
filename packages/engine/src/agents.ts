@@ -18,7 +18,7 @@ export function leadVerdict(a: DealAnswer, box: BuyBox): { fits: boolean; why: s
   return { fits: true, why: `Max offer ${money(max)} fits your buy box` };
 }
 
-/** One line for the activity feed when Pricer values a lead. */
+/** One line for the activity feed when Analyst values a lead. */
 export function pricedLine(address: string, a: DealAnswer): string {
   const n = a.valuation.renovatedComps.length;
   return `Valued ${address}: fixed-up ${k(a.valuation.lowArv)}–${k(a.valuation.highArv)} from ${n} renovated county sale${n === 1 ? "" : "s"}, repairs about ${k(a.offer.rehab)}, max offer ${money(a.offer.maxOffer)}`;
@@ -102,7 +102,7 @@ export function buyerBlast(d: { address: string; zip: string | null; sqft: numbe
 export function morningBrief(counts: Partial<Record<AgentName, number>>, newLeads: number, fits: number, dueToday: number, drafts: number): string {
   const parts: string[] = [];
   if (newLeads) parts.push(`Scout found ${newLeads} new lead${newLeads === 1 ? "" : "s"}`);
-  if (counts.pricer) parts.push(`Pricer valued ${counts.pricer}${fits ? ` (${fits} fit your buy box)` : ""}`);
+  if (counts.pricer) parts.push(`Analyst valued ${counts.pricer}${fits ? ` (${fits} fit your buy box)` : ""}`);
   if (counts.matchmaker) parts.push(`Matchmaker made ${counts.matchmaker} buyer match${counts.matchmaker === 1 ? "" : "es"}`);
   if (drafts) parts.push(`${drafts} draft${drafts === 1 ? "" : "s"} waiting for your OK`);
   if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);

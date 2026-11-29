@@ -27,7 +27,7 @@ const AGENTS = [
 ] as const;
 const LABEL: Record<string, string> = {
   scout: "Scout",
-  pricer: "Pricer",
+  pricer: "Analyst",
   offer: "Offer",
   matchmaker: "Matchmaker",
   envoy: "Envoy",

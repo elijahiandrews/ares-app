@@ -86,7 +86,7 @@ export interface Lead {
   list_price: number | null;
   status: "new" | "saved" | "dismissed" | "deal";
   found_at: string;
-  /** Pricer's numbers, filled in by the background agents. */
+  /** Analyst's numbers, filled in by the background agents. */
   arv_low?: number | null;
   arv_high?: number | null;
   rehab?: number | null;
@@ -271,8 +271,14 @@ export async function removeParty(id: string) {
 }
 
 export async function listLeads(): Promise<Lead[]> {
-  const { data } = await supabase.from("leads").select("*").neq("status", "dismissed").order("score", { ascending: false }).limit(200);
-  return ((data ?? []) as Lead[]).map((l) => ({ ...l, address: nice(l.address), owner: nice(l.owner), owner_mailing: nice(l.owner_mailing) }));
+  // every lead, 1,000 at a time (no cap)
+  const data: Lead[] = [];
+  for (let from = 0; from < 100000; from += 1000) {
+    const { data: page } = await supabase.from("leads").select("*").neq("status", "dismissed").order("score", { ascending: false }).order("id").range(from, from + 999);
+    data.push(...((page ?? []) as Lead[]));
+    if (!page || page.length < 1000) break;
+  }
+  return data.map((l) => ({ ...l, address: nice(l.address), owner: nice(l.owner), owner_mailing: nice(l.owner_mailing) }));
 }
 
 export async function setLeadStatus(id: string, status: Lead["status"]) {

@@ -28,11 +28,11 @@ export async function handle(req: Request): Promise<Response> {
 
     const county = countyFetch(20000);
     const leads = await scoutDetroit(zips.slice(0, 10), new Date(), county);
-    if (leads.length) {
+    for (let i = 0; i < leads.length; i += 500) {
       const r = await fetch(`${url}/rest/v1/leads?on_conflict=user_id,parcel_id`, {
         method: "POST",
         headers: { ...h, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify(leads.map((l) => ({ ...l, user_id: userId }))),
+        body: JSON.stringify(leads.slice(i, i + 500).map((l) => ({ ...l, user_id: userId }))),
         signal: AbortSignal.timeout(15000),
       });
       if (!r.ok) {

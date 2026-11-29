@@ -239,7 +239,7 @@ describe("agents", () => {
   it("the morning brief says what happened, or that it was quiet", async () => {
     const { morningBrief } = await import("../src/agents");
     expect(morningBrief({ pricer: 4, matchmaker: 2 }, 14, 2, 3, 1)).toBe(
-      "Morning brief: Scout found 14 new leads, Pricer valued 4 (2 fit your buy box), Matchmaker made 2 buyer matches, 1 draft waiting for your OK, 3 tasks due today.",
+      "Morning brief: Scout found 14 new leads, Analyst valued 4 (2 fit your buy box), Matchmaker made 2 buyer matches, 1 draft waiting for your OK, 3 tasks due today.",
     );
     expect(morningBrief({}, 0, 0, 0, 0)).toContain("quiet night");
   });

@@ -13,9 +13,8 @@ export default function TopBar() {
   const [q, setQ] = useState("");
   const [phone, setPhone] = useState<Device | null | undefined>(undefined);
   const [latest, setLatest] = useState<{ agent: string | null; body: string | null; created_at: string } | null>(null);
-  const [, tick] = useState(0);
 
-  // the newest thing an agent did, live
+  // the newest thing an agent did, live: updates the moment an agent acts
   useEffect(() => {
     const load = async () => {
       const { data } = await supabase.from("deal_events").select("agent, body, created_at").neq("kind", "followup").not("agent", "is", null).order("created_at", { ascending: false }).limit(1);
@@ -27,11 +26,9 @@ export default function TopBar() {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "deal_events", filter: `user_id=eq.${nav.profile.id}` }, load)
       .subscribe();
     const poll = setInterval(load, 60000);
-    const clock = setInterval(() => tick((n) => n + 1), 30000);
     return () => {
       supabase.removeChannel(ch);
       clearInterval(poll);
-      clearInterval(clock);
     };
   }, [nav.profile.id]);
 
@@ -91,7 +88,8 @@ export default function TopBar() {
 
 /** "Offer added 35 Burlingame to your pipeline." The agent, then the first part of what it did, nothing after. */
 function headline(agent: string | null, body: string | null) {
-  const who = agent ? agent[0].toUpperCase() + agent.slice(1) : "Your agents";
+  const name = agent === "pricer" ? "analyst" : agent; // the agent stored as "pricer" is shown as Analyst
+  const who = name ? name[0].toUpperCase() + name.slice(1) : "Your agents";
   let what = niceRuns(body ?? "").split(/:| \(|, led by| \u00B7 |\. /)[0].trim().replace(/[.,;]+$/, "");
   if (!what) return `${who} is working.`;
   if (/^morning brief/i.test(what)) return `${who} wrote your morning brief.`;

@@ -31,7 +31,7 @@ function parcelSignals(p, today = /* @__PURE__ */ new Date()) {
   return out;
 }
 var scoreSignals = (signals) => signals.reduce((a, s) => a + SIGNAL_POINTS[s], 0);
-function buildLeads(parcels, extra, today = /* @__PURE__ */ new Date(), limit = 150) {
+function buildLeads(parcels, extra, today = /* @__PURE__ */ new Date(), limit = Infinity) {
   const leads = [];
   const seen = /* @__PURE__ */ new Set();
   for (const p of parcels) {
@@ -95,20 +95,30 @@ function leadQueryUrls(zips, today = /* @__PURE__ */ new Date()) {
     parcelFields
   };
 }
-async function get(url, fetchImpl) {
+async function getPage(url, fetchImpl) {
   for (let i = 0; i < 2; i++) {
     try {
       const r = await fetchImpl(url, { signal: AbortSignal.timeout(2e4) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const b = await r.json();
       if (b.error) throw new Error("service error");
-      return (b.features ?? []).map((f) => f.attributes);
+      return b;
     } catch (e) {
       if (i === 1) throw e;
       await new Promise((r) => setTimeout(r, 800));
     }
   }
-  return [];
+  return {};
+}
+async function get(url, fetchImpl, maxPages = 100) {
+  const out = [];
+  for (let page = 0; page < maxPages; page++) {
+    const b = await getPage(page ? `${url}&orderByFields=parcel_id&resultOffset=${out.length}` : `${url}&orderByFields=parcel_id`, fetchImpl);
+    const rows = (b.features ?? []).map((f) => f.attributes);
+    out.push(...rows);
+    if (!b.exceededTransferLimit || !rows.length) break;
+  }
+  return out;
 }
 async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl = fetch) {
   const z = zips.filter((x) => /^\d{5}$/.test(x));
@@ -124,7 +134,7 @@ async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl 
   const vacantSet = new Set(vacant.map((v) => v.parcel_id).filter(Boolean));
   const lbMap = new Map(landBank.filter((l) => l.parcel_id).map((l) => [l.parcel_id, { lat: l.latitude ?? null, lng: l.longitude ?? null }]));
   const have = new Set(parcels.map((p) => p.parcel_id));
-  const missing = [.../* @__PURE__ */ new Set([...blightSet, ...vacantSet, ...lbMap.keys()])].filter((id) => !have.has(id)).slice(0, 1500);
+  const missing = [.../* @__PURE__ */ new Set([...blightSet, ...vacantSet, ...lbMap.keys()])].filter((id) => !have.has(id));
   const more = [];
   for (let i = 0; i < missing.length; i += 100) {
     more.push(...await get(u.parcelsById(missing.slice(i, i + 100)), fetchImpl).catch(() => []));
@@ -236,11 +246,11 @@ async function handle(req) {
     if (!zips.length) return json({ error: "Add your ZIP codes in Settings first." }, 400);
     const county = countyFetch(2e4);
     const leads = await scoutDetroit(zips.slice(0, 10), /* @__PURE__ */ new Date(), county);
-    if (leads.length) {
+    for (let i = 0; i < leads.length; i += 500) {
       const r = await fetch(`${url}/rest/v1/leads?on_conflict=user_id,parcel_id`, {
         method: "POST",
         headers: { ...h, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify(leads.map((l) => ({ ...l, user_id: userId }))),
+        body: JSON.stringify(leads.slice(i, i + 500).map((l) => ({ ...l, user_id: userId }))),
         signal: AbortSignal.timeout(15e3)
       });
       if (!r.ok) {

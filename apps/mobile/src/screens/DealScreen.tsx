@@ -358,7 +358,7 @@ function Numbers({ deal, fee, onDeal }: { deal: DealRow; fee: number | null; onD
   const a = deal.answer;
 
   return (
-    <Section title="THE NUMBERS" agent="PRICER">
+    <Section title="THE NUMBERS" agent="ANALYST">
       <Text style={ui.big}>
         {money(deal.arv_low)} – {money(deal.arv_high)}
       </Text>

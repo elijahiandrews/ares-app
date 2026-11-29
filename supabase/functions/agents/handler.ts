@@ -120,16 +120,19 @@ async function addToPipeline(userId: string, a: DealAnswer, fee: number, address
 
 /** New leads only: rows that already exist are left alone. */
 async function insertNewLeads(rows: unknown[]): Promise<{ market: string }[]> {
-  if (!rows.length) return [];
   const key = env("SUPABASE_SERVICE_ROLE_KEY");
-  const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/leads?on_conflict=user_id,parcel_id&select=market`, {
-    method: "POST",
-    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=representation" },
-    body: JSON.stringify(rows),
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!r.ok) throw new Error(`leads insert ${r.status} ${await r.text()}`);
-  return (await r.json()) as { market: string }[];
+  const out: { market: string }[] = [];
+  for (let i = 0; i < rows.length; i += 500) {
+    const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/leads?on_conflict=user_id,parcel_id&select=market`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=representation" },
+      body: JSON.stringify(rows.slice(i, i + 500)),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok) throw new Error(`leads insert ${r.status} ${await r.text()}`);
+    out.push(...((await r.json()) as { market: string }[]));
+  }
+  return out;
 }
 
 /** Price one address with the user's buy box. Null when the county can't price it. */
@@ -183,7 +186,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     }
   }
 
-  // PRICER + OFFER + MATCHMAKER on the best unpriced leads.
+  // ANALYST + OFFER + MATCHMAKER on the best unpriced leads.
   let priced = 0, fits = 0, added = 0, misses = 0;
   // Leads the county didn't answer for last time (price_note set) go to the back of the line.
   const leads = await select<{ id: string; address: string; parcel_id: string | null; owner_mailing: string | null }>(
@@ -237,14 +240,14 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     } catch (e) {
       s.pricerError = String(e).slice(0, 200);
       misses++;
-      await update("leads", `id=${eq(l.id)}`, { price_note: "The county didn't answer; Pricer will try again" }).catch(() => null); // county trouble: skip this one, try the next; it comes back next run
+      await update("leads", `id=${eq(l.id)}`, { price_note: "The county didn't answer; Analyst will try again" }).catch(() => null); // county trouble: skip this one, try the next; it comes back next run
     }
   }
   s.priced = priced;
   s.fits = fits;
   s.added = added;
 
-  // PRICER on active deals: re-check against new county sales once a week.
+  // ANALYST on active deals: re-check against new county sales once a week.
   const weekAgo = new Date(Date.now() - 7 * 24 * HOUR).toISOString();
   const deals = await select<Deal>(
     `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,answer&order=created_at.desc&limit=50`,
