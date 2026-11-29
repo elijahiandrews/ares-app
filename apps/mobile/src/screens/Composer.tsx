@@ -4,6 +4,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Text, TextIn
 import { C, ui } from "../theme";
 import { openCall, openEmail, openText, type Outcome } from "../compose";
 import { ago, linkedPhone, queueToPhone, type Device } from "../phoneLink";
+import { MessagesError, lineStatus, sendText, type Line } from "../messages";
 
 export interface ComposeRequest {
   channel: "text" | "email" | "call";
@@ -26,6 +27,9 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
   const [phone, setPhone] = useState<Device | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [line, setLine] = useState<Line | null>(null);
+  const [askOk, setAskOk] = useState(false);
+  const [ok, setOk] = useState(false);
   const web = Platform.OS === "web";
 
   useEffect(() => {
@@ -33,7 +37,10 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
     setBody(req.body);
     setSubject(req.subject ?? "");
     setErr(null);
+    setAskOk(false);
+    setOk(false);
     if (web) linkedPhone().then(setPhone).catch(() => setPhone(null));
+    if (req.channel === "text") lineStatus().then(setLine).catch(() => setLine(null));
   }, [req, web]);
 
   if (!req) return null;
@@ -45,6 +52,22 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
       req!.channel === "text" ? await openText(req!.toAddress, body) : req!.channel === "email" ? await openEmail(req!.toAddress, subject, body) : await openCall(req!.toAddress);
     setBusy(false);
     onDone(o);
+  }
+
+  /** Send from the user's Acq. Desk AI texting number, so replies land in Messages with Envoy's draft. */
+  async function viaLine() {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await sendText({ phone: req!.toAddress, name: req!.toName, dealId: req!.dealId ?? null, body, textOk: askOk && ok ? true : undefined, fromDraft: !!req!.agent });
+      if (!r.ok) setErr(r.error ?? "The text didn't go through.");
+      else onDone({ ok: true, status: "sent", note: `Texted ${req!.toName} from ${nicePhone(line!.from_number)}. Replies show up in Messages.` });
+    } catch (e) {
+      if (e instanceof MessagesError && e.data.needsTextOk) setAskOk(true);
+      setErr(e instanceof Error ? e.message : "Couldn't send. Try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function viaPhone() {
@@ -93,6 +116,21 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
           )}
           {req.channel !== "call" && <Text style={ui.note}>Edit anything. Nothing goes out until you hit send.</Text>}
           {err && <Text style={ui.error}>{err}</Text>}
+
+          {req.channel === "text" && line && (
+            <>
+              {askOk && (
+                <Pressable onPress={() => setOk(!ok)} style={[ui.row, { alignItems: "flex-start", gap: 10 }]} accessibilityRole="checkbox" accessibilityState={{ checked: ok }}>
+                  <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: ok ? C.gold : C.silver, backgroundColor: ok ? C.gold : "transparent", marginTop: 1 }} />
+                  <Text style={[ui.note, { flex: 1 }]}>They agreed to get texts from me. Texting people who didn't agree breaks carrier rules and can get your number blocked.</Text>
+                </Pressable>
+              )}
+              <Pressable style={[ui.button, (busy || !body.trim() || (askOk && !ok)) && { opacity: 0.5 }]} disabled={busy || !body.trim() || (askOk && !ok)} onPress={viaLine} accessibilityRole="button">
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SEND FROM {nicePhone(line.from_number)}</Text>}
+              </Pressable>
+              <Text style={[ui.note, { textAlign: "center" }]}>or</Text>
+            </>
+          )}
 
           {web ? (
             <>

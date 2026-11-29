@@ -60,7 +60,4 @@ export async function verifyJwt(token: string, secret: string): Promise<Record<s
     return null;
   }
 }
-
-/** Carrier-standard opt-out and opt-in words. */
-export const isStop = (t: string) => /^\s*(stop|stopall|unsubscribe|cancel|end|quit|stop all|opt out|optout|remove me)\s*[.!]*\s*$/i.test(t);
-export const isStart = (t: string) => /^\s*(start|unstop|yes)\s*[.!]*\s*$/i.test(t);
+// Opt-out words live in packages/engine/src/sms.ts (keyword).

@@ -2,10 +2,12 @@
 // send approved texts, and ask Envoy for a draft.
 // Signed-in users only (the gateway verifies the JWT). The send worker also runs here every minute.
 import { userIdFrom } from "../_shared/auth";
-import { e164, env, eq, insert, remove, select, update } from "../_shared/db";
-import { DialpadError, checkKey, createWebhook, deleteSubscription, deleteWebhook, sendSms, subscribeSms } from "../_shared/dialpad";
+import { MAX_TEXT, STOP_LINE, hasOptOut, withOptOut } from "../../../packages/engine/src/sms";
+import { e164, env, eq, hasAccess, insert, NO_ACCESS, remove, select, update } from "../_shared/db";
+import { DialpadError, checkKey, createWebhook, deleteSubscription, deleteWebhook, subscribeSms } from "../_shared/dialpad";
 import { makeDraft } from "../_shared/drafts";
-import { TelnyxError, findNumber, messagingProfileId, numberHealth, orderNumber, ownedNumber, sendTelnyx, telnyxReady } from "../_shared/telnyx";
+import { allowed, firstOut, line, queueText, upsertThread, work, type Line, type Thread } from "../_shared/outbound";
+import { TelnyxError, assignCampaign, campaignAssignment, doctor, findNumber, messagingProfileId, numberHealth, orderNumber, ownedNumber, repairWebhook, telnyxReady } from "../_shared/telnyx";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -15,11 +17,6 @@ const CORS = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 type Account = { user_id: string; api_key: string; from_number: string; webhook_id: string | null; subscription_id: string | null; webhook_secret: string };
-type Thread = { id: string; user_id: string; phone: string; name: string | null; contact_id: string | null; deal_id: string | null; opted_out: boolean };
-type Line = { user_id: string; provider: "telnyx" | "dialpad"; from_number: string };
-type Msg = { id: string; user_id: string; thread_id: string; campaign_id: string | null; body: string; direction: "in" | "out"; status: string };
-
-const STOP_LINE = "Reply STOP to opt out.";
 
 function randomSecret() {
   const b = new Uint8Array(24);
@@ -27,98 +24,32 @@ function randomSecret() {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
+/** True when the request carries the server-only cron key (app_config.cron_token), as pg_cron jobs do. */
+async function cronOk(req: Request): Promise<boolean> {
+  const k = req.headers.get("x-cron-key") ?? "";
+  if (k.length < 16) return false;
+  const row = (await select<{ value: string }>(`app_config?key=eq.cron_token&select=value`))[0];
+  return !!row && row.value === k;
+}
+
 async function account(userId: string): Promise<Account | null> {
   return (await select<Account>(`dialpad_accounts?user_id=${eq(userId)}&select=*`))[0] ?? null;
 }
-async function line(userId: string): Promise<Line | null> {
-  return (await select<Line>(`sms_lines?user_id=${eq(userId)}&select=user_id,provider,from_number`))[0] ?? null;
-}
-/** Send through whichever provider the user's line is on. Returns the provider's message id. */
-async function sendVia(l: Line, to: string, text: string, msgId: string): Promise<string | null> {
-  if (l.provider === "telnyx") return (await sendTelnyx(l.from_number, to, text, msgId)).id;
-  const acct = await account(l.user_id);
-  if (!acct) throw new DialpadError(401, "Dialpad isn't connected.");
-  const r = await sendSms(acct.api_key, acct.from_number, to, text);
-  return r.id != null ? String(r.id) : null;
+
+/** Is the user's line ready to send and receive? Plain words for the Messages screen. */
+async function readiness(l: Line) {
+  if (l.provider === "dialpad") return { canSend: true, note: null as string | null };
+  if (!telnyxReady()) return { canSend: false, note: "Texting is being switched on. Your texts are saved and go out as soon as it is." };
+  if (!env("TELNYX_CAMPAIGN_ID")) return { canSend: false, note: "Your number is waiting on carrier approval for business texting (10DLC). Until then carriers may block texts." };
+  const a = (await campaignAssignment(l.from_number).catch(() => null)) as { status?: unknown; error?: string } | null;
+  const st = String(a?.status ?? "").toUpperCase();
+  if (!a || a.error) return { canSend: false, note: "Your number isn't attached to the approved texting campaign yet. Carriers may block texts until it is." };
+  if (/FAIL|REJECT/.test(st)) return { canSend: false, note: "Carrier approval for your number failed. Acq. Desk AI support has to fix it before texts can go out." };
+  if (st && !/ASSIGNED|ACTIVE|SUCCESS|COMPLETE/.test(st)) return { canSend: false, note: "Your number is being approved by the carriers (usually a few hours). Texts may be blocked until then." };
+  return { canSend: true, note: null };
 }
 
-async function upsertThread(userId: string, phone: string, name: string | null, contactId: string | null, dealId: string | null): Promise<Thread> {
-  const existing = (await select<Thread>(`sms_threads?user_id=${eq(userId)}&phone=${eq(phone)}&select=*`))[0];
-  if (existing) {
-    const patch: Record<string, unknown> = {};
-    if (name && !existing.name) patch.name = name;
-    if (contactId && !existing.contact_id) patch.contact_id = contactId;
-    if (dealId) patch.deal_id = dealId;
-    if (Object.keys(patch).length) await update("sms_threads", `id=${eq(existing.id)}`, patch);
-    return { ...existing, ...patch } as Thread;
-  }
-  return (await insert<Thread>("sms_threads", { user_id: userId, phone, name, contact_id: contactId, deal_id: dealId }))[0];
-}
-
-/** May we text this thread? Only if they opted in (buyer list) or they texted us first. Never after STOP. */
-async function allowed(t: Thread): Promise<string | null> {
-  if (t.opted_out) return "They replied STOP.";
-  if (t.contact_id) {
-    const c = (await select<{ opted_in: boolean; do_not_contact: boolean }>(`buyer_contacts?id=${eq(t.contact_id)}&select=opted_in,do_not_contact`))[0];
-    if (c?.do_not_contact) return "Marked do not contact.";
-    if (c?.opted_in) return null;
-  }
-  const inbound = await select<{ id: string }>(`sms_messages?thread_id=${eq(t.id)}&direction=eq.in&select=id&limit=1`);
-  return inbound.length ? null : "Not opted in to texts yet. Mark them as opted in on Buyers first.";
-}
-
-/** Send queued (user-approved) texts. Up to `limit` per run, oldest first, ~1 per second to respect Dialpad's limits. */
-async function work(onlyUser: string | null, limit = 50): Promise<{ sent: number; failed: number }> {
-  const filter = onlyUser ? `&user_id=${eq(onlyUser)}` : "";
-  const queued = await select<Msg>(`sms_messages?status=eq.queued&direction=eq.out${filter}&select=id,user_id,thread_id,campaign_id,body,direction,status&order=created_at.asc&limit=${limit}`);
-  const lines = new Map<string, Line | null>();
-  const campaigns = new Set<string>();
-  let sent = 0, failed = 0;
-  const started = Date.now();
-  for (const m of queued) {
-    if (Date.now() - started > 100_000) break; // stay inside the function time limit; the next run picks up the rest
-    // claim it so two runs never send the same text
-    const claimed = await fetch(`${env("SUPABASE_URL")}/rest/v1/sms_messages?id=${eq(m.id)}&status=eq.queued`, {
-      method: "PATCH",
-      headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json", Prefer: "return=representation" },
-      body: JSON.stringify({ status: "sent", sent_at: new Date().toISOString() }),
-    }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
-    if (!Array.isArray(claimed) || !claimed.length) continue;
-    if (m.campaign_id) campaigns.add(m.campaign_id);
-
-    if (!lines.has(m.user_id)) lines.set(m.user_id, await line(m.user_id));
-    const l = lines.get(m.user_id);
-    const t = (await select<Thread>(`sms_threads?id=${eq(m.thread_id)}&select=*`))[0];
-    const why = !l ? "Texting isn't set up. Get your number in Messages." : !t ? "Conversation not found." : await allowed(t);
-    if (why || !l || !t) {
-      await update("sms_messages", `id=${eq(m.id)}`, { status: "failed", error: why ?? "Can't send." });
-      failed++;
-      continue;
-    }
-    try {
-      const pid = await sendVia(l, t.phone, m.body, m.id);
-      await update("sms_messages", `id=${eq(m.id)}`, { dialpad_id: pid });
-      await update("sms_threads", `id=${eq(t.id)}`, { last_at: new Date().toISOString(), last_preview: m.body.slice(0, 140) });
-      sent++;
-    } catch (e) {
-      const msg = e instanceof DialpadError ? `Dialpad: ${e.message}` : e instanceof TelnyxError ? `Carrier: ${e.message}` : "Couldn't reach the texting service.";
-      await update("sms_messages", `id=${eq(m.id)}`, { status: "failed", error: msg });
-      failed++;
-      if ((e instanceof DialpadError || e instanceof TelnyxError) && (e.status === 401 || e.status === 403)) lines.set(m.user_id, null);
-    }
-    await new Promise((r) => setTimeout(r, 700));
-  }
-  for (const id of campaigns) await recount(id);
-  return { sent, failed };
-}
-
-async function recount(campaignId: string) {
-  const rows = await select<{ status: string }>(`sms_messages?campaign_id=${eq(campaignId)}&direction=eq.out&select=status`);
-  const sentN = rows.filter((r) => r.status === "sent" || r.status === "delivered").length;
-  const failedN = rows.filter((r) => r.status === "failed").length;
-  const left = rows.filter((r) => r.status === "queued").length;
-  await update("sms_campaigns", `id=${eq(campaignId)}`, { sent: sentN, failed: failedN, ...(left === 0 ? { status: "done" } : {}) });
-}
+const one = (s: unknown, n = 80) => (s == null ? null : String(s).trim().slice(0, n) || null);
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -130,8 +61,13 @@ export async function handle(req: Request): Promise<Response> {
   }
   const action = String(b.action ?? "");
   try {
-    // the every-minute worker (scheduled job) and any signed-in nudge
-    if (action === "work") return json(await work(null));
+    // the every-minute worker (scheduled job) and any nudge: sends only what users already approved
+    // everyone's queue only for the scheduled job (cron key); a signed-in user nudges just their own
+    if (action === "work") {
+      if (await cronOk(req)) return json(await work(null));
+      const uid = userIdFrom(req);
+      return uid ? json(await work(uid, 20)) : json({ error: "Not allowed." }, 403);
+    }
     if (action === "health") {
       // Yes/no checks only; never returns a key.
       let profile = false, carrier = "";
@@ -142,17 +78,45 @@ export async function handle(req: Request): Promise<Response> {
           carrier = e instanceof TelnyxError ? `${e.status}` : "unreachable";
         }
       }
-      const out: Record<string, unknown> = { apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), profile, carrier };
+      const out: Record<string, unknown> = { apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), campaignSet: !!env("TELNYX_CAMPAIGN_ID"), anthropic: !!env("ANTHROPIC_API_KEY"), profile, carrier };
       const phone = e164(String(b.phone ?? ""));
       if (phone && telnyxReady()) out.number = await numberHealth(phone).catch((e) => ({ error: e instanceof TelnyxError ? `${e.status} ${e.message}` : "unreachable" }));
+      // The deep report names the 10DLC brand and campaign, so only the server (cron key) gets it.
+      if (phone && telnyxReady() && b.deep && (await cronOk(req))) out.deep = await doctor(phone);
+      return json(out);
+    }
+    // Server-only fix-up (cron key): point the profile's webhook at telnyx-hook with the backup token,
+    // and attach every Telnyx number to the 10DLC campaign when one is set.
+    if (action === "repair") {
+      if (!(await cronOk(req))) return json({ error: "Not allowed." }, 403);
+      const out: Record<string, unknown> = {};
+      const pid = await messagingProfileId();
+      const token = (await select<{ value: string }>(`app_config?key=eq.telnyx_webhook_token&select=value`))[0]?.value;
+      if (pid && token) {
+        out.webhook = await repairWebhook(pid, `${env("SUPABASE_URL")}/functions/v1/telnyx-hook?k=${token}`).then(() => "ok", (e) => (e instanceof TelnyxError ? `${e.status} ${e.message}` : "unreachable"));
+      }
+      if (env("TELNYX_CAMPAIGN_ID")) {
+        const lines = await select<{ from_number: string }>(`sms_lines?provider=eq.telnyx&select=from_number`);
+        out.assigned = await Promise.all(lines.map((l) => assignCampaign(l.from_number).then(() => `…${l.from_number.slice(-4)} ok`, (e) => `…${l.from_number.slice(-4)} ${e instanceof TelnyxError ? `${e.status} ${e.message}` : "unreachable"}`)));
+      }
       return json(out);
     }
 
     const userId = userIdFrom(req);
     if (!userId) return json({ error: "Sign in again to use Messages." }, 401);
 
+    // The Messages screen: the user's line, and whether carriers will take texts from it yet.
+    if (action === "status") {
+      const l = await line(userId);
+      if (!l) return json({ line: null });
+      const r = await readiness(l);
+      const stuck = (await select<{ id: string }>(`sms_messages?user_id=${eq(userId)}&status=eq.failed&error_code=not.is.null&select=id&limit=50`)).length;
+      return json({ line: { provider: l.provider, from_number: l.from_number }, ...r, failedRecently: stuck });
+    }
+
     // The user tapped "Get my number": Acq. Desk AI buys a local number for them (about $1/month).
     if (action === "get_number") {
+      if (!(await hasAccess(userId))) return json({ error: NO_ACCESS }, 402);
       const existing = await line(userId);
       if (existing) return json({ ok: true, provider: existing.provider, fromNumber: existing.from_number });
       if (!telnyxReady()) return json({ error: "Texting numbers aren't switched on yet. Try again soon." }, 503);
@@ -167,6 +131,7 @@ export async function handle(req: Request): Promise<Response> {
 
     // Use a number already bought in Acq. Desk AI's Telnyx account (set up by hand in the Telnyx portal).
     if (action === "claim_number") {
+      if (!(await hasAccess(userId))) return json({ error: NO_ACCESS }, 402);
       const phone = e164(String(b.phone ?? ""));
       if (!phone) return json({ error: "That phone number doesn't look right." }, 400);
       if (!telnyxReady()) return json({ error: "Texting numbers aren't switched on yet." }, 503);
@@ -176,6 +141,7 @@ export async function handle(req: Request): Promise<Response> {
       if (!n) return json({ error: "That number isn't in Acq. Desk AI's Telnyx account." }, 404);
       await remove("sms_lines", `user_id=${eq(userId)}`);
       await insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: phone, provider_number_id: n.id }, { returning: false });
+      if (env("TELNYX_CAMPAIGN_ID")) await assignCampaign(phone).catch(() => null); // already attached is fine
       return json({ ok: true, provider: "telnyx", fromNumber: phone });
     }
 
@@ -215,26 +181,61 @@ export async function handle(req: Request): Promise<Response> {
       return json({ ok: true });
     }
 
-    // One text, approved by the user tapping Send.
+    // One text, approved by the user tapping Send. A new number needs textOk: the user confirms the person agreed to texts.
     if (action === "send") {
-      const body = String(b.body ?? "").trim();
-      if (!body) return json({ error: "Write a message first." }, 400);
+      const raw = String(b.body ?? "").trim();
+      if (!raw) return json({ error: "Write a message first." }, 400);
+      if (raw.length > MAX_TEXT) return json({ error: `That's too long for a text (${raw.length} of ${MAX_TEXT} characters).` }, 400);
       let thread: Thread | undefined;
-      if (b.threadId) thread = (await select<Thread>(`sms_threads?id=${eq(String(b.threadId))}&user_id=${eq(userId)}&select=*`))[0];
-      else {
+      if (b.threadId) {
+        thread = (await select<Thread>(`sms_threads?id=${eq(String(b.threadId))}&user_id=${eq(userId)}&select=*`))[0];
+        if (thread && b.textOk && !thread.text_ok_at) {
+          await update("sms_threads", `id=${eq(thread.id)}`, { text_ok_at: new Date().toISOString() });
+          thread.text_ok_at = new Date().toISOString();
+        }
+      } else {
         const phone = e164(String(b.phone ?? ""));
         if (!phone) return json({ error: "That phone number doesn't look right." }, 400);
-        thread = await upsertThread(userId, phone, (b.name as string) ?? null, (b.contactId as string) ?? null, (b.dealId as string) ?? null);
+        const mine = await line(userId);
+        if (mine && mine.from_number === phone) return json({ error: "That's your own texting number." }, 400);
+        const contactId = typeof b.contactId === "string" && /^[0-9a-f-]{36}$/.test(b.contactId) ? b.contactId : null;
+        const dealId = typeof b.dealId === "string" && /^[0-9a-f-]{36}$/.test(b.dealId) ? b.dealId : null;
+        thread = await upsertThread(userId, phone, one(b.name), contactId, dealId, !!b.textOk);
       }
       if (!thread) return json({ error: "Conversation not found." }, 404);
       const why = await allowed(thread);
-      if (why) return json({ error: why }, 400);
+      if (why) return json({ error: why, needsTextOk: !thread.opted_out, threadId: thread.id }, 400);
       if (!(await line(userId))) return json({ error: "Get your texting number first, in Messages." }, 400);
+      const body = withOptOut(raw, await firstOut(thread.id));
       // drop Envoy's pending draft in this thread: the user just sent their own version
       await remove("sms_messages", `thread_id=${eq(thread.id)}&status=eq.draft`).catch(() => null);
-      await insert("sms_messages", { user_id: userId, thread_id: thread.id, direction: "out", body, status: "queued", agent: b.fromDraft ? "envoy" : null }, { returning: false });
+      await queueText(userId, thread.id, body, { agent: b.fromDraft ? "envoy" : null });
       const r = await work(userId, 5);
-      return json({ ok: r.failed === 0, threadId: thread.id, ...r });
+      const last = (await select<{ id: string; status: string; error: string | null }>(`sms_messages?thread_id=${eq(thread.id)}&direction=eq.out&status=neq.draft&select=id,status,error&order=created_at.desc&limit=1`))[0];
+      return json({ ok: last?.status !== "failed", threadId: thread.id, status: last?.status ?? "queued", error: last?.status === "failed" ? last.error : null, addedOptOut: body !== raw, ...r });
+    }
+
+    // Resend a text that failed (the user tapped Retry).
+    if (action === "retry") {
+      const m = (await select<{ id: string; thread_id: string; status: string; direction: string }>(`sms_messages?id=${eq(String(b.messageId ?? ""))}&user_id=${eq(userId)}&select=id,thread_id,status,direction`))[0];
+      if (!m || m.direction !== "out") return json({ error: "Text not found." }, 404);
+      if (m.status !== "failed") return json({ error: "That text isn't stuck." }, 400);
+      const t = (await select<Thread>(`sms_threads?id=${eq(m.thread_id)}&select=*`))[0];
+      const why = t ? await allowed(t) : "Conversation not found.";
+      if (why) return json({ error: why }, 400);
+      await update("sms_messages", `id=${eq(m.id)}`, { status: "queued", error: null, error_code: null, attempts: 0, dialpad_id: null });
+      const r = await work(userId, 5);
+      const now = (await select<{ status: string; error: string | null }>(`sms_messages?id=${eq(m.id)}&select=status,error`))[0];
+      return json({ ok: now?.status !== "failed", status: now?.status, error: now?.status === "failed" ? now.error : null, ...r });
+    }
+
+    // The user confirms this person agreed to get texts from them.
+    if (action === "text_ok") {
+      const t = (await select<Thread>(`sms_threads?id=${eq(String(b.threadId ?? ""))}&user_id=${eq(userId)}&select=*`))[0];
+      if (!t) return json({ error: "Conversation not found." }, 404);
+      if (t.opted_out) return json({ error: "They replied STOP. Only they can turn texts back on, by texting START." }, 400);
+      await update("sms_threads", `id=${eq(t.id)}`, { text_ok_at: b.on === false ? null : new Date().toISOString() });
+      return json({ ok: true });
     }
 
     // Approve a blast: queue it to every opted-in buyer picked. Sending runs in the background.
@@ -246,7 +247,8 @@ export async function handle(req: Request): Promise<Response> {
       const ids = (Array.isArray(b.contactIds) ? b.contactIds : []).map(String).filter((x) => /^[0-9a-f-]{36}$/.test(x)).slice(0, 2000);
       if (!ids.length) return json({ error: "Pick who gets it." }, 400);
       const contacts = await select<{ id: string; name: string; phone: string | null; opted_in: boolean; do_not_contact: boolean }>(`buyer_contacts?user_id=${eq(userId)}&id=in.(${ids.join(",")})&select=id,name,phone,opted_in,do_not_contact`);
-      const text = campaign.body.includes("STOP") ? campaign.body : `${campaign.body}\n${STOP_LINE}`;
+      if (campaign.body.length > MAX_TEXT - 30) return json({ error: "That blast is too long for a text. Trim it a little." }, 400);
+      const text = hasOptOut(campaign.body) ? campaign.body : `${campaign.body}\n${STOP_LINE}`;
       let queued = 0, skipped = 0;
       for (const c of contacts) {
         const phone = e164(c.phone);
@@ -259,11 +261,11 @@ export async function handle(req: Request): Promise<Response> {
           skipped++;
           continue;
         }
-        await insert("sms_messages", { user_id: userId, thread_id: t.id, campaign_id: campaign.id, direction: "out", body: text, status: "queued", agent: "envoy" }, { returning: false });
+        await queueText(userId, t.id, text, { campaignId: campaign.id, agent: "envoy" });
         queued++;
       }
       await update("sms_campaigns", `id=${eq(campaign.id)}`, { status: queued ? "sending" : "done", recipients: queued, approved_at: new Date().toISOString() });
-      const r = queued ? await work(userId, 20) : { sent: 0, failed: 0 };
+      const r = queued ? await work(userId, 20) : { sent: 0, failed: 0, retrying: 0 };
       return json({ ok: true, queued, skipped, ...r });
     }
 

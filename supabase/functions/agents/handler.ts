@@ -8,7 +8,7 @@ import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { userIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
-import { env, eq, insert, select, update } from "../_shared/db";
+import { env, eq, hasAccess, insert, NO_ACCESS, rpc, select, update } from "../_shared/db";
 import { makeDraft } from "../_shared/drafts";
 
 const CORS = {
@@ -456,10 +456,8 @@ export async function handle(req: Request): Promise<Response> {
   try {
     if (b.action === "tick") {
       // Fan out: each account runs in its own request, so one busy account can't starve the rest.
-      const due = new Date(Date.now() - 15 * 60_000).toISOString();
-      const users = await select<{ id: string }>(
-        `profiles?onboarded_at=not.is.null&markets=neq.{}&or=(agents_ran_at.is.null,agents_ran_at.lt.${due})&select=id&order=agents_ran_at.asc.nullsfirst&limit=${USERS_PER_TICK}`,
-      );
+      // agents_due: onboarded, has markets, waited 15+ minutes, and is a paid or comped account
+      const users = await rpc<{ id: string }[]>("agents_due", { n: USERS_PER_TICK });
       const key = env("SUPABASE_SERVICE_ROLE_KEY");
       const results = await Promise.allSettled(
         users.map(async (u) => {
@@ -480,6 +478,7 @@ export async function handle(req: Request): Promise<Response> {
       if ((req.headers.get("Authorization") ?? "") !== `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`) return json({ error: "Not allowed." }, 403);
       const [p] = await select<Profile>(`profiles?id=${eq(String((b as { id?: string }).id ?? ""))}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "No such account." }, 404);
+      if (!(await hasAccess(p.id))) return json({ skipped: "no access" });
       return json(await runOne(p, deadline));
     }
     if (b.action === "run") {
@@ -487,6 +486,7 @@ export async function handle(req: Request): Promise<Response> {
       if (!userId) return json({ error: "Sign in again to run your agents." }, 401);
       const [p] = await select<Profile>(`profiles?id=${eq(userId)}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "Finish setting up your account first." }, 400);
+      if (!(await hasAccess(p.id))) return json({ error: NO_ACCESS });
       // one run at a time, and at most one manual run every 2 minutes
       const [lastRun] = await select<{ started_at: string; finished_at: string | null }>(`agent_runs?user_id=${eq(p.id)}&select=started_at,finished_at&order=started_at.desc&limit=1`);
       const since = lastRun ? Date.now() - new Date(lastRun.started_at).getTime() : Infinity;
