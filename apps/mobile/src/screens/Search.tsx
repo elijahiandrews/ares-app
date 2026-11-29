@@ -6,6 +6,7 @@ import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { findDealByAddress, money as $, startDeal, type DealRow } from "../data";
 import MapScan from "./MapScan";
+import PipelineScan from "./PipelineScan";
 
 type Level = "light" | "medium" | "heavy";
 
@@ -148,6 +149,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
         </View>
       )}
 
+      {!scanning && !result && !countyDown && <PipelineScan />}
       {scanning && <MapScan target={target} address={pending.current?.subject.address} onLocked={onLocked} />}
       {scanning && slow > 0 && (
         <Text style={[ui.note, { textAlign: "center" }]}>
