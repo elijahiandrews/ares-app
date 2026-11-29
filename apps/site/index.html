@@ -67,7 +67,7 @@
   .eyebrow { display: inline-flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 6px; font-size: 14px; font-weight: 600; }
   .eyebrow .dot { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--green-tint); }
   .eyebrow .dot i { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(54,105,72,0.18); }
-  h1 { font-size: clamp(44px, 6.2vw, 76px); line-height: 1.08; letter-spacing: -0.035em; font-weight: 800; }
+  h1 { font-size: clamp(40px, 5.2vw, 64px); line-height: 1.08; letter-spacing: -0.035em; font-weight: 800; }
   h1 .soft { display: block; margin-top: 14px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.12; }
   .lede { margin-top: 32px; font-size: 19px; color: var(--muted); max-width: 540px; }
   .ctas { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 12px; }
@@ -213,6 +213,25 @@
   .wl-full button { flex-basis: 100%; }
   .cta .wl-msg.ok, .cta .wl-msg.err { color: #fff; }
   .wl-done input, .wl-done select, .wl-done button { display: none; }
+
+  /* countdown + founder pricing */
+  .countdown { margin-bottom: 30px; }
+  .cd-label { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--green); }
+  .cd-row { margin-top: 10px; display: flex; gap: 10px; }
+  .cd-box { min-width: 76px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 12px 10px 10px; text-align: center; }
+  .cd-box b { display: block; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .cd-box span { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+  .founder { padding: 0 0 48px; }
+  .founder-card { display: grid; grid-template-columns: 1.4fr 1fr; gap: 32px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 32px; padding: 40px; max-width: 1148px; }
+  .founder-card h2 { font-size: clamp(28px, 3.4vw, 42px); }
+  .founder-card p { margin-top: 14px; color: var(--muted); font-size: 17px; }
+  .founder-side { background: var(--green-tint); border-radius: 24px; padding: 28px; text-align: center; }
+  .founder-num { font-size: 64px; font-weight: 900; letter-spacing: -0.04em; color: var(--green-dk); line-height: 1; }
+  .founder-cap { margin-top: 6px; font-weight: 700; }
+  .founder-side .pill { margin-top: 18px; width: 100%; }
+  .founder-side .founder-fine { font-size: 13px; margin-top: 10px; }
+  @media (max-width: 960px) { .founder-card { grid-template-columns: 1fr; padding: 28px; } }
+  @media (max-width: 560px) { .cd-box { min-width: 0; flex: 1; padding: 10px 4px 8px; } .cd-box b { font-size: 24px; } .founder-card { margin: 0 8px; width: auto; padding: 22px; border-radius: 26px; } }
 </style>
 <!-- Metricool tracker -->
 <script>function loadScript(a){var b=document.getElementsByTagName("head")[0],c=document.createElement("script");c.type="text/javascript",c.src="https://tracker.metricool.com/resources/be.js",c.onreadystatechange=a,c.onload=a,b.appendChild(c)}loadScript(function(){beTracker.t({hash:"ea2676c773f499297aba2a0137dd661f"})});</script>
@@ -251,6 +270,15 @@
 <header class="hero">
   <div class="wrap">
     <div>
+      <div class="countdown" aria-label="Time until launch on January 1, 2027">
+        <div class="cd-label">Launching January 1, 2027</div>
+        <div class="cd-row" data-launch="2027-01-01T00:00:00-06:00">
+          <div class="cd-box"><b data-u="d">--</b><span>days</span></div>
+          <div class="cd-box"><b data-u="h">--</b><span>hours</span></div>
+          <div class="cd-box"><b data-u="m">--</b><span>min</span></div>
+          <div class="cd-box"><b data-u="s">--</b><span>sec</span></div>
+        </div>
+      </div>
       <h1>Meet Acq. Desk AI<span class="soft">Get your deal with just an address</span></h1>
       <p class="lede">The AI deal desk for investors and wholesalers. Type in an address and get what it's really worth from real county sales, your max offer, and the cash buyers who bought nearby.</p>
       <form class="wl-form wl-hero" novalidate>
@@ -258,7 +286,7 @@
         <button class="pill dark big" type="submit">Join the waitlist</button>
         <p class="wl-msg" role="status" aria-live="polite"></p>
       </form>
-      <p class="fine">Get early access when we officially launch. No spam, unsubscribe anytime.</p>
+      <p class="fine"><b>Founder pricing:</b> the first 100 paid users lock in their price for life. Waitlist members get first shot. No spam.</p>
     </div>
 
     <div class="phones" aria-hidden="true">
@@ -291,6 +319,22 @@
     </div>
   </div>
 </header>
+
+<section class="founder">
+  <div class="wrap founder-card">
+    <div>
+      <span class="badge">FOUNDER PRICING</span>
+      <h2>The first 100 members lock in their price for life</h2>
+      <p>When Acq. Desk AI launches on January 1, 2027, the first 100 people to subscribe get Founder pricing. Your price never goes up for as long as you stay subscribed, no matter what we charge later.</p>
+    </div>
+    <div class="founder-side">
+      <div class="founder-num">100</div>
+      <div class="founder-cap">Founder spots, first come, first served</div>
+      <a class="pill green big" href="#waitlist">Get first access</a>
+      <p class="founder-fine">Waitlist members hear first when Founder pricing opens.</p>
+    </div>
+  </div>
+</section>
 
 <div class="strip">
   <div class="wrap">
@@ -376,8 +420,8 @@
 
 <section class="cta" id="waitlist">
   <img src="/logo-512.png" alt="" />
-  <h2>Get on the waitlist for launch</h2>
-  <p>Acq. Desk AI opens to everyone soon, starting in Detroit. Join the list and we'll email you the moment your spot is ready.</p>
+  <h2>Lock in Founder pricing</h2>
+  <p>Acq. Desk AI launches January 1, 2027, starting in Detroit. Waitlist members get first access, and the first 100 to subscribe keep their price for life.</p>
   <form class="wl-form wl-full" novalidate>
     <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
     <select name="role" aria-label="I'm a">
@@ -401,8 +445,8 @@
     <details><summary>Does Acq. Desk AI text people on its own?</summary><p>No. Envoy drafts messages, but nothing is sent, signed or spent until you tap yes. Blasts only go to contacts who agreed to get texts, and anyone who replies STOP is removed automatically.</p></details>
     <details><summary>Who owns my leads and buyer list?</summary><p>You do. Your leads, deals and buyer contacts are private to your account, and nobody else on Acq. Desk AI can see them.</p></details>
     <details><summary>Is there a phone app?</summary><p>Acq. Desk AI works in any browser on your phone or computer today. Native iPhone and Android apps are on the way.</p></details>
-    <details><summary>When can I start using it?</summary><p>We're opening Acq. Desk AI in waves, starting with Detroit investors and wholesalers. Join the waitlist and we'll email you as soon as your spot is ready.</p></details>
-    <details><summary>What will it cost?</summary><p>People on the waitlist get early access first. We'll share pricing with you before you ever pay anything.</p></details>
+    <details><summary>When can I start using it?</summary><p>Acq. Desk AI officially launches on January 1, 2027, starting with Detroit investors and wholesalers. Waitlist members get access first, and we'll email you as soon as your spot is ready.</p></details>
+    <details><summary>What is Founder pricing?</summary><p>The first 100 people to subscribe after launch get Founder pricing, locked for life: your price never goes up for as long as your subscription stays active. Waitlist members hear about it first, and you'll see the exact price before you ever pay anything.</p></details>
   </div>
 </section>
 
@@ -417,6 +461,25 @@
 </footer>
 
 
+<script>
+  (function () {
+    var row = document.querySelector(".cd-row"); if (!row) return;
+    var end = new Date(row.getAttribute("data-launch")).getTime();
+    var el = function (u) { return row.querySelector('[data-u="' + u + '"]'); };
+    var pad = function (n) { return n < 10 ? "0" + n : String(n); };
+    function tick() {
+      var ms = end - Date.now();
+      if (ms <= 0) { document.querySelector(".cd-label").textContent = "We're live"; row.style.display = "none"; return; }
+      var s = Math.floor(ms / 1000);
+      el("d").textContent = Math.floor(s / 86400);
+      el("h").textContent = pad(Math.floor(s % 86400 / 3600));
+      el("m").textContent = pad(Math.floor(s % 3600 / 60));
+      el("s").textContent = pad(s % 60);
+      setTimeout(tick, 1000 - (Date.now() % 1000));
+    }
+    tick();
+  })();
+</script>
 <script src="/waitlist.js" defer></script>
 </body>
 </html>

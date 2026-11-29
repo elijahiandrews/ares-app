@@ -78,7 +78,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 
 CTA = """<div class="cta-box">
   <h2 style="margin:0;color:#fff">Get your deal with just an address</h2>
-  <p>Acq. Desk AI shows the fixed-up value from county sales, your max offer with the math, and the cash buyers who bought nearby. Join the waitlist for early access at launch.</p>
+  <p>Acq. Desk AI shows the fixed-up value from county sales, your max offer with the math, and the cash buyers who bought nearby. It launches January 1, 2027, and the first 100 paid members lock in Founder pricing for life. Join the waitlist for first access.</p>
   <a class="btn" href="/#waitlist">Join the waitlist</a>
 </div>"""
 
@@ -147,11 +147,11 @@ def build():
     <table>
       <tr><th>Product</th><td>Acq. Desk AI, an AI deal desk for investors and wholesalers</td></tr>
       <tr><th>Website</th><td><a href="/?home">acqdesk.app</a></td></tr>
-      <tr><th>Launched</th><td>November 2026, in beta</td></tr>
+      <tr><th>Launch</th><td>January 1, 2027 (waitlist open now)</td></tr>
       <tr><th>Available</th><td>On the web, with iPhone and Android apps coming</td></tr>
       <tr><th>Markets</th><td>Detroit, Michigan, with more markets coming</td></tr>
       <tr><th>Data</th><td>Public county property sales, deeds and parcel records</td></tr>
-      <tr><th>Price</th><td>Free during the beta</td></tr>
+      <tr><th>Price</th><td>Founder pricing, locked for life, for the first 100 paid users</td></tr>
     </table>
 
     <h2>Boilerplate</h2>
