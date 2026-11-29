@@ -1,3 +1,4 @@
+-- SUPERSEDED: never applied. The live database got its daily cleanup from 0015_scale_guards (applied 2026-11-29). Kept for history only; do not apply.
 -- Scale Plan fix B (2026-11-28): trim logs every day so the database doesn't bloat.
 -- Also: the scheduled jobs now send a private token (app_config key 'cron_token', created with
 -- gen_random_bytes; app_config is readable only by the service role) in an `x-cron-key` header,

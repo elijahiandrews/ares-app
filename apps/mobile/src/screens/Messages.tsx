@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
-import { ago, listDeals, listNetwork, type DealRow, type NetworkContact } from "../data";
+import { ago, getDealRow, listDeals, listNetwork, type DealRow, type NetworkContact } from "../data";
 import { buyerPitch } from "../compose";
 import { nicePhone } from "../format";
 import {
@@ -395,9 +395,10 @@ function BlastEditor({ start, onClose }: { start: Campaign | null; onClose: () =
   const eligible = useMemo(() => (buyers ?? []).filter((b) => b.opted_in && !b.do_not_contact && b.phone), [buyers]);
   const fits = (b: NetworkContact) => !deal || ((b.zips.length === 0 || (deal.zip ? b.zips.includes(deal.zip) : true)) && (b.max_price == null || (deal.assignment_price ?? deal.buyer_price ?? 0) <= b.max_price));
 
-  function writeFromDeal(d: DealRow) {
-    setDealId(d.id);
-    if (!name) setName(d.address);
+  async function writeFromDeal(row: DealRow) {
+    setDealId(row.id);
+    if (!name) setName(row.address);
+    const d = (await getDealRow(row.id).catch(() => null)) ?? row;
     setBody(buyerPitch(d).replace(/\nReply STOP.*$/i, ""));
     setPicked(new Set(eligible.filter((b) => (b.zips.length === 0 || (d.zip ? b.zips.includes(d.zip) : true)) && (b.max_price == null || (d.assignment_price ?? d.buyer_price ?? 0) <= b.max_price)).map((b) => b.id)));
   }
