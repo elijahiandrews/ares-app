@@ -225,6 +225,21 @@ function countyFetch(timeoutMs = 9e3) {
   return f;
 }
 
+// supabase/functions/_shared/db.ts
+var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env2("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
+var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
+
 // supabase/functions/scout/handler.ts
 var CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -232,15 +247,16 @@ var CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
-var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var env3 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const auth = req.headers.get("Authorization") ?? "";
-  const url = env2("SUPABASE_URL"), anon = env2("SUPABASE_ANON_KEY");
+  const url = env3("SUPABASE_URL"), anon = env3("SUPABASE_ANON_KEY");
   const h = { Authorization: auth, apikey: anon };
   try {
     const userId = userIdFrom(req);
     if (!userId) return json({ error: "Sign in again to run Scout." }, 401);
+    if (!await hasAccess(userId)) return json({ error: NO_ACCESS }, 402);
     const p = await fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=markets`, { headers: h, signal: AbortSignal.timeout(5e3) });
     const zips = p.ok ? (await p.json())[0]?.markets ?? [] : [];
     if (!zips.length) return json({ error: "Add your ZIP codes in Settings first." }, 400);

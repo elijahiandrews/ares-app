@@ -108,12 +108,21 @@ export const approveCampaign = (campaignId: string, contactIds: string[]) => cal
 
 /** Live updates for the inbox. */
 export function listenForMessages(onChange: () => void): () => void {
-  const ch = supabase
-    .channel(`sms-${Math.random().toString(36).slice(2)}`)
-    .on("postgres_changes", { event: "*", schema: "public", table: "sms_messages" }, onChange)
-    .on("postgres_changes", { event: "*", schema: "public", table: "sms_threads" }, onChange)
-    .subscribe();
+  // Only this account's rows: an unfiltered listener makes the database check every account's texts against every open inbox.
+  let ch: ReturnType<typeof supabase.channel> | null = null;
+  let stopped = false;
+  supabase.auth.getSession().then(({ data }) => {
+    const uid = data.session?.user.id;
+    if (!uid || stopped) return;
+    const filter = `user_id=eq.${uid}`;
+    ch = supabase
+      .channel(`sms-${uid}-${Math.random().toString(36).slice(2, 8)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "sms_messages", filter }, onChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "sms_threads", filter }, onChange)
+      .subscribe();
+  });
   return () => {
-    supabase.removeChannel(ch);
+    stopped = true;
+    if (ch) supabase.removeChannel(ch);
   };
 }

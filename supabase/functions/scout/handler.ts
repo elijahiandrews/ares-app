@@ -3,6 +3,7 @@
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { userIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
+import { hasAccess, NO_ACCESS } from "../_shared/db";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -22,6 +23,7 @@ export async function handle(req: Request): Promise<Response> {
   try {
     const userId = userIdFrom(req);
     if (!userId) return json({ error: "Sign in again to run Scout." }, 401);
+    if (!(await hasAccess(userId))) return json({ error: NO_ACCESS }, 402);
     const p = await fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=markets`, { headers: h, signal: AbortSignal.timeout(5000) });
     const zips = p.ok ? (((await p.json()) as { markets: string[] | null }[])[0]?.markets ?? []) : [];
     if (!zips.length) return json({ error: "Add your ZIP codes in Settings first." }, 400);

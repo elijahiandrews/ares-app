@@ -40,6 +40,14 @@ async function remove(table, filter) {
   const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
 }
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
+var useQuota = (userId, what) => rpc("use_quota", { uid: userId, what });
+var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 function e164(raw) {
   if (!raw) return null;
@@ -108,10 +116,11 @@ function fallback(last, deal) {
   if (/no|pass|not interested/.test(t)) return `No problem, thanks for the quick reply. I'll keep you posted on the next one.`;
   return `Thanks for getting back to me. What questions can I answer?`;
 }
-async function draftReply(history, deal, contactName) {
+async function draftReply(history, deal, contactName, allowAi = async () => true) {
   const last = [...history].reverse().find((h) => h.direction === "in")?.body ?? "";
   const key = env("ANTHROPIC_API_KEY");
   if (!key) return { text: fallback(last, deal), ai: false };
+  if (!await allowAi().catch(() => false)) return { text: fallback(last, deal), ai: false };
   const facts = [
     contactName ? `Contact: ${contactName}` : null,
     deal?.address ? `Property: ${deal.address}${deal.zip ? `, Detroit, MI ${deal.zip}` : ""}` : null,
@@ -155,7 +164,7 @@ async function makeDraft(t) {
   const history = (await select(`sms_messages?thread_id=${eq(t.id)}&status=neq.draft&status=neq.cancelled&select=direction,body,status&order=created_at.desc&limit=12`)).reverse();
   const deal = t.deal_id ? (await select(`deals?id=${eq(t.deal_id)}&select=address,zip,assignment_price,buyer_price,arv_low,arv_high,rehab,share_id`))[0] : null;
   const facts = deal ? { address: deal.address, zip: deal.zip, price: deal.assignment_price ?? deal.buyer_price, arv_low: deal.arv_low, arv_high: deal.arv_high, rehab: deal.rehab, share_link: deal.share_id ? `${site()}/?d=${deal.share_id}` : null } : null;
-  const r = await draftReply(history, facts, t.name);
+  const r = await draftReply(history, facts, t.name, () => useQuota(t.user_id, "ai_drafts"));
   await remove("sms_messages", `thread_id=${eq(t.id)}&status=eq.draft`).catch(() => null);
   await insert("sms_messages", { user_id: t.user_id, thread_id: t.id, direction: "out", body: r.text, status: "draft", agent: "envoy" }, { returning: false });
   return { draft: r.text, ai: r.ai };
@@ -300,9 +309,19 @@ async function allowed(t) {
   const inbound = await select(`sms_messages?thread_id=${eq(t.id)}&direction=eq.in&select=id&limit=1`);
   return inbound.length ? null : "Not opted in to texts yet. Mark them as opted in on Buyers first.";
 }
+function nextMorning(now = /* @__PURE__ */ new Date()) {
+  const local = new Date(now.toLocaleString("en-US", { timeZone: "America/Detroit" }));
+  const offsetMs = now.getTime() - local.getTime();
+  const t = new Date(local);
+  t.setDate(t.getDate() + 1);
+  t.setHours(6, 0, 0, 0);
+  return new Date(t.getTime() + offsetMs).toISOString();
+}
 async function work(onlyUser, limit = 50) {
   const filter = onlyUser ? `&user_id=${eq(onlyUser)}` : "";
-  const queued = await select(`sms_messages?status=eq.queued&direction=eq.out${filter}&select=id,user_id,thread_id,campaign_id,body,direction,status&order=created_at.asc&limit=${limit}`);
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const queued = await select(`sms_messages?status=eq.queued&direction=eq.out${filter}&or=(hold_until.is.null,hold_until.lt.${now})&select=id,user_id,thread_id,campaign_id,body,direction,status&order=created_at.asc&limit=${limit}`);
+  const capped = /* @__PURE__ */ new Set();
   const lines = /* @__PURE__ */ new Map();
   const campaigns = /* @__PURE__ */ new Set();
   let sent = 0, failed = 0;
@@ -315,6 +334,11 @@ async function work(onlyUser, limit = 50) {
       body: JSON.stringify({ status: "sent", sent_at: (/* @__PURE__ */ new Date()).toISOString() })
     }).then((r) => r.ok ? r.json() : []).catch(() => []);
     if (!Array.isArray(claimed) || !claimed.length) continue;
+    if (capped.has(m.user_id) || !await useQuota(m.user_id, "texts_out").catch(() => false)) {
+      capped.add(m.user_id);
+      await update("sms_messages", `id=${eq(m.id)}`, { status: "queued", sent_at: null, hold_until: nextMorning(), error: "Daily text limit reached. It goes out tomorrow morning." });
+      continue;
+    }
     if (m.campaign_id) campaigns.add(m.campaign_id);
     if (!lines.has(m.user_id)) lines.set(m.user_id, await line(m.user_id));
     const l = lines.get(m.user_id);
@@ -327,7 +351,7 @@ async function work(onlyUser, limit = 50) {
     }
     try {
       const pid = await sendVia(l, t.phone, m.body, m.id);
-      await update("sms_messages", `id=${eq(m.id)}`, { dialpad_id: pid });
+      await update("sms_messages", `id=${eq(m.id)}`, { dialpad_id: pid, hold_until: null, error: null });
       await update("sms_threads", `id=${eq(t.id)}`, { last_at: (/* @__PURE__ */ new Date()).toISOString(), last_preview: m.body.slice(0, 140) });
       sent++;
     } catch (e) {
@@ -376,6 +400,7 @@ async function handle(req) {
     const userId = userIdFrom(req);
     if (!userId) return json({ error: "Sign in again to use Messages." }, 401);
     if (action === "get_number") {
+      if (!await hasAccess(userId)) return json({ error: NO_ACCESS }, 402);
       const existing = await line(userId);
       if (existing) return json({ ok: true, provider: existing.provider, fromNumber: existing.from_number });
       if (!telnyxReady()) return json({ error: "Texting numbers aren't switched on yet. Try again soon." }, 503);
@@ -388,6 +413,7 @@ async function handle(req) {
       return json({ ok: true, provider: "telnyx", fromNumber: phone });
     }
     if (action === "claim_number") {
+      if (!await hasAccess(userId)) return json({ error: NO_ACCESS }, 402);
       const phone = e164(String(b.phone ?? ""));
       if (!phone) return json({ error: "That phone number doesn't look right." }, 400);
       if (!telnyxReady()) return json({ error: "Texting numbers aren't switched on yet." }, 503);

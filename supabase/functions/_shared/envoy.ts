@@ -30,10 +30,12 @@ function fallback(last: string, deal: DealFacts): string {
   return `Thanks for getting back to me. What questions can I answer?`;
 }
 
-export async function draftReply(history: Turn[], deal: DealFacts, contactName?: string | null): Promise<{ text: string; ai: boolean }> {
+export async function draftReply(history: Turn[], deal: DealFacts, contactName?: string | null, allowAi: () => Promise<boolean> = async () => true): Promise<{ text: string; ai: boolean }> {
   const last = [...history].reverse().find((h) => h.direction === "in")?.body ?? "";
   const key = env("ANTHROPIC_API_KEY");
   if (!key) return { text: fallback(last, deal), ai: false };
+  // daily cap per account: past it, drafts are rules-based (still useful, and free)
+  if (!(await allowAi().catch(() => false))) return { text: fallback(last, deal), ai: false };
   const facts = [
     contactName ? `Contact: ${contactName}` : null,
     deal?.address ? `Property: ${deal.address}${deal.zip ? `, Detroit, MI ${deal.zip}` : ""}` : null,

@@ -2,7 +2,7 @@
 // send approved texts, and ask Envoy for a draft.
 // Signed-in users only (the gateway verifies the JWT). The send worker also runs here every minute.
 import { userIdFrom } from "../_shared/auth";
-import { e164, env, eq, insert, remove, select, update } from "../_shared/db";
+import { e164, env, eq, hasAccess, insert, NO_ACCESS, remove, select, update, useQuota } from "../_shared/db";
 import { DialpadError, checkKey, createWebhook, deleteSubscription, deleteWebhook, sendSms, subscribeSms } from "../_shared/dialpad";
 import { makeDraft } from "../_shared/drafts";
 import { TelnyxError, findNumber, messagingProfileId, numberHealth, orderNumber, ownedNumber, sendTelnyx, telnyxReady } from "../_shared/telnyx";
@@ -67,10 +67,23 @@ async function allowed(t: Thread): Promise<string | null> {
   return inbound.length ? null : "Not opted in to texts yet. Mark them as opted in on Buyers first.";
 }
 
+/** 6:00 AM Detroit time tomorrow, as an ISO timestamp (when capped texts go back in line). */
+function nextMorning(now = new Date()): string {
+  const local = new Date(now.toLocaleString("en-US", { timeZone: "America/Detroit" }));
+  const offsetMs = now.getTime() - local.getTime(); // Detroit's offset from UTC right now
+  const t = new Date(local);
+  t.setDate(t.getDate() + 1);
+  t.setHours(6, 0, 0, 0);
+  return new Date(t.getTime() + offsetMs).toISOString();
+}
+
 /** Send queued (user-approved) texts. Up to `limit` per run, oldest first, ~1 per second to respect Dialpad's limits. */
 async function work(onlyUser: string | null, limit = 50): Promise<{ sent: number; failed: number }> {
   const filter = onlyUser ? `&user_id=${eq(onlyUser)}` : "";
-  const queued = await select<Msg>(`sms_messages?status=eq.queued&direction=eq.out${filter}&select=id,user_id,thread_id,campaign_id,body,direction,status&order=created_at.asc&limit=${limit}`);
+  // texts held by the daily cap wait until their hold ends, so they never block everyone else's queue
+  const now = new Date().toISOString();
+  const queued = await select<Msg>(`sms_messages?status=eq.queued&direction=eq.out${filter}&or=(hold_until.is.null,hold_until.lt.${now})&select=id,user_id,thread_id,campaign_id,body,direction,status&order=created_at.asc&limit=${limit}`);
+  const capped = new Set<string>();
   const lines = new Map<string, Line | null>();
   const campaigns = new Set<string>();
   let sent = 0, failed = 0;
@@ -84,6 +97,12 @@ async function work(onlyUser: string | null, limit = 50): Promise<{ sent: number
       body: JSON.stringify({ status: "sent", sent_at: new Date().toISOString() }),
     }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
     if (!Array.isArray(claimed) || !claimed.length) continue;
+    // daily send cap per account: over it, the text goes back in line until 6am Detroit tomorrow
+    if (capped.has(m.user_id) || !(await useQuota(m.user_id, "texts_out").catch(() => false))) {
+      capped.add(m.user_id);
+      await update("sms_messages", `id=${eq(m.id)}`, { status: "queued", sent_at: null, hold_until: nextMorning(), error: "Daily text limit reached. It goes out tomorrow morning." });
+      continue;
+    }
     if (m.campaign_id) campaigns.add(m.campaign_id);
 
     if (!lines.has(m.user_id)) lines.set(m.user_id, await line(m.user_id));
@@ -97,7 +116,7 @@ async function work(onlyUser: string | null, limit = 50): Promise<{ sent: number
     }
     try {
       const pid = await sendVia(l, t.phone, m.body, m.id);
-      await update("sms_messages", `id=${eq(m.id)}`, { dialpad_id: pid });
+      await update("sms_messages", `id=${eq(m.id)}`, { dialpad_id: pid, hold_until: null, error: null });
       await update("sms_threads", `id=${eq(t.id)}`, { last_at: new Date().toISOString(), last_preview: m.body.slice(0, 140) });
       sent++;
     } catch (e) {
@@ -153,6 +172,7 @@ export async function handle(req: Request): Promise<Response> {
 
     // The user tapped "Get my number": Acq. Desk AI buys a local number for them (about $1/month).
     if (action === "get_number") {
+      if (!(await hasAccess(userId))) return json({ error: NO_ACCESS }, 402);
       const existing = await line(userId);
       if (existing) return json({ ok: true, provider: existing.provider, fromNumber: existing.from_number });
       if (!telnyxReady()) return json({ error: "Texting numbers aren't switched on yet. Try again soon." }, 503);
@@ -167,6 +187,7 @@ export async function handle(req: Request): Promise<Response> {
 
     // Use a number already bought in Acq. Desk AI's Telnyx account (set up by hand in the Telnyx portal).
     if (action === "claim_number") {
+      if (!(await hasAccess(userId))) return json({ error: NO_ACCESS }, 402);
       const phone = e164(String(b.phone ?? ""));
       if (!phone) return json({ error: "That phone number doesn't look right." }, 400);
       if (!telnyxReady()) return json({ error: "Texting numbers aren't switched on yet." }, 503);

@@ -26,6 +26,12 @@ async function remove(table, filter) {
   const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
 }
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+var useQuota = (userId, what) => rpc("use_quota", { uid: userId, what });
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 function e164(raw) {
   if (!raw) return null;
@@ -79,10 +85,11 @@ function fallback(last, deal) {
   if (/no|pass|not interested/.test(t)) return `No problem, thanks for the quick reply. I'll keep you posted on the next one.`;
   return `Thanks for getting back to me. What questions can I answer?`;
 }
-async function draftReply(history, deal, contactName) {
+async function draftReply(history, deal, contactName, allowAi = async () => true) {
   const last = [...history].reverse().find((h) => h.direction === "in")?.body ?? "";
   const key = env("ANTHROPIC_API_KEY");
   if (!key) return { text: fallback(last, deal), ai: false };
+  if (!await allowAi().catch(() => false)) return { text: fallback(last, deal), ai: false };
   const facts = [
     contactName ? `Contact: ${contactName}` : null,
     deal?.address ? `Property: ${deal.address}${deal.zip ? `, Detroit, MI ${deal.zip}` : ""}` : null,
@@ -126,7 +133,7 @@ async function makeDraft(t) {
   const history = (await select(`sms_messages?thread_id=${eq(t.id)}&status=neq.draft&status=neq.cancelled&select=direction,body,status&order=created_at.desc&limit=12`)).reverse();
   const deal = t.deal_id ? (await select(`deals?id=${eq(t.deal_id)}&select=address,zip,assignment_price,buyer_price,arv_low,arv_high,rehab,share_id`))[0] : null;
   const facts = deal ? { address: deal.address, zip: deal.zip, price: deal.assignment_price ?? deal.buyer_price, arv_low: deal.arv_low, arv_high: deal.arv_high, rehab: deal.rehab, share_link: deal.share_id ? `${site()}/?d=${deal.share_id}` : null } : null;
-  const r = await draftReply(history, facts, t.name);
+  const r = await draftReply(history, facts, t.name, () => useQuota(t.user_id, "ai_drafts"));
   await remove("sms_messages", `thread_id=${eq(t.id)}&status=eq.draft`).catch(() => null);
   await insert("sms_messages", { user_id: t.user_id, thread_id: t.id, direction: "out", body: r.text, status: "draft", agent: "envoy" }, { returning: false });
   return { draft: r.text, ai: r.ai };

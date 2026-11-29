@@ -33,6 +33,21 @@ export async function remove(table: string, filter: string): Promise<void> {
   if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
 }
 
+/** Call a database function (server-only RPCs such as agents_due, has_agent_access, use_quota). */
+export async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  return (await r.json()) as T;
+}
+
+/** Agents, Scout and texting numbers are for paid or comped accounts (open to everyone until billing is enforced). */
+export const hasAccess = (userId: string) => rpc<boolean>("has_agent_access", { uid: userId });
+
+/** One unit of today's allowance ("ai_drafts" or "texts_out"). False once the account hits its daily cap. */
+export const useQuota = (userId: string, what: "ai_drafts" | "texts_out") => rpc<boolean>("use_quota", { uid: userId, what });
+
+export const NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
+
 export const eq = (v: string) => `eq.${encodeURIComponent(v)}`;
 
 /** US-first E.164: "(313) 555-0111" -> "+13135550111". Returns null when it can't be a phone number. */

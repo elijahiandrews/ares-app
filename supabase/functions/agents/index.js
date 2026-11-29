@@ -681,6 +681,14 @@ async function remove(table, filter) {
   const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
 }
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
+var useQuota = (userId, what) => rpc("use_quota", { uid: userId, what });
+var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
 // supabase/functions/_shared/envoy.ts
@@ -706,10 +714,11 @@ function fallback(last, deal) {
   if (/no|pass|not interested/.test(t)) return `No problem, thanks for the quick reply. I'll keep you posted on the next one.`;
   return `Thanks for getting back to me. What questions can I answer?`;
 }
-async function draftReply(history, deal, contactName) {
+async function draftReply(history, deal, contactName, allowAi = async () => true) {
   const last = [...history].reverse().find((h) => h.direction === "in")?.body ?? "";
   const key = env2("ANTHROPIC_API_KEY");
   if (!key) return { text: fallback(last, deal), ai: false };
+  if (!await allowAi().catch(() => false)) return { text: fallback(last, deal), ai: false };
   const facts = [
     contactName ? `Contact: ${contactName}` : null,
     deal?.address ? `Property: ${deal.address}${deal.zip ? `, Detroit, MI ${deal.zip}` : ""}` : null,
@@ -753,7 +762,7 @@ async function makeDraft(t) {
   const history = (await select(`sms_messages?thread_id=${eq(t.id)}&status=neq.draft&status=neq.cancelled&select=direction,body,status&order=created_at.desc&limit=12`)).reverse();
   const deal = t.deal_id ? (await select(`deals?id=${eq(t.deal_id)}&select=address,zip,assignment_price,buyer_price,arv_low,arv_high,rehab,share_id`))[0] : null;
   const facts = deal ? { address: deal.address, zip: deal.zip, price: deal.assignment_price ?? deal.buyer_price, arv_low: deal.arv_low, arv_high: deal.arv_high, rehab: deal.rehab, share_link: deal.share_id ? `${site()}/?d=${deal.share_id}` : null } : null;
-  const r = await draftReply(history, facts, t.name);
+  const r = await draftReply(history, facts, t.name, () => useQuota(t.user_id, "ai_drafts"));
   await remove("sms_messages", `thread_id=${eq(t.id)}&status=eq.draft`).catch(() => null);
   await insert("sms_messages", { user_id: t.user_id, thread_id: t.id, direction: "out", body: r.text, status: "draft", agent: "envoy" }, { returning: false });
   return { draft: r.text, ai: r.ai };
@@ -1132,10 +1141,7 @@ async function handle(req) {
   const deadline = Date.now() + TICK_BUDGET_MS;
   try {
     if (b.action === "tick") {
-      const due = new Date(Date.now() - 15 * 6e4).toISOString();
-      const users = await select(
-        `profiles?onboarded_at=not.is.null&markets=neq.{}&or=(agents_ran_at.is.null,agents_ran_at.lt.${due})&select=id&order=agents_ran_at.asc.nullsfirst&limit=${USERS_PER_TICK}`
-      );
+      const users = await rpc("agents_due", { n: USERS_PER_TICK });
       const key = env2("SUPABASE_SERVICE_ROLE_KEY");
       const results = await Promise.allSettled(
         users.map(async (u) => {
@@ -1155,6 +1161,7 @@ async function handle(req) {
       if ((req.headers.get("Authorization") ?? "") !== `Bearer ${env2("SUPABASE_SERVICE_ROLE_KEY")}`) return json({ error: "Not allowed." }, 403);
       const [p] = await select(`profiles?id=${eq(String(b.id ?? ""))}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "No such account." }, 404);
+      if (!await hasAccess(p.id)) return json({ skipped: "no access" });
       return json(await runOne(p, deadline));
     }
     if (b.action === "run") {
@@ -1162,6 +1169,7 @@ async function handle(req) {
       if (!userId) return json({ error: "Sign in again to run your agents." }, 401);
       const [p] = await select(`profiles?id=${eq(userId)}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "Finish setting up your account first." }, 400);
+      if (!await hasAccess(p.id)) return json({ error: NO_ACCESS });
       const [lastRun] = await select(`agent_runs?user_id=${eq(p.id)}&select=started_at,finished_at&order=started_at.desc&limit=1`);
       const since = lastRun ? Date.now() - new Date(lastRun.started_at).getTime() : Infinity;
       if (since < 12e4 || lastRun && !lastRun.finished_at && since < 18e4) {
