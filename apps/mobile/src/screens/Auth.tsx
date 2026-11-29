@@ -116,6 +116,13 @@ export default function Auth() {
       <Pressable style={({ pressed }) => [ui.button, pressed && { opacity: 0.8 }]} onPress={submit} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{mode === "signup" ? "CREATE ACCOUNT" : "SIGN IN"}</Text>}
       </Pressable>
+      {mode === "signup" && Platform.OS === "web" && (
+        <Text style={[ui.note, { textAlign: "center" }]}>
+          By creating an account you agree to the{" "}
+          <Text style={{ color: C.gold, fontWeight: "700" }} onPress={() => window.open("/terms", "_blank")}>Terms</Text> and{" "}
+          <Text style={{ color: C.gold, fontWeight: "700" }} onPress={() => window.open("/privacy", "_blank")}>Privacy Policy</Text>.
+        </Text>
+      )}
       <Pressable style={ui.ghost} onPress={() => { setMode(mode === "signup" ? "signin" : "signup"); setMsg(null); }} accessibilityRole="button">
         <Text style={ui.ghostText}>{mode === "signup" ? "I already have an account" : "Create a new account"}</Text>
       </Pressable>
