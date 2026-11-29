@@ -2,8 +2,8 @@
 // The agent runtime: pg_cron calls {"action":"tick"} every 10 minutes, and each tick works the accounts that
 // have waited longest. A signed-in user can also call {"action":"run"} to run their own agents now.
 // Agents find, price, match, draft and remind. They never send, sign or spend: every text waits for the user.
-import { answer, matchNetwork, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
-import { boxFromProfile, buyerBlast, dealTasks, leadVerdict, morningBrief, networkTasks, offerFromShared, pricedLine, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
+import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
+import { boxFromProfile, dealTasks, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { userIdFrom } from "../_shared/auth";
@@ -25,7 +25,6 @@ const USERS_PER_TICK = 50;
 const LEADS_PER_RUN = 60; // up to this many leads valued per run (houses already valued by any account cost no county calls)...
 const PRICE_AT_ONCE = 3; // ...3 at a time, so big accounts work through their backlog in a day or two
 const DEALS_PER_RUN = 2;
-const site = () => env("SITE_URL") || "https://acqdesk.app";
 
 interface Profile {
   id: string;
@@ -461,40 +460,15 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     // Facts the deal checks need.
     const ids = deals.map((d) => d.id);
     const inList = `(${ids.join(",")})`;
-    const [stageEvents, parties, campaigns] = ids.length
+    const [stageEvents, parties] = ids.length
       ? await Promise.all([
           select<{ deal_id: string; created_at: string }>(`deal_events?deal_id=in.${inList}&kind=eq.stage&select=deal_id,created_at&order=created_at.desc`),
           select<{ deal_id: string; role: string }>(`deal_parties?deal_id=in.${inList}&select=deal_id,role`),
-          select<{ id: string; deal_id: string; status: string; approved_at: string | null }>(`sms_campaigns?user_id=${eq(p.id)}&deal_id=in.${inList}&select=id,deal_id,status,approved_at`),
         ])
-      : [[], [], []];
+      : [[], []];
 
-    // CLOSER: a deal under contract whose blast went out is now being marketed.
-    for (const c of campaigns.filter((x) => x.status === "sending" || x.status === "done")) {
-      const d = deals.find((x) => x.id === c.deal_id);
-      if (d?.stage !== "under_contract") continue;
-      await update("deals", `id=${eq(d.id)}`, { stage: "marketing", updated_at: new Date().toISOString() });
-      await log(p.id, "closer", "stage", `Moved ${d.address} to Marketing: your blast went out to buyers`, { deal_id: d.id });
-      d.stage = "marketing";
-    }
-
-    // MATCHMAKER: draft a text blast for deals being marketed (the user reviews and approves it in Messages).
-    let blasts = 0;
-    for (const d of deals.filter((x) => (x.stage === "marketing" || (x.stage === "under_contract" && x.contract_path)) && !campaigns.some((c) => c.deal_id === x.id))) {
-      const price = d.assignment_price ?? d.buyer_price;
-      if (price == null || !d.zip) continue;
-      const matches = matchNetwork(network, { address: d.address, zip: d.zip, sqft: d.sqft ?? 0 }, price).filter((m) => {
-        const c = contacts.find((x) => x.id === m.id);
-        return c?.opted_in && c.phone && !c.do_not_contact;
-      });
-      if (!matches.length) continue;
-      const body = buyerBlast({ address: d.address, zip: d.zip, sqft: d.sqft, arvLow: d.arv_low, arvHigh: d.arv_high, rehab: d.rehab, price, link: d.share_id ? `${site()}/?d=${d.share_id}` : null });
-      const [c] = await insert<{ id: string }>("sms_campaigns", { user_id: p.id, deal_id: d.id, name: `${d.address} · ${matches.length} matching buyers`, body, status: "draft" });
-      campaigns.push({ id: c.id, deal_id: d.id, status: "draft", approved_at: null });
-      await log(p.id, "matchmaker", "draft", `Drafted a text blast for ${d.address} to ${matches.length} opted-in buyer${matches.length === 1 ? "" : "s"} who buy in ${d.zip}. Review and send it from Messages.`, { deal_id: d.id });
-      blasts++;
-    }
-    s.blasts = blasts;
+    // Buyer-as-user flow (Agent Re-point Spec, Nov 29): no text blasts to buyers and no Marketing stage.
+    // Matchmaker is market evidence only (shown on the deal); Closer gives checklists (engine dealTasks / closingChecklist).
 
     // CLOSER, ENVOY, MATCHMAKER and AUDITOR reminders for every active deal, plus checks on the buyer list.
     const tasks: (AgentTask & { deal_id?: string })[] = [];
@@ -512,23 +486,12 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         assignmentPrice: d.assignment_price,
         assignedBuyer: d.assigned_buyer,
         partyRoles: parties.filter((x) => x.deal_id === d.id).map((x) => x.role),
-        hasCampaign: campaigns.some((c) => c.deal_id === d.id),
+        hasCampaign: false,
       }))
         tasks.push({ ...t, deal_id: d.id });
     }
     tasks.push(...networkTasks(contacts));
 
-    // ENVOY: buyers who went quiet after a blast.
-    const twoDaysAgo = new Date(Date.now() - 48 * HOUR).toISOString();
-    for (const c of campaigns.filter((x) => x.approved_at && x.approved_at < twoDaysAgo)) {
-      const sent = await select<{ thread_id: string }>(`sms_messages?campaign_id=${eq(c.id)}&direction=eq.out&status=in.(sent,delivered)&select=thread_id`);
-      const threads = [...new Set(sent.map((m) => m.thread_id))];
-      if (!threads.length) continue;
-      const replied = await select<{ thread_id: string }>(`sms_messages?thread_id=in.(${threads.join(",")})&direction=eq.in&created_at=gt.${c.approved_at}&select=thread_id`);
-      const quiet = threads.length - new Set(replied.map((m) => m.thread_id)).size;
-      const d = deals.find((x) => x.id === c.deal_id);
-      if (quiet > 0 && d) tasks.push({ key: `quiet:${c.id}`, agent: "envoy", body: `${quiet} buyer${quiet === 1 ? " hasn't" : "s haven't"} answered about ${d.address} in 2 days: follow up with a call, or try new buyers`, dueInDays: 0, deal_id: d.id });
-    }
     s.tasks = await addTasks(p.id, tasks);
   });
 
@@ -543,7 +506,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       const last = await select<{ direction: string; status: string }>(`sms_messages?thread_id=${eq(t.id)}&status=neq.cancelled&select=direction,status&order=created_at.desc&limit=1`);
       if (last[0]?.direction === "in") {
         await makeDraft(t).catch(() => null);
-        await log(p.id, "envoy", "draft", `Drafted a reply to ${t.name ?? "a buyer"}. It's waiting for your OK in Messages.`, { deal_id: t.deal_id });
+        await log(p.id, "envoy", "draft", `Drafted a reply to ${t.name ?? "a contact"}. It's waiting for your OK in Messages.`, { deal_id: t.deal_id });
         drafts++;
       }
     }
@@ -564,7 +527,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       const end = new Date();
       end.setUTCHours(23, 59, 59, 999);
       const due = (await select<{ id: string }>(`deal_events?user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&due_at=lte.${end.toISOString()}&select=id`)).length;
-      const waiting = (await select<{ id: string }>(`sms_messages?user_id=${eq(p.id)}&status=eq.draft&select=id`)).length + (await select<{ id: string }>(`sms_campaigns?user_id=${eq(p.id)}&status=eq.draft&select=id`)).length;
+      const waiting = (await select<{ id: string }>(`sms_messages?user_id=${eq(p.id)}&status=eq.draft&select=id`)).length;
       await log(p.id, "logger", "brief", morningBrief(counts, newLeads, fitsToday, due, waiting));
       await update("profiles", `id=${eq(p.id)}`, { brief_on: today });
       s.brief = 1;
