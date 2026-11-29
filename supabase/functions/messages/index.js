@@ -545,6 +545,12 @@ async function cronOk(req) {
 async function account(userId) {
   return (await select(`dialpad_accounts?user_id=${eq(userId)}&select=*`))[0] ?? null;
 }
+async function textingMode(l) {
+  if (l?.provider === "dialpad") return "line";
+  const row = (await select(`app_config?key=eq.texting_mode&select=value`).catch(() => []))[0];
+  return row?.value === "line" ? "line" : "phone";
+}
+var PHONE_MODE = "Texts go from your own phone right now. Use the Text button, and your phone sends it from your number.";
 async function readiness(l) {
   if (l.provider === "dialpad") return { canSend: true, note: null };
   if (!telnyxReady()) return { canSend: false, note: "Texting is being switched on. Your texts are saved and go out as soon as it is." };
@@ -605,10 +611,12 @@ async function handle(req) {
     if (!userId) return json({ error: "Sign in again to use Messages." }, 401);
     if (action === "status") {
       const l = await line(userId);
-      if (!l) return json({ line: null });
+      const mode = await textingMode(l);
+      if (!l) return json({ line: null, mode });
+      if (mode === "phone") return json({ line: { provider: l.provider, from_number: l.from_number }, mode, canSend: false, note: null });
       const r = await readiness(l);
       const stuck = (await select(`sms_messages?user_id=${eq(userId)}&status=eq.failed&error_code=not.is.null&select=id&limit=50`)).length;
-      return json({ line: { provider: l.provider, from_number: l.from_number }, ...r, failedRecently: stuck });
+      return json({ line: { provider: l.provider, from_number: l.from_number }, mode, ...r, failedRecently: stuck });
     }
     if (action === "get_number") {
       if (!await hasAccess(userId)) return json({ error: NO_ACCESS }, 402);
@@ -671,6 +679,7 @@ async function handle(req) {
       return json({ ok: true });
     }
     if (action === "send") {
+      if (await textingMode(await line(userId)) === "phone") return json({ error: PHONE_MODE, mode: "phone" }, 409);
       const raw = String(b.body ?? "").trim();
       if (!raw) return json({ error: "Write a message first." }, 400);
       if (raw.length > MAX_TEXT) return json({ error: `That's too long for a text (${raw.length} of ${MAX_TEXT} characters).` }, 400);
@@ -721,6 +730,7 @@ async function handle(req) {
       return json({ ok: true });
     }
     if (action === "approve") {
+      if (await textingMode(await line(userId)) === "phone") return json({ error: PHONE_MODE, mode: "phone" }, 409);
       const campaign = (await select(`sms_campaigns?id=${eq(String(b.campaignId ?? ""))}&user_id=${eq(userId)}&select=id,body,deal_id,status`))[0];
       if (!campaign) return json({ error: "Blast not found." }, 404);
       if (campaign.status !== "draft") return json({ error: "This blast was already sent." }, 400);

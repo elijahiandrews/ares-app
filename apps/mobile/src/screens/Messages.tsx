@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { ago, listNetwork, type NetworkContact } from "../data";
+import { outcomeVerb, type Outcome } from "../compose";
 import { nicePhone } from "../format";
 import {
   MessagesError,
@@ -31,11 +32,13 @@ import {
 export default function Messages() {
   const nav = useNav();
   const [status, setStatus] = useState<Line | null | undefined>(undefined);
+  const [mode, setMode] = useState<"phone" | "line">("phone");
   const [note, setNote] = useState<string | null>(null);
 
   const loadStatus = useCallback(async () => {
     const s = await textingStatus();
     setStatus(s.line);
+    setMode(s.mode);
     setNote(s.canSend === false ? s.note ?? null : null);
   }, []);
   useEffect(() => {
@@ -49,8 +52,9 @@ export default function Messages() {
         <Text style={ui.agent}>ENVOY</Text>
       </View>
       {status === undefined && <ActivityIndicator color={C.gold} />}
-      {status === null && <GetNumber onDone={loadStatus} />}
-      {status && (
+      {status !== undefined && mode === "phone" && <PhoneTexting />}
+      {status === null && mode === "line" && <GetNumber onDone={loadStatus} />}
+      {status && mode === "line" && (
         <>
           <View style={[ui.between, { flexWrap: "wrap" }]}>
             <Text style={ui.note}>
@@ -77,6 +81,38 @@ export default function Messages() {
           )}
         </>
       )}
+    </View>
+  );
+}
+
+/**
+ * Phone mode (the default): every text goes from the user's own phone and number, one tap each. That's a
+ * person-to-person text, so carriers need no business registration. Replies arrive on the phone, not here.
+ */
+function PhoneTexting() {
+  const nav = useNav();
+  const [done, setDone] = useState<string | null>(null);
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={[ui.card, { backgroundColor: C.tint, paddingVertical: 10, gap: 4 }]}>
+        <Text style={ui.body}>Texts go from your own phone, from your number. Envoy writes them, you check them, and one tap sends each one.</Text>
+        <Text style={ui.note}>
+          {Platform.OS === "web"
+            ? "On the computer, each text goes to your linked phone to send. Replies come to your phone."
+            : "Replies come to your phone's Messages app."}
+        </Text>
+      </View>
+      {done && <Text style={[ui.note, { color: C.green }]}>{done}</Text>}
+      <NewText
+        key={done ?? "new"}
+        onClose={() => setDone(null)}
+        onSent={() => null}
+        viaPhone={async (to, name, body) => {
+          const o = await nav.compose({ channel: "text", toName: name ?? nicePhone(to), toAddress: to, body });
+          if (o.ok) setDone(`Done: ${outcomeVerb(o, "text")} ${name ?? nicePhone(to)}.`);
+          return o;
+        }}
+      />
     </View>
   );
 }
@@ -250,7 +286,16 @@ function statusLine(m: Msg) {
 }
 
 /** Start a conversation: an opted-in contact, or any number the user confirms agreed to texts. */
-function NewText({ onClose, onSent }: { onClose: () => void; onSent: (threadId: string) => void }) {
+function NewText({
+  onClose,
+  onSent,
+  viaPhone,
+}: {
+  onClose: () => void;
+  onSent: (threadId: string) => void;
+  /** phone mode: hand the text to the user's phone instead of sending it from the in-app number */
+  viaPhone?: (to: string, name: string | null, body: string) => Promise<Outcome>;
+}) {
   const [buyers, setBuyers] = useState<NetworkContact[]>([]);
   const [contact, setContact] = useState<NetworkContact | null>(null);
   const [phone, setPhone] = useState("");
@@ -272,6 +317,11 @@ function NewText({ onClose, onSent }: { onClose: () => void; onSent: (threadId: 
     setBusy(true);
     setErr(null);
     try {
+      if (viaPhone) {
+        const o = await viaPhone(contact ? contact.phone! : phone, contact ? contact.name : name.trim() || null, body);
+        if (!o.ok && o.status !== "cancelled") setErr(o.note ?? "Couldn't open your phone's messages.");
+        return;
+      }
       const r = await sendText(contact ? { phone: contact.phone!, name: contact.name, contactId: contact.id, body } : { phone, name: name.trim() || null, body, textOk: ok });
       if (!r.ok && r.error) setErr(r.error);
       onSent(r.threadId);
@@ -313,7 +363,7 @@ function NewText({ onClose, onSent }: { onClose: () => void; onSent: (threadId: 
         </>
       )}
       <TextInput style={[ui.input, { minHeight: 110, textAlignVertical: "top" }]} multiline value={body} onChangeText={setBody} placeholder="Your message" placeholderTextColor={C.muted} accessibilityLabel="Message" />
-      <Text style={ui.note}>"Reply STOP to opt out." is added to your first text automatically. {body.length} characters.</Text>
+      <Text style={ui.note}>{viaPhone ? `Goes from your phone. ${body.length} characters.` : `"Reply STOP to opt out." is added to your first text automatically. ${body.length} characters.`}</Text>
       {needsOk && <TextOkBox on={ok} onChange={setOk} />}
       {err && <Text style={ui.error}>{err}</Text>}
       <Pressable style={[ui.button, (!ready || busy) && { opacity: 0.6 }]} onPress={go} disabled={!ready || busy} accessibilityRole="button">

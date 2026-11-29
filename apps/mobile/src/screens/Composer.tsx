@@ -4,7 +4,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Text, TextIn
 import { C, ui } from "../theme";
 import { openCall, openEmail, openText, type Outcome } from "../compose";
 import { ago, linkedPhone, queueToPhone, type Device } from "../phoneLink";
-import { MessagesError, lineStatus, sendText, type Line } from "../messages";
+import { MessagesError, sendText, textingStatus, type Line } from "../messages";
 
 export interface ComposeRequest {
   channel: "text" | "email" | "call";
@@ -40,7 +40,9 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
     setAskOk(false);
     setOk(false);
     if (web) linkedPhone().then(setPhone).catch(() => setPhone(null));
-    if (req.channel === "text") lineStatus().then(setLine).catch(() => setLine(null));
+    // the in-app number is offered only when texting runs through it (texting_mode "line"); by default texts go from the phone
+    setLine(null);
+    if (req.channel === "text") textingStatus().then((s) => setLine(s.mode === "line" ? s.line : null)).catch(() => setLine(null));
   }, [req, web]);
 
   if (!req) return null;

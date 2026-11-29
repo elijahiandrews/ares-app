@@ -78,6 +78,8 @@ export async function lineStatus(): Promise<Line | null> {
 }
 export interface TextingStatus {
   line: Line | null;
+  /** "phone": texts go from the user's own phone (default). "line": from their Acq. Desk AI number or Dialpad. */
+  mode: "phone" | "line";
   /** false while carriers won't take texts from the number yet (10DLC approval), with a plain-words note */
   canSend?: boolean;
   note?: string | null;
@@ -87,7 +89,8 @@ export async function textingStatus(): Promise<TextingStatus> {
   try {
     return await call<TextingStatus>({ action: "status" });
   } catch {
-    return { line: await lineStatus().catch(() => null), canSend: true, note: null };
+    const line = await lineStatus().catch(() => null);
+    return { line, mode: line?.provider === "dialpad" ? "line" : "phone", canSend: true, note: null };
   }
 }
 
@@ -166,4 +169,13 @@ export function listenForMessages(onChange: () => void): () => void {
     stopped = true;
     if (ch) supabase.removeChannel(ch);
   };
+}
+
+/** Phone mode: the user texted a blast's buyers one by one from their phone. Record it as done. */
+export async function markCampaignTexted(id: string, count: number) {
+  const { error } = await supabase
+    .from("sms_campaigns")
+    .update({ status: "done", recipients: count, sent: count, approved_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw new Error("Couldn't save the blast.");
 }
