@@ -20,8 +20,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const HOUR = 3_600_000;
 const TICK_BUDGET_MS = 110_000; // stay well inside the function's time limit
-const USERS_PER_TICK = 25;
-const LEADS_PER_RUN = 4;
+const USERS_PER_TICK = 50;
+const LEADS_PER_RUN = 6;
 const DEALS_PER_RUN = 2;
 const site = () => env("SITE_URL") || "https://acqdesk.app";
 
@@ -92,6 +92,32 @@ async function addTasks(userId: string, tasks: (AgentTask & { deal_id?: string |
   return added;
 }
 
+/** A deal in the pipeline (stage "lead") for a lead that fits the buy box. Null when the address is already a deal. */
+async function addToPipeline(userId: string, a: DealAnswer, fee: number, address: string): Promise<string | null> {
+  const existing = await select<{ id: string }>(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&limit=1`);
+  if (existing.length) return null;
+  const [d] = await insert<{ id: string }>("deals", {
+    user_id: userId,
+    address: a.subject.address,
+    zip: a.subject.zip,
+    lat: a.subject.lat ?? null,
+    lng: a.subject.lng ?? null,
+    sqft: a.subject.sqft,
+    year_built: a.subject.yearBuilt ?? null,
+    arv_low: a.valuation.lowArv,
+    arv_high: a.valuation.highArv,
+    rehab: a.offer.rehab,
+    rehab_level: "medium",
+    max_offer: a.offer.maxOffer,
+    buyer_price: a.offer.maxOffer + fee,
+    answer: a,
+    priced_at: new Date().toISOString(),
+    stage: "lead",
+    next_step: `Reach the owner: offer up to ${money(a.offer.maxOffer)}`,
+  });
+  return d?.id ?? null;
+}
+
 /** New leads only: rows that already exist are left alone. */
 async function insertNewLeads(rows: unknown[]): Promise<{ market: string }[]> {
   if (!rows.length) return [];
@@ -132,7 +158,6 @@ type Summary = Record<string, number | string>;
 async function runUser(p: Profile, deadline: number): Promise<Summary> {
   const s: Summary = {};
   const markets = (p.markets ?? []).filter((z) => /^\d{5}$/.test(z)).slice(0, 10);
-  const county = countyFetch(9000);
   const contacts = await select<Contact>(`buyer_contacts?user_id=${eq(p.id)}&select=id,name,phone,email,zips,max_price,do_not_contact,opted_in`);
   const network = toNetwork(contacts);
   const left = () => deadline - Date.now();
@@ -159,15 +184,16 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   }
 
   // PRICER + OFFER + MATCHMAKER on the best unpriced leads.
-  let priced = 0, fits = 0;
+  let priced = 0, fits = 0, added = 0, misses = 0;
   const leads = await select<{ id: string; address: string; owner_mailing: string | null }>(
     `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,owner_mailing&order=score.desc,found_at.desc&limit=${LEADS_PER_RUN}`,
   );
   const box = boxFor(p);
   for (const l of leads) {
-    if (left() < 15_000 || county.countyDown()) break;
+    if (left() < 15_000 || misses >= 2) break;
     try {
-      const r = await priceAddress(l.address, box, network, county);
+      const r = await priceAddress(l.address, box, network, countyFetch(12000));
+      misses = 0;
       if ("note" in r) {
         await update("leads", `id=${eq(l.id)}`, { priced_at: new Date().toISOString(), price_note: r.note });
         continue;
@@ -197,15 +223,23 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           const top = nearby[0];
           await log(p.id, "matchmaker", "match", `${nearby.length} cash buyer${nearby.length === 1 ? "" : "s"} bought near ${l.address}, led by ${top.name} (${top.purchasesWithinMile ?? top.purchasesNearby} buy${(top.purchasesWithinMile ?? top.purchasesNearby) === 1 ? "" : "s"} within a mile)`, { lead_id: l.id });
         }
-        await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money(a.offer.maxOffer)}`, dueInDays: 0, lead_id: l.id }]);
+        // OFFER puts the deal in the pipeline, numbers and comps attached, ready for the user to reach the owner.
+        const dealId = await addToPipeline(p.id, a, box.minFee, l.address);
+        if (dealId) {
+          added++;
+          await update("leads", `id=${eq(l.id)}`, { status: "deal" });
+          await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(a.valuation.lowArv)}–${money(a.valuation.highArv)}, offer up to ${money(a.offer.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
+        }
+        await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money(a.offer.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
       }
     } catch (e) {
       s.pricerError = String(e).slice(0, 200);
-      break; // county trouble: try again next tick
+      misses++; // county trouble: skip this one, try the next; it comes back next run
     }
   }
   s.priced = priced;
   s.fits = fits;
+  s.added = added;
 
   // PRICER on active deals: re-check against new county sales once a week.
   const weekAgo = new Date(Date.now() - 7 * 24 * HOUR).toISOString();
@@ -214,9 +248,9 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   );
   let repriced = 0;
   for (const d of deals.filter((x) => !x.priced_at || x.priced_at < weekAgo).slice(0, DEALS_PER_RUN)) {
-    if (left() < 15_000 || county.countyDown()) break;
+    if (left() < 15_000) break;
     try {
-      const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? "medium"), network, county);
+      const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? "medium"), network, countyFetch(12000));
       const now = new Date().toISOString();
       if ("note" in r) {
         await update("deals", `id=${eq(d.id)}`, { priced_at: now });
@@ -241,10 +275,13 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       }
     } catch (e) {
       s.repriceError = String(e).slice(0, 200);
-      break;
     }
   }
   s.repriced = repriced;
+
+  // CLOSER: tasks on deals that are now dead or closed are no longer due.
+  const finished = await select<{ id: string }>(`deals?user_id=${eq(p.id)}&stage=in.(closed,dead)&select=id`);
+  if (finished.length) await update("deal_events", `user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&deal_id=in.(${finished.map((d) => d.id).join(",")})`, { done_at: new Date().toISOString() });
 
   // Facts the deal checks need.
   const ids = deals.map((d) => d.id);
@@ -256,6 +293,15 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         select<{ id: string; deal_id: string; status: string; approved_at: string | null }>(`sms_campaigns?user_id=${eq(p.id)}&deal_id=in.${inList}&select=id,deal_id,status,approved_at`),
       ])
     : [[], [], []];
+
+  // CLOSER: a deal under contract whose blast went out is now being marketed.
+  for (const c of campaigns.filter((x) => x.status === "sending" || x.status === "done")) {
+    const d = deals.find((x) => x.id === c.deal_id);
+    if (d?.stage !== "under_contract") continue;
+    await update("deals", `id=${eq(d.id)}`, { stage: "marketing", updated_at: new Date().toISOString() });
+    await log(p.id, "closer", "stage", `Moved ${d.address} to Marketing: your blast went out to buyers`, { deal_id: d.id });
+    d.stage = "marketing";
+  }
 
   // MATCHMAKER: draft a text blast for deals being marketed (the user reviews and approves it in Messages).
   let blasts = 0;
@@ -345,8 +391,6 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     s.brief = 1;
   }
 
-  const stale = county.staleSince();
-  if (stale) s.countyAsOf = stale;
   return s;
 }
 
@@ -378,7 +422,7 @@ export async function handle(req: Request): Promise<Response> {
   try {
     if (b.action === "tick") {
       // Fan out: each account runs in its own request, so one busy account can't starve the rest.
-      const due = new Date(Date.now() - 50 * 60_000).toISOString();
+      const due = new Date(Date.now() - 15 * 60_000).toISOString();
       const users = await select<{ id: string }>(
         `profiles?onboarded_at=not.is.null&markets=neq.{}&or=(agents_ran_at.is.null,agents_ran_at.lt.${due})&select=id&order=agents_ran_at.asc.nullsfirst&limit=${USERS_PER_TICK}`,
       );
