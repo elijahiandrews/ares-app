@@ -166,6 +166,46 @@ export function centerOf(geometry?: { rings?: number[][][]; x?: number; y?: numb
   return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
 }
 
+/** The parcel with this exact parcel ID (fast: no address search). */
+export function parcelByIdQueryUrl(parcelId: string): string {
+  const p = new URLSearchParams({
+    where: `parcel_id='${parcelId.replace(/'/g, "")}'`,
+    outFields: "parcel_id,address,zip_code,total_floor_area,year_built,taxpayer_1",
+    returnGeometry: "true",
+    outSR: "4326",
+    resultRecordCount: "1",
+    f: "json",
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+
+type ParcelBody = {
+  features?: {
+    attributes: { parcel_id: string; address: string; zip_code: string; total_floor_area: number; year_built: number };
+    geometry?: { rings?: number[][][]; x?: number; y?: number };
+  }[];
+};
+
+function toParcel(body: ParcelBody): DetroitParcel | null {
+  const feature = body.features?.[0];
+  const hit = feature?.attributes;
+  if (!hit) return null;
+  return {
+    parcelId: hit.parcel_id,
+    address: hit.address,
+    zip: String(hit.zip_code ?? ""),
+    sqft: hit.total_floor_area > 0 ? hit.total_floor_area : null,
+    yearBuilt: hit.year_built > 0 ? hit.year_built : null,
+    location: centerOf(feature?.geometry),
+  };
+}
+
+/** Find a parcel by its county parcel ID. Returns null when Detroit has no match. */
+export async function findDetroitParcelById(parcelId: string, fetchImpl: typeof fetch = fetch): Promise<DetroitParcel | null> {
+  if (!parcelId.trim()) return null;
+  return toParcel(await getJson<ParcelBody>(parcelByIdQueryUrl(parcelId), fetchImpl));
+}
+
 /** Find the parcel for a typed address. Returns null when Detroit has no match. */
 export async function findDetroitParcel(
   input: string,
@@ -174,24 +214,8 @@ export async function findDetroitParcel(
   const norm = normalizeAddress(input);
   if (!/^\d+\s+\S/.test(norm)) return null;
   for (const exact of [true, false]) {
-    const body = await getJson<{
-      features?: {
-        attributes: { parcel_id: string; address: string; zip_code: string; total_floor_area: number; year_built: number };
-        geometry?: { rings?: number[][][]; x?: number; y?: number };
-      }[];
-    }>(parcelQueryUrl(norm, exact), fetchImpl);
-    const feature = body.features?.[0];
-    const hit = feature?.attributes;
-    if (hit) {
-      return {
-        parcelId: hit.parcel_id,
-        address: hit.address,
-        zip: String(hit.zip_code ?? ""),
-        sqft: hit.total_floor_area > 0 ? hit.total_floor_area : null,
-        yearBuilt: hit.year_built > 0 ? hit.year_built : null,
-        location: centerOf(feature?.geometry),
-      };
-    }
+    const hit = toParcel(await getJson<ParcelBody>(parcelQueryUrl(norm, exact), fetchImpl));
+    if (hit) return hit;
   }
   return null;
 }

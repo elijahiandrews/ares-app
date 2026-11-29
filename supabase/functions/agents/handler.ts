@@ -4,7 +4,7 @@
 // Agents find, price, match, draft and remind. They never send, sign or spend: every text waits for the user.
 import { answer, matchNetwork, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
 import { buyerBlast, dealTasks, leadVerdict, morningBrief, networkTasks, pricedLine, type AgentName, type AgentTask } from "../../../packages/engine/src/agents";
-import { fetchDetroitSales, findDetroitParcel } from "../../../packages/engine/src/sources/detroit";
+import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { userIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
@@ -92,10 +92,10 @@ async function addTasks(userId: string, tasks: (AgentTask & { deal_id?: string |
   return added;
 }
 
-/** A deal in the pipeline (stage "lead") for a lead that fits the buy box. Null when the address is already a deal. */
-async function addToPipeline(userId: string, a: DealAnswer, fee: number, address: string): Promise<string | null> {
-  const existing = await select<{ id: string }>(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&limit=1`);
-  if (existing.length) return null;
+/** A deal in the pipeline (stage "lead") for a lead that fits the buy box. When the address is already a deal, returns that one. */
+async function addToPipeline(userId: string, a: DealAnswer, fee: number, address: string): Promise<{ id: string; created: boolean } | null> {
+  const existing = await select<{ id: string }>(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
+  if (existing.length) return { id: existing[0].id, created: false };
   const [d] = await insert<{ id: string }>("deals", {
     user_id: userId,
     address: a.subject.address,
@@ -115,7 +115,7 @@ async function addToPipeline(userId: string, a: DealAnswer, fee: number, address
     stage: "lead",
     next_step: `Reach the owner: offer up to ${money(a.offer.maxOffer)}`,
   });
-  return d?.id ?? null;
+  return d?.id ? { id: d.id, created: true } : null;
 }
 
 /** New leads only: rows that already exist are left alone. */
@@ -133,8 +133,8 @@ async function insertNewLeads(rows: unknown[]): Promise<{ market: string }[]> {
 }
 
 /** Price one address with the user's buy box. Null when the county can't price it. */
-async function priceAddress(address: string, box: BuyBox, network: NetworkBuyer[], county: ReturnType<typeof countyFetch>): Promise<{ a: DealAnswer } | { note: string }> {
-  const parcel = await findDetroitParcel(address, county);
+async function priceAddress(address: string, box: BuyBox, network: NetworkBuyer[], county: ReturnType<typeof countyFetch>, parcelId?: string | null): Promise<{ a: DealAnswer } | { note: string }> {
+  const parcel = (parcelId ? await findDetroitParcelById(parcelId, county) : null) ?? (await findDetroitParcel(address, county));
   if (!parcel) return { note: "Not found in Detroit parcel records" };
   if (!parcel.sqft) return { note: "The county has no size on file" };
   const sales = await fetchDetroitSales(parcel.zip, new Date(), county, parcel.location ?? undefined);
@@ -185,14 +185,15 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
 
   // PRICER + OFFER + MATCHMAKER on the best unpriced leads.
   let priced = 0, fits = 0, added = 0, misses = 0;
-  const leads = await select<{ id: string; address: string; owner_mailing: string | null }>(
-    `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,owner_mailing&order=score.desc,found_at.desc&limit=${LEADS_PER_RUN}`,
+  // Leads the county didn't answer for last time (price_note set) go to the back of the line.
+  const leads = await select<{ id: string; address: string; parcel_id: string | null; owner_mailing: string | null }>(
+    `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`,
   );
   const box = boxFor(p);
   for (const l of leads) {
     if (left() < 15_000 || misses >= 2) break;
     try {
-      const r = await priceAddress(l.address, box, network, countyFetch(12000));
+      const r = await priceAddress(l.address, box, network, countyFetch(12000), l.parcel_id);
       misses = 0;
       if ("note" in r) {
         await update("leads", `id=${eq(l.id)}`, { priced_at: new Date().toISOString(), price_note: r.note });
@@ -224,17 +225,19 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           await log(p.id, "matchmaker", "match", `${nearby.length} cash buyer${nearby.length === 1 ? "" : "s"} bought near ${l.address}, led by ${top.name} (${top.purchasesWithinMile ?? top.purchasesNearby} buy${(top.purchasesWithinMile ?? top.purchasesNearby) === 1 ? "" : "s"} within a mile)`, { lead_id: l.id });
         }
         // OFFER puts the deal in the pipeline, numbers and comps attached, ready for the user to reach the owner.
-        const dealId = await addToPipeline(p.id, a, box.minFee, l.address);
-        if (dealId) {
+        const deal = await addToPipeline(p.id, a, box.minFee, l.address);
+        const dealId = deal?.id ?? null;
+        if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
+        if (deal?.created) {
           added++;
-          await update("leads", `id=${eq(l.id)}`, { status: "deal" });
           await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(a.valuation.lowArv)}–${money(a.valuation.highArv)}, offer up to ${money(a.offer.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
         }
         await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money(a.offer.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
       }
     } catch (e) {
       s.pricerError = String(e).slice(0, 200);
-      misses++; // county trouble: skip this one, try the next; it comes back next run
+      misses++;
+      await update("leads", `id=${eq(l.id)}`, { price_note: "The county didn't answer; Pricer will try again" }).catch(() => null); // county trouble: skip this one, try the next; it comes back next run
     }
   }
   s.priced = priced;

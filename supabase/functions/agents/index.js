@@ -311,23 +311,40 @@ function centerOf(geometry) {
   const lat = pts.reduce((a, p) => a + p[1], 0) / pts.length;
   return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
 }
+function parcelByIdQueryUrl(parcelId) {
+  const p = new URLSearchParams({
+    where: `parcel_id='${parcelId.replace(/'/g, "")}'`,
+    outFields: "parcel_id,address,zip_code,total_floor_area,year_built,taxpayer_1",
+    returnGeometry: "true",
+    outSR: "4326",
+    resultRecordCount: "1",
+    f: "json"
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+function toParcel(body) {
+  const feature = body.features?.[0];
+  const hit = feature?.attributes;
+  if (!hit) return null;
+  return {
+    parcelId: hit.parcel_id,
+    address: hit.address,
+    zip: String(hit.zip_code ?? ""),
+    sqft: hit.total_floor_area > 0 ? hit.total_floor_area : null,
+    yearBuilt: hit.year_built > 0 ? hit.year_built : null,
+    location: centerOf(feature?.geometry)
+  };
+}
+async function findDetroitParcelById(parcelId, fetchImpl = fetch) {
+  if (!parcelId.trim()) return null;
+  return toParcel(await getJson(parcelByIdQueryUrl(parcelId), fetchImpl));
+}
 async function findDetroitParcel(input, fetchImpl = fetch) {
   const norm = normalizeAddress(input);
   if (!/^\d+\s+\S/.test(norm)) return null;
   for (const exact of [true, false]) {
-    const body = await getJson(parcelQueryUrl(norm, exact), fetchImpl);
-    const feature = body.features?.[0];
-    const hit = feature?.attributes;
-    if (hit) {
-      return {
-        parcelId: hit.parcel_id,
-        address: hit.address,
-        zip: String(hit.zip_code ?? ""),
-        sqft: hit.total_floor_area > 0 ? hit.total_floor_area : null,
-        yearBuilt: hit.year_built > 0 ? hit.year_built : null,
-        location: centerOf(feature?.geometry)
-      };
-    }
+    const hit = toParcel(await getJson(parcelQueryUrl(norm, exact), fetchImpl));
+    if (hit) return hit;
   }
   return null;
 }
@@ -745,8 +762,8 @@ async function addTasks(userId, tasks) {
   return added;
 }
 async function addToPipeline(userId, a, fee, address) {
-  const existing = await select(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&limit=1`);
-  if (existing.length) return null;
+  const existing = await select(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
+  if (existing.length) return { id: existing[0].id, created: false };
   const [d] = await insert("deals", {
     user_id: userId,
     address: a.subject.address,
@@ -766,7 +783,7 @@ async function addToPipeline(userId, a, fee, address) {
     stage: "lead",
     next_step: `Reach the owner: offer up to ${money3(a.offer.maxOffer)}`
   });
-  return d?.id ?? null;
+  return d?.id ? { id: d.id, created: true } : null;
 }
 async function insertNewLeads(rows) {
   if (!rows.length) return [];
@@ -780,8 +797,8 @@ async function insertNewLeads(rows) {
   if (!r.ok) throw new Error(`leads insert ${r.status} ${await r.text()}`);
   return await r.json();
 }
-async function priceAddress(address, box, network, county) {
-  const parcel = await findDetroitParcel(address, county);
+async function priceAddress(address, box, network, county, parcelId) {
+  const parcel = (parcelId ? await findDetroitParcelById(parcelId, county) : null) ?? await findDetroitParcel(address, county);
   if (!parcel) return { note: "Not found in Detroit parcel records" };
   if (!parcel.sqft) return { note: "The county has no size on file" };
   const sales = await fetchDetroitSales(parcel.zip, /* @__PURE__ */ new Date(), county, parcel.location ?? void 0);
@@ -824,13 +841,13 @@ async function runUser(p, deadline) {
   }
   let priced = 0, fits = 0, added = 0, misses = 0;
   const leads = await select(
-    `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,owner_mailing&order=score.desc,found_at.desc&limit=${LEADS_PER_RUN}`
+    `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`
   );
   const box = boxFor(p);
   for (const l of leads) {
     if (left() < 15e3 || misses >= 2) break;
     try {
-      const r = await priceAddress(l.address, box, network, countyFetch(12e3));
+      const r = await priceAddress(l.address, box, network, countyFetch(12e3), l.parcel_id);
       misses = 0;
       if ("note" in r) {
         await update("leads", `id=${eq(l.id)}`, { priced_at: (/* @__PURE__ */ new Date()).toISOString(), price_note: r.note });
@@ -861,10 +878,11 @@ async function runUser(p, deadline) {
           const top = nearby[0];
           await log(p.id, "matchmaker", "match", `${nearby.length} cash buyer${nearby.length === 1 ? "" : "s"} bought near ${l.address}, led by ${top.name} (${top.purchasesWithinMile ?? top.purchasesNearby} buy${(top.purchasesWithinMile ?? top.purchasesNearby) === 1 ? "" : "s"} within a mile)`, { lead_id: l.id });
         }
-        const dealId = await addToPipeline(p.id, a, box.minFee, l.address);
-        if (dealId) {
+        const deal = await addToPipeline(p.id, a, box.minFee, l.address);
+        const dealId = deal?.id ?? null;
+        if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
+        if (deal?.created) {
           added++;
-          await update("leads", `id=${eq(l.id)}`, { status: "deal" });
           await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money3(a.valuation.lowArv)}\u2013${money3(a.valuation.highArv)}, offer up to ${money3(a.offer.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
         }
         await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money3(a.offer.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
@@ -872,6 +890,7 @@ async function runUser(p, deadline) {
     } catch (e) {
       s.pricerError = String(e).slice(0, 200);
       misses++;
+      await update("leads", `id=${eq(l.id)}`, { price_note: "The county didn't answer; Pricer will try again" }).catch(() => null);
     }
   }
   s.priced = priced;

@@ -247,23 +247,25 @@ function centerOf(geometry) {
   const lat = pts.reduce((a, p) => a + p[1], 0) / pts.length;
   return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
 }
+function toParcel(body) {
+  const feature = body.features?.[0];
+  const hit = feature?.attributes;
+  if (!hit) return null;
+  return {
+    parcelId: hit.parcel_id,
+    address: hit.address,
+    zip: String(hit.zip_code ?? ""),
+    sqft: hit.total_floor_area > 0 ? hit.total_floor_area : null,
+    yearBuilt: hit.year_built > 0 ? hit.year_built : null,
+    location: centerOf(feature?.geometry)
+  };
+}
 async function findDetroitParcel(input, fetchImpl = fetch) {
   const norm = normalizeAddress(input);
   if (!/^\d+\s+\S/.test(norm)) return null;
   for (const exact of [true, false]) {
-    const body = await getJson(parcelQueryUrl(norm, exact), fetchImpl);
-    const feature = body.features?.[0];
-    const hit = feature?.attributes;
-    if (hit) {
-      return {
-        parcelId: hit.parcel_id,
-        address: hit.address,
-        zip: String(hit.zip_code ?? ""),
-        sqft: hit.total_floor_area > 0 ? hit.total_floor_area : null,
-        yearBuilt: hit.year_built > 0 ? hit.year_built : null,
-        location: centerOf(feature?.geometry)
-      };
-    }
+    const hit = toParcel(await getJson(parcelQueryUrl(norm, exact), fetchImpl));
+    if (hit) return hit;
   }
   return null;
 }
