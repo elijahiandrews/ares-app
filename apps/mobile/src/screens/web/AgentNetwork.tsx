@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { View } from "react-native";
 
 /**
- * The A.R.E.S. agent network, live. Same look as the marketing film (hex agents around the core,
+ * The agent network, live. Same look as the marketing film (hex agents around the core,
  * data flowing along the wires, system log, telemetry, daily cycle), but every agent that lights up,
  * every log line and every number comes from the user's real deals.
  * Web only (canvas). Logical size 1920x1080, scaled to fit.
@@ -58,7 +58,7 @@ const N: Record<string, NodeDef> = {
   logger: { x: 1050, y: 815, l: "LOGGER", k: "ag", i: 5 },
   auditor: { x: 870, y: 815, l: "AUDITOR", k: "ag", i: 6 },
   closer: { x: 684, y: 640, l: "CLOSER", k: "ag", i: 7 },
-  core: { x: 960, y: 480, l: "ACQDESK CORE", k: "core" },
+  core: { x: 960, y: 480, l: "ACQ. DESK CORE", k: "core" },
   buyers: { x: 1340, y: 230, l: "BUYER NETWORK", k: "out" },
   texts: { x: 1340, y: 420, l: "TEXT · EMAIL", k: "out" },
   phone: { x: 1340, y: 600, l: "YOUR PHONE", k: "out" },
@@ -170,7 +170,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       g.closePath();
     };
     const hexL = document.createElement("canvas");
-    hexL.width = W;
+    hexL.width = W * 2; // wide enough to fill a stretched box
     hexL.height = H;
     {
       const g = hexL.getContext("2d")!;
@@ -178,7 +178,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       g.strokeStyle = "rgba(138,144,151,0.16)";
       g.lineWidth = 1;
       for (let row = -1; row < H / (r * 1.5) + 1; row++)
-        for (let col = -1; col < W / hw + 1; col++) {
+        for (let col = -1; col < (W * 2) / hw + 1; col++) {
           hexPath(g, col * hw + (row % 2 ? hw / 2 : 0), row * r * 1.5, r);
           g.stroke();
         }
@@ -285,8 +285,11 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         C.width = bw;
         C.height = bh;
       }
+      // fill the box: on a wide box the scene stretches sideways (VW > 1920), the network stays centered
       const s = Math.min(bw / W, bh / H);
-      const ox = (bw - W * s) / 2, oy = (bh - H * s) / 2;
+      const VW = Math.min(W * 2, Math.max(W, bw / s));
+      const dx = (VW - W) / 2;
+      const ox = (bw - VW * s) / 2, oy = (bh - H * s) / 2;
       const t = (now - t0) / 1000;
       const { events: evs, stats: st } = data.current;
 
@@ -316,11 +319,11 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       const on = ease(ramp(t, 0, 1.2));
 
       // floor light, hex lattice, light shafts
-      const rg = X.createRadialGradient(960, 480, 40, 960, 480, 900);
+      const rg = X.createRadialGradient(960 + dx, 480, 40, 960 + dx, 480, 900 + dx);
       rg.addColorStop(0, `rgba(54,105,72,${0.08 * on})`);
       rg.addColorStop(1, "rgba(0,0,0,0)");
       X.fillStyle = rg;
-      X.fillRect(0, 0, W, H);
+      X.fillRect(0, 0, VW, H);
       X.globalAlpha = on;
       X.drawImage(hexL, Math.sin(t * 0.1) * 6, 0);
       X.globalAlpha = 1;
@@ -328,7 +331,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.globalAlpha = 0.05 * on;
       X.fillStyle = "#8A9097";
       for (let k = 0; k < 5; k++) {
-        const sx = ((t * 14 + k * 420) % 2300) - 300;
+        const sx = ((t * 14 + k * 420) % (VW + 380)) - 300;
         X.beginPath();
         X.moveTo(sx, 0);
         X.lineTo(sx + 60, 0);
@@ -338,6 +341,10 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         X.fill();
       }
       X.restore();
+
+      // the network itself sits in the middle of the box
+      X.save();
+      X.translate(dx, 0);
 
       // wires
       const flows = act ? FLOWS[act] ?? [] : [];
@@ -425,7 +432,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           X.restore();
           X.restore();
           if (!cur) {
-            txt("ACQDESK CORE", n.x, n.y + 150, { sz: 22, w: 700, c: GOLD, al: "center", ls: 5, a: sc });
+            txt("ACQ. DESK CORE", n.x, n.y + 150, { sz: 22, w: 700, c: GOLD, al: "center", ls: 5, a: sc });
             txt("WAITING FOR YOUR FIRST DEAL", n.x, n.y + 176, { f: "STM", sz: 16, c: SOFT(0.62), al: "center", ls: 2, a: sc });
           }
           return;
@@ -525,29 +532,32 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         }
       }
 
+      X.restore(); // end of the centered network
+
       // top bar
       X.save();
       X.globalAlpha = on;
       X.fillStyle = "rgba(255,255,255,0.92)";
-      X.fillRect(0, 0, W, 64);
+      X.fillRect(0, 0, VW, 64);
       X.fillStyle = GOLD;
-      X.fillRect(0, 64, W, 1);
+      X.fillRect(0, 64, VW, 1);
       X.beginPath();
       X.moveTo(40, 20);
       X.lineTo(62, 20);
       X.lineTo(51, 40);
       X.closePath();
       X.fill();
-      txt("ACQDESK", 78, 32, { sz: 30, w: 700, c: INK, ls: 6 });
-      txt("AGENTIC REAL ESTATE SYSTEM", 262, 33, { sz: 17, w: 600, c: SOFT(0.62), ls: 4 });
-      txt(`DEAL DESK  //  DETROIT, MI  //  ${st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS"}`, 1050, 33, { sz: 19, w: 700, c: GOLD, al: "center", ls: 5 });
+      txt("ACQ. DESK", 78, 32, { sz: 30, w: 700, c: INK, ls: 5 });
+      txt("AI", 302, 32, { sz: 22, w: 700, c: GOLD, ls: 3 });
+      txt("YOUR AI ACQUISITIONS TEAM", 352, 33, { sz: 17, w: 600, c: SOFT(0.62), ls: 4 });
+      txt(`DEAL DESK  //  DETROIT, MI  //  ${st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS"}`, 1050 + dx, 33, { sz: 19, w: 700, c: GOLD, al: "center", ls: 5 });
       const blink = Math.floor(t * 2) % 2;
       X.fillStyle = blink ? GREEN : "rgba(47,125,78,0.3)";
       X.beginPath();
-      X.arc(W - 300, 33, 5, 0, 7);
+      X.arc(VW - 300, 33, 5, 0, 7);
       X.fill();
-      txt("LIVE", W - 286, 33, { f: "STM", sz: 16, c: GREEN, ls: 2 });
-      txt(new Date().toTimeString().slice(0, 8), W - 40, 33, { f: "STM", sz: 26, c: HOT, al: "right", ls: 2 });
+      txt("LIVE", VW - 286, 33, { f: "STM", sz: 16, c: GREEN, ls: 2 });
+      txt(new Date().toTimeString().slice(0, 8), VW - 40, 33, { f: "STM", sz: 26, c: HOT, al: "right", ls: 2 });
       X.restore();
 
       // system log (real events)
@@ -582,7 +592,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
 
       // telemetry, spread, agent load (real numbers)
       {
-        const x = W - 400, y = 100, w = 360;
+        const x = VW - 400, y = 100, w = 360;
         X.save();
         X.globalAlpha = on;
         frame(x, y, w, 330);
@@ -646,12 +656,13 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
 
       // daily cycle (real time of day, today's agent runs)
       {
-        const y = H - 112, x0 = 440, x1 = W - 440;
+        const y = H - 112, x0 = 440, x1 = VW - 440;
         X.save();
         X.globalAlpha = on;
         txt("DAILY CYCLE", x0, y - 30, { sz: 17, w: 700, c: GOLD, ls: 4 });
-        txt("06:00", x0, y + 60, { f: "STM", sz: 13, c: SOFT(0.55) });
-        txt("22:00", x1, y + 60, { f: "STM", sz: 13, c: SOFT(0.55), al: "right" });
+        if (new Date().getHours() >= 8) txt("06:00", x0, y + 60, { f: "STM", sz: 13, c: SOFT(0.55) });
+        const nowHr = new Date().getHours() + new Date().getMinutes() / 60;
+        if (nowHr < 20.5) txt("22:00", x1, y + 60, { f: "STM", sz: 13, c: SOFT(0.55), al: "right" });
         X.fillStyle = DIM;
         X.fillRect(x0, y + 28, x1 - x0, 1);
         const tx = (hr: number) => x0 + ((x1 - x0) * (cl(hr, 6, 22) - 6)) / 16;
@@ -692,19 +703,19 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       // flash when a brand-new event lands
       if (cur && pt < 0.25 && cur.id === evs[0]?.id) {
         X.fillStyle = `rgba(54,105,72,${0.10 * (1 - pt / 0.25)})`;
-        X.fillRect(0, 0, W, H);
+        X.fillRect(0, 0, VW, H);
       }
       // scanlines + vignette
       X.save();
       X.globalAlpha = 0.025;
       X.fillStyle = "#000";
-      for (let yy = 0; yy < H; yy += 3) X.fillRect(0, yy, W, 1);
+      for (let yy = 0; yy < H; yy += 3) X.fillRect(0, yy, VW, 1);
       X.restore();
-      const vg = X.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 1.0);
+      const vg = X.createRadialGradient(VW / 2, H / 2, H * 0.35, VW / 2, H / 2, Math.max(H, VW / 2));
       vg.addColorStop(0, "rgba(0,0,0,0)");
       vg.addColorStop(1, "rgba(138,144,151,0.22)");
       X.fillStyle = vg;
-      X.fillRect(0, 0, W, H);
+      X.fillRect(0, 0, VW, H);
     };
     raf = requestAnimationFrame(render);
     return () => {

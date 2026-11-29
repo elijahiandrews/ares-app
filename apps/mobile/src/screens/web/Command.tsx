@@ -10,7 +10,7 @@ import { AgentGrid } from "../phone/PhoneCommand";
 import { useAgentFeed } from "../useAgentFeed";
 
 /**
- * WEB HOME: the command center. The live agent network (the A.R.E.S. film, running on the user's real
+ * WEB HOME: the command center. The live agent network (the marketing film, running on the user's real
  * deals) up top; the Today list (what needs a decision now, the next move on each deal) underneath, same as the phone.
  */
 export default function Command() {
