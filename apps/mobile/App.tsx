@@ -38,7 +38,7 @@ const WEB_TABS: TabDef[] = [
   { key: "buybox", label: "Buy box", icon: "crosshair" },
   { key: "deals", label: "Deals", icon: "layers" },
   { key: "messages", label: "Messages", icon: "message-square" },
-  { key: "buyers", label: "Buyers", icon: "users" },
+  { key: "buyers", label: "Contacts", icon: "users" },
   { key: "me", label: "Settings", icon: "settings" },
 ];
 // phone: the handheld companion's tab bar, Analyze in the middle
@@ -47,7 +47,7 @@ const PHONE_TABS: TabDef[] = [
   { key: "leads", label: "Leads", icon: "radio" },
   { key: "search", label: "Analyze", icon: "search" },
   { key: "deals", label: "Deals", icon: "layers" },
-  { key: "buyers", label: "Buyers", icon: "users" },
+  { key: "buyers", label: "Contacts", icon: "users" },
 ];
 
 // A buyer or title company opening a deal link (?d=<share id>) sees the public deal page, no sign-in.

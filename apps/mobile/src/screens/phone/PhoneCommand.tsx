@@ -39,11 +39,11 @@ const JOB: Record<string, string> = {
   scout: "Finds leads",
   pricer: "Values houses",
   offer: "Sets offers",
-  matchmaker: "Finds buyers",
+  matchmaker: "Shows nearby sales",
   envoy: "Texts",
   logger: "Keeps the log",
   auditor: "Checks numbers",
-  closer: "Moves deals",
+  closer: "Closing checklists",
 };
 const agentOf = (e: NetEvent) =>
   e.agent && (AGENTS as readonly string[]).includes(e.agent)

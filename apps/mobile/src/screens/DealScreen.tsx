@@ -143,7 +143,7 @@ function QuickBar({ deal, parties, onDeal, reload }: { deal: DealRow; parties: P
     setBusy(true);
     try {
       onDeal(await addPhotos(deal, r.assets));
-      nav.toast("Photo added to the deal. Buyers see it in the next message.");
+      nav.toast("Photo added to the deal.");
     } catch (e) {
       nav.toast(e instanceof Error ? e.message : "Upload failed.");
     } finally {

@@ -49,7 +49,6 @@ export default function AgentStatus() {
         if (Number(data?.priced)) bits.push(`valued ${data!.priced}`);
         if (Number(data?.added)) bits.push(`added ${data!.added} to your pipeline`);
         if (Number(data?.tasks)) bits.push(`${data!.tasks} new tasks`);
-        if (Number(data?.blasts)) bits.push(`${data!.blasts} blasts drafted`);
         nav.toast(bits.length ? `Your agents ${bits.join(", ")}.` : "Your agents checked everything. Nothing new right now.");
       }
     } catch {

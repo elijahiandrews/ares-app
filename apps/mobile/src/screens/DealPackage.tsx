@@ -70,7 +70,7 @@ export default function DealPackage({ deal, onDeal }: { deal: DealRow; onDeal: (
       </View>
 
       <Pressable style={ui.divider} onPress={() => Linking.openURL(zillowUrl(deal.address, deal.zip ?? ""))} accessibilityRole="link">
-        <Text style={[ui.note, { color: C.gold }]}>Zillow page for this house (linked in every buyer message) →</Text>
+        <Text style={[ui.note, { color: C.gold }]}>Zillow page for this house →</Text>
       </Pressable>
       {err && <Text style={ui.error}>{err}</Text>}
     </View>

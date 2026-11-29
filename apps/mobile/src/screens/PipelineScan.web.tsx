@@ -121,7 +121,8 @@ export default function PipelineScan() {
   }, [deals]);
 
   const d = deals?.length ? deals[i % deals.length] : null;
-  const buyer = useMemo(() => (d as DealListRow | null)?.top_buyer ?? null, [d]);
+  // market evidence only; buyer names show in investor mode (Agent Re-point Spec)
+  const buyer = useMemo(() => (nav.profile.mode === "homebuyer" ? null : (d as DealListRow | null)?.top_buyer ?? null), [d, nav.profile.mode]);
   const narrow = boxW < 700;
   const y = sweep.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   const corner = { position: "absolute" as const, width: 28, height: 28, borderColor: locked ? "#9FE0B4" : "#ECEBE6" };
@@ -196,7 +197,7 @@ export default function PipelineScan() {
               </Text>
             )}
             {d.max_offer != null && <Text style={{ color: C.hot, fontSize: 20, fontWeight: "800" }}>Offer up to {money(d.max_offer)}</Text>}
-            {buyer && <Text style={{ color: C.muted, fontSize: 12 }}>Top cash buyer nearby: {nice(buyer)}</Text>}
+            {buyer && <Text style={{ color: C.muted, fontSize: 12 }}>Bought closest: {nice(buyer)}</Text>}
             <Text style={{ color: C.gold, fontSize: 12, fontWeight: "700", marginTop: 2 }}>Open deal →</Text>
           </Pressable>
         )}

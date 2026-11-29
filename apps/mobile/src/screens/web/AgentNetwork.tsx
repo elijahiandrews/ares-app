@@ -59,7 +59,7 @@ const N: Record<string, NodeDef> = {
   auditor: { x: 870, y: 815, l: "AUDITOR", k: "ag", i: 6 },
   closer: { x: 684, y: 640, l: "CLOSER", k: "ag", i: 7 },
   core: { x: 960, y: 480, l: "ACQ. DESK CORE", k: "core" },
-  buyers: { x: 1340, y: 230, l: "BUYER NETWORK", k: "out" },
+  buyers: { x: 1340, y: 230, l: "NEARBY SALES", k: "out" },
   texts: { x: 1340, y: 420, l: "TEXT · EMAIL", k: "out" },
   phone: { x: 1340, y: 600, l: "YOUR PHONE", k: "out" },
   title: { x: 1340, y: 815, l: "TITLE · DOCS", k: "out" },
@@ -601,7 +601,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         X.fillRect(x + 22, y + 48, w - 44, 1);
         const rows: [string, number, number, string?][] = [
           ["LEADS FOUND", st.leads, Math.max(st.leads, 1)],
-          ["BUYERS IN YOUR NETWORK", st.buyers, Math.max(st.buyers, 1)],
+          ["CONTACTS", st.buyers, Math.max(st.buyers, 1)],
           ["DEALS IN PIPELINE", st.activeDeals, Math.max(st.activeDeals, 1)],
           ["AGENTS ONLINE", 8, 8, "8 / 8"],
         ];

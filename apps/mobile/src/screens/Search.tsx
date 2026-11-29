@@ -4,7 +4,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { CountyDown, lookup, type LiveAnswer } from "../api";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
-import { findDealByAddress, money as $, startDeal, type DealRow } from "../data";
+import { findDealByAddress, modeOf, money as $, startDeal, type DealRow } from "../data";
+import Buyers from "./Buyers";
 import MapScan from "./MapScan";
 import PipelineScan from "./PipelineScan";
 
@@ -218,22 +219,10 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
 
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
-                <Text style={ui.label}>3 · WHO WILL BUY IT</Text>
+                <Text style={ui.label}>3 · {modeOf(nav.profile) === "homebuyer" ? "WHAT NEIGHBORS PAID" : "WHO BOUGHT CLOSEST"}</Text>
                 <Text style={ui.agent}>MATCHMAKER</Text>
               </View>
-              {(result.network ?? []).map((n) => (
-                <View key={n.id} style={ui.divider}>
-                  <Text style={{ color: C.ink, fontWeight: "700" }}>{n.name}</Text>
-                  <Text style={[ui.note, { color: C.green }]}>Your buyer · {n.why}</Text>
-                </View>
-              ))}
-              {result.buyers.map((b) => (
-                <View key={b.name} style={ui.divider}>
-                  <Text style={{ color: C.ink, fontWeight: "700" }}>{b.name}</Text>
-                  <Text style={ui.note}>{b.why}</Text>
-                </View>
-              ))}
-              {result.buyers.length === 0 && !(result.network ?? []).length && <Text style={ui.body}>No investor purchases within 1 mile yet.</Text>}
+              <Buyers deal={{ answer: result } as unknown as DealRow} mode={modeOf(nav.profile)} />
             </View>
           </View>
 
@@ -241,7 +230,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
             {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{existing ? "OPEN THIS DEAL (NUMBERS REFRESHED)" : "START THIS DEAL"}</Text>}
           </Pressable>
           <Text style={[ui.note, { textAlign: "center" }]}>
-            The deal keeps these numbers and the county sales behind them. Next you'll log your offer, attach the signed contract, and send it to these buyers.
+            The deal keeps these numbers and the county sales behind them. Next you'll log your offer. When the seller accepts, Closer lays out your closing checklist.
           </Text>
         </View>
       )}

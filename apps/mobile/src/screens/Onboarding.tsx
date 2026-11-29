@@ -78,7 +78,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
       }
       case "buybox": {
         const pct = toInt(a.buyerPct) ?? 0;
-        if (pct < 40 || pct > 95) return "Buyer % should be between 40 and 95.";
+        if (pct < 40 || pct > 95) return "Max offer % should be between 40 and 95.";
         const lo = toInt(a.priceMin), hi = toInt(a.priceMax);
         if (lo !== null && hi !== null && lo > hi) return "Lowest price is above highest price.";
         return null;
@@ -226,7 +226,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
           <Text style={ui.label}>THE PROFIT YOU WANT PER DEAL ($)</Text>
           <TextInput style={ui.input} value={a.minFee} onChangeText={(v) => set({ minFee: v })} keyboardType="number-pad" accessibilityLabel="Profit per deal" />
           <Text style={ui.label}>YOUR MAX OFFER IS THIS % OF THE FIXED-UP VALUE (MINUS REPAIRS AND PROFIT)</Text>
-          <TextInput style={ui.input} value={a.buyerPct} onChangeText={(v) => set({ buyerPct: v })} keyboardType="number-pad" accessibilityLabel="Buyer percent of after-repair value" />
+          <TextInput style={ui.input} value={a.buyerPct} onChangeText={(v) => set({ buyerPct: v })} keyboardType="number-pad" accessibilityLabel="Max offer percent of fixed-up value" />
           <Text style={ui.note}>70% is the common rule. You can fine-tune all of this later on the Buy box screen.</Text>
         </>
       )}
