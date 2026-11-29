@@ -52,7 +52,7 @@ export default function Leads() {
       </View>
       <Text style={ui.note}>
         Scout reads Detroit's county records for your ZIPs ({nav.profile.markets.join(", ") || "set them in Settings"}): owners who live elsewhere, long-time owners, tax and blight trouble, vacant
-        registrations, and land bank houses listed for sale.
+        registrations, and land bank houses listed for sale. It scans every day on its own, and Pricer values the best leads as they come in.
       </Text>
       <Pressable style={[ui.button, busy && { opacity: 0.7 }]} onPress={scout} disabled={busy} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>RUN SCOUT NOW</Text>}
@@ -90,6 +90,14 @@ export default function Leads() {
             { key: "mail", label: "Mails to", flex: 1.8, render: (l) => <Cell>{l.owner_mailing ?? "—"}</Cell> },
             { key: "signals", label: "Why", flex: 2.2, render: (l) => <Cell>{l.signals.map((s) => SIGNAL_LABEL[s] ?? s).join(" · ")}</Cell> },
             { key: "score", label: "Score", flex: 0.6, align: "right", sort: (l) => l.score, render: (l) => <Cell strong color={C.hot}>{l.score}</Cell> },
+            {
+              key: "offer",
+              label: "Max offer",
+              flex: 1,
+              align: "right",
+              sort: (l) => l.max_offer ?? -1,
+              render: (l) => <Cell strong={!!l.fits_box} color={l.fits_box ? C.green : undefined}>{l.max_offer != null ? money(l.max_offer) : l.priced_at ? "—" : "Pricing…"}</Cell>,
+            },
             {
               key: "act",
               label: "",
@@ -131,6 +139,13 @@ export default function Leads() {
               {l.owner ? ` · owner ${l.owner}` : ""}
               {l.owner_mailing ? ` · mails to ${l.owner_mailing}` : ""}
             </Text>
+            {l.max_offer != null && (
+              <Text style={[ui.note, { color: l.fits_box ? C.green : C.steel, fontWeight: "700" }]}>
+                Pricer: fixed-up {money(l.arv_low)}–{money(l.arv_high)} · max offer {money(l.max_offer)}
+                {l.fits_box ? " · fits your buy box" : ""}
+                {l.buyers_nearby ? ` · ${l.buyers_nearby} cash buyer${l.buyers_nearby === 1 ? "" : "s"} nearby` : ""}
+              </Text>
+            )}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
               {l.signals.map((s) => (
                 <View key={s} style={ui.chip}>

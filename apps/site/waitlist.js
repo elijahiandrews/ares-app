@@ -55,7 +55,7 @@
         form.classList.add("wl-done");
         msg.className = "wl-msg ok";
         msg.textContent = "You're on the list. We'll email you the moment your spot is ready.";
-        try { if (window.fbq) window.fbq("track", "Lead"); } catch (e) {}
+        try { if (window.fbq) window.fbq("track", "Lead", { content_name: "Waitlist", content_category: (form.role && form.role.value) || "unspecified" }); } catch (e) {}
         if (onJoined) onJoined();
       } catch (e) {
         btn.disabled = false; msg.className = "wl-msg err"; msg.textContent = "Couldn't add you just now. Please try again.";

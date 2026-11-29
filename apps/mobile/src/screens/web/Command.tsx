@@ -108,10 +108,10 @@ export default function Command() {
                 <Text style={ui.label}>DUE TODAY</Text>
                 <Text style={ui.agent}>ENVOY</Text>
               </View>
-              {due.length === 0 && <Text style={ui.note}>Nothing due. Follow-ups land here when you send deals to buyers.</Text>}
+              {due.length === 0 && <Text style={ui.note}>Nothing due. Your agents add tasks here as they work your leads and deals.</Text>}
               {due.map((f) => (
                 <View key={f.id} style={[ui.between, ui.divider]}>
-                  <Pressable style={{ flex: 1 }} onPress={() => nav.go({ tab: "deals", dealId: f.deal_id })}>
+                  <Pressable style={{ flex: 1 }} onPress={() => (f.deal_id ? nav.go({ tab: "deals", dealId: f.deal_id }) : nav.go({ tab: "leads" }))}>
                     <Text style={{ color: C.ink, fontWeight: "600" }}>{f.body}</Text>
                     <Text style={[ui.note, { fontSize: 12 }]}>
                       {f.deals?.address && !f.body?.includes(f.deals.address) ? `${f.deals.address} · ` : ""}due {shortDate(f.due_at!)}

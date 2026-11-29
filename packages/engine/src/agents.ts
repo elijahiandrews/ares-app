@@ -1,0 +1,109 @@
+// What the background agents decide, as pure functions (the `agents` Edge Function does the I/O).
+// Agents find, price, match, draft and remind. Nothing here sends, signs or spends.
+import type { BuyBox, DealAnswer } from "./types";
+
+const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
+const k = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}k` : money(n));
+
+export type AgentName = "scout" | "pricer" | "offer" | "matchmaker" | "envoy" | "logger" | "auditor" | "closer";
+
+/** Does a priced lead fit the user's buy box? */
+export function leadVerdict(a: DealAnswer, box: BuyBox): { fits: boolean; why: string } {
+  const max = a.offer.maxOffer;
+  if (max <= 0) return { fits: false, why: "Repairs and fee eat the whole margin" };
+  if (a.valuation.renovatedComps.length < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
+  if (box.priceMin != null && max < box.priceMin) return { fits: false, why: `Max offer ${money(max)} is under your ${money(box.priceMin)} minimum` };
+  if (box.priceMax != null && max > box.priceMax) return { fits: false, why: `Max offer ${money(max)} is over your ${money(box.priceMax)} limit` };
+  return { fits: true, why: `Max offer ${money(max)} fits your buy box` };
+}
+
+/** One line for the activity feed when Pricer values a lead. */
+export function pricedLine(address: string, a: DealAnswer): string {
+  const n = a.valuation.renovatedComps.length;
+  return `Valued ${address}: fixed-up ${k(a.valuation.lowArv)}–${k(a.valuation.highArv)} from ${n} renovated county sale${n === 1 ? "" : "s"}, repairs about ${k(a.offer.rehab)}, max offer ${money(a.offer.maxOffer)}`;
+}
+
+/** Facts about a deal that the Closer, Envoy, Matchmaker and Auditor checks need. */
+export interface DealFacts {
+  id: string;
+  address: string;
+  stage: string;
+  /** When the deal entered its current stage (ISO). */
+  stageAt: string;
+  contractPath: string | null;
+  maxOffer: number | null;
+  offerPrice: number | null;
+  contractPrice: number | null;
+  assignmentPrice: number | null;
+  assignedBuyer: string | null;
+  partyRoles: string[];
+  hasCampaign: boolean;
+}
+
+/** A reminder an agent puts in "Due today". `key` keeps it from ever being added twice. */
+export interface AgentTask {
+  key: string;
+  agent: AgentName;
+  body: string;
+  dueInDays: number;
+}
+
+const daysSince = (iso: string, now: Date) => Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000);
+
+/** The reminders a deal needs right now. */
+export function dealTasks(d: DealFacts, now = new Date()): AgentTask[] {
+  const t: AgentTask[] = [];
+  const age = daysSince(d.stageAt, now);
+  const a = d.address;
+  if (d.stage === "offer_sent" && age >= 3)
+    t.push({ key: `seller-followup:${d.id}`, agent: "envoy", body: `Follow up with the seller on ${a}: your offer went out ${age} days ago`, dueInDays: 0 });
+  if (d.stage === "under_contract" && !d.contractPath)
+    t.push({ key: `contract:${d.id}`, agent: "closer", body: `Attach the signed contract for ${a} so buyers can see it`, dueInDays: 0 });
+  if (d.stage === "under_contract" && age >= 2 && !d.hasCampaign)
+    t.push({ key: `market:${d.id}`, agent: "matchmaker", body: `Start marketing ${a} to your buyers: it's been under contract ${age} days`, dueInDays: 0 });
+  if (d.stage === "marketing" && age >= 5 && !d.assignedBuyer)
+    t.push({ key: `buyer-push:${d.id}`, agent: "envoy", body: `No buyer yet on ${a} after ${age} days of marketing: follow up with interested buyers or widen the list`, dueInDays: 0 });
+  if ((d.stage === "assigned" || d.stage === "at_title") && !d.partyRoles.includes("title"))
+    t.push({ key: `title:${d.id}`, agent: "closer", body: `Add the title company for ${a} so the paperwork can go out`, dueInDays: 0 });
+  if (d.stage === "at_title" && age >= 21)
+    t.push({ key: `closing:${d.id}`, agent: "closer", body: `${a} has been at title ${age} days: confirm the closing date`, dueInDays: 0 });
+  if (d.offerPrice != null && d.maxOffer != null && d.maxOffer > 0 && d.offerPrice > d.maxOffer)
+    t.push({ key: `over-max:${d.id}`, agent: "auditor", body: `Your offer on ${a} (${money(d.offerPrice)}) is above the max offer (${money(d.maxOffer)})`, dueInDays: 0 });
+  if (d.contractPrice != null && d.assignmentPrice != null && d.assignmentPrice <= d.contractPrice)
+    t.push({ key: `no-fee:${d.id}`, agent: "auditor", body: `Your price to buyers on ${a} (${money(d.assignmentPrice)}) leaves no fee over the contract (${money(d.contractPrice)})`, dueInDays: 0 });
+  return t;
+}
+
+/** Checks on the user's buyer list. */
+export function networkTasks(contacts: { opted_in: boolean; phone: string | null; do_not_contact: boolean }[]): AgentTask[] {
+  const noPhone = contacts.filter((c) => c.opted_in && !c.do_not_contact && !c.phone).length;
+  return noPhone
+    ? [{ key: "optin-nophone", agent: "auditor", body: `${noPhone} buyer${noPhone === 1 ? " is" : "s are"} marked "Texts OK" but ${noPhone === 1 ? "has" : "have"} no phone number`, dueInDays: 0 }]
+    : [];
+}
+
+/** The text blast Matchmaker drafts for a deal (the user reviews it; "Reply STOP" is added on send). */
+export function buyerBlast(d: { address: string; zip: string | null; sqft: number | null; arvLow: number | null; arvHigh: number | null; rehab: number | null; price: number; link: string | null }): string {
+  return [
+    "Off-market house you may want:",
+    `${d.address}, Detroit${d.zip ? ` ${d.zip}` : ""}.${d.sqft ? ` ${d.sqft.toLocaleString("en-US")} sq ft.` : ""}`,
+    d.arvLow != null && d.arvHigh != null ? `Fixed-up value ${money(d.arvLow)}–${money(d.arvHigh)}, based on recent county sales.` : "",
+    d.rehab != null ? `Repairs: about ${money(d.rehab)}.` : "",
+    `Your price: ${money(d.price)}.`,
+    d.link ? `Photos and details: ${d.link}` : "",
+    "Want to walk it? Just reply here.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Logger's morning brief. `counts` is events per agent in the last 24 hours. */
+export function morningBrief(counts: Partial<Record<AgentName, number>>, newLeads: number, fits: number, dueToday: number, drafts: number): string {
+  const parts: string[] = [];
+  if (newLeads) parts.push(`Scout found ${newLeads} new lead${newLeads === 1 ? "" : "s"}`);
+  if (counts.pricer) parts.push(`Pricer valued ${counts.pricer}${fits ? ` (${fits} fit your buy box)` : ""}`);
+  if (counts.matchmaker) parts.push(`Matchmaker made ${counts.matchmaker} buyer match${counts.matchmaker === 1 ? "" : "es"}`);
+  if (drafts) parts.push(`${drafts} draft${drafts === 1 ? "" : "s"} waiting for your OK`);
+  if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);
+  return parts.length ? `Morning brief: ${parts.join(", ")}.` : "Morning brief: a quiet night. Your agents are watching your markets.";
+}

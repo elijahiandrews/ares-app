@@ -61,8 +61,10 @@ export interface Party {
 
 export interface DealEvent {
   id: string;
-  deal_id: string;
-  kind: "call" | "text" | "email" | "note" | "stage" | "doc" | "offer" | "followup";
+  /** Null for agent work on a lead or the whole account (Scout scans, morning briefs). */
+  deal_id: string | null;
+  lead_id?: string | null;
+  kind: "call" | "text" | "email" | "note" | "stage" | "doc" | "offer" | "followup" | "scan" | "price" | "match" | "draft" | "alert" | "brief";
   agent: string | null;
   party: string | null;
   body: string | null;
@@ -84,6 +86,17 @@ export interface Lead {
   list_price: number | null;
   status: "new" | "saved" | "dismissed" | "deal";
   found_at: string;
+  /** Pricer's numbers, filled in by the background agents. */
+  arv_low?: number | null;
+  arv_high?: number | null;
+  rehab?: number | null;
+  max_offer?: number | null;
+  comps?: number | null;
+  buyers_nearby?: number | null;
+  top_buyer?: string | null;
+  fits_box?: boolean | null;
+  priced_at?: string | null;
+  price_note?: string | null;
 }
 
 export interface NetworkContact {

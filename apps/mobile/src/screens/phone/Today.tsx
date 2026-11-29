@@ -22,7 +22,7 @@ export default function Today() {
     // who each follow-up is with -> their number, from the buyer list and the deal's people
     const map: Record<string, string> = {};
     for (const c of net) if (c.phone) map[c.name] = c.phone;
-    const dealIds = [...new Set(f.map((x) => x.deal_id))].slice(0, 10);
+    const dealIds = [...new Set(f.map((x) => x.deal_id).filter((x): x is string => !!x))].slice(0, 10);
     for (const id of dealIds) for (const p of await listParties(id).catch(() => [])) if (p.phone) map[p.name] = map[p.name] ?? p.phone;
     setPhones(map);
   }, []);
@@ -33,9 +33,12 @@ export default function Today() {
   const active = (deals ?? []).filter((d) => d.stage !== "closed" && d.stage !== "dead");
   const pipeline = active.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage)).reduce((a, d) => a + (expectedFee(d) ?? 0), 0);
 
+  // agent tasks can be about a lead (no deal yet): those open Leads
+  const open = (f: Due) => (f.deal_id ? nav.go({ tab: "deals", dealId: f.deal_id }) : nav.go({ tab: "leads" }));
+
   const act = async (f: Due, channel: "call" | "text") => {
     const phone = f.party ? phones[f.party] : undefined;
-    if (!phone || !f.party) return nav.go({ tab: "deals", dealId: f.deal_id });
+    if (!phone || !f.party || !f.deal_id) return open(f);
     const o = await nav.compose({ channel, toName: f.party, toAddress: phone, body: channel === "text" ? `Hi ${f.party.split(" ")[0]}, following up on ${f.deals?.address ?? "the house"}.` : "", dealId: f.deal_id, agent: "envoy" });
     if (o.note) nav.toast(o.note);
     if (o.ok) {
@@ -58,12 +61,12 @@ export default function Today() {
       <View style={{ gap: 8 }}>
         <Text style={ui.label}>DUE TODAY</Text>
         {deals === null && <ActivityIndicator color={C.gold} />}
-        {deals && due.length === 0 && <Text style={ui.note}>Nothing due. Follow-ups land here when you send deals to buyers.</Text>}
+        {deals && due.length === 0 && <Text style={ui.note}>Nothing due. Your agents add tasks here as they work your leads and deals.</Text>}
         {due.map((f) => {
           const phone = f.party ? phones[f.party] : undefined;
           return (
             <View key={f.id} style={[ui.card, { gap: 8 }]}>
-              <Pressable onPress={() => nav.go({ tab: "deals", dealId: f.deal_id })}>
+              <Pressable onPress={() => open(f)}>
                 <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }}>{f.body}</Text>
                 {f.deals?.address && !f.body?.includes(f.deals.address) ? <Text style={ui.note}>{f.deals.address}</Text> : null}
               </Pressable>
@@ -80,8 +83,8 @@ export default function Today() {
                     </Pressable>
                   </>
                 ) : (
-                  <Pressable style={[ui.ghost, ui.small, { flex: 2 }]} onPress={() => nav.go({ tab: "deals", dealId: f.deal_id })}>
-                    <Text style={ui.ghostText}>OPEN DEAL</Text>
+                  <Pressable style={[ui.ghost, ui.small, { flex: 2 }]} onPress={() => open(f)}>
+                    <Text style={ui.ghostText}>{f.deal_id ? "OPEN DEAL" : "OPEN LEADS"}</Text>
                   </Pressable>
                 )}
                 <Pressable

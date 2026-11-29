@@ -1,0 +1,1024 @@
+// packages/engine/src/valuation.ts
+var median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+var roundTo = (n, step = 1e3) => Math.round(n / step) * step;
+var pricePerSqft = (s) => s.sqft && s.sqft > 0 && s.price > 0 ? s.price / s.sqft : null;
+var BUSINESS = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES|ESTATES?)\b/i;
+var isBusiness = (name) => BUSINESS.test(name);
+function classifySales(sales) {
+  const ppsf = sales.filter((s) => s.armsLength).map(pricePerSqft).filter((v) => v !== null).sort((a, b) => a - b);
+  if (ppsf.length === 0) return sales;
+  const p90 = ppsf[Math.min(ppsf.length - 1, Math.ceil(0.9 * ppsf.length) - 1)];
+  const tier = 0.7 * p90;
+  return sales.map((s) => {
+    const v = pricePerSqft(s);
+    let condition;
+    if (v !== null && v >= tier) condition = "renovated";
+    else if (isBusiness(s.buyer) || isBusiness(s.seller)) condition = "as-is";
+    else condition = v === null ? s.condition : "unknown";
+    return condition === s.condition ? s : { ...s, condition };
+  });
+}
+function valueFromSales(subject, sales) {
+  const usable = classifySales(
+    sales.filter((s) => s.armsLength && s.zip === subject.zip && pricePerSqft(s) !== null)
+  );
+  const renovated = usable.filter((s) => s.condition === "renovated").sort((a, b) => pricePerSqft(a) - pricePerSqft(b));
+  const asIs = usable.filter((s) => s.condition === "as-is");
+  if (renovated.length === 0) {
+    throw new Error(`No renovated county sales with a known size in ${subject.zip}`);
+  }
+  const ppsf = renovated.map((s) => pricePerSqft(s));
+  const lowPpsf = ppsf.length >= 2 ? (ppsf[0] + ppsf[1]) / 2 : ppsf[0];
+  return {
+    lowArv: roundTo(lowPpsf * subject.sqft),
+    highArv: roundTo(median(ppsf) * subject.sqft),
+    asIsMedian: asIs.length ? roundTo(median(asIs.map((s) => s.price))) : null,
+    renovatedComps: renovated,
+    asIsComps: asIs,
+    confidence: renovated.length >= 3 ? "county-verified" : "thin"
+  };
+}
+
+// packages/engine/src/offer.ts
+var roundDown = (n, step = 100) => Math.floor(n / step) * step;
+function estimateRehab(subject, perSqft = 40) {
+  const ageBump = subject.yearBuilt && subject.yearBuilt < 1950 ? 1.15 : 1;
+  return roundDown(subject.sqft * perSqft * ageBump, 500);
+}
+function rehabMath(subject, perSqft = 40, level) {
+  const old = subject.yearBuilt && subject.yearBuilt < 1950;
+  return `$${perSqft}/sq ft x ${subject.sqft.toLocaleString("en-US")} sq ft` + (level ? ` (${level} rehab, your local price)` : "") + (old ? ` + 15% for a pre-1950 house` : "") + ` = $${estimateRehab(subject, perSqft).toLocaleString("en-US")}`;
+}
+function maxOffer(lowArv, rehab, box) {
+  const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
+  const fee = box.strategy === "wholesale" ? box.minFee : 0;
+  const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
+  const pct = Math.round(box.buyerPercentOfArv * 100);
+  return {
+    maxOffer: max,
+    buyerMaxPrice,
+    rehab,
+    fee,
+    math: `${pct}% of $${lowArv.toLocaleString("en-US")} = $${buyerMaxPrice.toLocaleString("en-US")} - rehab $${rehab.toLocaleString("en-US")}` + (fee ? ` - your fee $${fee.toLocaleString("en-US")}` : "") + ` = $${max.toLocaleString("en-US")}`
+  };
+}
+
+// packages/engine/src/buyers.ts
+var NOT_INVESTORS = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL NATIONAL|BANK|MORTGAGE|CREDIT UNION|CHURCH|MINISTR|DTE|AUTHORITY|TREASURER)\b/i;
+var normalizeBuyer = (name) => name.toUpperCase().replace(/[.,]/g, "").replace(/\bL L C\b/g, "LLC").replace(/\s+/g, " ").trim();
+function milesBetween(a, b) {
+  const R = 3958.8;
+  const toRad = (d) => d * Math.PI / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function milesFrom(subject, s) {
+  if (subject.lat == null || subject.lng == null || s.lat == null || s.lng == null) return null;
+  return milesBetween({ lat: subject.lat, lng: subject.lng }, { lat: s.lat, lng: s.lng });
+}
+var near = (subject, s) => {
+  const m = milesFrom(subject, s);
+  return m === null ? s.zip === subject.zip : m <= 1;
+};
+function rankBuyers(subject, sales, targetPrice, today = /* @__PURE__ */ new Date(), limit = 3) {
+  const sixMonthsAgo = new Date(today);
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+  const byBuyer = /* @__PURE__ */ new Map();
+  for (const s of sales) {
+    if (!s.armsLength || s.price <= 1 || NOT_INVESTORS.test(s.buyer)) continue;
+    const key = normalizeBuyer(s.buyer);
+    byBuyer.set(key, [...byBuyer.get(key) ?? [], s]);
+  }
+  const ranked = [];
+  for (const [name, buys] of byBuyer) {
+    const nearby = buys.filter((b) => near(subject, b));
+    const investorBuys = buys.filter((b) => isBusiness(b.buyer) || b.condition === "as-is");
+    if (investorBuys.length === 0) continue;
+    if (!isBusiness(name) && investorBuys.length < 2) continue;
+    let score = 0;
+    for (const b of investorBuys) {
+      score += 1;
+      if (near(subject, b)) score += 3;
+      if (Math.abs(b.price - targetPrice) <= targetPrice * 0.4) score += 2;
+      if (new Date(b.saleDate) >= sixMonthsAgo) score += 2;
+    }
+    const closest = [...nearby].sort((a, b) => b.saleDate.localeCompare(a.saleDate))[0] ?? null;
+    const mi = closest ? milesFrom(subject, closest) : null;
+    const where = mi === null ? "" : ` (${mi < 0.1 ? "under 0.1 mi away" : `${mi.toFixed(1)} mi away`})`;
+    const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+    const why = closest ? `Bought ${closest.address}${where} for $${closest.price.toLocaleString("en-US")} on ${closest.saleDate} \xB7 ${plural(nearby.length, "buy")} within 1 mile` : `${buys.length} purchase(s) on record in this market`;
+    ranked.push({
+      name,
+      purchasesNearby: nearby.length,
+      purchasesTotal: buys.length,
+      closestPurchase: closest ? { ...closest, miles: mi } : null,
+      purchasesWithinMile: nearby.length,
+      score,
+      why
+    });
+  }
+  return ranked.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+function matchNetwork(network, subject, price) {
+  return network.filter((b) => !b.doNotContact && (b.phone || b.email)).filter((b) => b.zips.length === 0 || b.zips.includes(subject.zip)).filter((b) => b.maxPrice == null || price <= b.maxPrice).map((b) => ({
+    id: b.id,
+    name: b.name,
+    phone: b.phone,
+    email: b.email,
+    why: [
+      b.zips.length ? `buys in ${subject.zip}` : "buys anywhere in your markets",
+      b.maxPrice != null ? `up to $${b.maxPrice.toLocaleString("en-US")}` : null
+    ].filter(Boolean).join(", ")
+  }));
+}
+
+// packages/engine/src/index.ts
+function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), networkBuyers = []) {
+  const withMiles = sales.map((s) => ({ ...s, miles: milesFrom(subject, s) }));
+  const classified = classifySales(withMiles);
+  const valuation = valueFromSales(subject, classified);
+  const perSqft = box.rehabPerSqft ?? 40;
+  const rehab = estimateRehab(subject, perSqft);
+  const offer = { ...maxOffer(valuation.lowArv, rehab, box), rehabMath: rehabMath(subject, perSqft, box.rehabLevel) };
+  const buyers = rankBuyers(subject, classified, offer.maxOffer || offer.buyerMaxPrice, today, 5);
+  const network = matchNetwork(networkBuyers, subject, offer.maxOffer + offer.fee);
+  return { subject, valuation, offer, buyers, network };
+}
+
+// packages/engine/src/agents.ts
+var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
+var k = (n) => n >= 1e3 ? `$${Math.round(n / 1e3)}k` : money(n);
+function leadVerdict(a, box) {
+  const max = a.offer.maxOffer;
+  if (max <= 0) return { fits: false, why: "Repairs and fee eat the whole margin" };
+  if (a.valuation.renovatedComps.length < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
+  if (box.priceMin != null && max < box.priceMin) return { fits: false, why: `Max offer ${money(max)} is under your ${money(box.priceMin)} minimum` };
+  if (box.priceMax != null && max > box.priceMax) return { fits: false, why: `Max offer ${money(max)} is over your ${money(box.priceMax)} limit` };
+  return { fits: true, why: `Max offer ${money(max)} fits your buy box` };
+}
+function pricedLine(address, a) {
+  const n = a.valuation.renovatedComps.length;
+  return `Valued ${address}: fixed-up ${k(a.valuation.lowArv)}\u2013${k(a.valuation.highArv)} from ${n} renovated county sale${n === 1 ? "" : "s"}, repairs about ${k(a.offer.rehab)}, max offer ${money(a.offer.maxOffer)}`;
+}
+var daysSince = (iso, now) => Math.floor((now.getTime() - new Date(iso).getTime()) / 864e5);
+function dealTasks(d, now = /* @__PURE__ */ new Date()) {
+  const t = [];
+  const age = daysSince(d.stageAt, now);
+  const a = d.address;
+  if (d.stage === "offer_sent" && age >= 3)
+    t.push({ key: `seller-followup:${d.id}`, agent: "envoy", body: `Follow up with the seller on ${a}: your offer went out ${age} days ago`, dueInDays: 0 });
+  if (d.stage === "under_contract" && !d.contractPath)
+    t.push({ key: `contract:${d.id}`, agent: "closer", body: `Attach the signed contract for ${a} so buyers can see it`, dueInDays: 0 });
+  if (d.stage === "under_contract" && age >= 2 && !d.hasCampaign)
+    t.push({ key: `market:${d.id}`, agent: "matchmaker", body: `Start marketing ${a} to your buyers: it's been under contract ${age} days`, dueInDays: 0 });
+  if (d.stage === "marketing" && age >= 5 && !d.assignedBuyer)
+    t.push({ key: `buyer-push:${d.id}`, agent: "envoy", body: `No buyer yet on ${a} after ${age} days of marketing: follow up with interested buyers or widen the list`, dueInDays: 0 });
+  if ((d.stage === "assigned" || d.stage === "at_title") && !d.partyRoles.includes("title"))
+    t.push({ key: `title:${d.id}`, agent: "closer", body: `Add the title company for ${a} so the paperwork can go out`, dueInDays: 0 });
+  if (d.stage === "at_title" && age >= 21)
+    t.push({ key: `closing:${d.id}`, agent: "closer", body: `${a} has been at title ${age} days: confirm the closing date`, dueInDays: 0 });
+  if (d.offerPrice != null && d.maxOffer != null && d.maxOffer > 0 && d.offerPrice > d.maxOffer)
+    t.push({ key: `over-max:${d.id}`, agent: "auditor", body: `Your offer on ${a} (${money(d.offerPrice)}) is above the max offer (${money(d.maxOffer)})`, dueInDays: 0 });
+  if (d.contractPrice != null && d.assignmentPrice != null && d.assignmentPrice <= d.contractPrice)
+    t.push({ key: `no-fee:${d.id}`, agent: "auditor", body: `Your price to buyers on ${a} (${money(d.assignmentPrice)}) leaves no fee over the contract (${money(d.contractPrice)})`, dueInDays: 0 });
+  return t;
+}
+function networkTasks(contacts) {
+  const noPhone = contacts.filter((c) => c.opted_in && !c.do_not_contact && !c.phone).length;
+  return noPhone ? [{ key: "optin-nophone", agent: "auditor", body: `${noPhone} buyer${noPhone === 1 ? " is" : "s are"} marked "Texts OK" but ${noPhone === 1 ? "has" : "have"} no phone number`, dueInDays: 0 }] : [];
+}
+function buyerBlast(d) {
+  return [
+    "Off-market house you may want:",
+    `${d.address}, Detroit${d.zip ? ` ${d.zip}` : ""}.${d.sqft ? ` ${d.sqft.toLocaleString("en-US")} sq ft.` : ""}`,
+    d.arvLow != null && d.arvHigh != null ? `Fixed-up value ${money(d.arvLow)}\u2013${money(d.arvHigh)}, based on recent county sales.` : "",
+    d.rehab != null ? `Repairs: about ${money(d.rehab)}.` : "",
+    `Your price: ${money(d.price)}.`,
+    d.link ? `Photos and details: ${d.link}` : "",
+    "Want to walk it? Just reply here."
+  ].filter(Boolean).join("\n");
+}
+function morningBrief(counts, newLeads, fits, dueToday, drafts) {
+  const parts = [];
+  if (newLeads) parts.push(`Scout found ${newLeads} new lead${newLeads === 1 ? "" : "s"}`);
+  if (counts.pricer) parts.push(`Pricer valued ${counts.pricer}${fits ? ` (${fits} fit your buy box)` : ""}`);
+  if (counts.matchmaker) parts.push(`Matchmaker made ${counts.matchmaker} buyer match${counts.matchmaker === 1 ? "" : "es"}`);
+  if (drafts) parts.push(`${drafts} draft${drafts === 1 ? "" : "s"} waiting for your OK`);
+  if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);
+  return parts.length ? `Morning brief: ${parts.join(", ")}.` : "Morning brief: a quiet night. Your agents are watching your markets.";
+}
+
+// packages/engine/src/sources/detroit.ts
+var DETROIT = {
+  sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
+  parcels: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query"
+};
+var ARMS_LENGTH = /^(03|19)-/;
+var BUSINESS2 = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES)\b/i;
+var isBusiness2 = (name) => BUSINESS2.test(name);
+function classify(buyer, seller) {
+  if (isBusiness2(buyer)) return "as-is";
+  if (isBusiness2(seller)) return "renovated";
+  return "unknown";
+}
+function salesQueryUrl(zip, sinceIso) {
+  const where = `sale_date>=DATE '${sinceIso}' AND zip_code='${zip.replace(/\D/g, "")}'`;
+  const p = new URLSearchParams({
+    where,
+    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false",
+    resultRecordCount: "2000",
+    f: "json"
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+function nearbySalesQueryUrl(lat, lng, sinceIso, miles = 1) {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${sinceIso}'`,
+    geometry: `${lng},${lat}`,
+    geometryType: "esriGeometryPoint",
+    inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects",
+    distance: String(Math.round(miles * 1609.34)),
+    units: "esriSRUnit_Meter",
+    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false",
+    resultRecordCount: "2000",
+    f: "json"
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+function floorAreaQueryUrl(parcelIds) {
+  const list = parcelIds.map((id) => `'${id.replace(/'/g, "")}'`).join(",");
+  const p = new URLSearchParams({
+    where: `parcel_id IN (${list})`,
+    outFields: "parcel_id,total_floor_area,year_built",
+    returnGeometry: "false",
+    f: "json"
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+var isoDate = (v) => new Date(v).toISOString().slice(0, 10);
+function toSales(rows, floorArea = {}) {
+  const seen = /* @__PURE__ */ new Set();
+  return rows.filter((r) => /RESIDENTIAL/i.test(r.property_class_description ?? "RESIDENTIAL")).filter((r) => !/CONDO/i.test(r.property_class_description ?? "")).filter((r) => !/\bUNIT\b|#/i.test(r.address ?? "")).filter((r) => {
+    const key = `${r.address}|${r.amt_sale_price}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map((r) => ({
+    address: r.address,
+    zip: String(r.zip_code),
+    saleDate: isoDate(r.sale_date),
+    price: Number(r.amt_sale_price) || 0,
+    sqft: floorArea[r.parcel_id] ?? null,
+    buyer: r.grantee ?? "",
+    seller: r.grantor ?? "",
+    armsLength: ARMS_LENGTH.test(r.term_of_sale ?? ""),
+    condition: classify(r.grantee ?? "", r.grantor ?? ""),
+    lat: typeof r.latitude === "number" ? r.latitude : null,
+    lng: typeof r.longitude === "number" ? r.longitude : null
+  }));
+}
+function normalizeAddress(input) {
+  const first = input.split(",")[0] ?? "";
+  return first.toUpperCase().replace(/[.#]/g, " ").replace(/\b(STREET|ST|AVENUE|AVE|ROAD|RD|BOULEVARD|BLVD|DRIVE|DR|COURT|CT|PLACE|PL|LANE|LN|PARKWAY|PKWY|TERRACE|TER)\b\s*$/, "").replace(/\s+/g, " ").trim();
+}
+function parcelQueryUrl(normalized, exact = true) {
+  const safe = normalized.replace(/'/g, "''");
+  const p = new URLSearchParams({
+    where: exact ? `address='${safe}'` : `address LIKE '${safe}%'`,
+    outFields: "parcel_id,address,zip_code,total_floor_area,year_built,taxpayer_1",
+    returnGeometry: "true",
+    outSR: "4326",
+    resultRecordCount: "5",
+    f: "json"
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+function centerOf(geometry) {
+  if (geometry?.x != null && geometry?.y != null) return { lat: geometry.y, lng: geometry.x };
+  const pts = geometry?.rings?.[0];
+  if (!pts?.length) return null;
+  const lng = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+  const lat = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+}
+async function findDetroitParcel(input, fetchImpl = fetch) {
+  const norm = normalizeAddress(input);
+  if (!/^\d+\s+\S/.test(norm)) return null;
+  for (const exact of [true, false]) {
+    const body = await getJson(parcelQueryUrl(norm, exact), fetchImpl);
+    const feature = body.features?.[0];
+    const hit = feature?.attributes;
+    if (hit) {
+      return {
+        parcelId: hit.parcel_id,
+        address: hit.address,
+        zip: String(hit.zip_code ?? ""),
+        sqft: hit.total_floor_area > 0 ? hit.total_floor_area : null,
+        yearBuilt: hit.year_built > 0 ? hit.year_built : null,
+        location: centerOf(feature?.geometry)
+      };
+    }
+  }
+  return null;
+}
+async function getJson(url, fetchImpl, tries = 2) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(15e3) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      if (body && body.error) throw new Error("service error");
+      return body;
+    } catch (e) {
+      last = e;
+      if (i < tries - 1) await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  throw new Error(`Detroit county service failed: ${last instanceof Error ? last.message : String(last)}`);
+}
+async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchImpl = fetch, near2) {
+  const since = new Date(today);
+  since.setFullYear(since.getFullYear() - 1);
+  const sinceIso = isoDate(since.getTime());
+  const [body, nearBody] = await Promise.all([
+    getJson(salesQueryUrl(zip, sinceIso), fetchImpl),
+    near2 ? getJson(nearbySalesQueryUrl(near2.lat, near2.lng, sinceIso), fetchImpl).catch(() => ({ features: [] })) : Promise.resolve({ features: [] })
+  ]);
+  if (!body.features) throw new Error("Detroit sales service returned no rows");
+  const rows = [...body.features, ...nearBody.features ?? []].map((f) => f.attributes);
+  const ids = [...new Set(rows.map((r) => r.parcel_id))];
+  const floorArea = {};
+  for (let i = 0; i < ids.length; i += 100) {
+    const r = await fetchImpl(floorAreaQueryUrl(ids.slice(i, i + 100)), { signal: AbortSignal.timeout(15e3) }).catch(() => null);
+    if (!r) continue;
+    if (!r.ok) continue;
+    const b = await r.json();
+    for (const f of b.features ?? []) {
+      if (f.attributes.total_floor_area > 0) floorArea[f.attributes.parcel_id] = f.attributes.total_floor_area;
+    }
+  }
+  return toSales(rows, floorArea);
+}
+
+// packages/engine/src/sources/detroitLeads.ts
+var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
+var LEAD_SOURCES = {
+  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
+  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
+  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
+  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
+};
+var SIGNAL_POINTS = {
+  out_of_state: 3,
+  absentee: 2,
+  long_held: 2,
+  blight: 3,
+  vacant: 3,
+  land_bank: 2
+};
+var clean = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+var NOT_PRIVATE = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HOUSING COMMISSION|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL|BOARD OF EDUCATION|CHURCH|MINISTR)\b/;
+function sameStreetAddress(mailing, address) {
+  const m = clean(mailing), a = clean(address);
+  return m === a || m.startsWith(a + " ");
+}
+function parcelSignals(p, today = /* @__PURE__ */ new Date()) {
+  const out = [];
+  const state = clean(p.taxpayer_state);
+  if (state && state !== "MI") out.push("out_of_state");
+  else if (p.taxpayer_address && !sameStreetAddress(p.taxpayer_address, p.address)) out.push("absentee");
+  const cutoff = new Date(today);
+  cutoff.setFullYear(cutoff.getFullYear() - 15);
+  if (p.sale_date == null || new Date(p.sale_date) < cutoff) out.push("long_held");
+  return out;
+}
+var scoreSignals = (signals) => signals.reduce((a, s) => a + SIGNAL_POINTS[s], 0);
+function buildLeads(parcels, extra, today = /* @__PURE__ */ new Date(), limit = 150) {
+  const leads = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const p of parcels) {
+    if (!p.parcel_id || seen.has(p.parcel_id)) continue;
+    seen.add(p.parcel_id);
+    if (NOT_PRIVATE.test(clean(p.taxpayer_1))) continue;
+    if (p.property_class_description && !/RESIDENTIAL-IMPROVED/i.test(p.property_class_description)) continue;
+    const signals = parcelSignals(p, today);
+    if (extra.blight.has(p.parcel_id)) signals.push("blight");
+    if (extra.vacant.has(p.parcel_id)) signals.push("vacant");
+    const lb = extra.landBank.get(p.parcel_id);
+    if (lb) signals.push("land_bank");
+    const score = scoreSignals(signals);
+    if (!lb && score < 4) continue;
+    const mailing = [p.taxpayer_address, p.taxpayer_city, p.taxpayer_state].filter(Boolean).join(", ");
+    leads.push({
+      parcel_id: p.parcel_id,
+      address: p.address,
+      zip: String(p.zip_code ?? ""),
+      owner: lb ? "Detroit Land Bank" : p.taxpayer_1 ?? null,
+      owner_mailing: lb ? null : mailing || null,
+      signals,
+      score,
+      market: lb ? "on" : "off",
+      lat: lb?.lat ?? null,
+      lng: lb?.lng ?? null
+    });
+  }
+  return leads.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+var zipList = (zips) => zips.map((z) => `'${z.replace(/\D/g, "")}'`).join(",");
+var q = (url, params) => `${url}?${new URLSearchParams({ returnGeometry: "false", f: "json", ...params })}`;
+var isoDay = (d) => d.toISOString().slice(0, 10);
+function leadQueryUrls(zips, today = /* @__PURE__ */ new Date()) {
+  const fifteen = new Date(today);
+  fifteen.setFullYear(fifteen.getFullYear() - 15);
+  const two = new Date(today);
+  two.setFullYear(two.getFullYear() - 2);
+  const parcelFields = "parcel_id,address,zip_code,taxpayer_1,taxpayer_address,taxpayer_city,taxpayer_state,sale_date,property_class_description,tax_status_description";
+  return {
+    parcels: q(LEAD_SOURCES.parcels, {
+      where: `zip_code IN (${zipList(zips)}) AND property_class_description='RESIDENTIAL-IMPROVED' AND tax_status_description='TAXABLE' AND (taxpayer_state<>'MI' OR sale_date<DATE '${isoDay(fifteen)}' OR sale_date IS NULL)`,
+      outFields: parcelFields,
+      resultRecordCount: "2000"
+    }),
+    blight: q(LEAD_SOURCES.blight, {
+      where: `zip_code IN (${zipList(zips)}) AND ticket_issued_date>=DATE '${isoDay(two)}'`,
+      outFields: "parcel_id",
+      resultRecordCount: "2000"
+    }),
+    vacant: q(LEAD_SOURCES.vacant, {
+      where: `zip_code IN (${zipList(zips)})`,
+      outFields: "parcel_id",
+      resultRecordCount: "2000"
+    }),
+    landBank: q(LEAD_SOURCES.landBank, { where: "1=1", outFields: "parcel_id,address,latitude,longitude,program", resultRecordCount: "2000" }),
+    parcelsById: (ids) => q(LEAD_SOURCES.parcels, {
+      where: `parcel_id IN (${ids.map((i) => `'${i.replace(/'/g, "")}'`).join(",")}) AND zip_code IN (${zipList(zips)})`,
+      outFields: parcelFields
+    }),
+    parcelFields
+  };
+}
+async function get(url, fetchImpl) {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await fetchImpl(url, { signal: AbortSignal.timeout(2e4) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const b = await r.json();
+      if (b.error) throw new Error("service error");
+      return (b.features ?? []).map((f) => f.attributes);
+    } catch (e) {
+      if (i === 1) throw e;
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  return [];
+}
+async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl = fetch) {
+  const z = zips.filter((x) => /^\d{5}$/.test(x));
+  if (!z.length) return [];
+  const u = leadQueryUrls(z, today);
+  const [parcels, blight, vacant, landBank] = await Promise.all([
+    get(u.parcels, fetchImpl),
+    get(u.blight, fetchImpl).catch(() => []),
+    get(u.vacant, fetchImpl).catch(() => []),
+    get(u.landBank, fetchImpl).catch(() => [])
+  ]);
+  const blightSet = new Set(blight.map((b) => b.parcel_id).filter(Boolean));
+  const vacantSet = new Set(vacant.map((v) => v.parcel_id).filter(Boolean));
+  const lbMap = new Map(landBank.filter((l) => l.parcel_id).map((l) => [l.parcel_id, { lat: l.latitude ?? null, lng: l.longitude ?? null }]));
+  const have = new Set(parcels.map((p) => p.parcel_id));
+  const missing = [.../* @__PURE__ */ new Set([...blightSet, ...vacantSet, ...lbMap.keys()])].filter((id) => !have.has(id)).slice(0, 1500);
+  const more = [];
+  for (let i = 0; i < missing.length; i += 100) {
+    more.push(...await get(u.parcelsById(missing.slice(i, i + 100)), fetchImpl).catch(() => []));
+  }
+  return buildLeads([...parcels, ...more], { blight: blightSet, vacant: vacantSet, landBank: lbMap }, today);
+}
+
+// supabase/functions/_shared/auth.ts
+function userIdFrom(req) {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token.split(".")[1];
+  if (!part) return null;
+  try {
+    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    const claims = JSON.parse(json2);
+    return claims.role === "authenticated" && claims.sub ? claims.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+// supabase/functions/_shared/countyCache.ts
+var env = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
+var HOUR = 36e5;
+function freshFor(url) {
+  if (/sale_date|sales/i.test(url)) return 6 * HOUR;
+  return 30 * 24 * HOUR;
+}
+var keyOf = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
+function countyFetch(timeoutMs = 9e3) {
+  const url = env("SUPABASE_URL"), key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
+  let down = false;
+  let oldest = null;
+  async function read(k2) {
+    if (!db) return null;
+    try {
+      const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k2)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
+      return r.ok ? (await r.json())[0] ?? null : null;
+    } catch {
+      return null;
+    }
+  }
+  async function save(k2, body) {
+    if (!db) return;
+    try {
+      await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
+        method: "POST",
+        headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ key: k2, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }),
+        signal: AbortSignal.timeout(4e3)
+      });
+    } catch {
+    }
+  }
+  const answer2 = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  const f = async (input) => {
+    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const k2 = keyOf(target);
+    const saved = await read(k2);
+    if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer2(saved.body);
+    const useSaved = () => {
+      if (!saved) return null;
+      if (!oldest || saved.fetched_at < oldest) oldest = saved.fetched_at;
+      return answer2(saved.body);
+    };
+    if (down) {
+      const s = useSaved();
+      if (s) return s;
+      throw new Error("county unavailable");
+    }
+    try {
+      const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const body = await r.json();
+      if (body && body.error) throw new Error("service error");
+      await save(k2, body);
+      return answer2(body);
+    } catch (e) {
+      down = true;
+      const s = useSaved();
+      if (s) return s;
+      throw e;
+    }
+  };
+  f.staleSince = () => oldest;
+  f.countyDown = () => down;
+  return f;
+}
+
+// supabase/functions/_shared/db.ts
+var env2 = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
+var base = () => `${env2("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function insert(table, rows, opts = {}) {
+  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
+  if (opts.upsert) prefer.push("resolution=merge-duplicates");
+  const q2 = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
+  const r = await fetch(`${base()}/${table}${q2}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
+  return opts.returning === false ? [] : await r.json();
+}
+async function update(table, filter, patch) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
+}
+async function remove(table, filter) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
+}
+var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
+// supabase/functions/_shared/envoy.ts
+var money2 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
+var SYSTEM = `You are Envoy, the messaging agent inside Acq. Desk AI, a deal desk for real estate wholesalers and investors.
+You draft ONE text message reply for the user (the wholesaler/investor) to review and send from their own number.
+Rules:
+- Plain, friendly, short: under 300 characters, no emoji, no hashtags, no links unless the deal link is given.
+- Write as the user, in first person. Never say you are an AI.
+- Only use facts given below. Never invent prices, dates, addresses, square footage or promises.
+- No pressure tactics, no guarantees of profit, no legal or financial advice.
+- If they ask something you can't answer from the facts, say the user will check and get back to them.
+- If they want to see the house, offer to set a walkthrough and ask what day works.
+- If they make an offer or ask about price, restate the asking price if given and ask for their best number.
+Return only the text of the message.`;
+function fallback(last, deal) {
+  const t = last.toLowerCase();
+  const where = deal?.address ? ` on ${deal.address}` : "";
+  if (/walk|see it|showing|tour|look at|access|lockbox/.test(t)) return `Happy to get you in${where}. What day and time works for a walkthrough?`;
+  if (/price|how much|best|lowest|number|\$|offer/.test(t)) return deal?.price ? `I'm at ${money2(deal.price)}${where}. What's your best number? I can move fast for a clean cash close.` : `What number works for you${where}? I'll see what I can do.`;
+  if (/comp|arv|value|repairs?|rehab/.test(t)) return deal?.share_link ? `The comps, repair estimate and photos are all here: ${deal.share_link}` : `I'll send over the comps and repair estimate shortly.`;
+  if (/interested|yes|send|details|info|more/.test(t)) return deal?.share_link ? `Great. Everything's here: ${deal.share_link}. Want to set a walkthrough?` : `Great, I'll send the details over. Want to set a walkthrough?`;
+  if (/no|pass|not interested/.test(t)) return `No problem, thanks for the quick reply. I'll keep you posted on the next one.`;
+  return `Thanks for getting back to me. What questions can I answer?`;
+}
+async function draftReply(history, deal, contactName) {
+  const last = [...history].reverse().find((h) => h.direction === "in")?.body ?? "";
+  const key = env2("ANTHROPIC_API_KEY");
+  if (!key) return { text: fallback(last, deal), ai: false };
+  const facts = [
+    contactName ? `Contact: ${contactName}` : null,
+    deal?.address ? `Property: ${deal.address}${deal.zip ? `, Detroit, MI ${deal.zip}` : ""}` : null,
+    deal?.price ? `Asking price: ${money2(deal.price)}` : null,
+    deal?.arv_low ? `Fixed-up value from county sales: ${money2(deal.arv_low)}-${money2(deal.arv_high)}` : null,
+    deal?.rehab ? `Estimated repairs: ${money2(deal.rehab)}` : null,
+    deal?.share_link ? `Deal link (photos, comps, contract): ${deal.share_link}` : null
+  ].filter(Boolean).join("\n");
+  const convo = history.slice(-12).map((h) => `${h.direction === "in" ? "THEM" : "ME"}: ${h.body}`).join("\n");
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({
+        model: env2("ENVOY_MODEL") || "claude-haiku-5-5",
+        max_tokens: 200,
+        system: SYSTEM,
+        messages: [{ role: "user", content: `Facts:
+${facts || "(none)"}
+
+Conversation so far:
+${convo}
+
+Draft my next text.` }]
+      }),
+      signal: AbortSignal.timeout(2e4)
+    });
+    if (!r.ok) throw new Error(String(r.status));
+    const j = await r.json();
+    const text = (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
+    if (!text) throw new Error("empty");
+    return { text: text.slice(0, 480), ai: true };
+  } catch {
+    return { text: fallback(last, deal), ai: false };
+  }
+}
+
+// supabase/functions/_shared/drafts.ts
+var site = () => env2("SITE_URL") || "https://acqdesk.app";
+async function makeDraft(t) {
+  const history = (await select(`sms_messages?thread_id=${eq(t.id)}&status=neq.draft&status=neq.cancelled&select=direction,body,status&order=created_at.desc&limit=12`)).reverse();
+  const deal = t.deal_id ? (await select(`deals?id=${eq(t.deal_id)}&select=address,zip,assignment_price,buyer_price,arv_low,arv_high,rehab,share_id`))[0] : null;
+  const facts = deal ? { address: deal.address, zip: deal.zip, price: deal.assignment_price ?? deal.buyer_price, arv_low: deal.arv_low, arv_high: deal.arv_high, rehab: deal.rehab, share_link: deal.share_id ? `${site()}/?d=${deal.share_id}` : null } : null;
+  const r = await draftReply(history, facts, t.name);
+  await remove("sms_messages", `thread_id=${eq(t.id)}&status=eq.draft`).catch(() => null);
+  await insert("sms_messages", { user_id: t.user_id, thread_id: t.id, direction: "out", body: r.text, status: "draft", agent: "envoy" }, { returning: false });
+  return { draft: r.text, ai: r.ai };
+}
+
+// supabase/functions/agents/handler.ts
+var CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+var HOUR2 = 36e5;
+var TICK_BUDGET_MS = 11e4;
+var USERS_PER_TICK = 10;
+var LEADS_PER_RUN = 4;
+var DEALS_PER_RUN = 2;
+var site2 = () => env2("SITE_URL") || "https://acqdesk.app";
+var ACTIVE = "(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
+var money3 = (n) => "$" + Math.round(n).toLocaleString("en-US");
+function boxFor(p, level = "medium") {
+  const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
+  return {
+    strategy: p.strategy ?? "wholesale",
+    buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
+    minFee: p.min_fee ?? 1e4,
+    priceMin: p.price_min ?? void 0,
+    priceMax: p.price_max ?? void 0,
+    rehabPerSqft: rates[level],
+    rehabLevel: level
+  };
+}
+var toNetwork = (cs) => cs.map((c) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, zips: c.zips ?? [], maxPrice: c.max_price, doNotContact: c.do_not_contact }));
+async function log(userId, agent, kind, body, ref = {}) {
+  await insert("deal_events", { user_id: userId, agent, kind, body, deal_id: ref.deal_id ?? null, lead_id: ref.lead_id ?? null }, { returning: false });
+}
+async function addTasks(userId, tasks) {
+  if (!tasks.length) return 0;
+  const since = new Date(Date.now() - 7 * 24 * HOUR2).toISOString();
+  const existing = await select(`deal_events?user_id=${eq(userId)}&task_key=not.is.null&or=(done_at.is.null,done_at.gt.${since})&select=task_key`);
+  const have = new Set(existing.map((e) => e.task_key));
+  let added = 0;
+  for (const t of tasks) {
+    if (have.has(t.key)) continue;
+    const due = /* @__PURE__ */ new Date();
+    due.setUTCDate(due.getUTCDate() + t.dueInDays);
+    try {
+      await insert("deal_events", { user_id: userId, agent: t.agent, kind: "followup", body: t.body, task_key: t.key, due_at: due.toISOString(), deal_id: t.deal_id ?? null, lead_id: t.lead_id ?? null }, { returning: false });
+      have.add(t.key);
+      added++;
+    } catch {
+    }
+  }
+  return added;
+}
+async function insertNewLeads(rows) {
+  if (!rows.length) return [];
+  const key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  const r = await fetch(`${env2("SUPABASE_URL")}/rest/v1/leads?on_conflict=user_id,parcel_id&select=market`, {
+    method: "POST",
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=representation" },
+    body: JSON.stringify(rows),
+    signal: AbortSignal.timeout(15e3)
+  });
+  if (!r.ok) throw new Error(`leads insert ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function priceAddress(address, box, network, county) {
+  const parcel = await findDetroitParcel(address, county);
+  if (!parcel) return { note: "Not found in Detroit parcel records" };
+  if (!parcel.sqft) return { note: "The county has no size on file" };
+  const sales = await fetchDetroitSales(parcel.zip, /* @__PURE__ */ new Date(), county, parcel.location ?? void 0);
+  try {
+    const a = answer(
+      { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? void 0, lat: parcel.location?.lat ?? null, lng: parcel.location?.lng ?? null },
+      sales,
+      box,
+      /* @__PURE__ */ new Date(),
+      network
+    );
+    return { a };
+  } catch (e) {
+    if (/No renovated county sales/.test(String(e))) return { note: "Not enough renovated sales in this ZIP to price it" };
+    throw e;
+  }
+}
+async function runUser(p, deadline) {
+  const s = {};
+  const markets = (p.markets ?? []).filter((z) => /^\d{5}$/.test(z)).slice(0, 10);
+  const county = countyFetch(9e3);
+  const contacts = await select(`buyer_contacts?user_id=${eq(p.id)}&select=id,name,phone,email,zips,max_price,do_not_contact,opted_in`);
+  const network = toNetwork(contacts);
+  const left = () => deadline - Date.now();
+  if (markets.length && (!p.scout_ran_at || Date.now() - new Date(p.scout_ran_at).getTime() > 20 * HOUR2) && left() > 4e4) {
+    try {
+      const found = await scoutDetroit(markets, /* @__PURE__ */ new Date(), countyFetch(2e4));
+      const fresh = await insertNewLeads(found.map((l) => ({ ...l, user_id: p.id })));
+      const land = fresh.filter((l) => l.market === "on").length;
+      s.scout = fresh.length;
+      await log(
+        p.id,
+        "scout",
+        "scan",
+        fresh.length ? `Scanned ${markets.join(", ")} and found ${fresh.length} new lead${fresh.length === 1 ? "" : "s"}${land ? ` (${fresh.length - land} off-market, ${land} land bank)` : ""}` : `Scanned ${markets.join(", ")}: no new leads since the last scan`
+      );
+      await update("profiles", `id=${eq(p.id)}`, { scout_ran_at: (/* @__PURE__ */ new Date()).toISOString() });
+    } catch (e) {
+      s.scoutError = String(e).slice(0, 200);
+    }
+  }
+  let priced = 0, fits = 0;
+  const leads = await select(
+    `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,owner_mailing&order=score.desc,found_at.desc&limit=${LEADS_PER_RUN}`
+  );
+  const box = boxFor(p);
+  for (const l of leads) {
+    if (left() < 15e3 || county.countyDown()) break;
+    try {
+      const r = await priceAddress(l.address, box, network, county);
+      if ("note" in r) {
+        await update("leads", `id=${eq(l.id)}`, { priced_at: (/* @__PURE__ */ new Date()).toISOString(), price_note: r.note });
+        continue;
+      }
+      const a = r.a;
+      const v = leadVerdict(a, box);
+      const nearby = a.buyers.filter((b) => (b.purchasesWithinMile ?? b.purchasesNearby) > 0);
+      await update("leads", `id=${eq(l.id)}`, {
+        arv_low: a.valuation.lowArv,
+        arv_high: a.valuation.highArv,
+        rehab: a.offer.rehab,
+        max_offer: a.offer.maxOffer,
+        sqft: a.subject.sqft,
+        comps: a.valuation.renovatedComps.length,
+        buyers_nearby: nearby.length,
+        top_buyer: nearby[0]?.name ?? null,
+        fits_box: v.fits,
+        priced_at: (/* @__PURE__ */ new Date()).toISOString(),
+        price_note: v.why
+      });
+      priced++;
+      await log(p.id, "pricer", "price", pricedLine(l.address, a), { lead_id: l.id });
+      if (v.fits) {
+        fits++;
+        await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money3(a.offer.maxOffer)}`, { lead_id: l.id });
+        if (nearby.length) {
+          const top = nearby[0];
+          await log(p.id, "matchmaker", "match", `${nearby.length} cash buyer${nearby.length === 1 ? "" : "s"} bought near ${l.address}, led by ${top.name} (${top.purchasesWithinMile ?? top.purchasesNearby} buys within a mile)`, { lead_id: l.id });
+        }
+        await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money3(a.offer.maxOffer)}`, dueInDays: 0, lead_id: l.id }]);
+      }
+    } catch (e) {
+      s.pricerError = String(e).slice(0, 200);
+      break;
+    }
+  }
+  s.priced = priced;
+  s.fits = fits;
+  const weekAgo = new Date(Date.now() - 7 * 24 * HOUR2).toISOString();
+  const deals = await select(
+    `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,answer&order=created_at.desc&limit=50`
+  );
+  let repriced = 0;
+  for (const d of deals.filter((x) => !x.priced_at || x.priced_at < weekAgo).slice(0, DEALS_PER_RUN)) {
+    if (left() < 15e3 || county.countyDown()) break;
+    try {
+      const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? "medium"), network, county);
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      if ("note" in r) {
+        await update("deals", `id=${eq(d.id)}`, { priced_at: now });
+        continue;
+      }
+      const a = r.a;
+      const moved = d.arv_low != null && Math.abs(a.valuation.lowArv - d.arv_low) / d.arv_low >= 0.03;
+      if (d.arv_low == null || moved) {
+        await update("deals", `id=${eq(d.id)}`, { arv_low: a.valuation.lowArv, arv_high: a.valuation.highArv, rehab: a.offer.rehab, max_offer: a.offer.maxOffer, answer: a, priced_at: now });
+        await log(
+          p.id,
+          "pricer",
+          "price",
+          d.arv_low == null ? `Priced ${d.address} from county sales: fixed-up ${money3(a.valuation.lowArv)}\u2013${money3(a.valuation.highArv)}, max offer ${money3(a.offer.maxOffer)}` : `New county sales moved ${d.address}: fixed-up value now ${money3(a.valuation.lowArv)}\u2013${money3(a.valuation.highArv)} (was ${money3(d.arv_low)}\u2013${money3(d.arv_high ?? d.arv_low)}), max offer ${money3(a.offer.maxOffer)}`,
+          { deal_id: d.id }
+        );
+        repriced++;
+      } else {
+        await update("deals", `id=${eq(d.id)}`, { priced_at: now });
+      }
+    } catch (e) {
+      s.repriceError = String(e).slice(0, 200);
+      break;
+    }
+  }
+  s.repriced = repriced;
+  const ids = deals.map((d) => d.id);
+  const inList = `(${ids.join(",")})`;
+  const [stageEvents, parties, campaigns] = ids.length ? await Promise.all([
+    select(`deal_events?deal_id=in.${inList}&kind=eq.stage&select=deal_id,created_at&order=created_at.desc`),
+    select(`deal_parties?deal_id=in.${inList}&select=deal_id,role`),
+    select(`sms_campaigns?user_id=${eq(p.id)}&deal_id=in.${inList}&select=id,deal_id,status,approved_at`)
+  ]) : [[], [], []];
+  let blasts = 0;
+  for (const d of deals.filter((x) => (x.stage === "marketing" || x.stage === "under_contract" && x.contract_path) && !campaigns.some((c) => c.deal_id === x.id))) {
+    const price = d.assignment_price ?? d.buyer_price;
+    if (price == null || !d.zip) continue;
+    const matches = matchNetwork(network, { address: d.address, zip: d.zip, sqft: d.sqft ?? 0 }, price).filter((m) => {
+      const c2 = contacts.find((x) => x.id === m.id);
+      return c2?.opted_in && c2.phone && !c2.do_not_contact;
+    });
+    if (!matches.length) continue;
+    const body = buyerBlast({ address: d.address, zip: d.zip, sqft: d.sqft, arvLow: d.arv_low, arvHigh: d.arv_high, rehab: d.rehab, price, link: d.share_id ? `${site2()}/?d=${d.share_id}` : null });
+    const [c] = await insert("sms_campaigns", { user_id: p.id, deal_id: d.id, name: `${d.address} \xB7 ${matches.length} matching buyers`, body, status: "draft" });
+    campaigns.push({ id: c.id, deal_id: d.id, status: "draft", approved_at: null });
+    await log(p.id, "matchmaker", "draft", `Drafted a text blast for ${d.address} to ${matches.length} opted-in buyer${matches.length === 1 ? "" : "s"} who buy in ${d.zip}. Review and send it from Messages.`, { deal_id: d.id });
+    blasts++;
+  }
+  s.blasts = blasts;
+  const tasks = [];
+  for (const d of deals) {
+    const stageAt = stageEvents.find((e) => e.deal_id === d.id)?.created_at ?? d.created_at;
+    for (const t of dealTasks({
+      id: d.id,
+      address: d.address,
+      stage: d.stage,
+      stageAt,
+      contractPath: d.contract_path,
+      maxOffer: d.max_offer,
+      offerPrice: d.offer_price,
+      contractPrice: d.contract_price,
+      assignmentPrice: d.assignment_price,
+      assignedBuyer: d.assigned_buyer,
+      partyRoles: parties.filter((x) => x.deal_id === d.id).map((x) => x.role),
+      hasCampaign: campaigns.some((c) => c.deal_id === d.id)
+    }))
+      tasks.push({ ...t, deal_id: d.id });
+  }
+  tasks.push(...networkTasks(contacts));
+  const twoDaysAgo = new Date(Date.now() - 48 * HOUR2).toISOString();
+  for (const c of campaigns.filter((x) => x.approved_at && x.approved_at < twoDaysAgo)) {
+    const sent = await select(`sms_messages?campaign_id=${eq(c.id)}&direction=eq.out&status=in.(sent,delivered)&select=thread_id`);
+    const threads2 = [...new Set(sent.map((m) => m.thread_id))];
+    if (!threads2.length) continue;
+    const replied = await select(`sms_messages?thread_id=in.(${threads2.join(",")})&direction=eq.in&created_at=gt.${c.approved_at}&select=thread_id`);
+    const quiet = threads2.length - new Set(replied.map((m) => m.thread_id)).size;
+    const d = deals.find((x) => x.id === c.deal_id);
+    if (quiet > 0 && d) tasks.push({ key: `quiet:${c.id}`, agent: "envoy", body: `${quiet} buyer${quiet === 1 ? " hasn't" : "s haven't"} answered about ${d.address} in 2 days: follow up with a call, or try new buyers`, dueInDays: 0, deal_id: d.id });
+  }
+  s.tasks = await addTasks(p.id, tasks);
+  let drafts = 0;
+  const threads = await select(
+    `sms_threads?user_id=${eq(p.id)}&opted_out=eq.false&unread=gt.0&select=id,user_id,name,deal_id,last_at,opted_out&order=last_at.desc&limit=5`
+  );
+  for (const t of threads) {
+    if (left() < 1e4) break;
+    const last = await select(`sms_messages?thread_id=${eq(t.id)}&status=neq.cancelled&select=direction,status&order=created_at.desc&limit=1`);
+    if (last[0]?.direction === "in") {
+      await makeDraft(t).catch(() => null);
+      await log(p.id, "envoy", "draft", `Drafted a reply to ${t.name ?? "a buyer"}. It's waiting for your OK in Messages.`, { deal_id: t.deal_id });
+      drafts++;
+    }
+  }
+  s.drafts = drafts;
+  const local = new Date((/* @__PURE__ */ new Date()).toLocaleString("en-US", { timeZone: "America/Detroit" }));
+  const today = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
+  if (local.getHours() >= 7 && p.brief_on !== today) {
+    const since = new Date(Date.now() - 24 * HOUR2).toISOString();
+    const recent = await select(`deal_events?user_id=${eq(p.id)}&created_at=gt.${since}&kind=neq.followup&select=agent,kind`);
+    const counts = {};
+    for (const e of recent) if (e.kind !== "brief") counts[e.agent] = (counts[e.agent] ?? 0) + 1;
+    const newLeads = (await select(`leads?user_id=${eq(p.id)}&found_at=gt.${since}&select=id`)).length;
+    const fitsToday = (await select(`leads?user_id=${eq(p.id)}&fits_box=eq.true&priced_at=gt.${since}&select=id`)).length;
+    const end = /* @__PURE__ */ new Date();
+    end.setUTCHours(23, 59, 59, 999);
+    const due = (await select(`deal_events?user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&due_at=lte.${end.toISOString()}&select=id`)).length;
+    const waiting = (await select(`sms_messages?user_id=${eq(p.id)}&status=eq.draft&select=id`)).length + (await select(`sms_campaigns?user_id=${eq(p.id)}&status=eq.draft&select=id`)).length;
+    await log(p.id, "logger", "brief", morningBrief(counts, newLeads, fitsToday, due, waiting));
+    await update("profiles", `id=${eq(p.id)}`, { brief_on: today });
+    s.brief = 1;
+  }
+  const stale = county.staleSince();
+  if (stale) s.countyAsOf = stale;
+  return s;
+}
+var PROFILE_COLS = "id,markets,strategy,buyer_percent_of_arv,min_fee,price_min,price_max,rehab_light,rehab_medium,rehab_heavy,scout_ran_at,brief_on";
+async function runOne(p, deadline) {
+  await update("profiles", `id=${eq(p.id)}`, { agents_ran_at: (/* @__PURE__ */ new Date()).toISOString() });
+  const [run] = await insert("agent_runs", { user_id: p.id });
+  try {
+    const summary = await runUser(p, deadline);
+    await update("agent_runs", `id=eq.${run.id}`, { finished_at: (/* @__PURE__ */ new Date()).toISOString(), summary });
+    return summary;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("agents run failed", p.id, msg);
+    await update("agent_runs", `id=eq.${run.id}`, { finished_at: (/* @__PURE__ */ new Date()).toISOString(), error: msg.slice(0, 500) }).catch(() => null);
+    return { error: "failed" };
+  }
+}
+async function handle(req) {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  let b = {};
+  try {
+    b = await req.json();
+  } catch {
+    return json({ error: "Send JSON." }, 400);
+  }
+  const deadline = Date.now() + TICK_BUDGET_MS;
+  try {
+    if (b.action === "tick") {
+      const due = new Date(Date.now() - 50 * 6e4).toISOString();
+      const users = await select(
+        `profiles?onboarded_at=not.is.null&markets=neq.{}&or=(agents_ran_at.is.null,agents_ran_at.lt.${due})&select=${PROFILE_COLS}&order=agents_ran_at.asc.nullsfirst&limit=${USERS_PER_TICK}`
+      );
+      const done = {};
+      for (const p of users) {
+        if (deadline - Date.now() < 3e4) break;
+        done[p.id.slice(0, 8)] = await runOne(p, deadline);
+      }
+      return json({ ran: Object.keys(done).length, waiting: users.length - Object.keys(done).length, done });
+    }
+    if (b.action === "run") {
+      const userId = userIdFrom(req);
+      if (!userId) return json({ error: "Sign in again to run your agents." }, 401);
+      const [p] = await select(`profiles?id=${eq(userId)}&select=${PROFILE_COLS}`);
+      if (!p) return json({ error: "Finish setting up your account first." }, 400);
+      return json(await runOne(p, deadline));
+    }
+    return json({ error: "Unknown action." }, 400);
+  } catch (e) {
+    console.error("agents failed", e instanceof Error ? e.message : String(e));
+    return json({ error: "Your agents hit a snag. They'll try again shortly." }, 500);
+  }
+}
+
+// supabase/functions/agents/entry.ts
+globalThis.Deno.serve(handle);

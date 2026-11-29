@@ -202,3 +202,44 @@ describe("absentee owner", () => {
     expect(sameStreetAddress("9370 CHICAGO", "937 CHICAGO")).toBe(false);
   });
 });
+
+describe("agents", () => {
+  const a = (over: { maxOffer?: number; comps?: number } = {}) =>
+    ({
+      subject,
+      valuation: { lowArv: 120000, highArv: 132000, asIsMedian: null, renovatedComps: Array.from({ length: over.comps ?? 3 }, () => sale({})), asIsComps: [], confidence: "county-verified" },
+      offer: { maxOffer: over.maxOffer ?? 41200, buyerMaxPrice: 84000, rehab: 32800, fee: 10000, math: "" },
+      buyers: [],
+    }) as import("../src").DealAnswer;
+  const box = { strategy: "wholesale" as const, buyerPercentOfArv: 0.7, minFee: 10000 };
+
+  it("a lead fits when the max offer is positive, comps are real and the price is in the box", async () => {
+    const { leadVerdict } = await import("../src/agents");
+    expect(leadVerdict(a(), box).fits).toBe(true);
+    expect(leadVerdict(a({ maxOffer: 0 }), box).fits).toBe(false);
+    expect(leadVerdict(a({ comps: 1 }), box).fits).toBe(false);
+    expect(leadVerdict(a(), { ...box, priceMax: 30000 }).fits).toBe(false);
+    expect(leadVerdict(a(), { ...box, priceMin: 50000 }).fits).toBe(false);
+  });
+
+  it("deal checks raise each reminder once, only when it applies", async () => {
+    const { dealTasks } = await import("../src/agents");
+    const now = new Date("2026-12-10T12:00:00Z");
+    const base = { id: "d1", address: "303 MARSTON", stage: "under_contract", stageAt: "2026-12-05T12:00:00Z", contractPath: null, maxOffer: 41200, offerPrice: 40000, contractPrice: 40000, assignmentPrice: 52000, assignedBuyer: null, partyRoles: [], hasCampaign: false };
+    const keys = dealTasks(base, now).map((t) => t.key);
+    expect(keys).toEqual(["contract:d1", "market:d1"]);
+    expect(dealTasks({ ...base, contractPath: "x", hasCampaign: true }, now)).toEqual([]);
+    expect(dealTasks({ ...base, stage: "offer_sent", stageAt: "2026-12-09T12:00:00Z" }, now)).toEqual([]);
+    expect(dealTasks({ ...base, stage: "offer_sent" }, now).map((t) => t.agent)).toEqual(["envoy"]);
+    expect(dealTasks({ ...base, contractPath: "x", hasCampaign: true, offerPrice: 50000 }, now).map((t) => t.key)).toEqual(["over-max:d1"]);
+    expect(dealTasks({ ...base, stage: "assigned", contractPath: "x", assignmentPrice: 39000 }, now).map((t) => t.key)).toEqual(["title:d1", "no-fee:d1"]);
+  });
+
+  it("the morning brief says what happened, or that it was quiet", async () => {
+    const { morningBrief } = await import("../src/agents");
+    expect(morningBrief({ pricer: 4, matchmaker: 2 }, 14, 2, 3, 1)).toBe(
+      "Morning brief: Scout found 14 new leads, Pricer valued 4 (2 fit your buy box), Matchmaker made 2 buyer matches, 1 draft waiting for your OK, 3 tasks due today.",
+    );
+    expect(morningBrief({}, 0, 0, 0, 0)).toContain("quiet night");
+  });
+});
