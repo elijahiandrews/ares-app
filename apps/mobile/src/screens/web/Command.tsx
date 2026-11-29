@@ -3,7 +3,7 @@ import { ActivityIndicator, Modal, Pressable, Text, View, useWindowDimensions } 
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
 import { C, ui } from "../../theme";
-import { expectedFee, leadCounts, listDeals, money, type DealRow } from "../../data";
+import { leadCounts, listDeals, modeOf, money, upside, type DealRow } from "../../data";
 import AgentNetwork from "./AgentNetwork";
 import { TodayBody } from "../phone/Today";
 import { AgentGrid } from "../phone/PhoneCommand";
@@ -34,7 +34,9 @@ export default function Command() {
   const active = (deals ?? []).filter((d) => d.stage !== "closed" && d.stage !== "dead");
   const contracted = active.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage));
   const month = new Date().getMonth();
-  const closedFees = (deals ?? []).filter((d) => d.stage === "closed" && d.closed_at && new Date(d.closed_at).getMonth() === month).reduce((a, d) => a + (expectedFee(d) ?? 0), 0);
+  const mode = modeOf(nav.profile);
+  const gain = (d: DealRow) => Math.max(0, upside(d, mode)?.amount ?? 0);
+  const closedGain = (deals ?? []).filter((d) => d.stage === "closed" && d.closed_at && new Date(d.closed_at).getMonth() === month).reduce((a, d) => a + gain(d), 0);
   const heroH = Math.round(Math.min(boxW * 0.5625, height * 0.72));
 
   return (
@@ -62,8 +64,8 @@ export default function Command() {
             { label: "Priced", value: counts.priced, sub: "valued from county sales", go: () => nav.go({ tab: "leads" }) },
             { label: "Fit your box", value: counts.fits, sub: "worth an offer", go: () => nav.go({ tab: "leads" }) },
             { label: "In pipeline", value: active.length, sub: "active deals", go: () => nav.go({ tab: "deals" }) },
-            { label: "Under contract", value: contracted.length, sub: `${money(contracted.reduce((a, d) => a + (expectedFee(d) ?? 0), 0))} in fees`, go: () => nav.go({ tab: "deals" }) },
-            { label: "Closed", value: (deals ?? []).filter((d) => d.stage === "closed").length, sub: `${money(closedFees)} this month`, go: () => nav.go({ tab: "deals" }) },
+            { label: "Under contract", value: contracted.length, sub: mode === "homebuyer" ? "offers accepted" : `${money(contracted.reduce((a, d) => a + gain(d), 0))} projected profit`, go: () => nav.go({ tab: "deals" }) },
+            { label: "Closed", value: (deals ?? []).filter((d) => d.stage === "closed").length, sub: mode === "homebuyer" ? "homes bought" : `${money(closedGain)} profit this month`, go: () => nav.go({ tab: "deals" }) },
           ].map((f, i) => (
             <View key={f.label} style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
               {i > 0 && <Feather name="chevron-right" size={18} color={C.line} style={{ marginHorizontal: 2 }} />}

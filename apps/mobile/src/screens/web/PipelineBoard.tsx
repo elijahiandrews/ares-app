@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useNav } from "../../nav";
 import { C, ui } from "../../theme";
-import { expectedFee, money, STAGES, type DealRow } from "../../data";
+import { modeOf, money, STAGES, stageKey, upside, type DealRow } from "../../data";
 import { stageColor } from "../Deals";
 
 /** WEB: every deal on one board, a column per stage. Click a card to work the deal. */
@@ -10,7 +10,7 @@ export default function PipelineBoard({ deals }: { deals: DealRow[] }) {
   return (
           <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 10, paddingBottom: 8, minWidth: "100%" }}>
       {STAGES.map((s) => {
-        const col = deals.filter((d) => d.stage === s.key);
+        const col = deals.filter((d) => stageKey(d.stage) === s.key);
         return (
           <View key={s.key} style={{ flex: 1, minWidth: 150, gap: 8 }}>
             <View style={[ui.between, { borderBottomColor: stageColor(s.key), borderBottomWidth: 2, paddingBottom: 6 }]}>
@@ -30,7 +30,10 @@ export default function PipelineBoard({ deals }: { deals: DealRow[] }) {
                 <Text style={[ui.note, { fontSize: 12 }]}>
                   {money(d.arv_low)}–{money(d.arv_high)}
                 </Text>
-                {expectedFee(d) != null && <Text style={{ color: C.green, fontSize: 12, fontWeight: "700" }}>fee {money(expectedFee(d))}</Text>}
+                {(() => {
+                  const u = upside(d, modeOf(nav.profile));
+                  return u ? <Text style={{ color: C.green, fontSize: 12, fontWeight: "700" }}>{modeOf(nav.profile) === "homebuyer" ? `${u.label.replace(" by", "").toLowerCase()} ${money(u.amount)}` : `profit ${money(u.amount)}`}</Text> : null;
+                })()}
                 {d.next_step && (
                   <Text style={{ color: C.gold, fontSize: 11 }} numberOfLines={2}>
                     {d.next_step}

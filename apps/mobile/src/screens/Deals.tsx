@@ -2,13 +2,20 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
-import { ago, expectedFee, listDeals, money, STAGES, stageLabel, type DealRow } from "../data";
+import { ago, listDeals, modeOf, money, STAGES, stageKey, stageLabel, upside, type DealRow } from "../data";
 import Table, { Cell } from "./web/Table";
 import PipelineBoard from "./web/PipelineBoard";
 
 /** Every deal, filtered by stage. Tap one to work it. */
 export default function Deals() {
   const nav = useNav();
+  const mode = modeOf(nav.profile);
+  /** Investor: projected profit. Homebuyer: under or over fair value. Uses the accepted price, else the offer, else the max offer. */
+  const upsideText = (d: DealRow) => {
+    const u = upside(d, mode);
+    if (!u) return "";
+    return mode === "homebuyer" ? `${u.label.replace(" by", "").toLowerCase()} ${money(u.amount)}` : `profit ${money(u.amount)}`;
+  };
   const [deals, setDeals] = useState<DealRow[] | null>(null);
   const [filter, setFilter] = useState<string>("active");
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +27,7 @@ export default function Deals() {
   }, [nav.version]);
 
   const shown = (deals ?? []).filter((d) =>
-    filter === "active" ? d.stage !== "closed" && d.stage !== "dead" : filter === "all" ? true : d.stage === filter,
+    filter === "active" ? d.stage !== "closed" && d.stage !== "dead" : filter === "all" ? true : stageKey(d.stage) === filter,
   );
   const filters = [{ key: "active", label: "Active" }, ...STAGES.map((s) => ({ key: s.key, label: s.label })), { key: "dead", label: "Dead" }, { key: "all", label: "All" }];
 
@@ -29,7 +36,7 @@ export default function Deals() {
       <Text style={ui.h1}>Deals</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {filters.map((f) => {
-          const n = (deals ?? []).filter((d) => (f.key === "active" ? d.stage !== "closed" && d.stage !== "dead" : f.key === "all" ? true : d.stage === f.key)).length;
+          const n = (deals ?? []).filter((d) => (f.key === "active" ? d.stage !== "closed" && d.stage !== "dead" : f.key === "all" ? true : stageKey(d.stage) === f.key)).length;
           return (
             <Pressable key={f.key} onPress={() => setFilter(f.key)} style={[ui.chip, filter === f.key && ui.chipOn]}>
               <Text style={ui.chipText}>
@@ -68,12 +75,11 @@ export default function Deals() {
           initialSort={{ key: "updated", dir: -1 }}
           columns={[
             { key: "address", label: "Address", flex: 2, sort: (d) => d.address, render: (d) => <Cell strong>{d.address}</Cell> },
-            { key: "stage", label: "Stage", flex: 1.4, sort: (d) => STAGES.findIndex((s) => s.key === d.stage), render: (d) => <Cell color={stageColor(d.stage)}>{stageLabel(d.stage)}</Cell> },
+            { key: "stage", label: "Stage", flex: 1.4, sort: (d) => STAGES.findIndex((s) => s.key === stageKey(d.stage)), render: (d) => <Cell color={stageColor(d.stage)}>{stageLabel(d.stage)}</Cell> },
             { key: "worth", label: "Worth fixed up", flex: 1.6, sort: (d) => d.arv_low, render: (d) => <Cell>{money(d.arv_low)}–{money(d.arv_high)}</Cell> },
             { key: "max", label: "Max offer", align: "right", sort: (d) => d.max_offer, render: (d) => <Cell>{money(d.max_offer)}</Cell> },
-            { key: "contract", label: "Contract", align: "right", sort: (d) => d.contract_price, render: (d) => <Cell>{money(d.contract_price)}</Cell> },
-            { key: "buyer", label: "Buyer price", align: "right", sort: (d) => d.assignment_price ?? d.buyer_price, render: (d) => <Cell>{money(d.assignment_price ?? d.buyer_price)}</Cell> },
-            { key: "fee", label: "Fee", align: "right", sort: (d) => expectedFee(d), render: (d) => <Cell strong color={C.green}>{money(expectedFee(d))}</Cell> },
+            { key: "price", label: "Your price", align: "right", sort: (d) => d.contract_price ?? d.offer_price, render: (d) => <Cell>{money(d.contract_price ?? d.offer_price)}</Cell> },
+            { key: "upside", label: mode === "homebuyer" ? "Vs. fair value" : "Profit", align: "right", sort: (d) => upside(d, mode)?.amount ?? null, render: (d) => <Cell strong color={C.green}>{upsideText(d)}</Cell> },
             { key: "next", label: "Next step", flex: 2, render: (d) => <Cell color={C.gold}>{d.next_step ?? "—"}</Cell> },
             { key: "updated", label: "Updated", sort: (d) => d.updated_at, render: (d) => <Cell>{ago(d.updated_at)}</Cell> },
           ]}
@@ -82,7 +88,7 @@ export default function Deals() {
 
       <View style={{ flexDirection: "column", gap: 10, display: nav.wide ? "none" : "flex" }}>
         {shown.map((d) => {
-          const fee = expectedFee(d);
+          const u = upsideText(d);
           return (
             <Pressable key={d.id} onPress={() => nav.go({ tab: "deals", dealId: d.id })} style={({ pressed }) => [ui.card, pressed && { opacity: 0.85 }]}>
               <View style={ui.between}>
@@ -92,7 +98,7 @@ export default function Deals() {
               <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800" }}>{d.address}</Text>
               <Text style={ui.note}>
                 Worth {money(d.arv_low)}–{money(d.arv_high)} · max offer {money(d.max_offer)}
-                {fee != null ? ` · fee ${money(fee)}` : ""}
+                {u ? ` · ${u}` : ""}
               </Text>
               {d.next_step && <Text style={{ color: C.gold, fontSize: 13 }}>Next: {d.next_step}</Text>}
             </Pressable>
@@ -103,5 +109,6 @@ export default function Deals() {
   );
 }
 
-export const stageColor = (s: string) =>
+export const stageColor = (raw: string) => stageColorOf(stageKey(raw));
+const stageColorOf = (s: string) =>
   s === "closed" ? C.hot : s === "dead" ? C.silver : ["under_contract", "marketing", "assigned", "at_title"].includes(s) ? C.gold : C.steel;

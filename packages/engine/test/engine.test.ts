@@ -228,12 +228,16 @@ describe("agents", () => {
     const now = new Date("2026-12-10T12:00:00Z");
     const base = { id: "d1", address: "303 MARSTON", stage: "under_contract", stageAt: "2026-12-05T12:00:00Z", contractPath: null, maxOffer: 41200, offerPrice: 40000, contractPrice: 40000, assignmentPrice: 52000, assignedBuyer: null, partyRoles: [], hasCampaign: false };
     const keys = dealTasks(base, now).map((t) => t.key);
-    expect(keys).toEqual(["contract:d1", "market:d1"]);
-    expect(dealTasks({ ...base, contractPath: "x", hasCampaign: true }, now)).toEqual([]);
+    expect(keys).toEqual(["title:d1"]);
+    expect(dealTasks({ ...base, partyRoles: ["attorney"] }, now)).toEqual([]);
     expect(dealTasks({ ...base, stage: "offer_sent", stageAt: "2026-12-09T12:00:00Z" }, now)).toEqual([]);
     expect(dealTasks({ ...base, stage: "offer_sent" }, now).map((t) => t.agent)).toEqual(["envoy"]);
-    expect(dealTasks({ ...base, contractPath: "x", hasCampaign: true, offerPrice: 50000 }, now).map((t) => t.key)).toEqual(["over-max:d1"]);
-    expect(dealTasks({ ...base, stage: "assigned", contractPath: "x", assignmentPrice: 39000 }, now).map((t) => t.key)).toEqual(["title:d1", "no-fee:d1"]);
+    expect(dealTasks({ ...base, partyRoles: ["title"], offerPrice: 50000 }, now).map((t) => t.key)).toEqual(["over-max:d1"]);
+    // old wholesaling stages read as an accepted offer: no marketing, buyer or fee reminders
+    expect(dealTasks({ ...base, stage: "assigned", partyRoles: ["title"], assignmentPrice: 39000 }, now)).toEqual([]);
+    expect(dealTasks({ ...base, stage: "marketing", partyRoles: ["title"], stageAt: "2026-11-01T12:00:00Z" }, now).map((t) => t.key)).toEqual(["closing:d1"]);
+    const all = [base, { ...base, stage: "marketing" }, { ...base, stage: "assigned" }].flatMap((x) => dealTasks({ ...x, stageAt: "2026-10-01T12:00:00Z" }, now)).map((t) => t.body).join(" ");
+    expect(all).not.toMatch(/buyers|marketing|fee/i);
   });
 
   it("the morning brief says what happened, or that it was quiet", async () => {

@@ -1,21 +1,23 @@
 import { nice, niceRuns, timeoutSignal } from "./format";
 import type { LiveAnswer } from "./api";
 import { supabase } from "./supabase";
+import { closingChecklist, dealUpside } from "@ares/engine";
 
 export const STAGES = [
   { key: "lead", label: "Lead", next: "Analyze it" },
   { key: "analyzing", label: "Analyzing", next: "Make the seller an offer" },
-  { key: "offer_sent", label: "Offer sent", next: "Get the contract signed" },
-  { key: "under_contract", label: "Under contract", next: "Attach contract + photos, send to buyers" },
-  { key: "marketing", label: "Marketing to buyers", next: "Follow up and pick a buyer" },
-  { key: "assigned", label: "Buyer assigned", next: "Send the paperwork to title" },
+  { key: "offer_sent", label: "Offer sent", next: "Get your offer accepted" },
+  { key: "under_contract", label: "Offer accepted", next: "Work Closer's closing checklist" },
   { key: "at_title", label: "At title", next: "Close" },
   { key: "closed", label: "Closed", next: "" },
 ] as const;
-export type Stage = (typeof STAGES)[number]["key"] | "dead";
-export const stageLabel = (s: string) => STAGES.find((x) => x.key === s)?.label ?? (s === "dead" ? "Dead" : s);
+/** "marketing" and "assigned" are wholesaling stages from before the re-point; old deals in them read as Offer accepted. */
+export type Stage = (typeof STAGES)[number]["key"] | "marketing" | "assigned" | "dead";
+const LEGACY: Record<string, string> = { marketing: "under_contract", assigned: "under_contract" };
+export const stageKey = (s: string) => LEGACY[s] ?? s;
+export const stageLabel = (s: string) => STAGES.find((x) => x.key === stageKey(s))?.label ?? (s === "dead" ? "Dead" : s);
 export const nextStage = (s: string) => {
-  const i = STAGES.findIndex((x) => x.key === s);
+  const i = STAGES.findIndex((x) => x.key === stageKey(s));
   return i >= 0 && i < STAGES.length - 1 ? STAGES[i + 1] : null;
 };
 
@@ -71,6 +73,8 @@ export interface DealEvent {
   due_at: string | null;
   done_at: string | null;
   created_at: string;
+  /** Set on agent tasks so each is added once (e.g. `close:<deal>:<step>` for Closer's checklist). */
+  task_key?: string | null;
 }
 
 export interface Lead {
@@ -115,11 +119,26 @@ export interface NetworkContact {
 }
 
 /** Fee if the deal closes: what the buyer pays minus what the seller gets. */
-export const expectedFee = (d: Pick<DealRow, "assignment_price" | "contract_price" | "buyer_price" | "offer_price">) => {
-  const buy = d.assignment_price ?? d.buyer_price;
-  const sell = d.contract_price ?? d.offer_price;
-  return buy != null && sell != null ? Math.max(0, buy - sell) : null;
-};
+export type Mode = "investor" | "homebuyer";
+export const modeOf = (p: { mode?: string | null } | null | undefined): Mode => (p?.mode === "homebuyer" ? "homebuyer" : "investor");
+
+/** What the deal is worth to you at the price you're paying (accepted, else offered, else your max offer). */
+export const upside = (d: Pick<DealRow, "arv_low" | "rehab" | "contract_price" | "offer_price" | "max_offer">, mode: Mode) =>
+  dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.contract_price ?? d.offer_price ?? d.max_offer }, mode);
+
+/** Closer's closing checklist, added as follow-ups when an offer is accepted. Each step is added once per deal. */
+export async function addClosingChecklist(dealId: string, mode: Mode, state: string | null) {
+  const items = closingChecklist(mode, state);
+  let added = 0;
+  for (const i of items) {
+    const due = new Date();
+    due.setDate(due.getDate() + i.dueInDays);
+    due.setHours(9, 0, 0, 0);
+    const { error } = await supabase.from("deal_events").insert({ deal_id: dealId, kind: "followup", agent: "closer", body: i.body, due_at: due.toISOString(), task_key: `close:${dealId}:${i.key}` });
+    if (!error) added++;
+  }
+  return added;
+}
 
 /** County data arrives in ALL CAPS; make it read like normal text before any screen or message uses it. */
 export function niceAnswer<A extends DealRow["answer"]>(a: A): A {

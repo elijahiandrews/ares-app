@@ -158,28 +158,22 @@ export function dealTasks(d: DealFacts, now = new Date()): AgentTask[] {
   const a = d.address;
   if (d.stage === "offer_sent" && age >= 3)
     t.push({ key: `seller-followup:${d.id}`, agent: "envoy", body: `Follow up with the seller on ${a}: your offer went out ${age} days ago`, dueInDays: 0 });
-  if (d.stage === "under_contract" && !d.contractPath)
-    t.push({ key: `contract:${d.id}`, agent: "closer", body: `Attach the signed contract for ${a} so buyers can see it`, dueInDays: 0 });
-  if (d.stage === "under_contract" && age >= 2 && !d.hasCampaign)
-    t.push({ key: `market:${d.id}`, agent: "matchmaker", body: `Start marketing ${a} to your buyers: it's been under contract ${age} days`, dueInDays: 0 });
-  if (d.stage === "marketing" && age >= 5 && !d.assignedBuyer)
-    t.push({ key: `buyer-push:${d.id}`, agent: "envoy", body: `No buyer yet on ${a} after ${age} days of marketing: follow up with interested buyers or widen the list`, dueInDays: 0 });
-  if ((d.stage === "assigned" || d.stage === "at_title") && !d.partyRoles.includes("title"))
-    t.push({ key: `title:${d.id}`, agent: "closer", body: `Add the title company for ${a} so the paperwork can go out`, dueInDays: 0 });
-  if (d.stage === "at_title" && age >= 21)
-    t.push({ key: `closing:${d.id}`, agent: "closer", body: `${a} has been at title ${age} days: confirm the closing date`, dueInDays: 0 });
+  // Buyer-as-user flow (Agent Re-point Spec): no marketing to buyers, no assignment. "marketing" and "assigned" are old wholesaling stages.
+  const accepted = d.stage === "under_contract" || d.stage === "marketing" || d.stage === "assigned";
+  if ((accepted || d.stage === "at_title") && !d.partyRoles.includes("title") && !d.partyRoles.includes("attorney"))
+    t.push({ key: `title:${d.id}`, agent: "closer", body: `Add your title company or attorney for ${a} so they can prepare the purchase agreement`, dueInDays: 0 });
+  if ((accepted && age >= 30) || (d.stage === "at_title" && age >= 21))
+    t.push({ key: `closing:${d.id}`, agent: "closer", body: `${a} has been ${d.stage === "at_title" ? "at title" : "under contract"} ${age} days: confirm the closing date`, dueInDays: 0 });
   if (d.offerPrice != null && d.maxOffer != null && d.maxOffer > 0 && d.offerPrice > d.maxOffer)
     t.push({ key: `over-max:${d.id}`, agent: "auditor", body: `Your offer on ${a} (${money(d.offerPrice)}) is above the max offer (${money(d.maxOffer)})`, dueInDays: 0 });
-  if (d.contractPrice != null && d.assignmentPrice != null && d.assignmentPrice <= d.contractPrice)
-    t.push({ key: `no-fee:${d.id}`, agent: "auditor", body: `Your price to buyers on ${a} (${money(d.assignmentPrice)}) leaves no fee over the contract (${money(d.contractPrice)})`, dueInDays: 0 });
   return t;
 }
 
-/** Checks on the user's buyer list. */
+/** Checks on the user's contacts. */
 export function networkTasks(contacts: { opted_in: boolean; phone: string | null; do_not_contact: boolean }[]): AgentTask[] {
   const noPhone = contacts.filter((c) => c.opted_in && !c.do_not_contact && !c.phone).length;
   return noPhone
-    ? [{ key: "optin-nophone", agent: "auditor", body: `${noPhone} buyer${noPhone === 1 ? " is" : "s are"} marked "Texts OK" but ${noPhone === 1 ? "has" : "have"} no phone number`, dueInDays: 0 }]
+    ? [{ key: "optin-nophone", agent: "auditor", body: `${noPhone} contact${noPhone === 1 ? " is" : "s are"} marked "Texts OK" but ${noPhone === 1 ? "has" : "have"} no phone number`, dueInDays: 0 }]
     : [];
 }
 
@@ -207,4 +201,59 @@ export function morningBrief(counts: Partial<Record<AgentName, number>>, newLead
   if (drafts) parts.push(`${drafts} draft${drafts === 1 ? "" : "s"} waiting for your OK`);
   if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);
   return parts.length ? `Morning brief: ${parts.join(", ")}.` : "Morning brief: a quiet night. Your agents are watching your markets.";
+}
+
+/** One step on Closer's closing checklist. Closer never drafts contracts: the title company or attorney does. */
+export interface ChecklistItem {
+  /** Stable id, so a step is never added twice to the same deal. */
+  key: string;
+  body: string;
+  /** Days after the offer is accepted. */
+  dueInDays: number;
+}
+
+/**
+ * Closer's handoff checklist, made when the user marks an offer accepted (Agent Re-point Spec: checklist only,
+ * both modes). General steps only: no legal, tax or lending advice, and every state-specific question goes to
+ * the user's title company or attorney.
+ */
+export function closingChecklist(mode: "investor" | "homebuyer", state: string | null | undefined): ChecklistItem[] {
+  const st = (state ?? "").trim().toUpperCase();
+  const where = /^[A-Z]{2}$/.test(st) ? st : "your state";
+  const common: ChecklistItem[] = [
+    { key: "title", body: "Send the accepted offer to your title company or real estate attorney and ask them to prepare the purchase agreement", dueInDays: 0 },
+    { key: "earnest", body: "Deliver the earnest money the way the purchase agreement says, and keep the receipt", dueInDays: 2 },
+    { key: "inspect", body: "Book the inspection or walkthrough inside the inspection period in your agreement", dueInDays: 3 },
+    { key: "liens", body: "Ask title for the title commitment: back taxes, liens, water bills and anything else that must be paid at closing", dueInDays: 7 },
+    { key: "insure", body: "Get a homeowners insurance quote that starts on the closing date", dueInDays: 10 },
+    { key: "state", body: `Ask your title company or attorney what ${where} requires before closing (disclosures, certificates, transfer taxes)`, dueInDays: 10 },
+    { key: "date", body: "Confirm the closing date, time and the exact funds to bring with title", dueInDays: 14 },
+    { key: "walk", body: "Do a final walkthrough the day before closing", dueInDays: 21 },
+  ];
+  const byDay = (l: ChecklistItem[]) => l.map((x, n) => ({ x, n })).sort((p, q) => p.x.dueInDays - q.x.dueInDays || p.n - q.n).map((p) => p.x);
+  if (mode === "homebuyer")
+    return byDay([
+      ...common.slice(0, 2),
+      { key: "lender", body: "Send the accepted offer to your lender so they can start the appraisal and your loan file", dueInDays: 1 },
+      ...common.slice(2),
+      { key: "ask", body: "Questions to ask your agent or attorney: what can I still back out of, what does my inspection cover, and what happens if the appraisal comes in low?", dueInDays: 3 },
+    ]);
+  return byDay([
+    ...common.slice(0, 3),
+    { key: "funds", body: "Line up your cash or lender for closing and your repair budget", dueInDays: 5 },
+    ...common.slice(3),
+  ]);
+}
+
+/**
+ * What a deal is worth to the user at the price they're paying.
+ * Investor: projected profit = fixed-up value − price − repairs. Homebuyer: how far under fair value (fixed-up value − repairs) the price is.
+ */
+export function dealUpside(
+  d: { arvLow: number | null; rehab: number | null; price: number | null },
+  mode: "investor" | "homebuyer",
+): { label: string; amount: number } | null {
+  if (d.arvLow == null || d.price == null) return null;
+  const room = d.arvLow - (d.rehab ?? 0) - d.price;
+  return mode === "homebuyer" ? { label: room >= 0 ? "Under fair value by" : "Over fair value by", amount: Math.abs(room) } : { label: "Projected profit", amount: room };
 }

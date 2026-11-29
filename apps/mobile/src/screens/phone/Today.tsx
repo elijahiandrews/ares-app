@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
 import { C, ui } from "../../theme";
-import { completeFollowup, dueFollowups, expectedFee, listDeals, listNetwork, listParties, logEvent, money, type DealEvent, type DealRow } from "../../data";
+import { completeFollowup, dueFollowups, listDeals, modeOf, upside, listNetwork, listParties, logEvent, money, type DealEvent, type DealRow } from "../../data";
 import { useAgentFeed } from "../useAgentFeed";
 import PhoneCommand from "./PhoneCommand";
 
@@ -44,7 +44,7 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
   }, [load, nav.version]);
 
   const active = (deals ?? []).filter((d) => d.stage !== "closed" && d.stage !== "dead");
-  const pipeline = active.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage)).reduce((a, d) => a + (expectedFee(d) ?? 0), 0);
+  const pipeline = active.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage)).reduce((a, d) => a + Math.max(0, upside(d, modeOf(nav.profile))?.amount ?? 0), 0);
 
   // agent tasks can be about a lead (no deal yet): those open Leads
   const open = (f: Due) => (f.deal_id ? nav.go({ tab: "deals", dealId: f.deal_id }) : nav.go({ tab: "leads" }));
@@ -69,7 +69,7 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
         <View style={[ui.row, { gap: 8 }]}>
           <Stat label="ACTIVE" value={String(active.length)} />
           <Stat label="DUE" value={String(due.length)} hot={due.length > 0} />
-          <Stat label="EXPECTED FEES" value={money(pipeline)} />
+          <Stat label={modeOf(nav.profile) === "homebuyer" ? "UNDER FAIR VALUE" : "PROJECTED PROFIT"} value={money(pipeline)} />
         </View>
       )}
 

@@ -5,11 +5,11 @@ import { Feather } from "@expo/vector-icons";
 import { useNav } from "../nav";
 import { AGENTS, C, ui } from "../theme";
 import {
+  addClosingChecklist,
   addFollowup,
   addParty,
   ago,
   completeFollowup,
-  expectedFee,
   getDealRow,
   listEvents,
   listParties,
@@ -18,10 +18,14 @@ import {
   removeParty,
   setStage,
   shortDate,
+  modeOf,
   STAGES,
+  stageKey,
   stageLabel,
   updateDeal,
   upcomingFollowups,
+  upside,
+  type Mode,
   type DealEvent,
   type DealRow,
   type Party,
@@ -73,8 +77,8 @@ export default function DealScreen({ id }: { id: string }) {
       </View>
     );
 
-  const fee = expectedFee(deal);
-  const stageIndex = STAGES.findIndex((s) => s.key === deal.stage);
+  const mode = modeOf(nav.profile);
+  const stageIndex = STAGES.findIndex((s) => s.key === stageKey(deal.stage));
 
   return (
     <View style={{ gap: 14 }}>
@@ -96,16 +100,16 @@ export default function DealScreen({ id }: { id: string }) {
 
       {!nav.wide && <QuickBar deal={deal} parties={parties} onDeal={onDeal} reload={reload} />}
 
-      <NextAction deal={deal} parties={parties} onDeal={onDeal} />
+      <NextAction deal={deal} parties={parties} followups={followups} mode={mode} onDeal={onDeal} />
 
       <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>
         <View style={{ flex: 1, gap: 14, width: "100%" }}>
-          <Numbers deal={deal} fee={fee} onDeal={onDeal} />
+          <Numbers deal={deal} mode={mode} onDeal={onDeal} />
           <Section title="DOCUMENTS" agent="CLOSER">
             <DealPackage deal={deal} onDeal={onDeal} />
           </Section>
-          <Section title="BUYERS · YOUR LIST + WITHIN 1 MILE" agent="MATCHMAKER">
-            <Buyers deal={deal} onDeal={onDeal} />
+          <Section title={mode === "homebuyer" ? "WHAT NEIGHBORS PAID" : "WHO BOUGHT CLOSEST"} agent="MATCHMAKER">
+            <Buyers deal={deal} mode={mode} />
           </Section>
         </View>
         <View style={{ flex: 1, gap: 14, width: "100%" }}>
@@ -212,10 +216,9 @@ function Section({ title, agent, children }: { title: string; agent?: string; ch
 }
 
 /** The one thing to do next, for the stage the deal is in. */
-function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]; onDeal: (d: DealRow) => void }) {
+function NextAction({ deal, parties, followups, mode, onDeal }: { deal: DealRow; parties: Party[]; followups: DealEvent[]; mode: Mode; onDeal: (d: DealRow) => void }) {
   const nav = useNav();
   const [amount, setAmount] = useState("");
-  const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -226,7 +229,6 @@ function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]
       const d = await fn();
       if (d) onDeal(d);
       setAmount("");
-      setName("");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
@@ -252,10 +254,37 @@ function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]
     <TextInput style={ui.input} keyboardType="number-pad" placeholder={placeholder} placeholderTextColor={C.muted} value={amount} onChangeText={setAmount} />
   );
 
-  switch (deal.stage) {
+  const up = upside(deal, mode);
+  const checklistOpen = followups.filter((f) => f.agent === "closer" && f.task_key?.startsWith("close:")).length;
+  const sendToTitle =
+    title && (title.email || title.phone) ? (
+      <Btn
+        text={`SEND THE DEAL TO ${title.name.toUpperCase()}`}
+        onPress={() =>
+          run(async () => {
+            const o = await nav.compose({
+              channel: title.email ? "email" : "text",
+              toName: title.name,
+              toAddress: (title.email ?? title.phone)!,
+              subject: `Accepted offer: ${deal.address}, Detroit`,
+              body: paperwork(deal, "title", title.name),
+              dealId: deal.id,
+              agent: "closer",
+            });
+            if (o.note) nav.toast(o.note);
+            if (!o.ok) return;
+            await logEvent(deal.id, { kind: title.email ? "email" : "text", agent: "closer", party: title.name, body: `Deal sent to title (${title.name})` });
+          })
+        }
+      />
+    ) : null;
+
+  switch (stageKey(deal.stage)) {
     case "lead":
     case "analyzing":
-      return box("MAKE THE SELLER AN OFFER", `Up to ${money(deal.max_offer)} keeps your numbers. What did you offer?`, (
+      return box(
+        "MAKE THE SELLER AN OFFER",
+        mode === "homebuyer" ? `Up to ${money(deal.max_offer)} keeps you at or under fair value and inside your budget. What did you offer?` : `Up to ${money(deal.max_offer)} keeps your numbers. What did you offer?`,
         <>
           {Amount({ placeholder: deal.max_offer ? `Offer, e.g. ${dollars(deal.max_offer)}` : "Offer" })}
           <Btn
@@ -270,19 +299,22 @@ function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]
               })
             }
           />
-        </>
-      ));
+        </>,
+      );
     case "offer_sent":
-      return box("GET IT SIGNED", "When the seller signs, enter the contract price and attach the signed agreement under Documents.", (
+      return box("WAITING ON THE SELLER", "When the seller accepts, enter the price you agreed on. Closer then lays out your closing checklist.", (
         <>
-          {Amount({ placeholder: deal.offer_price ? `Contract price, e.g. ${dollars(deal.offer_price)}` : "Contract price" })}
+          {Amount({ placeholder: deal.offer_price ? `Accepted price, e.g. ${dollars(deal.offer_price)}` : "Accepted price" })}
           <Btn
-            text="SELLER SIGNED"
+            text="OFFER ACCEPTED"
             onPress={() =>
               run(async () => {
                 const v = toInt(amount) ?? deal.offer_price;
-                if (!v) throw new Error("Enter the contract price.");
-                return setStage(deal, "under_contract", { contract_price: v }, "closer");
+                if (!v) throw new Error("Enter the price the seller accepted.");
+                const d = await setStage(deal, "under_contract", { contract_price: v }, "closer");
+                await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null);
+                await logEvent(deal.id, { kind: "note", agent: "closer", body: "Closing checklist ready: your title company or attorney prepares the purchase agreement" });
+                return d;
               })
             }
           />
@@ -290,72 +322,34 @@ function NextAction({ deal, parties, onDeal }: { deal: DealRow; parties: Party[]
       ));
     case "under_contract":
       return box(
-        "SEND IT TO BUYERS",
-        deal.contract_path ? "Scroll to Buyers and tap TEXT DEAL. Each buyer gets the contract, photos and numbers; Envoy sets the follow-ups." : "Attach the signed contract and photos under Documents, then send to buyers.",
-      );
-    case "marketing":
-      return box("ASSIGN A BUYER", "Who's taking it, and at what price?", (
+        "WORK THE CLOSING CHECKLIST",
+        checklistOpen
+          ? `${checklistOpen} step${checklistOpen === 1 ? "" : "s"} left on Closer's checklist, under Follow-ups and on Today. Your title company or attorney prepares the purchase agreement. When they set a closing date, tap CLOSING SCHEDULED.`
+          : title
+            ? `When ${title.name} sets a closing date, tap CLOSING SCHEDULED.`
+            : "Add your title company or attorney under People. They prepare the purchase agreement and set the closing date.",
         <>
-          <TextInput style={ui.input} placeholder="Buyer name" placeholderTextColor={C.muted} value={name} onChangeText={setName} />
-          {Amount({ placeholder: deal.buyer_price ? `Buyer price, e.g. ${dollars(deal.buyer_price)}` : "Buyer price" })}
-          <Btn
-            text="ASSIGN"
-            onPress={() =>
-              run(async () => {
-                const v = toInt(amount);
-                if (!name.trim() || !v) throw new Error("Enter the buyer and their price.");
-                const d = await setStage(deal, "assigned", { assigned_buyer: name.trim(), assignment_price: v }, "closer");
-                if (!parties.some((p) => p.role === "buyer" && p.name === name.trim())) await addParty(deal.id, { role: "buyer", name: name.trim(), phone: null, email: null });
-                return d;
-              })
-            }
-          />
-        </>
-      ));
-    case "assigned":
-      return box(
-        "SEND IT TO TITLE",
-        title ? `Email ${title.name} the signed contract, assignment terms and photos.` : "Add your title company under People, then send them the paperwork.",
-        title && (title.email || title.phone) ? (
-          <Btn
-            text={`SEND TO ${title.name.toUpperCase()}`}
-            onPress={() =>
-              run(async () => {
-                const body = paperwork(deal, "title", title.name);
-                const o = await nav.compose({
-                  channel: title.email ? "email" : "text",
-                  toName: title.name,
-                  toAddress: (title.email ?? title.phone)!,
-                  subject: `New file: ${deal.address}, Detroit`,
-                  body,
-                  dealId: deal.id,
-                  agent: "closer",
-                });
-                if (o.note) nav.toast(o.note);
-                if (!o.ok) return;
-                await logEvent(deal.id, { kind: title.email ? "email" : "text", agent: "closer", party: title.name, body: `Paperwork sent to title (${title.name})` });
-                await addFollowup(deal.id, title.name, `Check closing date with ${title.name}`, 3, "closer");
-                return setStage(deal, "at_title", {}, "closer");
-              })
-            }
-          />
-        ) : undefined,
+          {sendToTitle}
+          {!followups.some((f) => f.task_key?.startsWith("close:")) && (
+            <Btn text="MAKE CLOSER'S CHECKLIST" onPress={() => run(async () => void (await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null)))} />
+          )}
+          <Btn text="CLOSING SCHEDULED" onPress={() => run(() => setStage(deal, "at_title", {}, "closer"))} />
+        </>,
       );
     case "at_title":
-      return box("CLOSE IT", `When title funds, mark it closed${expectedFee(deal) != null ? ` and book your ${money(expectedFee(deal))} fee` : ""}.`, (
-        <Btn text="MARK CLOSED" onPress={() => run(() => setStage(deal, "closed", {}, "closer"))} />
-      ));
+      return box("CLOSE IT", "When title funds and you have the keys, mark it closed.", <Btn text="MARK CLOSED" onPress={() => run(() => setStage(deal, "closed", {}, "closer"))} />);
     case "closed":
-      return box("CLOSED", `Closed ${deal.closed_at ? shortDate(deal.closed_at) : ""}. Fee ${money(expectedFee(deal))}.`);
+      return box("CLOSED", `Closed ${deal.closed_at ? shortDate(deal.closed_at) : ""}.${up ? ` ${up.label} ${money(up.amount)}.` : ""}`);
     default:
       return box("DEAD", "This deal is off.", <Btn text="REOPEN" onPress={() => run(() => setStage(deal, "analyzing", {}, "auditor"))} />);
   }
 }
 
-function Numbers({ deal, fee, onDeal }: { deal: DealRow; fee: number | null; onDeal: (d: DealRow) => void }) {
+function Numbers({ deal, mode, onDeal }: { deal: DealRow; mode: Mode; onDeal: (d: DealRow) => void }) {
   const [edit, setEdit] = useState(false);
-  const [v, setV] = useState({ offer: "", contract: "", assignment: "" });
+  const [v, setV] = useState({ offer: "", contract: "" });
   const a = deal.answer;
+  const up = upside(deal, mode);
 
   return (
     <Section title="THE NUMBERS" agent="ANALYST">
@@ -369,32 +363,29 @@ function Numbers({ deal, fee, onDeal }: { deal: DealRow; fee: number | null; onD
         </Text>
       ))}
       <View style={ui.divider}>
-        <Line k="Max offer" v={money(deal.max_offer)} strong />
+        <Line k={mode === "homebuyer" ? "Offer up to" : "Max offer"} v={money(deal.max_offer)} strong />
         {a?.offer.math && <Text style={ui.note}>{a.offer.math}</Text>}
         <Line k={`Repairs (${deal.rehab_level ?? "medium"})`} v={money(deal.rehab)} />
         {a?.offer.rehabMath && <Text style={ui.note}>{a.offer.rehabMath}</Text>}
       </View>
       <View style={ui.divider}>
         <Line k="Your offer" v={money(deal.offer_price)} />
-        <Line k="Contract price" v={money(deal.contract_price)} />
-        <Line k="Buyer price" v={money(deal.assignment_price ?? deal.buyer_price)} />
-        <Line k="Your fee" v={money(fee)} strong />
+        <Line k="Accepted price" v={money(deal.contract_price)} />
+        {up && <Line k={up.label} v={money(up.amount)} strong />}
       </View>
       {edit ? (
         <View style={{ gap: 8 }}>
           <TextInput style={ui.input} keyboardType="number-pad" placeholder={`Your offer (${deal.offer_price ?? "—"})`} placeholderTextColor={C.muted} value={v.offer} onChangeText={(t) => setV({ ...v, offer: t })} />
-          <TextInput style={ui.input} keyboardType="number-pad" placeholder={`Contract price (${deal.contract_price ?? "—"})`} placeholderTextColor={C.muted} value={v.contract} onChangeText={(t) => setV({ ...v, contract: t })} />
-          <TextInput style={ui.input} keyboardType="number-pad" placeholder={`Buyer price (${deal.assignment_price ?? deal.buyer_price ?? "—"})`} placeholderTextColor={C.muted} value={v.assignment} onChangeText={(t) => setV({ ...v, assignment: t })} />
+          <TextInput style={ui.input} keyboardType="number-pad" placeholder={`Accepted price (${deal.contract_price ?? "—"})`} placeholderTextColor={C.muted} value={v.contract} onChangeText={(t) => setV({ ...v, contract: t })} />
           <Pressable
             style={ui.button}
             onPress={async () => {
               const patch: Partial<DealRow> = {};
               if (toInt(v.offer)) patch.offer_price = toInt(v.offer);
               if (toInt(v.contract)) patch.contract_price = toInt(v.contract);
-              if (toInt(v.assignment)) patch.assignment_price = toInt(v.assignment);
               if (Object.keys(patch).length) onDeal(await updateDeal(deal.id, patch));
               setEdit(false);
-              setV({ offer: "", contract: "", assignment: "" });
+              setV({ offer: "", contract: "" });
             }}
           >
             <Text style={ui.buttonText}>SAVE</Text>
@@ -422,7 +413,7 @@ function Followups({ deal, items, reload }: { deal: DealRow; items: DealEvent[];
   const [note, setNote] = useState("");
   return (
     <Section title="FOLLOW-UPS" agent="ENVOY">
-      {items.length === 0 && <Text style={ui.note}>None scheduled. Sending to a buyer sets one automatically.</Text>}
+      {items.length === 0 && <Text style={ui.note}>None scheduled. Closer adds your closing checklist here when an offer is accepted.</Text>}
       {items.map((f) => (
         <View key={f.id} style={[ui.between, ui.divider]}>
           <View style={{ flex: 1 }}>
@@ -463,7 +454,7 @@ function Followups({ deal, items, reload }: { deal: DealRow; items: DealEvent[];
   );
 }
 
-const ROLES: Party["role"][] = ["seller", "buyer", "title", "attorney", "agent", "lender", "other"];
+const ROLES: Party["role"][] = ["seller", "title", "attorney", "lender", "agent", "other"];
 
 /** Everyone on the deal. Call, text or email from here (LOGGER records it); send paperwork in one tap (CLOSER). */
 function Parties({ deal, parties, reload }: { deal: DealRow; parties: Party[]; reload: () => void }) {
@@ -498,7 +489,7 @@ function Parties({ deal, parties, reload }: { deal: DealRow; parties: Party[]; r
 
   return (
     <Section title="PEOPLE ON THIS DEAL" agent="LOGGER">
-      {parties.length === 0 && <Text style={ui.note}>Add the seller, your buyer, title and attorney. Calls, texts and paperwork are logged automatically.</Text>}
+      {parties.length === 0 && <Text style={ui.note}>Add the seller, your title company or attorney, and your lender. Calls, texts and emails are logged automatically.</Text>}
       {parties.map((p) => (
         <View key={p.id} style={[ui.divider, { gap: 6 }]}>
           <View style={ui.between}>

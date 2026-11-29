@@ -215,25 +215,18 @@ function dealTasks(d, now = /* @__PURE__ */ new Date()) {
   const a = d.address;
   if (d.stage === "offer_sent" && age >= 3)
     t.push({ key: `seller-followup:${d.id}`, agent: "envoy", body: `Follow up with the seller on ${a}: your offer went out ${age} days ago`, dueInDays: 0 });
-  if (d.stage === "under_contract" && !d.contractPath)
-    t.push({ key: `contract:${d.id}`, agent: "closer", body: `Attach the signed contract for ${a} so buyers can see it`, dueInDays: 0 });
-  if (d.stage === "under_contract" && age >= 2 && !d.hasCampaign)
-    t.push({ key: `market:${d.id}`, agent: "matchmaker", body: `Start marketing ${a} to your buyers: it's been under contract ${age} days`, dueInDays: 0 });
-  if (d.stage === "marketing" && age >= 5 && !d.assignedBuyer)
-    t.push({ key: `buyer-push:${d.id}`, agent: "envoy", body: `No buyer yet on ${a} after ${age} days of marketing: follow up with interested buyers or widen the list`, dueInDays: 0 });
-  if ((d.stage === "assigned" || d.stage === "at_title") && !d.partyRoles.includes("title"))
-    t.push({ key: `title:${d.id}`, agent: "closer", body: `Add the title company for ${a} so the paperwork can go out`, dueInDays: 0 });
-  if (d.stage === "at_title" && age >= 21)
-    t.push({ key: `closing:${d.id}`, agent: "closer", body: `${a} has been at title ${age} days: confirm the closing date`, dueInDays: 0 });
+  const accepted = d.stage === "under_contract" || d.stage === "marketing" || d.stage === "assigned";
+  if ((accepted || d.stage === "at_title") && !d.partyRoles.includes("title") && !d.partyRoles.includes("attorney"))
+    t.push({ key: `title:${d.id}`, agent: "closer", body: `Add your title company or attorney for ${a} so they can prepare the purchase agreement`, dueInDays: 0 });
+  if (accepted && age >= 30 || d.stage === "at_title" && age >= 21)
+    t.push({ key: `closing:${d.id}`, agent: "closer", body: `${a} has been ${d.stage === "at_title" ? "at title" : "under contract"} ${age} days: confirm the closing date`, dueInDays: 0 });
   if (d.offerPrice != null && d.maxOffer != null && d.maxOffer > 0 && d.offerPrice > d.maxOffer)
     t.push({ key: `over-max:${d.id}`, agent: "auditor", body: `Your offer on ${a} (${money(d.offerPrice)}) is above the max offer (${money(d.maxOffer)})`, dueInDays: 0 });
-  if (d.contractPrice != null && d.assignmentPrice != null && d.assignmentPrice <= d.contractPrice)
-    t.push({ key: `no-fee:${d.id}`, agent: "auditor", body: `Your price to buyers on ${a} (${money(d.assignmentPrice)}) leaves no fee over the contract (${money(d.contractPrice)})`, dueInDays: 0 });
   return t;
 }
 function networkTasks(contacts) {
   const noPhone = contacts.filter((c) => c.opted_in && !c.do_not_contact && !c.phone).length;
-  return noPhone ? [{ key: "optin-nophone", agent: "auditor", body: `${noPhone} buyer${noPhone === 1 ? " is" : "s are"} marked "Texts OK" but ${noPhone === 1 ? "has" : "have"} no phone number`, dueInDays: 0 }] : [];
+  return noPhone ? [{ key: "optin-nophone", agent: "auditor", body: `${noPhone} contact${noPhone === 1 ? " is" : "s are"} marked "Texts OK" but ${noPhone === 1 ? "has" : "have"} no phone number`, dueInDays: 0 }] : [];
 }
 function buyerBlast(d) {
   return [

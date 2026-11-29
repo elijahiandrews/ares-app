@@ -1,9 +1,8 @@
 import { Linking, Platform } from "react-native";
 import * as SMS from "expo-sms";
 import type { DealRow } from "./data";
-import { dealPageLink, zillowUrl } from "./deal";
+import { dealPageLink } from "./deal";
 import { money } from "./data";
-import { niceDate } from "./format";
 
 /** What happened when the user tapped Text/Call/Email, so the screen can say so and the log stays honest. */
 export interface Outcome {
@@ -91,41 +90,17 @@ const where = (d: DealRow) => `${d.address}, Detroit${d.zip ? `, MI ${d.zip}` : 
 
 const first = (name?: string | null) => (name ? name.trim().split(/\s+/)[0] : "");
 
-/** The deal, written for a cash buyer: numbers, the county sales behind them, contract and photo links. */
-export function buyerPitch(d: DealRow, name?: string) {
-  const a = d.answer;
-  const price = d.assignment_price ?? d.buyer_price;
-  const comps = (a?.valuation.renovatedComps ?? []).slice(0, 3).map((c) => `${c.address} ${money(c.price)} (sold ${niceDate(c.saleDate)})`).join("; ");
-  return [
-    name ? `Hi ${first(name)}, I have an off-market house you may want.` : "Off-market house you may want:",
-    `${where(d)}.${d.sqft ? ` ${d.sqft.toLocaleString("en-US")} sq ft${d.year_built ? `, built ${d.year_built}` : ""}.` : d.year_built ? ` Built ${d.year_built}.` : ""}`,
-    d.arv_low != null ? `Fixed-up value ${money(d.arv_low)}–${money(d.arv_high)}, based on recent county sales${comps ? `: ${comps}` : ""}.` : "",
-    d.rehab != null ? `Repairs: about ${money(d.rehab)}.` : "",
-    price != null ? `Your price: ${money(price)}.` : "",
-    d.share_id ? `Photos and details: ${dealPageLink(d)}` : "",
-    `Zillow: ${zillowUrl(d.address, d.zip ?? "")}`,
-    "Want to walk it? Just reply here.",
-    "Reply STOP to opt out.",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-/** Paperwork for title, an attorney, the seller or the assigned buyer. */
+/** The deal summary for title, an attorney, a lender or the seller. Closer never drafts contracts. */
 export function paperwork(d: DealRow, role: string, name?: string) {
-  const fee = d.assignment_price != null && d.contract_price != null ? d.assignment_price - d.contract_price : null;
   return [
     `Hi ${first(name) || "there"},`,
     "",
     role === "title" || role === "attorney"
-      ? `Please open a file for ${where(d)}. The documents and deal terms are below.`
+      ? `I have an accepted offer on ${where(d)}. Please open a file and prepare the purchase agreement. The deal terms are below.`
       : `Here are the documents for ${where(d)}.`,
     "",
-    d.contract_path ? "Signed purchase agreement: attached at the link below" : "Signed purchase agreement: to follow",
-    d.contract_price != null ? `Contract price (seller): ${money(d.contract_price)}` : "",
-    d.assigned_buyer ? `Assigned buyer: ${d.assigned_buyer}` : "",
-    d.assignment_price != null ? `Buyer price: ${money(d.assignment_price)}` : "",
-    fee != null && (role === "title" || role === "attorney") ? `Assignment fee: ${money(fee)}` : "",
+    d.contract_price != null ? `Accepted price: ${money(d.contract_price)}` : d.offer_price != null ? `Offer: ${money(d.offer_price)}` : "",
+    d.contract_path ? "Signed purchase agreement: at the link below" : "",
     d.share_id ? `Documents and photos: ${dealPageLink(d)}` : "",
     "",
     "Let me know what else you need to close.",
