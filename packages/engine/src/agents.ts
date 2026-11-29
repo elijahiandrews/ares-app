@@ -257,3 +257,27 @@ export function dealUpside(
   const room = d.arvLow - (d.rehab ?? 0) - d.price;
   return mode === "homebuyer" ? { label: room >= 0 ? "Under fair value by" : "Over fair value by", amount: Math.abs(room) } : { label: "Projected profit", amount: room };
 }
+
+export type Verdict = "GO" | "VERIFY" | "PASS";
+
+/**
+ * Analyst's verdict (Agent Re-point Spec). VERIFY when the county data is too thin to trust (under 3 renovated
+ * sales, or none at all): no offer number goes out until the user has checked the house. PASS when repairs
+ * (and, for investors, the profit target) eat the whole value.
+ */
+export function analystVerdict(n: { comps: number | null | undefined; maxOffer: number | null | undefined }): { verdict: Verdict; why: string } {
+  const comps = n.comps ?? 0;
+  if (!comps) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
+  if (n.maxOffer != null && n.maxOffer <= 0) return { verdict: "PASS", why: "Repairs eat the whole value at your numbers" };
+  if (comps < 3) return { verdict: "VERIFY", why: `Only ${comps} renovated county sale${comps === 1 ? "" : "s"} nearby; walk it or get photos before you offer` };
+  return { verdict: "GO", why: `${comps} renovated county sales back the value` };
+}
+
+/** Homebuyer offer range: from 90% of fair value up to fair value, never above the budget. Rounded to $500. */
+export function offerRange(fairValue: number, budget?: number | null): { low: number; high: number } | null {
+  if (!(fairValue > 0)) return null;
+  const r = (x: number) => Math.floor(x / 500) * 500;
+  const high = r(budget != null && budget > 0 ? Math.min(fairValue, budget) : fairValue);
+  const low = Math.min(high, r(fairValue * 0.9));
+  return high > 0 ? { low, high } : null;
+}

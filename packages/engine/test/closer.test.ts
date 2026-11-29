@@ -40,3 +40,21 @@ describe("deal upside", () => {
     expect(dealUpside({ arvLow: 1, rehab: 1, price: null }, "investor")).toBeNull();
   });
 });
+
+import { analystVerdict, offerRange } from "../src/agents";
+
+describe("MAO gate inputs", () => {
+  it("verdict: VERIFY on thin or missing data, PASS when nothing is left, GO otherwise", () => {
+    expect(analystVerdict({ comps: 0, maxOffer: 30000 }).verdict).toBe("VERIFY");
+    expect(analystVerdict({ comps: null, maxOffer: null }).verdict).toBe("VERIFY");
+    expect(analystVerdict({ comps: 2, maxOffer: 30000 }).verdict).toBe("VERIFY");
+    expect(analystVerdict({ comps: 5, maxOffer: 0 }).verdict).toBe("PASS");
+    expect(analystVerdict({ comps: 3, maxOffer: 30000 }).verdict).toBe("GO");
+  });
+  it("homebuyer range sits inside fair value and under budget", () => {
+    expect(offerRange(100000)).toEqual({ low: 90000, high: 100000 });
+    expect(offerRange(100000, 95000)).toEqual({ low: 90000, high: 95000 });
+    expect(offerRange(100000, 80000)).toEqual({ low: 80000, high: 80000 });
+    expect(offerRange(0)).toBeNull();
+  });
+});

@@ -31,6 +31,7 @@ import {
   type Party,
 } from "../data";
 import { paperwork } from "../compose";
+import { analystVerdict, offerRange } from "@ares/engine";
 import * as ImagePicker from "expo-image-picker";
 import { addPhotos } from "../deal";
 import DealPackage from "./DealPackage";
@@ -100,7 +101,7 @@ export default function DealScreen({ id }: { id: string }) {
 
       {!nav.wide && <QuickBar deal={deal} parties={parties} onDeal={onDeal} reload={reload} />}
 
-      <NextAction deal={deal} parties={parties} followups={followups} mode={mode} onDeal={onDeal} />
+      <NextAction deal={deal} parties={parties} followups={followups} events={events} mode={mode} onDeal={onDeal} reload={reload} />
 
       <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>
         <View style={{ flex: 1, gap: 14, width: "100%" }}>
@@ -216,9 +217,26 @@ function Section({ title, agent, children }: { title: string; agent?: string; ch
 }
 
 /** The one thing to do next, for the stage the deal is in. */
-function NextAction({ deal, parties, followups, mode, onDeal }: { deal: DealRow; parties: Party[]; followups: DealEvent[]; mode: Mode; onDeal: (d: DealRow) => void }) {
+export function NextAction({
+  deal,
+  parties,
+  followups,
+  events,
+  mode,
+  onDeal,
+  reload,
+}: {
+  deal: DealRow;
+  parties: Party[];
+  followups: DealEvent[];
+  events: DealEvent[];
+  mode: Mode;
+  onDeal: (d: DealRow) => void;
+  reload: () => void;
+}) {
   const nav = useNav();
   const [amount, setAmount] = useState("");
+  const [overOk, setOverOk] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -227,8 +245,10 @@ function NextAction({ deal, parties, followups, mode, onDeal }: { deal: DealRow;
     setBusy(true);
     try {
       const d = await fn();
-      if (d) onDeal(d);
-      setAmount("");
+      if (d) {
+        onDeal(d);
+        setAmount("");
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
@@ -281,26 +301,81 @@ function NextAction({ deal, parties, followups, mode, onDeal }: { deal: DealRow;
 
   switch (stageKey(deal.stage)) {
     case "lead":
-    case "analyzing":
+    case "analyzing": {
+      // MAO gate (Agent Re-point Spec): no offer number until Analyst's verdict isn't VERIFY and the user approved it
+      const v0 = analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer });
+      const verified = events.some((e) => e.body?.startsWith("Checked in person"));
+      const approval = [...events]
+        .sort((x, y) => y.created_at.localeCompare(x.created_at))
+        .find((e) => e.kind === "offer" && (e.body?.startsWith("Max offer approved") || e.body?.startsWith("Offer range approved")));
+      const approved = !!approval;
+      // the ceiling the user actually approved (the last dollar figure in the approval), even if the buy box changed since
+      const approvedTop = (() => {
+        const m = [...(approval?.body ?? "").matchAll(/\$([\d,]+)/g)].pop();
+        return m ? parseInt(m[1].replace(/,/g, ""), 10) : null;
+      })();
+      const fair = deal.arv_low != null ? deal.arv_low - (deal.rehab ?? 0) : null;
+      const range = mode === "homebuyer" && fair != null ? offerRange(fair, nav.profile.max_budget) : null;
+      const top = approvedTop ?? (range ? range.high : deal.max_offer);
+      const note = (body: string, kind: DealEvent["kind"] = "note", agent = "pricer") =>
+        run(async () => {
+          await logEvent(deal.id, { kind, agent, body });
+          reload();
+        });
+      if (!deal.answer && deal.arv_low == null)
+        return box("VALUING IT", "Analyst hasn't valued this house yet. It does on its next run, or refresh it from Analyze.");
+      if (v0.verdict === "PASS")
+        return box("PASS", `${v0.why}. Move on, or loosen your buy box.`, <Btn text="MARK DEAD" onPress={() => run(() => setStage(deal, "dead", {}, "auditor"))} />);
+      if (v0.verdict === "VERIFY" && !verified)
+        return box("VERIFY BEFORE YOU OFFER", `${v0.why}. Analyst won't put an offer number on it until you've seen it.`, (
+          <Btn text="I WALKED IT OR HAVE PHOTOS" onPress={() => note("Checked in person: the user walked it or has photos")} />
+        ));
+      if (!approved)
+        return box(
+          mode === "homebuyer" ? "APPROVE YOUR OFFER RANGE" : "APPROVE YOUR MAX OFFER",
+          mode === "homebuyer"
+            ? range
+              ? `Fair value is about ${money(fair)} (fixed-up value minus repairs). Offer between ${money(range.low)} and ${money(range.high)}${nav.profile.max_budget ? `, inside your ${money(nav.profile.max_budget)} budget` : ""}.`
+              : "Analyst needs a value before it can suggest a range."
+            : `${deal.answer?.offer.math ?? `Max offer ${money(deal.max_offer)}`}. Approve it and it becomes your ceiling for this house.`,
+          range || (mode === "investor" && deal.max_offer) ? (
+            <Btn
+              text={range ? `APPROVE ${money(range.low)}–${money(range.high)}` : `APPROVE ${money(deal.max_offer)}`}
+              onPress={() => note(range ? `Offer range approved: ${money(range.low)}–${money(range.high)}` : `Max offer approved: ${money(deal.max_offer)}`, "offer", "offer")}
+            />
+          ) : undefined,
+        );
       return box(
         "MAKE THE SELLER AN OFFER",
-        mode === "homebuyer" ? `Up to ${money(deal.max_offer)} keeps you at or under fair value and inside your budget. What did you offer?` : `Up to ${money(deal.max_offer)} keeps your numbers. What did you offer?`,
+        mode === "homebuyer" ? `You approved offers up to ${money(top)}. What did you offer?` : `Your approved max offer is ${money(top)}. What did you offer?`,
         <>
-          {Amount({ placeholder: deal.max_offer ? `Offer, e.g. ${dollars(deal.max_offer)}` : "Offer" })}
+          {Amount({ placeholder: top ? `Offer, e.g. ${dollars(mode === "homebuyer" && range ? range.low : top)}` : "Offer" })}
+          {top != null && (toInt(amount) ?? 0) > top && (
+            <Text style={ui.error}>
+              {mode === "homebuyer" ? `That's above fair value (${money(top)}).` : `That's above your approved max offer (${money(top)}).`} Tap again to log it anyway.
+            </Text>
+          )}
           <Btn
             text="I MADE THIS OFFER"
             onPress={() =>
               run(async () => {
                 const v = toInt(amount);
                 if (!v) throw new Error("Enter the offer amount.");
+                if (top != null && v > top && !overOk) {
+                  setOverOk(true); // the warning above stays; the next tap logs it
+                  return;
+                }
+                setOverOk(false);
                 const d = await setStage(deal, "offer_sent", { offer_price: v }, "offer");
                 await addFollowup(deal.id, "Seller", `Follow up with the seller on your ${money(v)} offer`, 2, "envoy");
+                if (top != null && v > top) await logEvent(deal.id, { kind: "alert", agent: "auditor", body: `Offer ${money(v)} is above ${mode === "homebuyer" ? "fair value" : "the approved max offer"} (${money(top)})` });
                 return d;
               })
             }
           />
         </>,
       );
+    }
     case "offer_sent":
       return box("WAITING ON THE SELLER", "When the seller accepts, enter the price you agreed on. Closer then lays out your closing checklist.", (
         <>
@@ -331,7 +406,10 @@ function NextAction({ deal, parties, followups, mode, onDeal }: { deal: DealRow;
         <>
           {sendToTitle}
           {!followups.some((f) => f.task_key?.startsWith("close:")) && (
-            <Btn text="MAKE CLOSER'S CHECKLIST" onPress={() => run(async () => void (await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null)))} />
+            <Btn text="MAKE CLOSER'S CHECKLIST" onPress={() => run(async () => {
+                await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null);
+                reload();
+              })} />
           )}
           <Btn text="CLOSING SCHEDULED" onPress={() => run(() => setStage(deal, "at_title", {}, "closer"))} />
         </>,
