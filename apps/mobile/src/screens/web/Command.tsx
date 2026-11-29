@@ -6,6 +6,7 @@ import { C, ui } from "../../theme";
 import { expectedFee, listDeals, money, type DealRow } from "../../data";
 import AgentNetwork from "./AgentNetwork";
 import { TodayBody } from "../phone/Today";
+import { AgentGrid } from "../phone/PhoneCommand";
 import { useAgentFeed } from "../useAgentFeed";
 
 /**
@@ -60,6 +61,7 @@ export default function Command() {
             <TodayBody showStats={false} />
           </View>
           <View style={{ flex: 1, gap: 14 }}>
+            <AgentGrid events={events} />
             <Pressable style={ui.card} onPress={() => nav.go({ tab: "deals" })}>
               <View style={ui.between}>
                 <Text style={ui.label}>PIPELINE</Text>

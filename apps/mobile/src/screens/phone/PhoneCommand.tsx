@@ -1,81 +1,121 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Modal, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import {
+  Animated,
+  Modal,
+  Platform,
+  Pressable,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { C, ui } from "../../theme";
-import AgentNetwork, { type NetEvent, type NetStats } from "../web/AgentNetwork";
+import AgentNetwork, {
+  type NetEvent,
+  type NetStats,
+} from "../web/AgentNetwork";
 
-const AGENTS = ["scout", "pricer", "offer", "matchmaker", "envoy", "logger", "auditor", "closer"] as const;
-const LABEL: Record<string, string> = { scout: "Scout", pricer: "Pricer", offer: "Offer", matchmaker: "Matchmaker", envoy: "Envoy", logger: "Logger", auditor: "Auditor", closer: "Closer" };
-const JOB: Record<string, string> = { scout: "Finds leads", pricer: "Values houses", offer: "Sets offers", matchmaker: "Finds buyers", envoy: "Texts", logger: "Keeps the log", auditor: "Checks numbers", closer: "Moves deals" };
-const agentOf = (e: NetEvent) => (e.agent && (AGENTS as readonly string[]).includes(e.agent) ? e.agent : "logger");
-const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const AGENTS = [
+  "scout",
+  "pricer",
+  "offer",
+  "matchmaker",
+  "envoy",
+  "logger",
+  "auditor",
+  "closer",
+] as const;
+const LABEL: Record<string, string> = {
+  scout: "Scout",
+  pricer: "Pricer",
+  offer: "Offer",
+  matchmaker: "Matchmaker",
+  envoy: "Envoy",
+  logger: "Logger",
+  auditor: "Auditor",
+  closer: "Closer",
+};
+const JOB: Record<string, string> = {
+  scout: "Finds leads",
+  pricer: "Values houses",
+  offer: "Sets offers",
+  matchmaker: "Finds buyers",
+  envoy: "Texts",
+  logger: "Keeps the log",
+  auditor: "Checks numbers",
+  closer: "Moves deals",
+};
+const agentOf = (e: NetEvent) =>
+  e.agent && (AGENTS as readonly string[]).includes(e.agent)
+    ? e.agent
+    : "logger";
+const hhmm = (iso: string) =>
+  new Date(iso).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 
 /** The command center on a phone: the eight agents, who's working right now, and the live system log. */
-export default function PhoneCommand({ events, stats }: { events: NetEvent[] | null; stats: NetStats }) {
+export default function PhoneCommand({
+  events,
+  stats,
+}: {
+  events: NetEvent[] | null;
+  stats: NetStats;
+}) {
   const { width, height } = useWindowDimensions();
   const [full, setFull] = useState(false);
   const [boxW, setBoxW] = useState(Math.min(width - 40, 700));
   const evs = events ?? [];
-  const today = new Date().toDateString();
-  const count: Record<string, number> = {};
-  const last: Record<string, string> = {};
-  for (const e of evs) {
-    const a = agentOf(e);
-    if (new Date(e.created_at).toDateString() === today) count[a] = (count[a] ?? 0) + 1;
-    if (!last[a]) last[a] = e.created_at;
-  }
-  const busy = (a: string) => !!last[a] && Date.now() - new Date(last[a]).getTime() < 15 * 60_000;
-
-  // the "LIVE" dot breathes
-  const pulse = useRef(new Animated.Value(0.35)).current;
-  useEffect(() => {
-    const loop = Animated.loop(Animated.sequence([Animated.timing(pulse, { toValue: 1, duration: 800, useNativeDriver: Platform.OS !== "web" }), Animated.timing(pulse, { toValue: 0.35, duration: 800, useNativeDriver: Platform.OS !== "web" })]));
-    loop.start();
-    return () => loop.stop();
-  }, [pulse]);
-
   return (
     <View style={{ gap: 12 }}>
       {Platform.OS === "web" && (
         <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
-          <Pressable onPress={() => setFull(true)} accessibilityRole="button" accessibilityLabel="Open the agent network full screen">
-            <AgentNetwork events={evs} stats={stats} height={Math.round(boxW * 0.5625)} />
+          <Pressable
+            onPress={() => setFull(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Open the agent network full screen"
+          >
+            <AgentNetwork
+              events={evs}
+              stats={stats}
+              height={Math.round(boxW * 0.5625)}
+            />
           </Pressable>
           <Pressable
             onPress={() => setFull(true)}
-            style={{ position: "absolute", right: 8, bottom: 8, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: C.gold, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 5 }}
+            style={{
+              position: "absolute",
+              right: 8,
+              bottom: 8,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              backgroundColor: "rgba(255,255,255,0.92)",
+              borderRadius: 4,
+              borderColor: C.gold,
+              borderWidth: 1,
+              paddingHorizontal: 8,
+              paddingVertical: 5,
+            }}
             accessibilityRole="button"
           >
             <Feather name="maximize-2" size={12} color={C.gold} />
-            <Text style={{ color: C.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1.5 }}>FULL SCREEN</Text>
+            <Text
+              style={{
+                color: C.gold,
+                fontSize: 10,
+                fontWeight: "800",
+                letterSpacing: 1.5,
+              }}
+            >
+              FULL SCREEN
+            </Text>
           </Pressable>
         </View>
       )}
 
-      <View style={[ui.card, { gap: 10 }]}>
-        <View style={ui.between}>
-          <Text style={ui.label}>YOUR AGENTS</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Animated.View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.green, opacity: pulse }} />
-            <Text style={[ui.agent, { color: C.green }]}>LIVE</Text>
-          </View>
-        </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {AGENTS.map((a) => {
-            const on = busy(a);
-            return (
-              <View key={a} style={{ width: "48%", flexGrow: 1, borderColor: on ? C.gold : C.line, borderWidth: 1, borderRadius: 6, padding: 10, backgroundColor: on ? C.tint : "transparent", gap: 2 }}>
-                <View style={ui.between}>
-                  <Text style={{ color: C.ink, fontWeight: "800", fontSize: 14 }}>{LABEL[a]}</Text>
-                  <Text style={{ color: C.hot, fontWeight: "800", fontSize: 15 }}>{count[a] ?? 0}</Text>
-                </View>
-                <Text style={{ color: on ? C.gold : C.muted, fontSize: 12 }}>{on ? `Working · ${hhmm(last[a])}` : last[a] ? `Last ${hhmm(last[a])}` : JOB[a]}</Text>
-              </View>
-            );
-          })}
-        </View>
-        <Text style={[ui.note, { fontSize: 12 }]}>Numbers are today's actions. Your agents check in every 15 minutes.</Text>
-      </View>
+      <AgentGrid events={events} />
 
       <View style={[ui.card, { gap: 0 }]}>
         <View style={[ui.between, { marginBottom: 4 }]}>
@@ -83,34 +123,197 @@ export default function PhoneCommand({ events, stats }: { events: NetEvent[] | n
           <Text style={ui.agent}>LOGGER</Text>
         </View>
         {events === null && <Text style={ui.note}>Loading…</Text>}
-        {events && evs.length === 0 && <Text style={ui.note}>Your agents are starting up. Their work shows here as it happens.</Text>}
+        {events && evs.length === 0 && (
+          <Text style={ui.note}>
+            Your agents are starting up. Their work shows here as it happens.
+          </Text>
+        )}
         {evs.slice(0, 8).map((e, i) => (
-          <View key={e.id} style={[{ flexDirection: "row", gap: 10, paddingVertical: 8 }, i > 0 && { borderTopColor: C.line, borderTopWidth: 1 }]}>
+          <View
+            key={e.id}
+            style={[
+              { flexDirection: "row", gap: 10, paddingVertical: 8 },
+              i > 0 && { borderTopColor: C.line, borderTopWidth: 1 },
+            ]}
+          >
             <View style={{ width: 62 }}>
-              <Text style={{ color: C.muted, fontSize: 11 }}>{hhmm(e.created_at)}</Text>
-              <Text style={{ color: C.gold, fontSize: 11, fontWeight: "800", letterSpacing: 0.5 }}>{LABEL[agentOf(e)].toUpperCase()}</Text>
+              <Text style={{ color: C.muted, fontSize: 11 }}>
+                {hhmm(e.created_at)}
+              </Text>
+              <Text
+                style={{
+                  color: C.gold,
+                  fontSize: 11,
+                  fontWeight: "800",
+                  letterSpacing: 0.5,
+                }}
+              >
+                {LABEL[agentOf(e)].toUpperCase()}
+              </Text>
             </View>
-            <Text style={{ flex: 1, color: C.ink, fontSize: 13, lineHeight: 18 }}>{e.body}</Text>
+            <Text
+              style={{ flex: 1, color: C.ink, fontSize: 13, lineHeight: 18 }}
+            >
+              {e.body}
+            </Text>
           </View>
         ))}
       </View>
 
       {full && Platform.OS === "web" && (
-        <Modal visible transparent animationType="fade" onRequestClose={() => setFull(false)}>
-          <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: "center" }}>
-            <AgentNetwork events={evs} stats={stats} height={Math.min(height, Math.round(width * 0.5625))} />
+        <Modal
+          visible
+          transparent
+          animationType="fade"
+          onRequestClose={() => setFull(false)}
+        >
+          <View
+            style={{ flex: 1, backgroundColor: C.bg, justifyContent: "center" }}
+          >
+            <AgentNetwork
+              events={evs}
+              stats={stats}
+              height={Math.min(height, Math.round(width * 0.5625))}
+            />
             <Pressable
               onPress={() => setFull(false)}
-              style={{ position: "absolute", top: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: C.gold, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 }}
+              style={{
+                position: "absolute",
+                top: 16,
+                right: 16,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                backgroundColor: "rgba(255,255,255,0.92)",
+                borderRadius: 4,
+                borderColor: C.gold,
+                borderWidth: 1,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+              }}
               accessibilityRole="button"
             >
               <Feather name="minimize-2" size={14} color={C.gold} />
-              <Text style={{ color: C.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1.5 }}>EXIT</Text>
+              <Text
+                style={{
+                  color: C.gold,
+                  fontSize: 12,
+                  fontWeight: "800",
+                  letterSpacing: 1.5,
+                }}
+              >
+                EXIT
+              </Text>
             </Pressable>
-            {width < height && <Text style={[ui.note, { position: "absolute", bottom: 24, alignSelf: "center" }]}>Turn your phone sideways for the full view</Text>}
+            {width < height && (
+              <Text
+                style={[
+                  ui.note,
+                  { position: "absolute", bottom: 24, alignSelf: "center" },
+                ]}
+              >
+                Turn your phone sideways for the full view
+              </Text>
+            )}
           </View>
         </Modal>
       )}
+    </View>
+  );
+}
+
+/** The eight agents: today's action count each, and who's working right now. On the phone home and the web command center. */
+export function AgentGrid({ events }: { events: NetEvent[] | null }) {
+  const evs = events ?? [];
+  const today = new Date().toDateString();
+  const count: Record<string, number> = {};
+  const last: Record<string, string> = {};
+  for (const e of evs) {
+    const a = agentOf(e);
+    if (new Date(e.created_at).toDateString() === today)
+      count[a] = (count[a] ?? 0) + 1;
+    if (!last[a]) last[a] = e.created_at;
+  }
+  const busy = (a: string) =>
+    !!last[a] && Date.now() - new Date(last[a]).getTime() < 15 * 60_000;
+
+  // the "LIVE" dot breathes
+  const pulse = useRef(new Animated.Value(0.35)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 800,
+          useNativeDriver: Platform.OS !== "web",
+        }),
+        Animated.timing(pulse, {
+          toValue: 0.35,
+          duration: 800,
+          useNativeDriver: Platform.OS !== "web",
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  return (
+    <View style={[ui.card, { gap: 10 }]}>
+      <View style={ui.between}>
+        <Text style={ui.label}>YOUR AGENTS</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Animated.View
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: 4,
+              backgroundColor: C.green,
+              opacity: pulse,
+            }}
+          />
+          <Text style={[ui.agent, { color: C.green }]}>LIVE</Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {AGENTS.map((a) => {
+          const on = busy(a);
+          return (
+            <View
+              key={a}
+              style={{
+                width: "48%",
+                flexGrow: 1,
+                borderColor: on ? C.gold : C.line,
+                borderWidth: 1,
+                borderRadius: 6,
+                padding: 10,
+                backgroundColor: on ? C.tint : "transparent",
+                gap: 2,
+              }}
+            >
+              <View style={ui.between}>
+                <Text style={{ color: C.ink, fontWeight: "800", fontSize: 14 }}>
+                  {LABEL[a]}
+                </Text>
+                <Text style={{ color: C.hot, fontWeight: "800", fontSize: 15 }}>
+                  {count[a] ?? 0}
+                </Text>
+              </View>
+              <Text style={{ color: on ? C.gold : C.muted, fontSize: 12 }}>
+                {on
+                  ? `Working · ${hhmm(last[a])}`
+                  : last[a]
+                    ? `Last ${hhmm(last[a])}`
+                    : JOB[a]}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+      <Text style={[ui.note, { fontSize: 12 }]}>
+        Numbers are today's actions. Your agents check in every 15 minutes.
+      </Text>
     </View>
   );
 }
