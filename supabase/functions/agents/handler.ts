@@ -415,7 +415,12 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     );
     let repriced = 0;
     // deals added from a shared value have numbers but no comps yet: they go first, so their county sales show up within minutes
-    const due = deals.filter((x) => x.has_comps == null || !x.priced_at || x.priced_at < weekAgo).sort((x, y) => Number(x.has_comps != null) - Number(y.has_comps != null));
+    // Deals due a re-check, at any age (the list above holds only the 50 newest). Same rule as agents_due (migration 0021):
+    // never priced, priced over a week ago, or still without its county sales an hour after the last try.
+    const hourAgo = new Date(Date.now() - HOUR).toISOString();
+    const due = await select<Deal>(
+      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${hourAgo}))&select=id,address,zip,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`,
+    );
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15_000) break;
       try {
