@@ -1176,10 +1176,10 @@ async function runUser(p, deadline) {
   await phase(s, "deals", async () => {
     const weekAgo = new Date(Date.now() - 7 * 24 * HOUR2).toISOString();
     const deals = await select(
-      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,answer&order=created_at.desc&limit=50`
+      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,has_comps:answer->valuation->lowArv&order=created_at.desc&limit=50`
     );
     let repriced = 0;
-    const due = deals.filter((x) => !x.answer || !x.priced_at || x.priced_at < weekAgo).sort((x, y) => Number(!!x.answer) - Number(!!y.answer));
+    const due = deals.filter((x) => x.has_comps == null || !x.priced_at || x.priced_at < weekAgo).sort((x, y) => Number(x.has_comps != null) - Number(y.has_comps != null));
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15e3) break;
       try {
@@ -1202,7 +1202,7 @@ async function runUser(p, deadline) {
           );
           repriced++;
         } else {
-          await update("deals", `id=${eq(d.id)}`, d.answer ? { priced_at: now } : { answer: a, priced_at: now });
+          await update("deals", `id=${eq(d.id)}`, d.has_comps != null ? { priced_at: now } : { answer: a, priced_at: now });
         }
       } catch (e) {
         s.repriceError = String(e).slice(0, 200);

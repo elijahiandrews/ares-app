@@ -51,7 +51,9 @@ interface Deal {
   id: string; address: string; zip: string | null; stage: string; created_at: string; contract_path: string | null; max_offer: number | null; offer_price: number | null;
   contract_price: number | null; assignment_price: number | null; buyer_price: number | null; assigned_buyer: string | null; sqft: number | null; year_built: number | null;
   lat: number | null; lng: number | null; arv_low: number | null; arv_high: number | null; rehab: number | null; rehab_level: "light" | "medium" | "heavy" | null;
-  share_id: string | null; priced_at: string | null; answer: DealAnswer | null;
+  share_id: string | null; priced_at: string | null;
+  /** Whether the deal has its county sales saved (`answer`), without downloading them (about 14 kB each). */
+  has_comps: number | null;
 }
 
 const ACTIVE = "(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
@@ -409,11 +411,11 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   await phase(s, "deals", async () => {
     const weekAgo = new Date(Date.now() - 7 * 24 * HOUR).toISOString();
     const deals = await select<Deal>(
-      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,answer&order=created_at.desc&limit=50`,
+      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,has_comps:answer->valuation->lowArv&order=created_at.desc&limit=50`,
     );
     let repriced = 0;
     // deals added from a shared value have numbers but no comps yet: they go first, so their county sales show up within minutes
-    const due = deals.filter((x) => !x.answer || !x.priced_at || x.priced_at < weekAgo).sort((x, y) => Number(!!x.answer) - Number(!!y.answer));
+    const due = deals.filter((x) => x.has_comps == null || !x.priced_at || x.priced_at < weekAgo).sort((x, y) => Number(x.has_comps != null) - Number(y.has_comps != null));
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15_000) break;
       try {
@@ -439,7 +441,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           repriced++;
         } else {
           // same value: keep the numbers, and attach the county sales behind them if the deal has none yet
-          await update("deals", `id=${eq(d.id)}`, d.answer ? { priced_at: now } : { answer: a, priced_at: now });
+          await update("deals", `id=${eq(d.id)}`, d.has_comps != null ? { priced_at: now } : { answer: a, priced_at: now });
         }
       } catch (e) {
         s.repriceError = String(e).slice(0, 200);
