@@ -2,8 +2,8 @@
 // send approved texts, and ask Envoy for a draft.
 // Signed-in users only (the gateway verifies the JWT). The send worker also runs here every minute.
 import { userIdFrom } from "../_shared/auth";
-import { MAX_TEXT, STOP_LINE, hasOptOut, withOptOut } from "../../../packages/engine/src/sms";
-import { e164, env, eq, hasAccess, insert, NO_ACCESS, remove, select, update } from "../_shared/db";
+import { MAX_TEXT, STOP_LINE, hasOptOut, keyword, withOptOut } from "../../../packages/engine/src/sms";
+import { e164, env, eq, hasAccess, insert, NO_ACCESS, remove, rpc, select, update } from "../_shared/db";
 import { DialpadError, checkKey, createWebhook, deleteSubscription, deleteWebhook, subscribeSms } from "../_shared/dialpad";
 import { makeDraft } from "../_shared/drafts";
 import { allowed, firstOut, line, queueText, upsertThread, work, type Line, type Thread } from "../_shared/outbound";
@@ -228,6 +228,44 @@ export async function handle(req: Request): Promise<Response> {
       const r = await work(userId, 5);
       const last = (await select<{ id: string; status: string; error: string | null }>(`sms_messages?thread_id=${eq(thread.id)}&direction=eq.out&status=neq.draft&select=id,status,error&order=created_at.desc&limit=1`))[0];
       return json({ ok: last?.status !== "failed", threadId: thread.id, status: last?.status ?? "queued", error: last?.status === "failed" ? last.error : null, addedOptOut: body !== raw, ...r });
+    }
+
+    // Phone mode: the user just texted from their own phone. Record it in the conversation so the history and
+    // Envoy's next draft include it. Nothing is sent from here.
+    if (action === "log_out") {
+      const raw = String(b.body ?? "").trim();
+      if (!raw) return json({ error: "Nothing to save." }, 400);
+      if (raw.length > MAX_TEXT) return json({ error: "That's too long for a text." }, 400);
+      let thread: Thread | undefined;
+      if (b.threadId) thread = (await select<Thread>(`sms_threads?id=${eq(String(b.threadId))}&user_id=${eq(userId)}&select=*`))[0];
+      else {
+        const phone = e164(String(b.phone ?? ""));
+        if (!phone) return json({ error: "That phone number doesn't look right." }, 400);
+        const contactId = typeof b.contactId === "string" && /^[0-9a-f-]{36}$/.test(b.contactId) ? b.contactId : null;
+        const dealId = typeof b.dealId === "string" && /^[0-9a-f-]{36}$/.test(b.dealId) ? b.dealId : null;
+        thread = await upsertThread(userId, phone, one(b.name), contactId, dealId, !!b.textOk);
+      }
+      if (!thread) return json({ error: "Conversation not found." }, 404);
+      const now = new Date().toISOString();
+      await remove("sms_messages", `thread_id=${eq(thread.id)}&status=eq.draft`).catch(() => null);
+      await insert("sms_messages", { user_id: userId, thread_id: thread.id, direction: "out", body: raw, status: "sent", sent_at: now, agent: b.fromDraft ? "envoy" : null }, { returning: false });
+      await update("sms_threads", `id=${eq(thread.id)}`, { last_at: now, last_preview: raw.slice(0, 140) });
+      return json({ ok: true, threadId: thread.id });
+    }
+
+    // Phone mode: the user pastes the reply they got on their phone. It's saved like an incoming text (STOP/START
+    // honored), and Envoy drafts the answer.
+    if (action === "log_in") {
+      const t = (await select<Thread>(`sms_threads?id=${eq(String(b.threadId ?? ""))}&user_id=${eq(userId)}&select=*`))[0];
+      if (!t) return json({ error: "Conversation not found." }, 404);
+      const raw = String(b.body ?? "").trim();
+      if (!raw) return json({ error: "Paste their reply first." }, 400);
+      if (raw.length > MAX_TEXT) return json({ error: "That's longer than a text. Paste just their message." }, 400);
+      const saved = await rpc<{ status: string; opted_out?: boolean }>("sms_record_inbound", { p_user: userId, p_from: t.phone, p_body: raw, p_provider_id: null, p_media: null, p_keyword: keyword(raw) });
+      await update("sms_threads", `id=${eq(t.id)}`, { unread: 0 });
+      if (saved.opted_out) return json({ ok: true, optedOut: true });
+      const d = await makeDraft(t);
+      return json({ ok: true, draft: d.draft, ai: d.ai });
     }
 
     // Resend a text that failed (the user tapped Retry).
