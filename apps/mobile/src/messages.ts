@@ -179,3 +179,9 @@ export async function markCampaignTexted(id: string, count: number) {
     .eq("id", id);
   if (error) throw new Error("Couldn't save the blast.");
 }
+
+/** Phone mode: record a text the user just sent from their own phone, so the conversation keeps its history. */
+export const logPhoneText = (p: { threadId?: string; phone?: string; name?: string | null; contactId?: string | null; dealId?: string | null; body: string; fromDraft?: boolean; textOk?: boolean }) =>
+  call<{ ok: boolean; threadId: string }>({ action: "log_out", ...p });
+/** Phone mode: save the reply they sent to the user's phone; Envoy drafts the answer (unless it was STOP). */
+export const logReply = (threadId: string, body: string) => call<{ ok: boolean; draft?: string; ai?: boolean; optedOut?: boolean }>({ action: "log_in", threadId, body });

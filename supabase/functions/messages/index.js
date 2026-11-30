@@ -710,6 +710,38 @@ async function handle(req) {
       const last = (await select(`sms_messages?thread_id=${eq(thread.id)}&direction=eq.out&status=neq.draft&select=id,status,error&order=created_at.desc&limit=1`))[0];
       return json({ ok: last?.status !== "failed", threadId: thread.id, status: last?.status ?? "queued", error: last?.status === "failed" ? last.error : null, addedOptOut: body !== raw, ...r });
     }
+    if (action === "log_out") {
+      const raw = String(b.body ?? "").trim();
+      if (!raw) return json({ error: "Nothing to save." }, 400);
+      if (raw.length > MAX_TEXT) return json({ error: "That's too long for a text." }, 400);
+      let thread;
+      if (b.threadId) thread = (await select(`sms_threads?id=${eq(String(b.threadId))}&user_id=${eq(userId)}&select=*`))[0];
+      else {
+        const phone = e164(String(b.phone ?? ""));
+        if (!phone) return json({ error: "That phone number doesn't look right." }, 400);
+        const contactId = typeof b.contactId === "string" && /^[0-9a-f-]{36}$/.test(b.contactId) ? b.contactId : null;
+        const dealId = typeof b.dealId === "string" && /^[0-9a-f-]{36}$/.test(b.dealId) ? b.dealId : null;
+        thread = await upsertThread(userId, phone, one(b.name), contactId, dealId, !!b.textOk);
+      }
+      if (!thread) return json({ error: "Conversation not found." }, 404);
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      await remove("sms_messages", `thread_id=${eq(thread.id)}&status=eq.draft`).catch(() => null);
+      await insert("sms_messages", { user_id: userId, thread_id: thread.id, direction: "out", body: raw, status: "sent", sent_at: now, agent: b.fromDraft ? "envoy" : null }, { returning: false });
+      await update("sms_threads", `id=${eq(thread.id)}`, { last_at: now, last_preview: raw.slice(0, 140) });
+      return json({ ok: true, threadId: thread.id });
+    }
+    if (action === "log_in") {
+      const t = (await select(`sms_threads?id=${eq(String(b.threadId ?? ""))}&user_id=${eq(userId)}&select=*`))[0];
+      if (!t) return json({ error: "Conversation not found." }, 404);
+      const raw = String(b.body ?? "").trim();
+      if (!raw) return json({ error: "Paste their reply first." }, 400);
+      if (raw.length > MAX_TEXT) return json({ error: "That's longer than a text. Paste just their message." }, 400);
+      const saved = await rpc("sms_record_inbound", { p_user: userId, p_from: t.phone, p_body: raw, p_provider_id: null, p_media: null, p_keyword: keyword(raw) });
+      await update("sms_threads", `id=${eq(t.id)}`, { unread: 0 });
+      if (saved.opted_out) return json({ ok: true, optedOut: true });
+      const d = await makeDraft(t);
+      return json({ ok: true, draft: d.draft, ai: d.ai });
+    }
     if (action === "retry") {
       const m = (await select(`sms_messages?id=${eq(String(b.messageId ?? ""))}&user_id=${eq(userId)}&select=id,thread_id,status,direction`))[0];
       if (!m || m.direction !== "out") return json({ error: "Text not found." }, 404);

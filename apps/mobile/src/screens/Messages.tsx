@@ -13,6 +13,8 @@ import {
   getNumber,
   disconnectDialpad,
   listenForMessages,
+  logPhoneText,
+  logReply,
   listMessages,
   listThreads,
   markRead,
@@ -90,29 +92,16 @@ export default function Messages() {
  * person-to-person text, so carriers need no business registration. Replies arrive on the phone, not here.
  */
 function PhoneTexting() {
-  const nav = useNav();
-  const [done, setDone] = useState<string | null>(null);
   return (
     <View style={{ gap: 12 }}>
       <View style={[ui.card, { backgroundColor: C.tint, paddingVertical: 10, gap: 4 }]}>
         <Text style={ui.body}>Texts go from your own phone, from your number. Envoy writes them, you check them, and one tap sends each one.</Text>
         <Text style={ui.note}>
-          {Platform.OS === "web"
-            ? "On the computer, each text goes to your linked phone to send. Replies come to your phone."
-            : "Replies come to your phone's Messages app."}
+          {Platform.OS === "web" ? "On the computer, each text goes to your linked phone to send. " : ""}
+          When they reply on your phone, open the conversation here and paste their reply: Envoy drafts your answer.
         </Text>
       </View>
-      {done && <Text style={[ui.note, { color: C.green }]}>{done}</Text>}
-      <NewText
-        key={done ?? "new"}
-        onClose={() => setDone(null)}
-        onSent={() => null}
-        viaPhone={async (to, name, body) => {
-          const o = await nav.compose({ channel: "text", toName: name ?? nicePhone(to), toAddress: to, body });
-          if (o.ok) setDone(`Done: ${outcomeVerb(o, "text")} ${name ?? nicePhone(to)}.`);
-          return o;
-        }}
-      />
+      <Inbox phone />
     </View>
   );
 }
@@ -211,7 +200,7 @@ function Connect({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Inbox() {
+function Inbox({ phone = false }: { phone?: boolean }) {
   const nav = useNav();
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -230,7 +219,13 @@ function Inbox() {
         <Text style={ui.ghostText}>NEW TEXT</Text>
       </Pressable>
       {threads === null && <ActivityIndicator color={C.gold} />}
-      {threads?.length === 0 && <Text style={ui.note}>No texts yet. Start one with New text. Replies show up here with Envoy's draft answer ready.</Text>}
+      {threads?.length === 0 && (
+        <Text style={ui.note}>
+          {phone
+            ? "No conversations yet. Start one with New text. When they reply on your phone, paste the reply into the conversation and Envoy drafts your answer."
+            : "No texts yet. Start one with New text. Replies show up here with Envoy's draft answer ready."}
+        </Text>
+      )}
       {threads?.map((t) => (
         <Pressable key={t.id} onPress={() => setOpen(t.id)} style={[ui.card, { gap: 2, paddingVertical: 12 }, open === t.id && { borderColor: C.gold, backgroundColor: C.tint }]} accessibilityRole="button">
           <View style={ui.between}>
@@ -259,12 +254,19 @@ function Inbox() {
     setOpen(id);
     setTick((t) => t + 1);
   };
-  const newText = <NewText onClose={() => setComposing(false)} onSent={started} />;
-  if (!nav.wide) return composing ? newText : current ? <Conversation thread={current} onBack={() => setOpen(null)} tick={tick} /> : list;
+  // phone mode: the text opens on the user's phone; once it's sent, it's recorded in the conversation here
+  const viaPhone = async (to: string, name: string | null, body: string, extra: { contactId?: string | null; textOk?: boolean }) => {
+    const o = await nav.compose({ channel: "text", toName: name ?? nicePhone(to), toAddress: to, body });
+    if (!o.ok) return o;
+    const r = await logPhoneText({ phone: to, name, contactId: extra.contactId ?? null, body, textOk: extra.textOk }).catch(() => null);
+    return { ...o, threadId: r?.threadId };
+  };
+  const newText = <NewText onClose={() => setComposing(false)} onSent={started} viaPhone={phone ? viaPhone : undefined} />;
+  if (!nav.wide) return composing ? newText : current ? <Conversation phone={phone} thread={current} onBack={() => setOpen(null)} tick={tick} /> : list;
   return (
     <View style={{ flexDirection: "row", gap: 16, alignItems: "flex-start" }}>
       {list}
-      <View style={{ flex: 1.6 }}>{composing ? newText : current ? <Conversation thread={current} tick={tick} /> : <Text style={ui.note}>Pick a conversation.</Text>}</View>
+      <View style={{ flex: 1.6 }}>{composing ? newText : current ? <Conversation phone={phone} thread={current} tick={tick} /> : <Text style={ui.note}>Pick a conversation.</Text>}</View>
     </View>
   );
 }
@@ -279,9 +281,10 @@ function TextOkBox({ on, onChange }: { on: boolean; onChange: (v: boolean) => vo
   );
 }
 
-function statusLine(m: Msg) {
+function statusLine(m: Msg, phone = false) {
   if (m.direction === "in") return ago(m.created_at);
-  const what = m.status === "queued" ? (m.error ? `Waiting to retry: ${m.error}` : "Sending…") : m.status === "sending" ? "Sending…" : m.status === "delivered" ? "Delivered" : "Sent";
+  const what =
+    m.status === "queued" ? (m.error ? `Waiting to retry: ${m.error}` : "Sending…") : m.status === "sending" ? "Sending…" : m.status === "delivered" ? "Delivered" : phone ? "Sent from your phone" : "Sent";
   return `${what} · ${ago(m.created_at)}${m.agent === "envoy" ? " · Envoy" : ""}`;
 }
 
@@ -294,7 +297,7 @@ function NewText({
   onClose: () => void;
   onSent: (threadId: string) => void;
   /** phone mode: hand the text to the user's phone instead of sending it from the in-app number */
-  viaPhone?: (to: string, name: string | null, body: string) => Promise<Outcome>;
+  viaPhone?: (to: string, name: string | null, body: string, extra: { contactId?: string | null; textOk?: boolean }) => Promise<Outcome & { threadId?: string }>;
 }) {
   const [buyers, setBuyers] = useState<NetworkContact[]>([]);
   const [contact, setContact] = useState<NetworkContact | null>(null);
@@ -318,8 +321,9 @@ function NewText({
     setErr(null);
     try {
       if (viaPhone) {
-        const o = await viaPhone(contact ? contact.phone! : phone, contact ? contact.name : name.trim() || null, body);
+        const o = await viaPhone(contact ? contact.phone! : phone, contact ? contact.name : name.trim() || null, body, { contactId: contact?.id ?? null, textOk: contact ? undefined : ok });
         if (!o.ok && o.status !== "cancelled") setErr(o.note ?? "Couldn't open your phone's messages.");
+        if (o.threadId) onSent(o.threadId);
         return;
       }
       const r = await sendText(contact ? { phone: contact.phone!, name: contact.name, contactId: contact.id, body } : { phone, name: name.trim() || null, body, textOk: ok });
@@ -373,8 +377,10 @@ function NewText({
   );
 }
 
-function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () => void; tick: number }) {
+function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread; onBack?: () => void; tick: number; phone?: boolean }) {
+  const nav = useNav();
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
+  const [reply, setReply] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<"send" | "envoy" | "retry" | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -390,6 +396,7 @@ function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () =>
     setErr(null);
     setInfo(null);
     setText("");
+    setReply("");
     draftId.current = null;
   }, [thread.id]);
 
@@ -416,7 +423,49 @@ function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () =>
   const shown = (msgs ?? []).filter((m) => m.status !== "draft");
   const hasDraft = (msgs ?? []).some((m) => m.status === "draft" && m.body === text);
 
+  /** Phone mode: open the text on the user's phone; once it's sent, record it here. */
+  async function sendFromPhone() {
+    setBusy("send");
+    setErr(null);
+    setInfo(null);
+    try {
+      const o = await nav.compose({ channel: "text", toName: thread.name ?? nicePhone(thread.phone), toAddress: thread.phone, body: text, dealId: thread.deal_id });
+      if (o.ok) {
+        await logPhoneText({ threadId: thread.id, body: text, fromDraft: hasDraft });
+        setText("");
+        draftId.current = null;
+        setInfo(`Done: ${outcomeVerb(o, "text")} ${thread.name ?? nicePhone(thread.phone)}.`);
+      } else if (o.status !== "cancelled") setErr(o.note ?? "Couldn't open your phone's messages.");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't save it. The text itself went from your phone.");
+    } finally {
+      setBusy(null);
+      setReload((n) => n + 1);
+    }
+  }
+  /** Phone mode: save the reply they sent to the user's phone, and get Envoy's answer. */
+  async function addReply() {
+    setBusy("envoy");
+    setErr(null);
+    setInfo(null);
+    try {
+      const r = await logReply(thread.id, reply);
+      setReply("");
+      if (r.optedOut) setInfo("They asked to stop. This number won't be texted again unless they text START.");
+      else if (r.draft) {
+        setText(r.draft);
+        setInfo("Envoy drafted your answer below. Edit it, then send it from your phone.");
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't save their reply. Try again.");
+    } finally {
+      setBusy(null);
+      setReload((n) => n + 1);
+    }
+  }
+
   async function send() {
+    if (phone) return sendFromPhone();
     setBusy("send");
     setErr(null);
     setInfo(null);
@@ -499,15 +548,34 @@ function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () =>
                 )}
               </View>
             ) : (
-              <Text style={[ui.note, { fontSize: 11, alignSelf: m.direction === "in" ? "flex-start" : "flex-end", color: C.muted }]}>{statusLine(m)}</Text>
+              <Text style={[ui.note, { fontSize: 11, alignSelf: m.direction === "in" ? "flex-start" : "flex-end", color: C.muted }]}>{statusLine(m, phone)}</Text>
             )}
           </View>
         ))}
       </View>
       {thread.opted_out ? (
-        <Text style={[ui.note, { color: C.red }]}>They replied STOP. Acq. Desk AI won't text this number unless they text START.</Text>
+        <Text style={[ui.note, { color: C.red }]}>They replied STOP. Don't text this number unless they text START.</Text>
       ) : (
         <View style={{ gap: 8 }}>
+          {phone && (
+            <View style={{ gap: 6 }}>
+              <Text style={ui.label}>THEIR REPLY</Text>
+              <TextInput
+                style={[ui.input, { minHeight: 70, textAlignVertical: "top" }]}
+                multiline
+                value={reply}
+                onChangeText={setReply}
+                placeholder="Got a reply on your phone? Paste it here"
+                placeholderTextColor={C.muted}
+                accessibilityLabel="Their reply"
+              />
+              {!!reply.trim() && (
+                <Pressable style={ui.ghost} onPress={addReply} disabled={busy !== null} accessibilityRole="button">
+                  {busy === "envoy" ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>ADD IT · ENVOY DRAFTS MY ANSWER</Text>}
+                </Pressable>
+              )}
+            </View>
+          )}
           {hasDraft && <Text style={[ui.label, { color: C.red }]}>ENVOY'S DRAFT · EDIT, THEN SEND</Text>}
           <TextInput style={[ui.input, { minHeight: 120, textAlignVertical: "top" }]} multiline value={text} onChangeText={setText} placeholder="Write a reply" placeholderTextColor={C.muted} accessibilityLabel="Reply" />
           {askOk && <TextOkBox on={ok} onChange={setOk} />}
@@ -515,7 +583,7 @@ function Conversation({ thread, onBack, tick }: { thread: Thread; onBack?: () =>
           {info && <Text style={[ui.note, { color: C.green }]}>{info}</Text>}
           <View style={ui.row}>
             <Pressable style={[ui.button, { flex: 2 }, (!text.trim() || busy !== null || (askOk && !ok)) && { opacity: 0.6 }]} onPress={send} disabled={!text.trim() || busy !== null || (askOk && !ok)} accessibilityRole="button">
-              {busy === "send" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SEND</Text>}
+              {busy === "send" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{phone ? "SEND FROM MY PHONE" : "SEND"}</Text>}
             </Pressable>
             <Pressable style={[ui.ghost, { flex: 1 }]} onPress={envoy} disabled={busy !== null} accessibilityRole="button">
               {busy === "envoy" ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>ENVOY DRAFT</Text>}
