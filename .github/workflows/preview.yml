@@ -19,6 +19,8 @@ jobs:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       # shown in the app's Me tab so you can tell which build a device is running
       EXPO_PUBLIC_BUILD: ${{ github.sha }}
+      # commit time: open apps only offer a reload for a build newer than their own (src/freshness.ts)
+      EXPO_PUBLIC_BUILD_AT: ${{ github.event.head_commit.timestamp }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -69,6 +71,8 @@ jobs:
       # not a secret: it only names the Cloudflare account
       CLOUDFLARE_ACCOUNT_ID: 038f0ef4c30d2bb4caf432b331684676
       EXPO_PUBLIC_BUILD: ${{ github.sha }}
+      # commit time: open apps only offer a reload for a build newer than their own (src/freshness.ts)
+      EXPO_PUBLIC_BUILD_AT: ${{ github.event.head_commit.timestamp }}
       # links in buyer texts point at the site they were made on
       EXPO_PUBLIC_SITE_URL: https://acqdesk.app
     steps:

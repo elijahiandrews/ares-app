@@ -8,7 +8,7 @@ mv "$OUT/index.html" "$OUT/app.html"
 ( cd ../site && tar --exclude=./src --exclude=./build.sh -cf - . ) | ( cd "$OUT" && tar -xf - )
 printf '/app/*  /app.html  200\n' > "$OUT/_redirects"
 # Open tabs compare this with the build they run (apps/mobile/src/freshness.ts) and offer a reload.
-printf '{"build":"%s"}\n' "${EXPO_PUBLIC_BUILD:-}" > "$OUT/version.json"
+printf '{"build":"%s","at":"%s"}\n' "${EXPO_PUBLIC_BUILD:-}" "${EXPO_PUBLIC_BUILD_AT:-}" > "$OUT/version.json"
 # Never cache the build id or the app page, so a reload always gets the newest build (hashed JS/CSS stay cacheable).
 cat > "$OUT/_headers" <<'EOF'
 /version.json
