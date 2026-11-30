@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from "react-native";
-import { boxFromProfile, fitsBuyBox, maxOffer } from "@ares/engine";
 import { money } from "../data";
 import { useNav } from "../nav";
 import { supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
 
 type Mode = "investor" | "homebuyer";
-type Priced = { id: string; arv_low: number; rehab: number | null; sqft: number | null; comps: number | null; max_offer: number | null; fits_box: boolean | null; price_note: string | null };
+/** The `lookup` function's box_preview answer: the server scores every valued lead (Scale Plan fix C). */
+type Preview = { total: number; fit: number; typical: number | null; misses: [string, number][]; waiting: number };
+
+async function lookup<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<T & { error?: string }>("lookup", { body });
+  if (data && (data as { error?: string }).error) throw new Error((data as { error?: string }).error);
+  if (error || !data) throw new Error("Couldn't reach your leads just now.");
+  return data;
+}
 
 const digits = (s: string) => s.replace(/[^\d]/g, "");
 const int = (s: string) => (digits(s) ? Number(digits(s)) : null);
@@ -34,32 +41,10 @@ export default function BuyBox() {
     markets: (p.markets ?? []).join(", "),
   });
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
-  const [leads, setLeads] = useState<Priced[] | null>(null);
-  const [unpriced, setUnpriced] = useState(0);
+  const [pv, setPv] = useState<Preview | null>(null);
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-
-  // every lead the Analyst has valued, for the live preview
-  useEffect(() => {
-    (async () => {
-      const rows: Priced[] = [];
-      for (let from = 0; from < 100000; from += 1000) {
-        const { data } = await supabase
-          .from("leads")
-          .select("id, arv_low, rehab, sqft, comps, max_offer, fits_box, price_note")
-          .not("priced_at", "is", null)
-          .not("arv_low", "is", null)
-          .neq("status", "dismissed")
-          .order("id")
-          .range(from, from + 999);
-        rows.push(...((data ?? []) as Priced[]));
-        if (!data || data.length < 1000) break;
-      }
-      const { count } = await supabase.from("leads").select("id", { count: "exact", head: true }).is("priced_at", null).neq("status", "dismissed");
-      setLeads(rows);
-      setUnpriced(count ?? 0);
-    })().catch(() => setLeads([]));
-  }, [nav.version]);
 
   // the buy box as typed, in the same shape the agents use
   const profile = useMemo(() => {
@@ -80,33 +65,42 @@ export default function BuyBox() {
     };
   }, [f, p]);
 
-  const scored = useMemo(() => {
-    if (!leads) return null;
-    const box = boxFromProfile(profile);
-    return leads.map((l) => {
-      const mo = maxOffer(l.arv_low, l.rehab ?? 0, box).maxOffer;
-      const v = fitsBuyBox({ maxOffer: mo, comps: l.comps ?? 0, sqft: l.sqft ?? 0 }, box);
-      return { id: l.id, max_offer: mo, fits_box: v.fits, price_note: v.why, before: l };
-    });
-  }, [leads, profile]);
-  const fit = scored?.filter((x) => x.fits_box) ?? [];
-  const offers = fit.map((x) => x.max_offer).sort((a, b) => a - b);
-  const typical = offers.length ? offers[Math.floor(offers.length / 2)] : null;
-  // the top reasons houses miss, so the user knows which number to move
-  const misses = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const x of scored ?? []) if (!x.fits_box) {
-      const k = /under your .* minimum/.test(x.price_note) && /Max offer/.test(x.price_note) ? "Max offer under your lowest price"
-        : /over your .* limit/.test(x.price_note) ? "Max offer over your highest price"
-        : /sq ft is under/.test(x.price_note) ? "Smaller than your minimum size"
-        : /sq ft is over/.test(x.price_note) ? "Bigger than your maximum size"
-        : /eat the whole/.test(x.price_note) ? "Repairs leave no room for your profit"
-        : /Too few/.test(x.price_note) ? "Too few sales nearby to value"
-        : "Other";
-      m.set(k, (m.get(k) ?? 0) + 1);
-    }
-    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
-  }, [scored]);
+  // live preview: the server scores every valued lead against the box as typed, shortly after typing stops
+  const draft = useMemo(
+    () => ({
+      mode: profile.mode,
+      buyer_percent_of_arv: profile.buyer_percent_of_arv,
+      min_fee: profile.min_fee,
+      price_min: profile.price_min,
+      price_max: profile.price_max,
+      max_budget: profile.max_budget,
+      sqft_min: profile.sqft_min,
+      sqft_max: profile.sqft_max,
+      year_built_min: profile.year_built_min,
+    }),
+    [profile],
+  );
+  const draftKey = JSON.stringify(draft);
+  useEffect(() => {
+    let live = true;
+    setChecking(true);
+    const t = setTimeout(() => {
+      lookup<Preview>({ action: "box_preview", box: draft })
+        .then((r) => live && setPv(r))
+        .catch(() => live && setPv((old) => old ?? { total: 0, fit: 0, typical: null, misses: [], waiting: 0 }))
+        .finally(() => live && setChecking(false));
+    }, 450);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey, nav.version]);
+  const scored = pv ? { length: pv.total } : null;
+  const fit = { length: pv?.fit ?? 0 };
+  const typical = pv?.typical ?? null;
+  const misses = pv?.misses ?? [];
+  const unpriced = pv?.waiting ?? 0;
 
   async function save() {
     setBusy(true);
@@ -129,21 +123,19 @@ export default function BuyBox() {
       setBusy(false);
       return setMsg("Couldn't save. Check the numbers and try again.");
     }
-    // re-check every valued lead with the new box (only the ones that changed)
-    const changed = (scored ?? [])
-      .filter((x) => x.max_offer !== x.before.max_offer || x.fits_box !== x.before.fits_box || x.price_note !== x.before.price_note)
-      .map(({ id, max_offer, fits_box, price_note }) => ({ id, max_offer, fits_box, price_note }));
-    for (let i = 0; i < changed.length; i += 1000) {
-      const r = await supabase.rpc("rescore_leads", { rows: changed.slice(i, i + 1000) });
-      if (r.error) {
-        setBusy(false);
-        return setMsg("Saved your buy box, but couldn't re-check your leads. Your agents will pick it up on their next run.");
-      }
+    // the server re-checks every valued lead against the saved box and saves the ones that changed
+    let fits = fit.length;
+    try {
+      fits = (await lookup<{ fit: number }>({ action: "box_rescore" })).fit;
+    } catch {
+      nav.setProfile(data as Profile);
+      setBusy(false);
+      return setMsg("Saved your buy box, but couldn't re-check your leads. Your agents will pick it up on their next run.");
     }
     nav.setProfile(data as Profile);
     setBusy(false);
-    setMsg(`Saved. ${fit.length.toLocaleString("en-US")} of your valued leads fit. Your agents use this from their next check-in.`);
-    nav.toast(`Buy box saved: ${fit.length.toLocaleString("en-US")} leads fit`);
+    setMsg(`Saved. ${fits.toLocaleString("en-US")} of your valued leads fit. Your agents use this from their next check-in.`);
+    nav.toast(`Buy box saved: ${fits.toLocaleString("en-US")} leads fit`);
     nav.touch();
   }
 
@@ -179,7 +171,10 @@ export default function BuyBox() {
 
   const preview = (
     <View style={[ui.card, { gap: 8, borderColor: C.gold }]}>
-      <Text style={ui.label}>WHAT THIS BUY BOX CATCHES</Text>
+      <View style={ui.between}>
+        <Text style={ui.label}>WHAT THIS BUY BOX CATCHES</Text>
+        {checking && scored !== null && <ActivityIndicator size="small" color={C.gold} />}
+      </View>
       {scored === null ? (
         <ActivityIndicator color={C.gold} />
       ) : scored.length === 0 ? (

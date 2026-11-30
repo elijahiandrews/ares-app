@@ -58,3 +58,24 @@ describe("MAO gate inputs", () => {
     expect(offerRange(0)).toBeNull();
   });
 });
+
+import { scoreBuyBox } from "../src/index";
+
+describe("Buy box scoring (server-side preview and save)", () => {
+  const lead = (id: string, arv: number, rehab: number, sqft = 1200, comps = 4) => ({ id, arv_low: arv, rehab, sqft, comps, max_offer: null, fits_box: null, price_note: null });
+  const p = { strategy: "flip", mode: "investor", buyer_percent_of_arv: 0.7, min_fee: 10000, price_min: null, price_max: 60000, max_budget: null, sqft_min: null, sqft_max: null, year_built_min: null, rehab_light: 25, rehab_medium: 40, rehab_heavy: 60 };
+  it("counts fits, the typical max offer, and why the rest miss", () => {
+    // 70% of 120k = 84k - 30k - 10k = 44k (fits); 70% of 200k = 140k - 20k - 10k = 110k (over 60k); 70% of 50k = 35k - 40k -> 0 (no room)
+    const r = scoreBuyBox([lead("a", 120000, 30000), lead("b", 200000, 20000), lead("c", 50000, 40000)], p as never);
+    expect(r.total).toBe(3);
+    expect(r.fit).toBe(1);
+    expect(r.typical).toBe(44000);
+    expect(r.misses.map((m) => m[0]).sort()).toEqual(["Max offer over your highest price", "Repairs leave no room for your profit"]);
+    expect(r.changed).toHaveLength(3);
+  });
+  it("only returns rows whose numbers changed", () => {
+    const first = scoreBuyBox([lead("a", 120000, 30000)], p as never).changed[0];
+    const again = scoreBuyBox([{ ...lead("a", 120000, 30000), ...first }], p as never);
+    expect(again.changed).toEqual([]);
+  });
+});

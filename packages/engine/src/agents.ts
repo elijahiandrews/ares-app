@@ -281,3 +281,53 @@ export function offerRange(fairValue: number, budget?: number | null): { low: nu
   const low = Math.min(high, r(fairValue * 0.9));
   return high > 0 ? { low, high } : null;
 }
+
+/** A valued lead as the Buy box needs it. */
+export interface BoxLead {
+  id: string;
+  arv_low: number;
+  rehab: number | null;
+  sqft: number | null;
+  comps: number | null;
+  max_offer: number | null;
+  fits_box: boolean | null;
+  price_note: string | null;
+}
+
+/** Group a "why it misses" sentence into the few reasons the Buy box shows. */
+export function missReason(why: string): string {
+  if (/under your .* minimum/.test(why) && /Max offer/.test(why)) return "Max offer under your lowest price";
+  if (/over your .* limit/.test(why)) return "Max offer over your highest price";
+  if (/sq ft is under/.test(why)) return "Smaller than your minimum size";
+  if (/sq ft is over/.test(why)) return "Bigger than your maximum size";
+  if (/^Built in/.test(why)) return "Older than your oldest year";
+  if (/eat the whole/.test(why)) return "Repairs leave no room for your profit";
+  if (/Too few/.test(why)) return "Too few sales nearby to value";
+  return "Other";
+}
+
+/**
+ * Score every valued lead against a buy box: how many fit, the typical max offer, the top reasons the rest miss,
+ * and which rows changed (to save). Same math as the agents (`boxFromProfile` + `maxOffer` + `fitsBuyBox`).
+ */
+export function scoreBuyBox(rows: BoxLead[], p: BuyBoxProfile) {
+  const box = boxFromProfile(p);
+  const scored = rows.map((l) => {
+    const mo = maxOffer(l.arv_low, l.rehab ?? 0, box).maxOffer;
+    const v = fitsBuyBox({ maxOffer: mo, comps: l.comps ?? 0, sqft: l.sqft ?? 0 }, box);
+    return { id: l.id, max_offer: mo, fits_box: v.fits, price_note: v.why, before: l };
+  });
+  const fit = scored.filter((x) => x.fits_box);
+  const offers = fit.map((x) => x.max_offer).sort((a, b) => a - b);
+  const m = new Map<string, number>();
+  for (const x of scored) if (!x.fits_box) m.set(missReason(x.price_note), (m.get(missReason(x.price_note)) ?? 0) + 1);
+  return {
+    total: scored.length,
+    fit: fit.length,
+    typical: offers.length ? offers[Math.floor(offers.length / 2)] : null,
+    misses: [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3) as [string, number][],
+    changed: scored
+      .filter((x) => x.max_offer !== x.before.max_offer || x.fits_box !== x.before.fits_box || x.price_note !== x.before.price_note)
+      .map(({ id, max_offer, fits_box, price_note }) => ({ id, max_offer, fits_box, price_note })),
+  };
+}

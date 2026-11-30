@@ -152,6 +152,19 @@ function matchNetwork(network, subject, price) {
 }
 
 // packages/engine/src/agents.ts
+var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
+function fitsBuyBox(n, box) {
+  const max = n.maxOffer;
+  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : "Repairs and your profit eat the whole margin" };
+  if (n.comps < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
+  if (n.sqft > 4e3) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
+  if (box.sqftMin != null && n.sqft < box.sqftMin) return { fits: false, why: `${n.sqft.toLocaleString("en-US")} sq ft is under your ${box.sqftMin.toLocaleString("en-US")} sq ft minimum` };
+  if (box.sqftMax != null && n.sqft > box.sqftMax) return { fits: false, why: `${n.sqft.toLocaleString("en-US")} sq ft is over your ${box.sqftMax.toLocaleString("en-US")} sq ft maximum` };
+  if (box.yearBuiltMin != null && n.yearBuilt && n.yearBuilt < box.yearBuiltMin) return { fits: false, why: `Built in ${n.yearBuilt}, before ${box.yearBuiltMin}` };
+  if (box.priceMin != null && max < box.priceMin) return { fits: false, why: `Max offer ${money(max)} is under your ${money(box.priceMin)} minimum` };
+  if (box.priceMax != null && max > box.priceMax) return { fits: false, why: `Max offer ${money(max)} is over your ${money(box.priceMax)} limit` };
+  return { fits: true, why: `Max offer ${money(max)} fits your buy box` };
+}
 var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
 function boxFromProfile(p, level = "medium") {
   const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
@@ -169,6 +182,35 @@ function boxFromProfile(p, level = "medium") {
     yearBuiltMin: opt(p.year_built_min),
     rehabPerSqft: rates[level],
     rehabLevel: level
+  };
+}
+function missReason(why) {
+  if (/under your .* minimum/.test(why) && /Max offer/.test(why)) return "Max offer under your lowest price";
+  if (/over your .* limit/.test(why)) return "Max offer over your highest price";
+  if (/sq ft is under/.test(why)) return "Smaller than your minimum size";
+  if (/sq ft is over/.test(why)) return "Bigger than your maximum size";
+  if (/^Built in/.test(why)) return "Older than your oldest year";
+  if (/eat the whole/.test(why)) return "Repairs leave no room for your profit";
+  if (/Too few/.test(why)) return "Too few sales nearby to value";
+  return "Other";
+}
+function scoreBuyBox(rows, p) {
+  const box = boxFromProfile(p);
+  const scored = rows.map((l) => {
+    const mo = maxOffer(l.arv_low, l.rehab ?? 0, box).maxOffer;
+    const v = fitsBuyBox({ maxOffer: mo, comps: l.comps ?? 0, sqft: l.sqft ?? 0 }, box);
+    return { id: l.id, max_offer: mo, fits_box: v.fits, price_note: v.why, before: l };
+  });
+  const fit = scored.filter((x) => x.fits_box);
+  const offers = fit.map((x) => x.max_offer).sort((a, b) => a - b);
+  const m = /* @__PURE__ */ new Map();
+  for (const x of scored) if (!x.fits_box) m.set(missReason(x.price_note), (m.get(missReason(x.price_note)) ?? 0) + 1);
+  return {
+    total: scored.length,
+    fit: fit.length,
+    typical: offers.length ? offers[Math.floor(offers.length / 2)] : null,
+    misses: [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3),
+    changed: scored.filter((x) => x.max_offer !== x.before.max_offer || x.fits_box !== x.before.fits_box || x.price_note !== x.before.price_note).map(({ id, max_offer, fits_box, price_note }) => ({ id, max_offer, fits_box, price_note }))
   };
 }
 
@@ -499,6 +541,47 @@ async function parcelFromPastSearches(address) {
     return null;
   }
 }
+var BOX_FIELDS = "strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy";
+async function buyBox(req, action, draft) {
+  const auth = req.headers.get("Authorization") ?? "";
+  const url = env2("SUPABASE_URL"), anon = env2("SUPABASE_ANON_KEY");
+  const userId = userIdFrom(req);
+  if (!userId || !url || !anon) return json({ error: "Sign in again to use your buy box." }, 401);
+  const h = { Authorization: auth, apikey: anon };
+  const get = async (path, extra = {}) => {
+    const r = await fetch(`${url}/rest/v1/${path}`, { headers: { ...h, ...extra }, signal: AbortSignal.timeout(15e3) });
+    if (!r.ok) throw new Error(`${path.split("?")[0]} ${r.status}`);
+    return r;
+  };
+  const saved = (await (await get(`profiles?id=eq.${userId}&select=${BOX_FIELDS}`)).json())[0];
+  if (!saved) return json({ error: "Finish setting up your account first." }, 400);
+  const profile = { ...saved, ...action === "box_preview" ? draft ?? {} : {} };
+  const rows = [];
+  for (let from = 0; from < 1e5; from += 1e3) {
+    const r = await get(`leads?select=id,arv_low,rehab,sqft,comps,max_offer,fits_box,price_note&priced_at=not.is.null&arv_low=not.is.null&status=neq.dismissed&order=id`, { Range: `${from}-${from + 999}` });
+    const page = await r.json();
+    rows.push(...page);
+    if (page.length < 1e3) break;
+  }
+  const score = scoreBuyBox(rows, profile);
+  if (action === "box_preview") {
+    const c = await get(`leads?select=id&priced_at=is.null&status=neq.dismissed`, { Prefer: "count=exact", Range: "0-0" });
+    const waiting = Number(c.headers.get("content-range")?.split("/")[1] ?? 0) || 0;
+    return json({ total: score.total, fit: score.fit, typical: score.typical, misses: score.misses, waiting });
+  }
+  let saved_ = 0;
+  for (let i = 0; i < score.changed.length; i += 1e3) {
+    const r = await fetch(`${url}/rest/v1/rpc/rescore_leads`, {
+      method: "POST",
+      headers: { ...h, "Content-Type": "application/json" },
+      body: JSON.stringify({ rows: score.changed.slice(i, i + 1e3) }),
+      signal: AbortSignal.timeout(2e4)
+    });
+    if (!r.ok) return json({ error: "Saved your buy box, but couldn't re-check your leads. Your agents will pick it up on their next run.", fit: score.fit }, 500);
+    saved_ += Number(await r.json()) || 0;
+  }
+  return json({ total: score.total, fit: score.fit, changed: saved_ });
+}
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
@@ -507,6 +590,14 @@ async function handle(req) {
   let warmZips = [];
   try {
     const b = await req.json();
+    if (b.action === "box_preview" || b.action === "box_rescore") {
+      try {
+        return await buyBox(req, b.action, b.box);
+      } catch (e) {
+        console.error("buy box failed", e instanceof Error ? e.message : String(e));
+        return json({ error: "Couldn't check your leads just now. Try again in a minute." }, 500);
+      }
+    }
     address = String(b.address ?? "");
     if (b.rehabLevel === "light" || b.rehabLevel === "heavy") level = b.rehabLevel;
     if (Array.isArray(b.warmZips)) warmZips = b.warmZips.map(String).filter((z) => /^482\d{2}$/.test(z)).slice(0, 5);

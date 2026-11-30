@@ -1,6 +1,6 @@
 // Source for the `lookup` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
-import { answer, boxFromProfile, type BuyBox, type BuyBoxProfile, type NetworkBuyer } from "../../../packages/engine/src/index";
+import { answer, boxFromProfile, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type NetworkBuyer } from "../../../packages/engine/src/index";
 import { fetchDetroitSales, findDetroitParcel, normalizeAddress, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { userIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
@@ -96,6 +96,57 @@ async function parcelFromPastSearches(address: string): Promise<DetroitParcel | 
   }
 }
 
+const BOX_FIELDS = "strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy";
+
+/**
+ * Buy box, server side (Scale Plan fix C): score the user's valued leads here instead of downloading them all.
+ * Runs with the caller's own token, so row-level security limits it to their leads.
+ * box_preview { box }: how many fit, typical max offer, top reasons the rest miss, leads still waiting.
+ * box_rescore: re-check every valued lead against the saved buy box and save the changed ones (rescore_leads).
+ */
+async function buyBox(req: Request, action: "box_preview" | "box_rescore", draft: Partial<BuyBoxProfile> | undefined): Promise<Response> {
+  const auth = req.headers.get("Authorization") ?? "";
+  const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
+  const userId = userIdFrom(req);
+  if (!userId || !url || !anon) return json({ error: "Sign in again to use your buy box." }, 401);
+  const h = { Authorization: auth, apikey: anon };
+  const get = async <T>(path: string, extra: Record<string, string> = {}) => {
+    const r = await fetch(`${url}/rest/v1/${path}`, { headers: { ...h, ...extra }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error(`${path.split("?")[0]} ${r.status}`);
+    return r;
+  };
+  const saved = ((await (await get(`profiles?id=eq.${userId}&select=${BOX_FIELDS}`)).json()) as BuyBoxProfile[])[0];
+  if (!saved) return json({ error: "Finish setting up your account first." }, 400);
+  const profile = { ...saved, ...(action === "box_preview" ? draft ?? {} : {}) } as BuyBoxProfile;
+
+  const rows: BoxLead[] = [];
+  for (let from = 0; from < 100000; from += 1000) {
+    const r = await get(`leads?select=id,arv_low,rehab,sqft,comps,max_offer,fits_box,price_note&priced_at=not.is.null&arv_low=not.is.null&status=neq.dismissed&order=id`, { Range: `${from}-${from + 999}` });
+    const page = (await r.json()) as BoxLead[];
+    rows.push(...page);
+    if (page.length < 1000) break;
+  }
+  const score = scoreBuyBox(rows, profile);
+
+  if (action === "box_preview") {
+    const c = await get(`leads?select=id&priced_at=is.null&status=neq.dismissed`, { Prefer: "count=exact", Range: "0-0" });
+    const waiting = Number(c.headers.get("content-range")?.split("/")[1] ?? 0) || 0;
+    return json({ total: score.total, fit: score.fit, typical: score.typical, misses: score.misses, waiting });
+  }
+  let saved_ = 0;
+  for (let i = 0; i < score.changed.length; i += 1000) {
+    const r = await fetch(`${url}/rest/v1/rpc/rescore_leads`, {
+      method: "POST",
+      headers: { ...h, "Content-Type": "application/json" },
+      body: JSON.stringify({ rows: score.changed.slice(i, i + 1000) }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!r.ok) return json({ error: "Saved your buy box, but couldn't re-check your leads. Your agents will pick it up on their next run.", fit: score.fit }, 500);
+    saved_ += Number(await r.json()) || 0;
+  }
+  return json({ total: score.total, fit: score.fit, changed: saved_ });
+}
+
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
@@ -104,7 +155,15 @@ export async function handle(req: Request): Promise<Response> {
   let level: Level = "medium";
   let warmZips: string[] = [];
   try {
-    const b = (await req.json()) as { address?: unknown; rehabLevel?: unknown; warmZips?: unknown };
+    const b = (await req.json()) as { address?: unknown; rehabLevel?: unknown; warmZips?: unknown; action?: unknown; box?: Partial<BuyBoxProfile> };
+    if (b.action === "box_preview" || b.action === "box_rescore") {
+      try {
+        return await buyBox(req, b.action, b.box);
+      } catch (e) {
+        console.error("buy box failed", e instanceof Error ? e.message : String(e));
+        return json({ error: "Couldn't check your leads just now. Try again in a minute." }, 500);
+      }
+    }
     address = String(b.address ?? "");
     if (b.rehabLevel === "light" || b.rehabLevel === "heavy") level = b.rehabLevel;
     if (Array.isArray(b.warmZips)) warmZips = b.warmZips.map(String).filter((z) => /^482\d{2}$/.test(z)).slice(0, 5);
