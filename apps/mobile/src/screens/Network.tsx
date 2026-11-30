@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
-import { ago, deleteNetworkContact, listNetwork, saveNetworkContact, type NetworkContact } from "../data";
+import { ago, deleteNetworkContact, isBuyer, listNetwork, modeOf, money, saveNetworkContact, type NetworkContact } from "../data";
 import Table, { Cell } from "./web/Table";
 
 interface Form {
@@ -14,12 +14,16 @@ interface Form {
   notes: string;
   doNotContact: boolean;
   optedIn: boolean;
+  /** Wholesaler mode: on the buyer list, with what they buy. */
+  buyer: boolean;
+  zips: string;
+  maxPrice: string;
 }
-const empty: Form = { name: "", phone: "", email: "", notes: "", doNotContact: false, optedIn: false };
+const empty: Form = { name: "", phone: "", email: "", notes: "", doNotContact: false, optedIn: false, buyer: false, zips: "", maxPrice: "" };
 
 /**
- * CONTACTS: the people on your deals (sellers, title, attorneys, lenders, inspectors). Since the Agent Re-point
- * Spec there is no buyers list and no buyer matching; per-buyer ZIPs and max prices are no longer used.
+ * CONTACTS: the people on your deals (sellers, title, attorneys, lenders, inspectors). In wholesaler mode it is also
+ * the buyer list: cash buyers with the ZIPs they buy in and their max price, who get deal texts once they agreed to texts.
  */
 const toForm = (c: NetworkContact): Form => ({
   id: c.id,
@@ -29,6 +33,9 @@ const toForm = (c: NetworkContact): Form => ({
   notes: c.notes ?? "",
   doNotContact: c.do_not_contact,
   optedIn: c.opted_in,
+  buyer: isBuyer(c),
+  zips: c.zips.join(", "),
+  maxPrice: c.max_price ? String(c.max_price) : "",
 });
 
 export default function Network() {
@@ -38,6 +45,8 @@ export default function Network() {
   const [paste, setPaste] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const wholesale = modeOf(nav.profile) === "wholesaler";
+  const [only, setOnly] = useState<"all" | "buyers" | "others">("all");
 
   const load = useCallback(async () => setList(await listNetwork().catch(() => [])), []);
   useEffect(() => {
@@ -58,6 +67,9 @@ export default function Network() {
         notes: form.notes.trim() || null,
         do_not_contact: form.doNotContact,
         opted_in: form.optedIn && !form.doNotContact,
+        strategy: form.buyer ? "buyer" : null,
+        zips: form.buyer ? form.zips.split(/[,\s]+/).filter((z) => /^\d{5}$/.test(z)) : [],
+        max_price: form.buyer ? parseInt(form.maxPrice.replace(/[^\d]/g, ""), 10) || null : null,
       });
       setForm(null);
       load();
@@ -77,7 +89,7 @@ export default function Network() {
       const email = rest.find((x) => /@/.test(x)) ?? null;
       const phone = rest.find((x) => /\d{7,}/.test(x.replace(/[^\d]/g, ""))) ?? null;
       if (!email && !phone) continue;
-      await saveNetworkContact({ name, email, phone: phone?.replace(/[^\d+]/g, "") ?? null, source: "imported" }).catch(() => {});
+      await saveNetworkContact({ name, email, phone: phone?.replace(/[^\d+]/g, "") ?? null, source: "imported", strategy: wholesale && (only === "buyers" || /^#buyers/i.test(paste.trim())) ? "buyer" : null }).catch(() => {});
       n++;
     }
     setPaste(null);
@@ -85,15 +97,31 @@ export default function Network() {
     load();
   }
 
-  const shown = (list ?? []).filter((c) => !q || `${c.name} ${c.notes ?? ""}`.toLowerCase().includes(q.toLowerCase()));
+  const shown = (list ?? [])
+    .filter((c) => !q || `${c.name} ${c.notes ?? ""}`.toLowerCase().includes(q.toLowerCase()))
+    .filter((c) => !wholesale || only === "all" || (only === "buyers") === isBuyer(c));
+  const buyerCount = (list ?? []).filter(isBuyer).length;
 
   return (
     <View style={{ gap: 14 }}>
       <View style={ui.between}>
-        <Text style={ui.h1}>Contacts</Text>
-        <Text style={ui.agent}>ENVOY</Text>
+        <Text style={ui.h1}>{wholesale ? "Buyers & contacts" : "Contacts"}</Text>
+        <Text style={ui.agent}>{wholesale ? "MATCHMAKER" : "ENVOY"}</Text>
       </View>
-      <Text style={ui.note}>The people on your deals: sellers, title companies, attorneys, lenders and inspectors. Text only people who said yes; a STOP reply turns texts off on its own.</Text>
+      <Text style={ui.note}>
+        {wholesale
+          ? "Your cash buyers and what they buy, plus the people on your deals. Deal texts go only to buyers who agreed to your texts; a STOP reply turns texts off on its own."
+          : "The people on your deals: sellers, title companies, attorneys, lenders and inspectors. Text only people who said yes; a STOP reply turns texts off on its own."}
+      </Text>
+      {wholesale && !form && paste === null && (
+        <View style={ui.row}>
+          {([["all", "All"], ["buyers", `Buyers (${buyerCount})`], ["others", "Other contacts"]] as const).map(([k, l]) => (
+            <Pressable key={k} style={[ui.chip, only === k && ui.chipOn]} onPress={() => setOnly(k)} accessibilityRole="tab" accessibilityState={{ selected: only === k }}>
+              <Text style={ui.chipText}>{l}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
 
       {form ? (
         <View style={[ui.card, { gap: 8 }]}>
@@ -101,7 +129,22 @@ export default function Network() {
           <TextInput style={ui.input} placeholder="Name or company" placeholderTextColor={C.muted} value={form.name} onChangeText={(t) => setForm({ ...form, name: t })} />
           <TextInput style={ui.input} placeholder="Phone" placeholderTextColor={C.muted} keyboardType="phone-pad" value={form.phone} onChangeText={(t) => setForm({ ...form, phone: t })} />
           <TextInput style={ui.input} placeholder="Email" placeholderTextColor={C.muted} keyboardType="email-address" autoCapitalize="none" value={form.email} onChangeText={(t) => setForm({ ...form, email: t })} />
-          <TextInput style={ui.input} placeholder="Who they are (e.g. seller on 123 Main, title at ABC Title)" placeholderTextColor={C.muted} value={form.notes} onChangeText={(t) => setForm({ ...form, notes: t })} />
+          <TextInput style={ui.input} placeholder={form.buyer ? "Notes (what they like, how fast they close)" : "Who they are (e.g. seller on 123 Main, title at ABC Title)"} placeholderTextColor={C.muted} value={form.notes} onChangeText={(t) => setForm({ ...form, notes: t })} />
+          {wholesale && (
+            <View style={ui.between}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={ui.body}>Cash buyer</Text>
+                <Text style={ui.note}>On your buyer list: Matchmaker picks them for deals in their ZIPs and price.</Text>
+              </View>
+              <Switch value={form.buyer} onValueChange={(v) => setForm({ ...form, buyer: v })} trackColor={{ true: C.gold, false: C.line }} />
+            </View>
+          )}
+          {wholesale && form.buyer && (
+            <>
+              <TextInput style={ui.input} placeholder="ZIPs they buy in (blank = any)" placeholderTextColor={C.muted} value={form.zips} onChangeText={(t) => setForm({ ...form, zips: t })} />
+              <TextInput style={ui.input} placeholder="Most they'll pay (blank = any)" placeholderTextColor={C.muted} keyboardType="number-pad" value={form.maxPrice} onChangeText={(t) => setForm({ ...form, maxPrice: t })} />
+            </>
+          )}
           <View style={ui.between}>
             <View style={{ flex: 1, paddingRight: 12 }}>
               <Text style={ui.body}>Agreed to get texts from you</Text>
@@ -136,8 +179,11 @@ export default function Network() {
         </View>
       ) : paste !== null ? (
         <View style={[ui.card, { gap: 8 }]}>
-          <Text style={ui.label}>PASTE YOUR CONTACTS</Text>
-          <Text style={ui.note}>One per line: name, phone or email. Works with a list copied from a spreadsheet.</Text>
+          <Text style={ui.label}>{wholesale ? "PASTE YOUR BUYERS OR CONTACTS" : "PASTE YOUR CONTACTS"}</Text>
+          <Text style={ui.note}>
+            One per line: name, phone or email. Works with a list copied from a spreadsheet.
+            {wholesale ? " On the Buyers filter (or with a first line that says #buyers), everyone goes on your buyer list." : ""}
+          </Text>
           <TextInput style={[ui.input, { minHeight: 120, textAlignVertical: "top" }]} multiline value={paste} onChangeText={setPaste} placeholder={"Sample Title Co, closings@example.com\nSample Seller, 313-555-0100"} placeholderTextColor={C.muted} />
           <View style={ui.row}>
             <Pressable style={[ui.button, { flex: 2 }]} onPress={importPaste}>
@@ -150,8 +196,8 @@ export default function Network() {
         </View>
       ) : (
         <View style={ui.row}>
-          <Pressable style={[ui.button, { flex: 1 }]} onPress={() => setForm({ ...empty })}>
-            <Text style={ui.buttonText}>ADD CONTACT</Text>
+          <Pressable style={[ui.button, { flex: 1 }]} onPress={() => setForm({ ...empty, buyer: wholesale && only !== "others" })}>
+            <Text style={ui.buttonText}>{wholesale && only !== "others" ? "ADD BUYER" : "ADD CONTACT"}</Text>
           </Pressable>
           <Pressable style={[ui.ghost, { flex: 1 }]} onPress={() => setPaste("")}>
             <Text style={ui.ghostText}>PASTE A LIST</Text>
@@ -174,7 +220,9 @@ export default function Network() {
             { key: "name", label: "Name", flex: 1.6, sort: (c) => c.name.toLowerCase(), render: (c) => <Cell strong color={c.do_not_contact ? C.muted : undefined}>{c.name}</Cell> },
             { key: "phone", label: "Phone", sort: (c) => c.phone, render: (c) => <Cell>{c.phone ? nicePhone(c.phone) : "—"}</Cell> },
             { key: "email", label: "Email", flex: 1.6, sort: (c) => c.email, render: (c) => <Cell>{c.email ?? "—"}</Cell> },
-            { key: "notes", label: "Who they are", flex: 1.6, render: (c) => <Cell>{c.notes ?? "—"}</Cell> },
+            ...(wholesale
+              ? [{ key: "buys", label: "Buys", flex: 1.6, render: (c: NetworkContact) => <Cell>{isBuyer(c) ? `${c.zips.length ? c.zips.join(", ") : "Any ZIP"} · ${c.max_price ? `up to ${money(c.max_price)}` : "any price"}` : c.notes ?? "—"}</Cell> }]
+              : [{ key: "notes", label: "Who they are", flex: 1.6, render: (c: NetworkContact) => <Cell>{c.notes ?? "—"}</Cell> }]),
             { key: "last", label: "Last contacted", flex: 1.2, align: "right", sort: (c) => c.last_contacted_at, render: (c) => <Cell>{c.last_contacted_at ? ago(c.last_contacted_at) : "—"}</Cell> },
             { key: "dnc", label: "", flex: 0.9, align: "right", render: (c) => (c.do_not_contact ? <Cell color={C.red}>Do not contact</Cell> : c.opted_in ? <Cell color={C.green}>Texts OK</Cell> : <Cell color={C.muted}>No text OK</Cell>) },
           ]}
@@ -186,6 +234,11 @@ export default function Network() {
           <Pressable key={c.id} style={ui.card} onPress={() => setForm(toForm(c))}>
             <Text style={{ color: c.do_not_contact ? C.muted : C.ink, fontSize: 16, fontWeight: "700" }}>{c.name}</Text>
             <Text style={ui.note}>{[nicePhone(c.phone), c.email].filter(Boolean).join(" · ")}</Text>
+            {wholesale && isBuyer(c) && (
+              <Text style={[ui.note, { color: C.gold }]}>
+                Buyer · {c.zips.length ? c.zips.join(", ") : "any ZIP"} · {c.max_price ? `up to ${money(c.max_price)}` : "any price"}
+              </Text>
+            )}
             {c.notes && <Text style={ui.note}>{c.notes}</Text>}
             {c.last_contacted_at && <Text style={ui.note}>Last contacted {ago(c.last_contacted_at)}</Text>}
             {!c.do_not_contact && <Text style={[ui.note, { color: c.opted_in ? C.green : C.muted }]}>{c.opted_in ? "Texts OK" : "No text OK yet"}</Text>}

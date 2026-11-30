@@ -28,13 +28,17 @@ export interface Subject {
   lng?: number | null;
 }
 
+/** Who the user is: an investor buying for themselves, a wholesaler assigning to a cash buyer, or a first-time homebuyer. */
+export type Mode = "investor" | "wholesaler" | "homebuyer";
+
 /** What the user told us at onboarding that changes the math. */
 export interface BuyBox {
   strategy: "wholesale" | "flip" | "rental";
-  /** Investor (default): MAO = ARV x % - repairs - profit target. Homebuyer: fair as-is value, capped at the budget. */
-  mode?: "investor" | "homebuyer";
+  /** Investor (default): MAO = ARV x % - repairs - profit target. Wholesaler: the same with the assignment fee.
+   *  Homebuyer: fair as-is value, capped at the budget. */
+  mode?: Mode;
   buyerPercentOfArv: number; // e.g. 0.70 (the MAO %)
-  /** Investor mode: the profit the user wants per deal (stored as profiles.min_fee). */
+  /** Investor: the profit the user wants per deal. Wholesaler: the assignment fee. (Stored as profiles.min_fee.) */
   minFee: number;
   /** Lowest and highest price the user will pay (a second filter on the max offer). */
   priceMin?: number;

@@ -44,7 +44,7 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
   }, [load, nav.version]);
 
   const active = (deals ?? []).filter((d) => d.stage !== "closed" && d.stage !== "dead");
-  const pipeline = active.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage)).reduce((a, d) => a + Math.max(0, upside(d, modeOf(nav.profile))?.amount ?? 0), 0);
+  const pipeline = active.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage)).reduce((a, d) => a + Math.max(0, upside(d, modeOf(nav.profile), nav.profile.buyer_percent_of_arv)?.amount ?? 0), 0);
 
   // agent tasks can be about a lead (no deal yet): those open Leads
   const open = (f: Due) => (f.deal_id ? nav.go({ tab: "deals", dealId: f.deal_id }) : nav.go({ tab: "leads" }));
@@ -69,7 +69,7 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
         <View style={[ui.row, { gap: 8 }]}>
           <Stat label="ACTIVE" value={String(active.length)} />
           <Stat label="DUE" value={String(due.length)} hot={due.length > 0} />
-          <Stat label={modeOf(nav.profile) === "homebuyer" ? "UNDER FAIR VALUE" : "PROJECTED PROFIT"} value={money(pipeline)} />
+          <Stat label={modeOf(nav.profile) === "homebuyer" ? "UNDER FAIR VALUE" : modeOf(nav.profile) === "wholesaler" ? "FEES IN PLAY" : "PROJECTED PROFIT"} value={money(pipeline)} />
         </View>
       )}
 

@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
-import { ago, listNetwork, type NetworkContact } from "../data";
+import { ago, buyerFits, getDealRow, isBuyer, listDeals, listNetwork, modeOf, setStage, type DealRow, type NetworkContact } from "../data";
+import { buyerBlast } from "@ares/engine";
+import { dealPageLink } from "../deal";
 import { outcomeVerb, type Outcome } from "../compose";
 import { nicePhone } from "../format";
 import {
@@ -22,6 +24,12 @@ import {
   sendText,
   setTextOk,
   textingStatus,
+  approveCampaign,
+  deleteCampaign,
+  listCampaigns,
+  markCampaignTexted,
+  saveCampaign,
+  type Campaign,
   type Line,
   type Msg,
   type Thread,
@@ -29,10 +37,13 @@ import {
 
 /**
  * MESSAGES, run by ENVOY. Two-way texting from the user's own Acq. Desk AI number (Telnyx) or their Dialpad.
- * Envoy drafts every reply; nothing goes out until the user taps send. No buyer blasts (Agent Re-point Spec).
+ * Envoy drafts every reply; nothing goes out until the user taps send. Text blasts to buyers are for wholesaler mode
+ * only (investors and homebuyers have none, per the Agent Re-point Spec), and only to buyers who agreed to texts.
  */
-export default function Messages() {
+export default function Messages({ blastId }: { blastId?: string }) {
   const nav = useNav();
+  const wholesale = modeOf(nav.profile) === "wholesaler";
+  const [tab, setTab] = useState<"inbox" | "blasts">(blastId ? "blasts" : "inbox");
   const [status, setStatus] = useState<Line | null | undefined>(undefined);
   const [mode, setMode] = useState<"phone" | "line">("phone");
   const [note, setNote] = useState<string | null>(null);
@@ -54,6 +65,19 @@ export default function Messages() {
         <Text style={ui.agent}>ENVOY</Text>
       </View>
       {status === undefined && <ActivityIndicator color={C.gold} />}
+      {wholesale && status !== undefined && (mode === "phone" || status) && (
+        <View style={ui.row}>
+          {([["inbox", "Conversations"], ["blasts", "Text your buyers"]] as const).map(([k, l]) => (
+            <Pressable key={k} style={[ui.chip, tab === k && ui.chipOn]} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+              <Text style={ui.chipText}>{l}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {wholesale && tab === "blasts" && status !== undefined && (mode === "phone" || status) ? (
+        <Blasts viaPhone={mode === "phone"} openId={blastId} />
+      ) : (
+        <>
       {status !== undefined && mode === "phone" && <PhoneTexting />}
       {status === null && mode === "line" && <GetNumber onDone={loadStatus} />}
       {status && mode === "line" && (
@@ -81,6 +105,8 @@ export default function Messages() {
               <Text style={[ui.note, { textDecorationLine: "underline" }]}>Disconnect Dialpad</Text>
             </Pressable>
           )}
+        </>
+      )}
         </>
       )}
     </View>
@@ -595,6 +621,309 @@ function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread;
             </Pressable>
           )}
         </View>
+      )}
+    </View>
+  );
+}
+
+/** Wholesaler mode: text blasts to buyers who agreed to texts. Matchmaker writes them from a deal; the user approves every one. */
+function Blasts({ viaPhone = false, openId }: { viaPhone?: boolean; openId?: string }) {
+  const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
+  const [editing, setEditing] = useState<Campaign | "new" | null>(null);
+  const [tick, setTick] = useState(0);
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    listCampaigns()
+      .then((c) => {
+        setCampaigns(c);
+        // opened from a deal's TEXT MY BUYERS: go straight into that draft
+        if (openId && !opened) {
+          setOpened(true);
+          const hit = c.find((x) => x.id === openId && x.status === "draft");
+          if (hit) setEditing(hit);
+        }
+      })
+      .catch(() => setCampaigns([]));
+  }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => listenForMessages(() => setTick((t) => t + 1)), []);
+
+  if (editing) return <BlastEditor viaPhone={viaPhone} start={editing === "new" ? null : editing} onClose={() => (setEditing(null), setTick((t) => t + 1))} />;
+  return (
+    <View style={{ gap: 10 }}>
+      <Pressable style={ui.button} onPress={() => setEditing("new")} accessibilityRole="button">
+        <Text style={ui.buttonText}>NEW DEAL TEXT</Text>
+      </Pressable>
+      {campaigns === null && <ActivityIndicator color={C.gold} />}
+      {campaigns?.length === 0 && (
+        <Text style={ui.note}>
+          Nothing sent to buyers yet. Open a deal under contract and tap TEXT MY BUYERS: Matchmaker writes the text and picks the buyers whose ZIPs and price fit
+          {viaPhone ? ". You text them one by one from your phone." : ". You approve it before anything sends."}
+        </Text>
+      )}
+      {campaigns?.map((c) => (
+        <Pressable key={c.id} style={[ui.card, { gap: 4 }]} onPress={() => c.status === "draft" && setEditing(c)} accessibilityRole="button">
+          <View style={ui.between}>
+            <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15, flex: 1 }}>{c.name}</Text>
+            <Text style={[ui.label, { color: c.status === "draft" ? C.steel : c.status === "sending" ? C.gold : C.green }]}>{c.status === "draft" ? "DRAFT" : c.status === "sending" ? "SENDING" : "SENT"}</Text>
+          </View>
+          <Text style={ui.note} numberOfLines={2}>
+            {c.body}
+          </Text>
+          {c.status !== "draft" && (
+            <Text style={ui.note}>
+              {c.sent} of {c.recipients} sent{c.failed ? ` · ${c.failed} failed` : ""}
+              {viaPhone ? " from your phone" : ` · ${c.replies} ${c.replies === 1 ? "reply" : "replies"}`}
+            </Text>
+          )}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const askPrice = (d: DealRow, fee: number) => d.assignment_price ?? (d.contract_price != null ? d.contract_price + fee : d.max_offer != null ? d.max_offer + fee : null);
+
+function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | null; onClose: () => void; viaPhone?: boolean }) {
+  const nav = useNav();
+  const fee = nav.profile.min_fee || 0;
+  const [name, setName] = useState(start?.name ?? "");
+  const [body, setBody] = useState(start?.body ?? "");
+  const [dealId, setDealId] = useState<string | null>(start?.deal_id ?? null);
+  const [deals, setDeals] = useState<DealRow[]>([]);
+  const [buyers, setBuyers] = useState<NetworkContact[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // phone mode: the saved blast and who has been texted so far
+  const [run, setRun] = useState<Campaign | null>(null);
+  const [texted, setTexted] = useState<Set<string>>(new Set());
+
+  const deal = deals.find((d) => d.id === dealId) ?? null;
+  const price = deal ? askPrice(deal, fee) : null;
+  const fits = (b: NetworkContact) => !deal || buyerFits(b, { zip: deal.zip, price });
+
+  useEffect(() => {
+    Promise.all([listDeals().catch(() => [] as DealRow[]), listNetwork().catch(() => [] as NetworkContact[])]).then(([d, b]) => {
+      const live = d.filter((x) => x.stage !== "dead" && x.stage !== "closed");
+      setDeals(live);
+      const list = b.filter(isBuyer);
+      setBuyers(list);
+      const dl = live.find((x) => x.id === (start?.deal_id ?? null));
+      const p = dl ? askPrice(dl, fee) : null;
+      setPicked(new Set(list.filter((x) => x.opted_in && !x.do_not_contact && x.phone && (!dl || buyerFits(x, { zip: dl.zip, price: p }))).map((x) => x.id)));
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const eligible = useMemo(() => (buyers ?? []).filter((b) => b.opted_in && !b.do_not_contact && b.phone), [buyers]);
+
+  async function writeFromDeal(row: DealRow) {
+    setDealId(row.id);
+    if (!name) setName(row.address);
+    const d = (await getDealRow(row.id).catch(() => null)) ?? row;
+    const p = askPrice(d, fee);
+    if (p) setBody(buyerBlast({ address: d.address, zip: d.zip, sqft: d.sqft, arvLow: d.arv_low, arvHigh: d.arv_high, rehab: d.rehab, price: p, link: dealPageLink(d) }));
+    setPicked(new Set(eligible.filter((b) => buyerFits(b, { zip: d.zip, price: p })).map((b) => b.id)));
+  }
+
+  async function save(): Promise<Campaign | null> {
+    if (!name.trim() || !body.trim()) {
+      setMsg({ kind: "error", text: "Give it a name and a message." });
+      return null;
+    }
+    return saveCampaign({ id: start?.id ?? run?.id, name: name.trim(), body: body.trim(), deal_id: dealId });
+  }
+
+  /** The deal is now out to buyers: Under contract → Marketing. */
+  async function markMarketing() {
+    if (!dealId) return;
+    const d = await getDealRow(dealId).catch(() => null);
+    if (d && d.stage === "under_contract") await setStage(d, "marketing", {}, "matchmaker").catch(() => null);
+  }
+
+  /** Phone mode: save the blast, then text each picked buyer from the phone, one tap each. */
+  async function startPhoneRun() {
+    setMsg(null);
+    try {
+      const c = await save();
+      if (c) setRun(c);
+    } catch (e) {
+      setMsg({ kind: "error", text: e instanceof Error ? e.message : "Couldn't save." });
+    }
+  }
+  async function textOne(b: NetworkContact) {
+    const text = /\bstop\b/i.test(body) ? body.trim() : `${body.trim()}\nReply STOP to opt out.`;
+    const o = await nav.compose({ channel: "text", toName: b.name, toAddress: b.phone!, body: text, agent: "matchmaker", dealId: dealId ?? undefined });
+    if (!o.ok) return;
+    setTexted((t) => new Set(t).add(b.id));
+    // keep the conversation, so their reply can be pasted in and Envoy drafts your answer
+    await logPhoneText({ phone: b.phone!, name: b.name, contactId: b.id, dealId, body: text, textOk: true }).catch(() => null);
+  }
+  async function finishPhoneRun() {
+    if (run && texted.size) {
+      await markCampaignTexted(run.id, texted.size).catch(() => null);
+      await markMarketing();
+    }
+    onClose();
+  }
+
+  async function approve() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const c = await save();
+      if (!c) return;
+      const r = await approveCampaign(c.id, [...picked]);
+      await markMarketing();
+      setMsg({ kind: "ok", text: `Sending to ${r.queued} ${r.queued === 1 ? "buyer" : "buyers"}${r.skipped ? ` (${r.skipped} skipped: not opted in or opted out)` : ""}. Replies land in your inbox with Envoy's draft answer.` });
+      setTimeout(onClose, 2500);
+    } catch (e) {
+      setMsg({ kind: "error", text: e instanceof Error ? e.message : "Couldn't send. Try again." });
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  }
+
+  const saveDraft = (
+    <Pressable
+      style={[ui.ghost, { flex: 1 }]}
+      onPress={async () => {
+        try {
+          if (await save()) onClose();
+        } catch (e) {
+          setMsg({ kind: "error", text: e instanceof Error ? e.message : "Couldn't save." });
+        }
+      }}
+      accessibilityRole="button"
+    >
+      <Text style={ui.ghostText}>SAVE DRAFT</Text>
+    </Pressable>
+  );
+
+  return (
+    <View style={[ui.card, { gap: 10 }]}>
+      <View style={ui.between}>
+        <Text style={ui.label}>{start ? "DEAL TEXT TO YOUR BUYERS" : "NEW DEAL TEXT"}</Text>
+        <Pressable onPress={onClose} accessibilityRole="button">
+          <Text style={[ui.note, { color: C.gold, fontWeight: "700" }]}>Close</Text>
+        </Pressable>
+      </View>
+      {deals.length > 0 && !start && (
+        <View style={{ gap: 6 }}>
+          <Text style={ui.note}>Write it from a deal (Matchmaker fills in the numbers, your price and the deal link):</Text>
+          <View style={[ui.row, { flexWrap: "wrap" }]}>
+            {deals.slice(0, 8).map((d) => (
+              <Pressable key={d.id} style={[ui.chip, dealId === d.id && ui.chipOn]} onPress={() => writeFromDeal(d)} accessibilityRole="button">
+                <Text style={ui.chipText}>{d.address}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+      <TextInput style={ui.input} placeholder="Name (only you see it)" placeholderTextColor={C.muted} value={name} onChangeText={setName} />
+      <TextInput style={[ui.input, { minHeight: 140, textAlignVertical: "top" }]} multiline placeholder="The text your buyers get" placeholderTextColor={C.muted} value={body} onChangeText={setBody} />
+      <Text style={ui.note}>"Reply STOP to opt out." is added to the end automatically. Check the price before it goes out.</Text>
+
+      <Text style={ui.label}>WHO GETS IT</Text>
+      {buyers === null && <ActivityIndicator color={C.gold} />}
+      {buyers && eligible.length === 0 && (
+        <Text style={ui.note}>No buyers have agreed to get texts yet. Under Buyers & contacts, open a buyer and turn on "Agreed to get texts from you".</Text>
+      )}
+      {eligible.map((b) => {
+        const on = picked.has(b.id);
+        return (
+          <Pressable
+            key={b.id}
+            onPress={() => {
+              const n = new Set(picked);
+              if (on) n.delete(b.id);
+              else n.add(b.id);
+              setPicked(n);
+            }}
+            style={[ui.between, { paddingVertical: 6 }]}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={ui.body}>{b.name}</Text>
+              <Text style={ui.note}>
+                {nicePhone(b.phone)}
+                {deal && !fits(b) ? " · outside their ZIPs or price" : ""}
+              </Text>
+            </View>
+            <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: on ? C.gold : C.silver, backgroundColor: on ? C.gold : "transparent" }} />
+          </Pressable>
+        );
+      })}
+      {buyers && buyers.length > eligible.length && (
+        <Text style={ui.note}>{buyers.length - eligible.length} other buyers aren't shown: no phone, not opted in, or asked not to be contacted.</Text>
+      )}
+
+      {msg && <Text style={msg.kind === "ok" ? [ui.note, { color: C.green }] : ui.error}>{msg.text}</Text>}
+      {viaPhone && run ? (
+        <View style={[ui.card, { borderColor: C.gold, gap: 8 }]}>
+          <Text style={ui.body}>
+            Tap each buyer to text them from your phone. {texted.size} of {picked.size} done.
+          </Text>
+          {eligible
+            .filter((b) => picked.has(b.id))
+            .map((b) => {
+              const isDone = texted.has(b.id);
+              return (
+                <View key={b.id} style={[ui.between, { paddingVertical: 4 }]}>
+                  <Text style={[ui.body, { flex: 1 }]}>
+                    {b.name} · {nicePhone(b.phone)}
+                  </Text>
+                  <Pressable style={[isDone ? ui.ghost : ui.button, { paddingHorizontal: 14 }]} onPress={() => textOne(b)} accessibilityRole="button">
+                    <Text style={isDone ? ui.ghostText : ui.buttonText}>{isDone ? "TEXTED" : "TEXT"}</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          <Pressable style={ui.ghost} onPress={finishPhoneRun} accessibilityRole="button">
+            <Text style={ui.ghostText}>{texted.size ? "DONE" : "CLOSE"}</Text>
+          </Pressable>
+        </View>
+      ) : viaPhone ? (
+        <View style={ui.row}>
+          <Pressable style={[ui.button, { flex: 2 }, (picked.size === 0 || !body.trim()) && { opacity: 0.6 }]} disabled={picked.size === 0 || !body.trim()} onPress={startPhoneRun} accessibilityRole="button">
+            <Text style={ui.buttonText}>TEXT THEM ONE BY ONE ({picked.size})</Text>
+          </Pressable>
+          {saveDraft}
+        </View>
+      ) : confirm ? (
+        <View style={[ui.card, { borderColor: C.gold, gap: 8 }]}>
+          <Text style={ui.body}>
+            Send this text to {picked.size} {picked.size === 1 ? "buyer" : "buyers"} from your texting number?
+          </Text>
+          <View style={ui.row}>
+            <Pressable style={[ui.button, { flex: 2 }]} onPress={approve} disabled={busy} accessibilityRole="button">
+              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>YES, SEND IT</Text>}
+            </Pressable>
+            <Pressable style={[ui.ghost, { flex: 1 }]} onPress={() => setConfirm(false)} accessibilityRole="button">
+              <Text style={ui.ghostText}>NOT YET</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <View style={ui.row}>
+          <Pressable style={[ui.button, { flex: 2 }, (picked.size === 0 || !body.trim()) && { opacity: 0.6 }]} disabled={picked.size === 0 || !body.trim()} onPress={() => setConfirm(true)} accessibilityRole="button">
+            <Text style={ui.buttonText}>REVIEW AND SEND ({picked.size})</Text>
+          </Pressable>
+          {saveDraft}
+        </View>
+      )}
+      {start && (
+        <Pressable
+          onPress={async () => {
+            await deleteCampaign(start.id).catch(() => null);
+            onClose();
+          }}
+          accessibilityRole="button"
+        >
+          <Text style={[ui.note, { color: C.red }]}>Delete this draft</Text>
+        </Pressable>
       )}
     </View>
   );

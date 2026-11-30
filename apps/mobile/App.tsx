@@ -221,7 +221,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   else if (route.tab === "search") screen = <Search key={route.address ?? "search"} initialAddress={route.address} />;
   else if (route.tab === "deals") screen = <Deals />;
   else if (route.tab === "buyers") screen = <Network />;
-  else if (route.tab === "messages") screen = <Messages />;
+  else if (route.tab === "messages") screen = <Messages key={route.blastId ?? "messages"} blastId={route.blastId} />;
   else if (route.tab === "buybox") screen = <BuyBox />;
   else if (route.tab === "billing") screen = <Billing />;
   else screen = <Me />;
@@ -257,7 +257,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
         style={side ? { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: on ? C.tint : "transparent", borderLeftWidth: 3, borderLeftColor: on ? C.gold : "transparent" } : { flex: 1, alignItems: "center", paddingVertical: 8, gap: 3 }}
       >
         <Feather name={t.icon} size={side ? 18 : 20} color={on ? C.gold : C.muted} />
-        <Text style={{ color: on ? C.gold : C.muted, fontSize: side ? 14 : 10, fontWeight: "700", letterSpacing: 1 }}>{side ? t.label : t.label.toUpperCase()}</Text>
+        <Text style={{ color: on ? C.gold : C.muted, fontSize: side ? 14 : 10, fontWeight: "700", letterSpacing: 1 }}>{(() => { const l = t.key === "buyers" && profile.mode === "wholesaler" ? "Buyers" : t.label; return side ? l : l.toUpperCase(); })()}</Text>
       </Pressable>
     );
   };

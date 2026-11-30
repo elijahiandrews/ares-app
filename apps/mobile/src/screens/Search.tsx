@@ -219,10 +219,10 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
 
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
-                <Text style={ui.label}>3 · {modeOf(nav.profile) === "homebuyer" ? "WHAT NEIGHBORS PAID" : "WHO BOUGHT CLOSEST"}</Text>
+                <Text style={ui.label}>3 · {modeOf(nav.profile) === "homebuyer" ? "WHAT NEIGHBORS PAID" : modeOf(nav.profile) === "wholesaler" ? "WHO BUYS IT" : "WHO BOUGHT CLOSEST"}</Text>
                 <Text style={ui.agent}>MATCHMAKER</Text>
               </View>
-              <Buyers deal={{ answer: result } as unknown as DealRow} mode={modeOf(nav.profile)} />
+              <Buyers deal={{ answer: result, zip: result.subject.zip, max_offer: result.offer.maxOffer } as unknown as DealRow} mode={modeOf(nav.profile)} />
             </View>
           </View>
 

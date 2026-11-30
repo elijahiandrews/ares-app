@@ -5,7 +5,7 @@ import { useNav } from "../nav";
 import { supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
 
-type Mode = "investor" | "homebuyer";
+type Mode = "investor" | "wholesaler" | "homebuyer";
 /** The `lookup` function's box_preview answer: the server scores every valued lead (Scale Plan fix C). */
 type Preview = { total: number; fit: number; typical: number | null; misses: [string, number][]; waiting: number };
 
@@ -21,7 +21,8 @@ const int = (s: string) => (digits(s) ? Number(digits(s)) : null);
 const show = (n: number | null | undefined) => (n == null ? "" : String(n));
 
 /**
- * BUY BOX: what the agents look for. Investor mode works out MAO from your % and profit target;
+ * BUY BOX: what the agents look for. Investor mode works out MAO from your % and profit target; wholesaler mode
+ * the same with your assignment fee;
  * homebuyer mode keeps offers at or under fair value and inside your budget. Saving re-checks every lead.
  */
 export default function BuyBox() {
@@ -107,6 +108,8 @@ export default function BuyBox() {
     setMsg(null);
     const patch = {
       mode: profile.mode,
+      // wholesalers always use the wholesale strategy; switching back to investor goes to fix and flip
+      ...(profile.mode === "wholesaler" ? { strategy: "wholesale" } : p.strategy === "wholesale" ? { strategy: "flip" } : {}),
       buyer_percent_of_arv: profile.buyer_percent_of_arv,
       min_fee: profile.min_fee,
       price_min: profile.price_min,
@@ -219,17 +222,22 @@ export default function BuyBox() {
         <View style={{ flex: 1.5, gap: 14, alignSelf: "stretch" }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
             {chip("investor", "Investor", "Flip or rent. Max offer = fixed-up value × your % − repairs − your profit.")}
+            {chip("wholesaler", "Wholesaler", "Assign it to a cash buyer. Max offer = fixed-up value × your buyers' % − repairs − your fee.")}
             {chip("homebuyer", "First-time homebuyer", "Buying a home to live in. Offers stay at or under fair value and inside your budget.")}
           </View>
 
-          {f.mode === "investor" ? (
+          {f.mode !== "homebuyer" ? (
             <View style={[ui.card, { gap: 10 }]}>
               <Text style={ui.label}>YOUR NUMBERS</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-                {field("Max offer % of fixed-up value", "pct", "70")}
-                {field("Your profit per deal", "profit", "10000", "$")}
+                {field(f.mode === "wholesaler" ? "Buyers' % of fixed-up value" : "Max offer % of fixed-up value", "pct", "70")}
+                {field(f.mode === "wholesaler" ? "Your assignment fee per deal" : "Your profit per deal", "profit", "10000", "$")}
               </View>
-              <Text style={ui.note}>The 70% rule is common. Lower it, or raise your profit, to be pickier.</Text>
+              <Text style={ui.note}>
+                {f.mode === "wholesaler"
+                  ? "The 70% rule is common with cash buyers. Your max offer leaves your fee on top of what they pay."
+                  : "The 70% rule is common. Lower it, or raise your profit, to be pickier."}
+              </Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                 {field("Lowest price you'll pay", "priceMin", "No minimum", "$")}
                 {field("Highest price you'll pay", "priceMax", "No limit", "$")}

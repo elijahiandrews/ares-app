@@ -4,7 +4,7 @@ import { supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
 
 type Strategy = "flip" | "rental";
-type Mode = "investor" | "homebuyer";
+type Mode = "investor" | "wholesaler" | "homebuyer";
 
 interface Answers {
   fullName: string;
@@ -26,9 +26,13 @@ interface Answers {
 }
 
 type Step = "name" | "phone" | "markets" | "mode" | "strategy" | "buybox" | "budget" | "repairs" | "state";
-/** Investors pick a strategy and set MAO % + profit; first-time homebuyers set a budget. */
+/** Investors pick a strategy and set MAO % + profit; wholesalers set MAO % + assignment fee; first-time homebuyers set a budget. */
 const stepsFor = (mode: Mode | null): Step[] =>
-  mode === "homebuyer" ? ["name", "phone", "markets", "mode", "budget", "repairs", "state"] : ["name", "phone", "markets", "mode", "strategy", "buybox", "repairs", "state"];
+  mode === "homebuyer"
+    ? ["name", "phone", "markets", "mode", "budget", "repairs", "state"]
+    : mode === "wholesaler"
+      ? ["name", "phone", "markets", "mode", "buybox", "repairs", "state"]
+      : ["name", "phone", "markets", "mode", "strategy", "buybox", "repairs", "state"];
 
 const digits = (s: string) => s.replace(/[^\d]/g, "");
 const toInt = (s: string) => (digits(s) ? parseInt(digits(s), 10) : null);
@@ -109,7 +113,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
         call_listening: a.callListening,
         markets: a.markets.split(/[,\s]+/).filter((z) => /^\d{5}$/.test(z)),
         mode: a.mode ?? "investor",
-        strategy: homebuyer ? null : a.strategy,
+        strategy: homebuyer ? null : a.mode === "wholesaler" ? "wholesale" : a.strategy,
         price_min: homebuyer ? null : toInt(a.priceMin),
         price_max: homebuyer ? null : toInt(a.priceMax),
         max_budget: homebuyer ? toInt(a.budget) : null,
@@ -187,6 +191,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
         <>
           <Text style={ui.h1}>What are you buying for?</Text>
           {pick(a.mode === "investor", () => set({ mode: "investor" }), "investor", "I'm an investor", "Flip it or rent it out. Your agents find motivated owners and work out your max offer.")}
+          {pick(a.mode === "wholesaler", () => set({ mode: "wholesaler" }), "wholesaler", "I'm a wholesaler", "Get it under contract and assign it to a cash buyer. Your agents find the sellers, set your max offer and line up buyers.")}
           {pick(a.mode === "homebuyer", () => set({ mode: "homebuyer" }), "homebuyer", "I'm a first-time homebuyer", "A home to live in. Your agents show what each home is really worth before you offer.")}
           <Text style={ui.note}>You can switch later on the Buy box screen.</Text>
         </>
@@ -223,9 +228,9 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
             <TextInput style={[ui.input, { flex: 1 }]} value={a.priceMin} onChangeText={(v) => set({ priceMin: v })} placeholder="Lowest price" placeholderTextColor={C.muted} keyboardType="number-pad" accessibilityLabel="Lowest price" />
             <TextInput style={[ui.input, { flex: 1 }]} value={a.priceMax} onChangeText={(v) => set({ priceMax: v })} placeholder="Highest price" placeholderTextColor={C.muted} keyboardType="number-pad" accessibilityLabel="Highest price" />
           </View>
-          <Text style={ui.label}>THE PROFIT YOU WANT PER DEAL ($)</Text>
-          <TextInput style={ui.input} value={a.minFee} onChangeText={(v) => set({ minFee: v })} keyboardType="number-pad" accessibilityLabel="Profit per deal" />
-          <Text style={ui.label}>YOUR MAX OFFER IS THIS % OF THE FIXED-UP VALUE (MINUS REPAIRS AND PROFIT)</Text>
+          <Text style={ui.label}>{a.mode === "wholesaler" ? "YOUR ASSIGNMENT FEE PER DEAL ($)" : "THE PROFIT YOU WANT PER DEAL ($)"}</Text>
+          <TextInput style={ui.input} value={a.minFee} onChangeText={(v) => set({ minFee: v })} keyboardType="number-pad" accessibilityLabel={a.mode === "wholesaler" ? "Assignment fee per deal" : "Profit per deal"} />
+          <Text style={ui.label}>{a.mode === "wholesaler" ? "CASH BUYERS PAY THIS % OF THE FIXED-UP VALUE (YOUR MAX OFFER SUBTRACTS REPAIRS AND YOUR FEE)" : "YOUR MAX OFFER IS THIS % OF THE FIXED-UP VALUE (MINUS REPAIRS AND PROFIT)"}</Text>
           <TextInput style={ui.input} value={a.buyerPct} onChangeText={(v) => set({ buyerPct: v })} keyboardType="number-pad" accessibilityLabel="Max offer percent of fixed-up value" />
           <Text style={ui.note}>70% is the common rule. You can fine-tune all of this later on the Buy box screen.</Text>
         </>
@@ -257,7 +262,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
       {step === "state" && (
         <>
           <Text style={ui.h1}>Which state are you buying in?</Text>
-          <Text style={ui.note}>Closer's closing checklists follow your state's rules.</Text>
+          <Text style={ui.note}>{a.mode === "wholesaler" ? "Closer's checklists point you to your state's wholesaling rules; your title company or attorney has the details." : "Closer's closing checklists follow your state's rules."}</Text>
           <TextInput style={ui.input} value={a.homeState} onChangeText={(v) => set({ homeState: v })} autoCapitalize="characters" maxLength={2} accessibilityLabel="State" />
         </>
       )}

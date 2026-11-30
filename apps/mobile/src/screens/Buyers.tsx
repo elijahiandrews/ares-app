@@ -1,6 +1,9 @@
-import { Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Pressable, Text, View } from "react-native";
 import { C, ui } from "../theme";
-import { money, type DealRow, type Mode } from "../data";
+import { buyerFits, isBuyer, listNetwork, money, type DealRow, type Mode, type NetworkContact } from "../data";
+import { nicePhone } from "../format";
+import { useNav } from "../nav";
 import { niceDate } from "../format";
 
 const ago = (n: number | null | undefined) => (n == null ? "" : n < 0.1 ? " · under 0.1 mi away" : ` · ${n.toFixed(1)} mi away`);
@@ -8,7 +11,8 @@ const ago = (n: number | null | undefined) => (n == null ? "" : n < 0.1 ? " · u
 /**
  * MATCHMAKER, market evidence only (Agent Re-point Spec): who bought closest and what they paid, from dated
  * county deed records. Investor mode names the buyers (public deed data); homebuyer mode shows the sales without
- * names. Nothing here contacts anyone: there are no buyer blasts.
+ * names. Wholesaler mode adds the user's own buyers whose ZIPs and price fit; texting them happens only from the
+ * deal's TEXT MY BUYERS step, which the user approves. Nothing here contacts anyone.
  */
 export default function Buyers({ deal, mode }: { deal: DealRow; mode: Mode }) {
   const a = deal.answer;
@@ -51,6 +55,7 @@ export default function Buyers({ deal, mode }: { deal: DealRow; mode: Mode }) {
   const buyers = (a.buyers ?? []).filter((b) => b.closestPurchase);
   return (
     <View>
+      {mode === "wholesaler" && <YourBuyers deal={deal} />}
       {a.valuation.asIsMedian != null && (
         <Text style={ui.body}>
           Investors paid about {money(a.valuation.asIsMedian)} as-is here (middle price, {asIs.length} sales). Fixed-up houses resold for {money(a.valuation.lowArv)}–{money(a.valuation.highArv)}.
@@ -75,7 +80,48 @@ export default function Buyers({ deal, mode }: { deal: DealRow; mode: Mode }) {
           </View>
         );
       })}
-      {footer}
+      {mode === "wholesaler" ? (
+        <Text style={[ui.note, { marginTop: 10, fontSize: 12 }]}>
+          Investors who bought nearby, from county deed records (last 12 months). Know one? Add them to your buyer list.
+        </Text>
+      ) : (
+        footer
+      )}
+    </View>
+  );
+}
+
+/** Wholesaler mode: the user's own buyers whose ZIPs and price fit this deal. */
+function YourBuyers({ deal }: { deal: DealRow }) {
+  const nav = useNav();
+  const [list, setList] = useState<NetworkContact[] | null>(null);
+  useEffect(() => {
+    listNetwork().then((l) => setList(l.filter(isBuyer))).catch(() => setList([]));
+  }, [nav.version]);
+  const fee = nav.profile.min_fee || 0;
+  const price = deal.assignment_price ?? (deal.contract_price != null ? deal.contract_price + fee : deal.max_offer != null ? deal.max_offer + fee : null);
+  if (list === null) return null;
+  const fit = list.filter((b) => !b.do_not_contact && buyerFits(b, { zip: deal.zip, price }));
+  const textable = fit.filter((b) => b.opted_in && b.phone).length;
+  return (
+    <View style={{ marginBottom: 10, gap: 4 }}>
+      <Text style={ui.label}>YOUR BUYERS WHO FIT{price ? ` AT ${money(price)}` : ""}</Text>
+      {fit.length === 0 ? (
+        <Pressable onPress={() => nav.go({ tab: "buyers" })} accessibilityRole="button">
+          <Text style={ui.note}>
+            {list.length ? "None of your buyers buy in this ZIP at this price." : "No buyer list yet."} <Text style={{ color: C.gold, fontWeight: "700" }}>Add buyers</Text>
+          </Text>
+        </Pressable>
+      ) : (
+        fit.slice(0, 8).map((b) => (
+          <View key={b.id} style={ui.between}>
+            <Text style={{ color: C.ink, fontWeight: "700", flex: 1 }}>{b.name}</Text>
+            <Text style={[ui.note, { color: b.opted_in ? C.green : C.muted }]}>{b.opted_in && b.phone ? nicePhone(b.phone) : "no text OK yet"}</Text>
+          </View>
+        ))
+      )}
+      {fit.length > 0 && <Text style={ui.note}>{textable} can get your deal text. Send it from the deal's next step: you check it before it goes.</Text>}
+      <Text style={[ui.label, { marginTop: 8 }]}>WHO BOUGHT CLOSEST</Text>
     </View>
   );
 }

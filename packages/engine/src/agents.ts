@@ -1,7 +1,7 @@
 // What the background agents decide, as pure functions (the `agents` Edge Function does the I/O).
 // Agents find, price, match, draft and remind. Nothing here sends, signs or spends.
 import { estimateRehab, maxOffer } from "./offer";
-import type { BuyBox, DealAnswer } from "./types";
+import type { BuyBox, DealAnswer, Mode } from "./types";
 
 const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
 const k = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}k` : money(n));
@@ -19,7 +19,7 @@ export interface LeadNumbers {
 /** Does a house fit the user's buy box? */
 export function fitsBuyBox(n: LeadNumbers, box: BuyBox): { fits: boolean; why: string } {
   const max = n.maxOffer;
-  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : "Repairs and your profit eat the whole margin" };
+  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : box.mode === "wholesaler" ? "Repairs and your fee eat the whole margin" : "Repairs and your profit eat the whole margin" };
   if (n.comps < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
   if (n.sqft > 4000) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
   if (box.sqftMin != null && n.sqft < box.sqftMin) return { fits: false, why: `${n.sqft.toLocaleString("en-US")} sq ft is under your ${box.sqftMin.toLocaleString("en-US")} sq ft minimum` };
@@ -57,10 +57,11 @@ const opt = (v: number | null | undefined) => (v == null || !(Number(v) > 0) ? u
 /** One buy box from a profile: the agents, the search and the Buy box screen all use this. */
 export function boxFromProfile(p: BuyBoxProfile, level: "light" | "medium" | "heavy" = "medium"): BuyBox {
   const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
-  const strategy = p.strategy === "wholesale" || p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
+  const mode: Mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
+  const strategy = mode === "wholesaler" ? "wholesale" : p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
   return {
     strategy,
-    mode: p.mode === "homebuyer" ? "homebuyer" : "investor",
+    mode,
     buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
     minFee: p.min_fee ?? 10000,
     priceMin: opt(p.price_min),
@@ -139,6 +140,8 @@ export interface DealFacts {
   assignedBuyer: string | null;
   partyRoles: string[];
   hasCampaign: boolean;
+  /** The account's mode. Wholesalers get the buyer and assignment reminders; leave it out for investor behavior. */
+  mode?: Mode;
 }
 
 /** A reminder an agent puts in "Due today". `key` keeps it from ever being added twice. */
@@ -158,14 +161,35 @@ export function dealTasks(d: DealFacts, now = new Date()): AgentTask[] {
   const a = d.address;
   if (d.stage === "offer_sent" && age >= 3)
     t.push({ key: `seller-followup:${d.id}`, agent: "envoy", body: `Follow up with the seller on ${a}: your offer went out ${age} days ago`, dueInDays: 0 });
-  // Buyer-as-user flow (Agent Re-point Spec): no marketing to buyers, no assignment. "marketing" and "assigned" are old wholesaling stages.
+  if (d.mode === "wholesaler") return [...t, ...wholesaleTasks(d, age), ...overMax(d)];
+  // Investor and homebuyer (Agent Re-point Spec): no marketing to buyers, no assignment. "marketing" and "assigned" are wholesaler stages; here they read as accepted.
   const accepted = d.stage === "under_contract" || d.stage === "marketing" || d.stage === "assigned";
   if ((accepted || d.stage === "at_title") && !d.partyRoles.includes("title") && !d.partyRoles.includes("attorney"))
     t.push({ key: `title:${d.id}`, agent: "closer", body: `Add your title company or attorney for ${a} so they can prepare the purchase agreement`, dueInDays: 0 });
   if ((accepted && age >= 30) || (d.stage === "at_title" && age >= 21))
     t.push({ key: `closing:${d.id}`, agent: "closer", body: `${a} has been ${d.stage === "at_title" ? "at title" : "under contract"} ${age} days: confirm the closing date`, dueInDays: 0 });
-  if (d.offerPrice != null && d.maxOffer != null && d.maxOffer > 0 && d.offerPrice > d.maxOffer)
-    t.push({ key: `over-max:${d.id}`, agent: "auditor", body: `Your offer on ${a} (${money(d.offerPrice)}) is above the max offer (${money(d.maxOffer)})`, dueInDays: 0 });
+  return [...t, ...overMax(d)];
+}
+
+function overMax(d: DealFacts): AgentTask[] {
+  return d.offerPrice != null && d.maxOffer != null && d.maxOffer > 0 && d.offerPrice > d.maxOffer
+    ? [{ key: `over-max:${d.id}`, agent: "auditor", body: `Your offer on ${d.address} (${money(d.offerPrice)}) is above the max offer (${money(d.maxOffer)})`, dueInDays: 0 }]
+    : [];
+}
+
+/** Wholesaler deals: get it to buyers, find one, assign through title. Nothing here texts anyone; it reminds the user. */
+function wholesaleTasks(d: DealFacts, age: number): AgentTask[] {
+  const t: AgentTask[] = [];
+  const a = d.address;
+  const signed = d.stage === "under_contract" || d.stage === "marketing" || d.stage === "assigned";
+  if (signed && !d.partyRoles.includes("title") && !d.partyRoles.includes("attorney"))
+    t.push({ key: `title:${d.id}`, agent: "closer", body: `Add your title company or attorney for ${a} so they can handle the purchase agreement and the assignment`, dueInDays: 0 });
+  if (d.stage === "under_contract" && !d.hasCampaign && age >= 1)
+    t.push({ key: `market:${d.id}`, agent: "matchmaker", body: `Get ${a} in front of your buyers: open the deal and tap TEXT MY BUYERS (you approve every text)`, dueInDays: 0 });
+  if ((d.stage === "under_contract" || d.stage === "marketing") && !d.assignedBuyer && age >= 7)
+    t.push({ key: `no-buyer:${d.id}`, agent: "matchmaker", body: `No buyer yet on ${a} after ${age} days: call the investors who bought closest, or check your price`, dueInDays: 0 });
+  if (d.stage === "assigned" && age >= 21)
+    t.push({ key: `closing:${d.id}`, agent: "closer", body: `${a} was assigned ${age} days ago: confirm the closing date with title`, dueInDays: 0 });
   return t;
 }
 
@@ -217,7 +241,7 @@ export interface ChecklistItem {
  * both modes). General steps only: no legal, tax or lending advice, and every state-specific question goes to
  * the user's title company or attorney.
  */
-export function closingChecklist(mode: "investor" | "homebuyer", state: string | null | undefined): ChecklistItem[] {
+export function closingChecklist(mode: Mode, state: string | null | undefined): ChecklistItem[] {
   const st = (state ?? "").trim().toUpperCase();
   const where = /^[A-Z]{2}$/.test(st) ? st : "your state";
   const common: ChecklistItem[] = [
@@ -231,6 +255,17 @@ export function closingChecklist(mode: "investor" | "homebuyer", state: string |
     { key: "walk", body: "Do a final walkthrough the day before closing", dueInDays: 21 },
   ];
   const byDay = (l: ChecklistItem[]) => l.map((x, n) => ({ x, n })).sort((p, q) => p.x.dueInDays - q.x.dueInDays || p.n - q.n).map((p) => p.x);
+  if (mode === "wholesaler")
+    return byDay([
+      { key: "title", body: "Send the signed contract to your title company or real estate attorney and ask whether it lets you assign it or needs a double close", dueInDays: 0 },
+      common[1],
+      { key: "state", body: `Ask your title company or attorney what ${where} requires to wholesale (license, disclosures to the seller and the buyer)`, dueInDays: 1 },
+      { key: "market", body: "Text the deal to your opted-in buyers from the deal screen (TEXT MY BUYERS); you approve every text", dueInDays: 1 },
+      { key: "show", body: "Set walkthroughs for interested buyers inside your inspection period", dueInDays: 3 },
+      { key: "buyer", body: "Pick your buyer, collect their deposit and have title prepare the assignment", dueInDays: 7 },
+      common[3],
+      { key: "date", body: "Confirm the closing date with title, the seller and your buyer, and your assignment fee on the settlement statement", dueInDays: 14 },
+    ]);
   if (mode === "homebuyer")
     return byDay([
       ...common.slice(0, 2),
@@ -248,11 +283,20 @@ export function closingChecklist(mode: "investor" | "homebuyer", state: string |
 /**
  * What a deal is worth to the user at the price they're paying.
  * Investor: projected profit = fixed-up value − price − repairs. Homebuyer: how far under fair value (fixed-up value − repairs) the price is.
+ * Wholesaler: the assignment fee = the buyer's price − the contract price. Before a buyer is found, the buyer's price is
+ * what a cash buyer pays (fixed-up value x MAO % − repairs), so the fee shown is projected.
  */
 export function dealUpside(
-  d: { arvLow: number | null; rehab: number | null; price: number | null },
-  mode: "investor" | "homebuyer",
+  d: { arvLow: number | null; rehab: number | null; price: number | null; buyerPrice?: number | null; pct?: number | null },
+  mode: Mode,
 ): { label: string; amount: number } | null {
+  if (mode === "wholesaler") {
+    if (d.price == null) return null;
+    if (d.buyerPrice != null) return { label: "Assignment fee", amount: d.buyerPrice - d.price };
+    if (d.arvLow == null) return null;
+    const buyer = Math.floor((d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0)) / 100) * 100;
+    return { label: "Projected fee", amount: buyer - d.price };
+  }
   if (d.arvLow == null || d.price == null) return null;
   const room = d.arvLow - (d.rehab ?? 0) - d.price;
   return mode === "homebuyer" ? { label: room >= 0 ? "Under fair value by" : "Over fair value by", amount: Math.abs(room) } : { label: "Projected profit", amount: room };
@@ -301,6 +345,7 @@ export function missReason(why: string): string {
   if (/sq ft is under/.test(why)) return "Smaller than your minimum size";
   if (/sq ft is over/.test(why)) return "Bigger than your maximum size";
   if (/^Built in/.test(why)) return "Older than your oldest year";
+  if (/your fee eat the whole/.test(why)) return "Repairs leave no room for your fee";
   if (/eat the whole/.test(why)) return "Repairs leave no room for your profit";
   if (/Too few/.test(why)) return "Too few sales nearby to value";
   return "Other";

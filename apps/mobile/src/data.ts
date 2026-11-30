@@ -3,6 +3,7 @@ import type { LiveAnswer } from "./api";
 import { supabase } from "./supabase";
 import { closingChecklist, dealUpside } from "@ares/engine";
 
+/** Investor and first-time homebuyer: the user is the buyer. */
 export const STAGES = [
   { key: "lead", label: "Lead", next: "Analyze it" },
   { key: "analyzing", label: "Analyzing", next: "Make the seller an offer" },
@@ -11,14 +12,27 @@ export const STAGES = [
   { key: "at_title", label: "At title", next: "Close" },
   { key: "closed", label: "Closed", next: "" },
 ] as const;
-/** "marketing" and "assigned" are wholesaling stages from before the re-point; old deals in them read as Offer accepted. */
+/** Wholesaler: under contract with the seller, then market it to buyers, assign it, close. */
+export const WHOLESALE_STAGES = [
+  { key: "lead", label: "Lead", next: "Analyze it" },
+  { key: "analyzing", label: "Analyzing", next: "Make the seller an offer" },
+  { key: "offer_sent", label: "Offer sent", next: "Get it under contract" },
+  { key: "under_contract", label: "Under contract", next: "Text your buyers" },
+  { key: "marketing", label: "Marketing", next: "Find your buyer" },
+  { key: "assigned", label: "Assigned", next: "Close at title" },
+  { key: "closed", label: "Closed", next: "" },
+] as const;
+export type StageDef = { key: string; label: string; next: string };
 export type Stage = (typeof STAGES)[number]["key"] | "marketing" | "assigned" | "dead";
-const LEGACY: Record<string, string> = { marketing: "under_contract", assigned: "under_contract" };
-export const stageKey = (s: string) => LEGACY[s] ?? s;
-export const stageLabel = (s: string) => STAGES.find((x) => x.key === stageKey(s))?.label ?? (s === "dead" ? "Dead" : s);
-export const nextStage = (s: string) => {
-  const i = STAGES.findIndex((x) => x.key === stageKey(s));
-  return i >= 0 && i < STAGES.length - 1 ? STAGES[i + 1] : null;
+export const stagesFor = (mode: Mode = "investor"): readonly StageDef[] => (mode === "wholesaler" ? WHOLESALE_STAGES : STAGES);
+/** Outside wholesaler mode, "marketing" and "assigned" read as Offer accepted; in it, "at_title" reads as Assigned. */
+export const stageKey = (s: string, mode: Mode = "investor") =>
+  mode === "wholesaler" ? (s === "at_title" ? "assigned" : s) : s === "marketing" || s === "assigned" ? "under_contract" : s;
+export const stageLabel = (s: string, mode: Mode = "investor") => stagesFor(mode).find((x) => x.key === stageKey(s, mode))?.label ?? (s === "dead" ? "Dead" : s);
+export const nextStage = (s: string, mode: Mode = "investor") => {
+  const list = stagesFor(mode);
+  const i = list.findIndex((x) => x.key === stageKey(s, mode));
+  return i >= 0 && i < list.length - 1 ? list[i + 1] : null;
 };
 
 export interface DealRow {
@@ -118,13 +132,24 @@ export interface NetworkContact {
   last_contacted_at: string | null;
 }
 
-/** Fee if the deal closes: what the buyer pays minus what the seller gets. */
-export type Mode = "investor" | "homebuyer";
-export const modeOf = (p: { mode?: string | null } | null | undefined): Mode => (p?.mode === "homebuyer" ? "homebuyer" : "investor");
+export type Mode = "investor" | "homebuyer" | "wholesaler";
+export const modeOf = (p: { mode?: string | null } | null | undefined): Mode => (p?.mode === "homebuyer" || p?.mode === "wholesaler" ? p.mode : "investor");
+/** What the upside is called in lists for each mode. */
+export const upsideLabel = (mode: Mode) => (mode === "homebuyer" ? "Vs. fair value" : mode === "wholesaler" ? "Fee" : "Profit");
 
-/** What the deal is worth to you at the price you're paying (accepted, else offered, else your max offer). */
-export const upside = (d: Pick<DealRow, "arv_low" | "rehab" | "contract_price" | "offer_price" | "max_offer">, mode: Mode) =>
-  dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.contract_price ?? d.offer_price ?? d.max_offer }, mode);
+/**
+ * What the deal is worth to you at the price you're paying (accepted, else offered, else your max offer).
+ * Wholesaler: your assignment fee (the buyer's price once you have a buyer, else projected from your MAO %).
+ */
+export const upside = (d: Pick<DealRow, "arv_low" | "rehab" | "contract_price" | "offer_price" | "max_offer"> & { assignment_price?: number | null }, mode: Mode, pct?: number | null) =>
+  dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.contract_price ?? d.offer_price ?? d.max_offer, buyerPrice: d.assignment_price ?? null, pct: pct ?? null }, mode);
+
+/** Short upside line for lists and cards: "profit $12,000", "fee $9,500", "under fair value $8,000". */
+export const upsideShort = (d: Parameters<typeof upside>[0], mode: Mode, pct?: number | null) => {
+  const u = upside(d, mode, pct);
+  if (!u) return "";
+  return mode === "homebuyer" ? `${u.label.replace(" by", "").toLowerCase()} ${money(u.amount)}` : `${mode === "wholesaler" ? "fee" : "profit"} ${money(u.amount)}`;
+};
 
 /** Closer's closing checklist, added as follow-ups when an offer is accepted. Each step is added once per deal. */
 export async function addClosingChecklist(dealId: string, mode: Mode, state: string | null) {
@@ -350,6 +375,12 @@ export async function runScout(): Promise<{ found: number; error?: string; count
   }
   return data ?? { found: 0 };
 }
+
+/** Wholesaler mode: a contact on the buyer list (gets deal texts once they agreed to texts). */
+export const isBuyer = (c: Pick<NetworkContact, "strategy">) => c.strategy === "buyer";
+/** Does this buyer's box fit the deal? Blank ZIPs or max price means any. */
+export const buyerFits = (c: Pick<NetworkContact, "zips" | "max_price">, d: { zip: string | null; price: number | null }) =>
+  (c.zips.length === 0 || !d.zip || c.zips.includes(d.zip)) && (c.max_price == null || d.price == null || d.price <= c.max_price);
 
 export async function listNetwork(): Promise<NetworkContact[]> {
   const { data } = await supabase.from("buyer_contacts").select("*").order("name");

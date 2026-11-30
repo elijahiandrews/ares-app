@@ -25,6 +25,7 @@ export function rehabMath(subject: Subject, perSqft = 40, level?: string): strin
 /**
  * Most the user should pay.
  * Investor: what the house is worth fixed up x the user's % (MAO %), minus repairs, minus the user's profit target.
+ * Wholesaler: the same, minus the assignment fee instead (what a cash buyer pays, less the wholesaler's fee).
  * Homebuyer: the fair as-is value (fixed-up value minus repairs), never above the user's budget.
  */
 export function maxOffer(lowArv: number, rehab: number, box: BuyBox): Offer {
@@ -53,7 +54,7 @@ export function maxOffer(lowArv: number, rehab: number, box: BuyBox): Offer {
     math:
       `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)}` +
       ` - rehab ${$(rehab)}` +
-      (fee ? ` - your profit ${$(fee)}` : "") +
+      (fee ? (box.mode === "wholesaler" ? ` - your assignment fee ${$(fee)}` : ` - your profit ${$(fee)}`) : "") +
       ` = ${$(max)}`,
   };
 }

@@ -35,7 +35,7 @@ export default function Command() {
   const contracted = active.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage));
   const month = new Date().getMonth();
   const mode = modeOf(nav.profile);
-  const gain = (d: DealRow) => Math.max(0, upside(d, mode)?.amount ?? 0);
+  const gain = (d: DealRow) => Math.max(0, upside(d, mode, nav.profile.buyer_percent_of_arv)?.amount ?? 0);
   const closedGain = (deals ?? []).filter((d) => d.stage === "closed" && d.closed_at && new Date(d.closed_at).getMonth() === month).reduce((a, d) => a + gain(d), 0);
   const heroH = Math.round(Math.min(boxW * 0.5625, height * 0.72));
 

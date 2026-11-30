@@ -76,7 +76,7 @@ function maxOffer(lowArv, rehab, box) {
     buyerMaxPrice,
     rehab,
     fee,
-    math: `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? ` - your profit ${$(fee)}` : "") + ` = ${$(max)}`
+    math: `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? box.mode === "wholesaler" ? ` - your assignment fee ${$(fee)}` : ` - your profit ${$(fee)}` : "") + ` = ${$(max)}`
   };
 }
 
@@ -155,7 +155,7 @@ function matchNetwork(network, subject, price) {
 var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 function fitsBuyBox(n, box) {
   const max = n.maxOffer;
-  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : "Repairs and your profit eat the whole margin" };
+  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : box.mode === "wholesaler" ? "Repairs and your fee eat the whole margin" : "Repairs and your profit eat the whole margin" };
   if (n.comps < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
   if (n.sqft > 4e3) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
   if (box.sqftMin != null && n.sqft < box.sqftMin) return { fits: false, why: `${n.sqft.toLocaleString("en-US")} sq ft is under your ${box.sqftMin.toLocaleString("en-US")} sq ft minimum` };
@@ -168,10 +168,11 @@ function fitsBuyBox(n, box) {
 var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
 function boxFromProfile(p, level = "medium") {
   const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
-  const strategy = p.strategy === "wholesale" || p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
+  const mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
+  const strategy = mode === "wholesaler" ? "wholesale" : p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
   return {
     strategy,
-    mode: p.mode === "homebuyer" ? "homebuyer" : "investor",
+    mode,
     buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
     minFee: p.min_fee ?? 1e4,
     priceMin: opt(p.price_min),
@@ -190,6 +191,7 @@ function missReason(why) {
   if (/sq ft is under/.test(why)) return "Smaller than your minimum size";
   if (/sq ft is over/.test(why)) return "Bigger than your maximum size";
   if (/^Built in/.test(why)) return "Older than your oldest year";
+  if (/your fee eat the whole/.test(why)) return "Repairs leave no room for your fee";
   if (/eat the whole/.test(why)) return "Repairs leave no room for your profit";
   if (/Too few/.test(why)) return "Too few sales nearby to value";
   return "Other";

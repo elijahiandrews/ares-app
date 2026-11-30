@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text, View, useWindowDimensions } from "react-native";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { listDeals, money, stageLabel, type DealListRow, type DealRow } from "../data";
+import { listDeals, modeOf, money, stageLabel, type DealListRow, type DealRow } from "../data";
 import { nice } from "../format";
 import { useNav } from "../nav";
 import { C } from "../theme";
@@ -188,7 +188,7 @@ export default function PipelineScan() {
             style={[panel, { position: "absolute", bottom: 20, right: 20, left: narrow ? 20 : undefined, width: narrow ? undefined : 330, gap: 4, borderColor: C.gold, borderWidth: 1, paddingVertical: 12 }]}
             accessibilityRole="button"
           >
-            <Text style={{ color: C.gold, fontSize: 10, letterSpacing: 2, fontWeight: "900" }}>{stageLabel(d.stage).toUpperCase()}</Text>
+            <Text style={{ color: C.gold, fontSize: 10, letterSpacing: 2, fontWeight: "900" }}>{stageLabel(d.stage, modeOf(nav.profile)).toUpperCase()}</Text>
             <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800" }}>{nice(d.address)}</Text>
             {d.arv_low != null && (
               <Text style={{ color: C.ink, fontSize: 13 }}>

@@ -11,6 +11,8 @@ export interface Route {
   dealId?: string;
   /** prefill (and run) a search */
   address?: string;
+  /** Messages: open this text blast (wholesaler mode) */
+  blastId?: string;
 }
 
 export interface Nav {

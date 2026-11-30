@@ -76,7 +76,7 @@ function maxOffer(lowArv, rehab, box) {
     buyerMaxPrice,
     rehab,
     fee,
-    math: `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? ` - your profit ${$(fee)}` : "") + ` = ${$(max)}`
+    math: `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? box.mode === "wholesaler" ? ` - your assignment fee ${$(fee)}` : ` - your profit ${$(fee)}` : "") + ` = ${$(max)}`
   };
 }
 
@@ -156,7 +156,7 @@ var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 var k = (n) => n >= 1e3 ? `$${Math.round(n / 1e3)}k` : money(n);
 function fitsBuyBox(n, box) {
   const max = n.maxOffer;
-  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : "Repairs and your profit eat the whole margin" };
+  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : box.mode === "wholesaler" ? "Repairs and your fee eat the whole margin" : "Repairs and your profit eat the whole margin" };
   if (n.comps < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
   if (n.sqft > 4e3) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
   if (box.sqftMin != null && n.sqft < box.sqftMin) return { fits: false, why: `${n.sqft.toLocaleString("en-US")} sq ft is under your ${box.sqftMin.toLocaleString("en-US")} sq ft minimum` };
@@ -169,10 +169,11 @@ function fitsBuyBox(n, box) {
 var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
 function boxFromProfile(p, level = "medium") {
   const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
-  const strategy = p.strategy === "wholesale" || p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
+  const mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
+  const strategy = mode === "wholesaler" ? "wholesale" : p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
   return {
     strategy,
-    mode: p.mode === "homebuyer" ? "homebuyer" : "investor",
+    mode,
     buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
     minFee: p.min_fee ?? 1e4,
     priceMin: opt(p.price_min),
@@ -215,13 +216,29 @@ function dealTasks(d, now = /* @__PURE__ */ new Date()) {
   const a = d.address;
   if (d.stage === "offer_sent" && age >= 3)
     t.push({ key: `seller-followup:${d.id}`, agent: "envoy", body: `Follow up with the seller on ${a}: your offer went out ${age} days ago`, dueInDays: 0 });
+  if (d.mode === "wholesaler") return [...t, ...wholesaleTasks(d, age), ...overMax(d)];
   const accepted = d.stage === "under_contract" || d.stage === "marketing" || d.stage === "assigned";
   if ((accepted || d.stage === "at_title") && !d.partyRoles.includes("title") && !d.partyRoles.includes("attorney"))
     t.push({ key: `title:${d.id}`, agent: "closer", body: `Add your title company or attorney for ${a} so they can prepare the purchase agreement`, dueInDays: 0 });
   if (accepted && age >= 30 || d.stage === "at_title" && age >= 21)
     t.push({ key: `closing:${d.id}`, agent: "closer", body: `${a} has been ${d.stage === "at_title" ? "at title" : "under contract"} ${age} days: confirm the closing date`, dueInDays: 0 });
-  if (d.offerPrice != null && d.maxOffer != null && d.maxOffer > 0 && d.offerPrice > d.maxOffer)
-    t.push({ key: `over-max:${d.id}`, agent: "auditor", body: `Your offer on ${a} (${money(d.offerPrice)}) is above the max offer (${money(d.maxOffer)})`, dueInDays: 0 });
+  return [...t, ...overMax(d)];
+}
+function overMax(d) {
+  return d.offerPrice != null && d.maxOffer != null && d.maxOffer > 0 && d.offerPrice > d.maxOffer ? [{ key: `over-max:${d.id}`, agent: "auditor", body: `Your offer on ${d.address} (${money(d.offerPrice)}) is above the max offer (${money(d.maxOffer)})`, dueInDays: 0 }] : [];
+}
+function wholesaleTasks(d, age) {
+  const t = [];
+  const a = d.address;
+  const signed = d.stage === "under_contract" || d.stage === "marketing" || d.stage === "assigned";
+  if (signed && !d.partyRoles.includes("title") && !d.partyRoles.includes("attorney"))
+    t.push({ key: `title:${d.id}`, agent: "closer", body: `Add your title company or attorney for ${a} so they can handle the purchase agreement and the assignment`, dueInDays: 0 });
+  if (d.stage === "under_contract" && !d.hasCampaign && age >= 1)
+    t.push({ key: `market:${d.id}`, agent: "matchmaker", body: `Get ${a} in front of your buyers: open the deal and tap TEXT MY BUYERS (you approve every text)`, dueInDays: 0 });
+  if ((d.stage === "under_contract" || d.stage === "marketing") && !d.assignedBuyer && age >= 7)
+    t.push({ key: `no-buyer:${d.id}`, agent: "matchmaker", body: `No buyer yet on ${a} after ${age} days: call the investors who bought closest, or check your price`, dueInDays: 0 });
+  if (d.stage === "assigned" && age >= 21)
+    t.push({ key: `closing:${d.id}`, agent: "closer", body: `${a} was assigned ${age} days ago: confirm the closing date with title`, dueInDays: 0 });
   return t;
 }
 function networkTasks(contacts) {
