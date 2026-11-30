@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { isNoAccess } from "../../billing";
+import { useVisiblePoll } from "../../freshness";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
@@ -30,13 +31,9 @@ export default function AgentStatus() {
 
   useEffect(() => {
     load();
-    const poll = setInterval(load, 30000);
-    const clock = setInterval(() => tick((n) => n + 1), 15000); // keep "in N min" fresh
-    return () => {
-      clearInterval(poll);
-      clearInterval(clock);
-    };
   }, [load, nav.version]);
+  useVisiblePoll(load, 30000, [load]); // no queries while the tab is hidden
+  useVisiblePoll(() => tick((n) => n + 1), 15000); // keep "in N min" fresh
 
   const run = async () => {
     setRunning(true);

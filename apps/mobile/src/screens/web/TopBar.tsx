@@ -6,6 +6,7 @@ import { C } from "../../theme";
 import { supabase } from "../../supabase";
 import { niceRuns } from "../../format";
 import { ago, linkedPhone, type Device } from "../../phoneLink";
+import { useVisiblePoll } from "../../freshness";
 
 /** WEB: analyze from anywhere, see the linked phone, get to settings. */
 export default function TopBar() {
@@ -15,29 +16,28 @@ export default function TopBar() {
   const [latest, setLatest] = useState<{ agent: string | null; body: string | null; created_at: string } | null>(null);
 
   // the newest thing an agent did, live: updates the moment an agent acts
+  const loadLatest = async () => {
+    const { data } = await supabase.from("deal_events").select("agent, body, created_at").neq("kind", "followup").not("agent", "is", null).order("created_at", { ascending: false }).limit(1);
+    setLatest(data?.[0] ?? null);
+  };
   useEffect(() => {
-    const load = async () => {
-      const { data } = await supabase.from("deal_events").select("agent, body, created_at").neq("kind", "followup").not("agent", "is", null).order("created_at", { ascending: false }).limit(1);
-      setLatest(data?.[0] ?? null);
-    };
-    load();
+    loadLatest();
     const ch = supabase
       .channel(`topbar-${nav.profile.id}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "deal_events", filter: `user_id=eq.${nav.profile.id}` }, load)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "deal_events", filter: `user_id=eq.${nav.profile.id}` }, loadLatest)
       .subscribe();
-    const poll = setInterval(load, 60000);
     return () => {
       supabase.removeChannel(ch);
-      clearInterval(poll);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nav.profile.id]);
+  useVisiblePoll(loadLatest, 60000, [nav.profile.id]); // backstop for a missed realtime event; skipped while hidden
 
+  const checkPhone = () => linkedPhone().then(setPhone).catch(() => setPhone(null));
   useEffect(() => {
-    const check = () => linkedPhone().then(setPhone).catch(() => setPhone(null));
-    check();
-    const t = setInterval(check, 60000);
-    return () => clearInterval(t);
+    checkPhone();
   }, []);
+  useVisiblePoll(checkPhone, 60000);
 
   const go = () => {
     if (!q.trim()) return;
