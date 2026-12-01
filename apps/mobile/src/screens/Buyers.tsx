@@ -4,6 +4,7 @@ import { C, ui } from "../theme";
 import { buyerFits, isBuyer, listNetwork, money, type DealRow, type Mode, type NetworkContact } from "../data";
 import { nicePhone } from "../format";
 import { useNav } from "../nav";
+import { useScreenshotMode } from "../privacy";
 import { niceDate } from "../format";
 
 const ago = (n: number | null | undefined) => (n == null ? "" : n < 0.1 ? " · under 0.1 mi away" : ` · ${n.toFixed(1)} mi away`);
@@ -15,6 +16,7 @@ const ago = (n: number | null | undefined) => (n == null ? "" : n < 0.1 ? " · u
  * deal's TEXT MY BUYERS step, which the user approves. Nothing here contacts anyone.
  */
 export default function Buyers({ deal, mode }: { deal: DealRow; mode: Mode }) {
+  const hide = useScreenshotMode();
   const a = deal.answer;
   if (!a) return <Text style={ui.note}>Refresh the numbers to see what sold nearby.</Text>;
 
@@ -68,7 +70,7 @@ export default function Buyers({ deal, mode }: { deal: DealRow; mode: Mode }) {
         return (
           <View key={b.name} style={[ui.divider, { gap: 2 }]}>
             <View style={ui.between}>
-              <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700", flex: 1 }}>{b.name}</Text>
+              <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700", flex: 1 }}>{hide ? "Investor buyer" : b.name}</Text>
               <Text style={ui.agent}>
                 {n} BUY{n === 1 ? "" : "S"} WITHIN 1 MI
               </Text>

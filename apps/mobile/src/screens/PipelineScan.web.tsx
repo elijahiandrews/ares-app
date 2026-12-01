@@ -6,9 +6,10 @@ import { listDeals, modeOf, money, stageLabel, type DealListRow, type DealRow } 
 import { nice } from "../format";
 import { useNav } from "../nav";
 import { C } from "../theme";
+import { useScreenshotMode } from "../privacy";
 
 const DETROIT: [number, number] = [42.3486, -83.0567];
-const STEPS = ["PULLING THE PARCEL", "READING 12 MONTHS OF SALES", "CHECKING RENOVATED COMPS", "TRACING INVESTOR DEEDS", "RE-CHECKING YOUR MAX OFFER"];
+const STEPS = ["PARCEL FILE", "12 MONTHS OF SALES", "RENOVATED COMPS", "INVESTOR DEEDS", "YOUR MAX OFFER"];
 const HOLD = 7000; // ms on each house
 
 const CSS = `
@@ -30,12 +31,12 @@ type Spot = DealRow & { lat: number; lng: number };
  */
 export default function PipelineScan() {
   const nav = useNav();
+  const hide = useScreenshotMode();
   const { height } = useWindowDimensions();
   const host = useRef<unknown>(null);
   const map = useRef<L.Map | null>(null);
   const [deals, setDeals] = useState<Spot[] | null>(null);
   const [i, setI] = useState(0);
-  const [step, setStep] = useState(0);
   const [locked, setLocked] = useState(false);
   const [boxW, setBoxW] = useState(900);
   const sweep = useRef(new Animated.Value(0)).current;
@@ -94,17 +95,14 @@ export default function PipelineScan() {
     if (!m || !deals?.length) return;
     const d = deals[i % deals.length];
     setLocked(false);
-    setStep(0);
     m.flyTo([d.lat, d.lng], 17, { duration: 2.2, easeLinearity: 0.3 });
-    const steps = STEPS.map((_, k) => setTimeout(() => setStep(k), 600 + k * 650));
     let marker: L.Marker | null = null;
     const lock = setTimeout(() => {
       setLocked(true);
       marker = L.marker([d.lat, d.lng], { icon: L.divIcon({ className: "", html: '<div class="ares-target"><div class="ring"></div><div class="dot"></div></div>', iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(m);
-    }, 600 + STEPS.length * 650);
+    }, 2400);
     const next = setTimeout(() => setI((n) => n + 1), HOLD);
     return () => {
-      steps.forEach(clearTimeout);
       clearTimeout(lock);
       clearTimeout(next);
       marker?.remove();
@@ -139,7 +137,7 @@ export default function PipelineScan() {
         {[25, 50, 75].map((p) => (
           <View pointerEvents="none" key={"h" + p} style={{ position: "absolute", left: 0, right: 0, top: `${p}%`, height: 1, backgroundColor: "rgba(245,243,236,0.14)" }} />
         ))}
-        {!locked && <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: y, height: 2, backgroundColor: "#ECEBE6", opacity: 0.85, boxShadow: "0 0 16px rgba(54,105,72,0.9)" } as object} />}
+        {!d && <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: y, height: 2, backgroundColor: "#ECEBE6", opacity: 0.85, boxShadow: "0 0 16px rgba(54,105,72,0.9)" } as object} />}
 
         {/* reticle */}
         <View pointerEvents="none" style={{ position: "absolute", width: 150, height: 150, left: "50%", top: "50%", marginLeft: -75, marginTop: -75 }}>
@@ -152,11 +150,12 @@ export default function PipelineScan() {
         {/* what's happening */}
         <View pointerEvents="none" style={[panel, { position: "absolute", top: 18, left: 20, right: narrow ? 20 : undefined, gap: 4 }]}>
           <Text style={{ color: locked ? C.green : C.red, fontSize: 12, letterSpacing: 3, fontWeight: "900" }}>
-            YOUR AGENTS · {d ? (locked ? "CHECKED" : "CHECKING YOUR PIPELINE") : "WATCHING YOUR MARKETS"}
+            {d ? "A TOUR OF YOUR PIPELINE" : "YOUR AGENTS · WATCHING YOUR MARKETS"}
           </Text>
           <Text style={{ color: C.ink, fontSize: narrow ? 15 : 18, letterSpacing: 2, fontWeight: "700" }}>
-            {d ? (locked ? nice(d.address) : `${STEPS[step]}…`) : "Your deals show up here as your agents add them"}
+            {d ? nice(d.address) : "Your deals show up here as your agents add them"}
           </Text>
+          {d && <Text style={{ color: C.muted, fontSize: 12 }}>Type an address above to analyze a new house.</Text>}
         </View>
         {d && !narrow && (
           <View pointerEvents="none" style={[panel, { position: "absolute", top: 18, right: 20, alignItems: "flex-end", gap: 2 }]}>
@@ -170,14 +169,12 @@ export default function PipelineScan() {
 
         {d && !narrow && (
           <View pointerEvents="none" style={[panel, { position: "absolute", bottom: 20, left: 20, gap: 5 }]}>
-            {STEPS.map((l, k) => {
-              const done = locked || k < step;
-              return (
-                <Text key={l} style={{ color: done ? C.green : k === step ? C.red : C.silver, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>
-                  {done ? "■" : k === step ? "▶" : "□"} {l}
-                </Text>
-              );
-            })}
+            <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>CHECKED ON EVERY DEAL</Text>
+            {STEPS.map((l) => (
+              <Text key={l} style={{ color: C.green, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>
+                ✓ {l}
+              </Text>
+            ))}
           </View>
         )}
 
@@ -197,7 +194,7 @@ export default function PipelineScan() {
               </Text>
             )}
             {d.max_offer != null && <Text style={{ color: C.hot, fontSize: 20, fontWeight: "800" }}>Offer up to {money(d.max_offer)}</Text>}
-            {buyer && <Text style={{ color: C.muted, fontSize: 12 }}>Bought closest: {nice(buyer)}</Text>}
+            {buyer && !hide && <Text style={{ color: C.muted, fontSize: 12 }}>Bought closest: {nice(buyer)}</Text>}
             <Text style={{ color: C.gold, fontSize: 12, fontWeight: "700", marginTop: 2 }}>Open deal →</Text>
           </Pressable>
         )}

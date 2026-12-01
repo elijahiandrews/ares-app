@@ -5,6 +5,7 @@ import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { ago, listLeadsPage, money, runScout, setLeadStatus, shortDate, type Lead, type LeadFilter } from "../data";
 import Table, { Cell } from "./web/Table";
+import { mask, useScreenshotMode } from "../privacy";
 
 const SIGNAL_LABEL: Record<string, string> = {
   out_of_state: "Out-of-state owner",
@@ -20,6 +21,7 @@ const SIGNAL_LABEL: Record<string, string> = {
 /** SCOUT: off-market leads from county records in your ZIPs, plus land bank houses on the market. */
 export default function Leads() {
   const nav = useNav();
+  const hide = useScreenshotMode();
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -118,8 +120,8 @@ export default function Leads() {
             { key: "address", label: "Address", flex: 1.6, sort: (l) => l.address, render: (l) => <Cell strong>{l.address}</Cell> },
             { key: "zip", label: "ZIP", flex: 0.6, sort: (l) => l.zip, render: (l) => <Cell>{l.zip}</Cell> },
             { key: "market", label: "Market", flex: 0.9, sort: (l) => l.market, render: (l) => <Cell color={l.market === "on" ? C.green : C.gold}>{l.market === "on" ? "Land bank" : "Off-market"}</Cell> },
-            { key: "owner", label: "Owner", flex: 1.6, sort: (l) => l.owner, render: (l) => <Cell>{l.owner ?? "—"}</Cell> },
-            { key: "mail", label: "Mails to", flex: 1.8, render: (l) => <Cell>{l.owner_mailing ?? "—"}</Cell> },
+            { key: "owner", label: "Owner", flex: 1.6, sort: (l) => l.owner, render: (l) => <Cell>{mask(hide, l.owner) ?? "—"}</Cell> },
+            { key: "mail", label: "Mails to", flex: 1.8, render: (l) => <Cell>{mask(hide, l.owner_mailing) ?? "—"}</Cell> },
             { key: "signals", label: "Why", flex: 2.2, render: (l) => <Cell>{l.signals.map((s) => SIGNAL_LABEL[s] ?? s).join(" · ")}</Cell> },
             { key: "score", label: "Score", flex: 0.6, align: "right", sort: (l) => l.score, render: (l) => <Cell strong color={C.hot}>{l.score}</Cell> },
             {
@@ -165,8 +167,8 @@ export default function Leads() {
             <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800" }}>{l.address}</Text>
             <Text style={ui.note}>
               {cityLine(l.zip)}
-              {l.owner ? ` · owner ${l.owner}` : ""}
-              {l.owner_mailing ? ` · mails to ${l.owner_mailing}` : ""}
+              {l.owner && !hide ? ` · owner ${l.owner}` : ""}
+              {l.owner_mailing && !hide ? ` · mails to ${l.owner_mailing}` : ""}
             </Text>
             {l.max_offer != null && (
               <Text style={[ui.note, { color: l.fits_box ? C.green : C.steel, fontWeight: "700" }]}>

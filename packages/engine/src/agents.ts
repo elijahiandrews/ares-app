@@ -298,8 +298,14 @@ export function dealUpside(
     return { label: "Projected fee", amount: buyer - d.price };
   }
   if (d.arvLow == null || d.price == null) return null;
-  const room = d.arvLow - (d.rehab ?? 0) - d.price;
-  return mode === "homebuyer" ? { label: room >= 0 ? "Under fair value by" : "Over fair value by", amount: Math.abs(room) } : { label: "Projected profit", amount: room };
+  if (mode === "homebuyer") {
+    const room = d.arvLow - (d.rehab ?? 0) - d.price;
+    return { label: room >= 0 ? "Under fair value by" : "Over fair value by", amount: Math.abs(room) };
+  }
+  // investor: profit after the MAO % cushion (selling, holding and financing costs), so at the max offer it equals
+  // the profit target, not fixed-up value minus price minus repairs
+  const line = Math.floor((d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0)) / 100) * 100;
+  return { label: "Projected profit", amount: line - d.price };
 }
 
 export type Verdict = "GO" | "VERIFY" | "PASS";

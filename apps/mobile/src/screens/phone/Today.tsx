@@ -9,6 +9,12 @@ import PhoneCommand from "./PhoneCommand";
 
 type Due = DealEvent & { deals: { address: string } | null };
 
+/** Agent task text without owner mailing addresses (kept off screen so screenshots stay private). */
+const clean = (b: string | null | undefined) => (b ?? "").replace(/\s*\(mails to [^)]*\)/gi, "");
+/** One reminder per new lead (Offer's "reach the owner") collapses into a single card. */
+const isLeadReach = (f: Due) => !f.deal_id && (f.task_key ?? "").startsWith("lead-offer:");
+const SHOW = 8;
+
 /** PHONE HOME: the command center (live agents and system log), then what to do right now. */
 export default function Today() {
   const { events, stats } = useAgentFeed();
@@ -27,6 +33,7 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
   const [deals, setDeals] = useState<DealRow[] | null>(null);
   const [due, setDue] = useState<Due[]>([]);
   const [phones, setPhones] = useState<Record<string, string>>({});
+  const [all, setAll] = useState(false);
 
   const load = useCallback(async () => {
     const [d, f, net] = await Promise.all([listDeals().catch(() => []), dueFollowups().catch(() => []), listNetwork().catch(() => [])]);
@@ -45,6 +52,11 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
 
   const active = (deals ?? []).filter((d) => d.stage !== "closed" && d.stage !== "dead");
   const pipeline = active.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage)).reduce((a, d) => a + Math.max(0, upside(d, modeOf(nav.profile), nav.profile.buyer_percent_of_arv)?.amount ?? 0), 0);
+
+  const leadReach = due.filter(isLeadReach);
+  const rest = due.filter((f) => !isLeadReach(f));
+  const cards = rest.length + (leadReach.length ? 1 : 0);
+  const shown = all ? rest : rest.slice(0, SHOW);
 
   // agent tasks can be about a lead (no deal yet): those open Leads
   const open = (f: Due) => (f.deal_id ? nav.go({ tab: "deals", dealId: f.deal_id }) : nav.go({ tab: "leads" }));
@@ -68,7 +80,7 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
       {showStats && (
         <View style={[ui.row, { gap: 8 }]}>
           <Stat label="ACTIVE" value={String(active.length)} />
-          <Stat label="DUE" value={String(due.length)} hot={due.length > 0} />
+          <Stat label="DUE" value={String(cards)} hot={cards > 0} />
           <Stat label={modeOf(nav.profile) === "homebuyer" ? "UNDER FAIR VALUE" : modeOf(nav.profile) === "wholesaler" ? "FEES IN PLAY" : "PROJECTED PROFIT"} value={money(pipeline)} />
         </View>
       )}
@@ -76,13 +88,39 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
       <View style={{ gap: 8 }}>
         <Text style={ui.label}>DUE TODAY</Text>
         {deals === null && <ActivityIndicator color={C.gold} />}
-        {deals && due.length === 0 && <Text style={ui.note}>Nothing due. Your agents add tasks here as they work your leads and deals.</Text>}
-        {due.map((f) => {
+        {deals && cards === 0 && <Text style={ui.note}>Nothing due. Your agents add tasks here as they work your leads and deals.</Text>}
+        {leadReach.length > 0 && (
+          <View style={[ui.card, { gap: 8 }]}>
+            <Pressable onPress={() => nav.go({ tab: "leads" })}>
+              <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }}>
+                {leadReach.length === 1 ? clean(leadReach[0].body) : `Reach the owners of ${leadReach.length.toLocaleString("en-US")} leads that fit your buy box`}
+              </Text>
+              {leadReach.length > 1 && <Text style={ui.note}>Each one has a max offer ready. Start with the best fits on Leads.</Text>}
+            </Pressable>
+            <View style={ui.row}>
+              <Pressable style={[ui.ghost, ui.small, { flex: 2 }]} onPress={() => nav.go({ tab: "leads" })}>
+                <Text style={ui.ghostText}>OPEN LEADS</Text>
+              </Pressable>
+              {leadReach.length === 1 && (
+                <Pressable
+                  style={[ui.ghost, ui.small, { flex: 1 }]}
+                  onPress={async () => {
+                    await completeFollowup(leadReach[0].id);
+                    load();
+                  }}
+                >
+                  <Text style={ui.ghostText}>DONE</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        )}
+        {shown.map((f) => {
           const phone = f.party ? phones[f.party] : undefined;
           return (
             <View key={f.id} style={[ui.card, { gap: 8 }]}>
               <Pressable onPress={() => open(f)}>
-                <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }}>{f.body}</Text>
+                <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }}>{clean(f.body)}</Text>
                 {f.deals?.address && !f.body?.includes(f.deals.address) ? <Text style={ui.note}>{f.deals.address}</Text> : null}
               </Pressable>
               <View style={ui.row}>
@@ -115,6 +153,11 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
             </View>
           );
         })}
+        {rest.length > SHOW && (
+          <Pressable onPress={() => setAll((x) => !x)} accessibilityRole="button">
+            <Text style={{ color: C.gold, fontWeight: "700" }}>{all ? "Show fewer" : `Show ${rest.length - SHOW} more`}</Text>
+          </Pressable>
+        )}
       </View>
 
     </View>

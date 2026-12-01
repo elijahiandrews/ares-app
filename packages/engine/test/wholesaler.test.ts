@@ -35,7 +35,7 @@ describe("Wholesaler mode", () => {
   it("shows the projected fee before a buyer, the real fee after", () => {
     expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000, pct: 0.7 }, "wholesaler")).toEqual({ label: "Projected fee", amount: 10000 });
     expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000, buyerPrice: 78000 }, "wholesaler")).toEqual({ label: "Assignment fee", amount: 13000 });
-    expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000 }, "investor")).toEqual({ label: "Projected profit", amount: 55000 });
+    expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000 }, "investor")).toEqual({ label: "Projected profit", amount: 10000 });
   });
 
   it("Closer's wholesale checklist: title or an attorney, state rules, buyers, assignment; no contract drafting", () => {

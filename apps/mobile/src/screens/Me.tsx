@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { ago, linkedPhone, type Device } from "../phoneLink";
+import { setScreenshotMode, useScreenshotMode } from "../privacy";
 import { useNav } from "../nav";
 import { signOutHere, supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
@@ -12,6 +13,7 @@ const num = (s: string) => {
 
 /** Local repair prices, phone link and account. The buy box has its own screen (BuyBox). */
 export default function Me() {
+  const hide = useScreenshotMode();
   const nav = useNav();
   const p = nav.profile;
   const [f, setF] = useState({
@@ -67,7 +69,7 @@ export default function Me() {
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={ui.label}>YOUR BUY BOX</Text>
           <Text style={ui.body}>
-            {p.mode === "homebuyer" ? "First-time homebuyer" : "Investor"} · {(p.markets ?? []).join(", ") || "no ZIPs yet"}
+            {p.mode === "homebuyer" ? "First-time homebuyer" : p.mode === "wholesaler" ? "Wholesaler" : "Investor"} · {(p.markets ?? []).join(", ") || "no ZIPs yet"}
           </Text>
           <Text style={[ui.note, { color: C.gold }]}>Edit what your agents look for →</Text>
         </View>
@@ -105,10 +107,24 @@ export default function Me() {
         </Text>
       </View>
 
+      <Pressable style={[ui.card, ui.between]} onPress={() => setScreenshotMode(!hide)} accessibilityRole="switch" accessibilityState={{ checked: hide }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>SCREENSHOT MODE</Text>
+          <Text style={ui.note}>Hides owner names, mailing addresses and your name and phone on this device, so you can show or record the app.</Text>
+        </View>
+        <Text style={{ color: hide ? C.green : C.muted, fontWeight: "800" }}>{hide ? "ON" : "OFF"}</Text>
+      </Pressable>
+
       <View style={ui.card}>
         <Text style={ui.label}>ACCOUNT</Text>
-        {field("Name", "fullName")}
-        {field("Phone", "phone", { kb: "phone-pad" })}
+        {hide ? (
+          <Text style={ui.note}>Name and phone are hidden while screenshot mode is on.</Text>
+        ) : (
+          <>
+            {field("Name", "fullName")}
+            {field("Phone", "phone", { kb: "phone-pad" })}
+          </>
+        )}
         {field("State your contracts follow", "homeState")}
       </View>
 

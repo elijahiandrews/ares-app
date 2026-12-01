@@ -28,8 +28,8 @@ describe("Closer checklist", () => {
 });
 
 describe("deal upside", () => {
-  it("investor: fixed-up value minus price minus repairs", () => {
-    expect(dealUpside({ arvLow: 100000, rehab: 30000, price: 40000 }, "investor")).toEqual({ label: "Projected profit", amount: 30000 });
+  it("investor: fixed-up value x MAO % minus repairs minus price (equals the profit target at the max offer)", () => {
+    expect(dealUpside({ arvLow: 100000, rehab: 30000, price: 40000 }, "investor")).toEqual({ label: "Projected profit", amount: 0 });
   });
   it("homebuyer: distance from fair value", () => {
     expect(dealUpside({ arvLow: 100000, rehab: 20000, price: 75000 }, "homebuyer")).toEqual({ label: "Under fair value by", amount: 5000 });
