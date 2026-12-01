@@ -12,7 +12,7 @@ type Due = DealEvent & { deals: { address: string } | null };
 /** Agent task text without owner mailing addresses (kept off screen so screenshots stay private). */
 const clean = (b: string | null | undefined) => (b ?? "").replace(/\s*\(mails to [^)]*\)/gi, "");
 /** One reminder per new lead (Offer's "reach the owner") collapses into a single card. */
-const isLeadReach = (f: Due) => !f.deal_id && (f.task_key ?? "").startsWith("lead-offer:");
+const isLeadReach = (f: Due) => (f.task_key ?? "").startsWith("lead-offer:");
 const SHOW = 8;
 
 /** PHONE HOME: the command center (live agents and system log), then what to do right now. */
@@ -57,6 +57,10 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
   const rest = due.filter((f) => !isLeadReach(f));
   const cards = rest.length + (leadReach.length ? 1 : 0);
   const shown = all ? rest : rest.slice(0, SHOW);
+  // the grouped card opens the deal when there's one, else Deals (fitting leads are Lead-stage deals), else Leads
+  const openReach = () =>
+    leadReach.length === 1 ? open(leadReach[0]) : leadReach.some((f) => f.deal_id) ? nav.go({ tab: "deals" }) : nav.go({ tab: "leads" });
+  const reachBtn = leadReach.length === 1 ? (leadReach[0].deal_id ? "OPEN DEAL" : "OPEN LEADS") : leadReach.some((f) => f.deal_id) ? "OPEN DEALS" : "OPEN LEADS";
 
   // agent tasks can be about a lead (no deal yet): those open Leads
   const open = (f: Due) => (f.deal_id ? nav.go({ tab: "deals", dealId: f.deal_id }) : nav.go({ tab: "leads" }));
@@ -91,15 +95,15 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
         {deals && cards === 0 && <Text style={ui.note}>Nothing due. Your agents add tasks here as they work your leads and deals.</Text>}
         {leadReach.length > 0 && (
           <View style={[ui.card, { gap: 8 }]}>
-            <Pressable onPress={() => nav.go({ tab: "leads" })}>
+            <Pressable onPress={openReach}>
               <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }}>
                 {leadReach.length === 1 ? clean(leadReach[0].body) : `Reach the owners of ${leadReach.length.toLocaleString("en-US")} leads that fit your buy box`}
               </Text>
-              {leadReach.length > 1 && <Text style={ui.note}>Each one has a max offer ready. Start with the best fits on Leads.</Text>}
+              {leadReach.length > 1 && <Text style={ui.note}>Each one is a Lead-stage deal with a max offer ready.</Text>}
             </Pressable>
             <View style={ui.row}>
-              <Pressable style={[ui.ghost, ui.small, { flex: 2 }]} onPress={() => nav.go({ tab: "leads" })}>
-                <Text style={ui.ghostText}>OPEN LEADS</Text>
+              <Pressable style={[ui.ghost, ui.small, { flex: 2 }]} onPress={openReach}>
+                <Text style={ui.ghostText}>{reachBtn}</Text>
               </Pressable>
               {leadReach.length === 1 && (
                 <Pressable
