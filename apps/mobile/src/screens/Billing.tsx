@@ -3,9 +3,11 @@ import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { billingStatus, openPortal, startCheckout, type BillingStatus } from "../billing";
+import { track } from "../pixel";
 
 /** Set once when the web app loads with ?billing=success|cancel (Stripe's return), then cleared from the URL. */
 let returnedFrom: "success" | "cancel" | null = null;
+let purchaseTracked = false;
 export function captureBillingReturn(): boolean {
   if (Platform.OS !== "web" || typeof window === "undefined") return false;
   const q = new URLSearchParams(window.location.search);
@@ -47,9 +49,16 @@ export default function Billing() {
   useEffect(() => {
     returnedFrom = null;
     billingStatus()
-      .then(setS)
+      .then((status) => {
+        setS(status);
+        if (back === "success" && !purchaseTracked) {
+          purchaseTracked = true;
+          const cents = status.founder ? status.prices.founder_monthly : status.prices.standard_monthly;
+          track("Purchase", { currency: "USD", value: cents / 100, content_name: status.founder ? "Founder" : "Standard" });
+        }
+      })
       .catch((e) => setErr(e instanceof Error ? e.message : "Couldn't load your plan."));
-  }, [nav.version]);
+  }, [nav.version, back]);
 
   async function go(fn: () => Promise<{ url: string }>) {
     setBusy(true);

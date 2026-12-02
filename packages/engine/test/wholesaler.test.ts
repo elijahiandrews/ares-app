@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxFromProfile, closingChecklist, dealTasks, dealUpside, fitsBuyBox, missReason, offerFromShared, sameCalendarMonth, type DealFacts } from "../src/agents";
+import { boxFromProfile, closingChecklist, dealTasks, dealUpside, fitsBuyBox, missReason, offerFromShared, roomForLeadDeal, sameCalendarMonth, type DealFacts } from "../src/agents";
 import { maxOffer } from "../src/offer";
 
 describe("Wholesaler mode", () => {
@@ -24,6 +24,8 @@ describe("Wholesaler mode", () => {
   it("says the fee, not profit, when repairs eat the margin", () => {
     expect(fitsBuyBox({ maxOffer: 0, comps: 5, sqft: 1200 }, box).why).toBe("Repairs and your fee eat the whole margin");
     expect(missReason("Repairs and your fee eat the whole margin")).toBe("Repairs leave no room for your fee");
+    expect(missReason("Bigger than the single-family homes the value is based on")).toBe("Larger than a single-family house");
+    expect(missReason("Too few renovated sales to trust the value")).toBe("Too few sales nearby to value");
   });
 
   it("shared values give wholesalers the same max offer as a full valuation", () => {
@@ -36,6 +38,11 @@ describe("Wholesaler mode", () => {
     expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000, pct: 0.7 }, "wholesaler")).toEqual({ label: "Projected fee", amount: 10000 });
     expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000, buyerPrice: 78000 }, "wholesaler")).toEqual({ label: "Assignment fee", amount: 13000 });
     expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000 }, "investor")).toEqual({ label: "Projected profit", amount: 10000 });
+  });
+
+  it("stops auto-adding lead deals at the cap", () => {
+    expect(roomForLeadDeal(199)).toBe(true);
+    expect(roomForLeadDeal(200)).toBe(false);
   });
 
   it("counts a closing in this calendar month only, including the year", () => {

@@ -53,6 +53,11 @@ def page(path, title, description, body, ld=None, og_type="website"):
 <meta property="og:url" content="{url}" />
 <meta property="og:image" content="{BASE}/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="{t}" />
+<meta name="twitter:description" content="{d}" />
+<meta name="twitter:image" content="{BASE}/og.png" />
+<script src="/config.js"></script>
+<script src="/analytics.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet" />
@@ -68,7 +73,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 {body}
 <footer><div class="wrap">
   <span>© 2026 Acq. Desk AI</span>
-  <span class="links"><a href="/?home">Home</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></span>
+  <span class="links"><a href="/?home">Home</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
 </div></footer>
 <script src="/waitlist.js" defer></script>
 </body>
@@ -173,7 +178,7 @@ def build():
     (SITE / "press.html").write_text(page("/press", "Press · Acq. Desk AI", "Acq. Desk AI press kit: company facts, boilerplate, logos and contact.", press_body, ld))
     written.append(("/press", "2026-11-28"))
 
-    urls = [("/", "2026-12-02"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written
+    urls = [("/", "2026-12-02"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written
     sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     sitemap += "".join(f"  <url><loc>{BASE}{u}</loc><lastmod>{d}</lastmod></url>\n" for u, d in urls)
     sitemap += "</urlset>\n"

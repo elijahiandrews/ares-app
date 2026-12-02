@@ -254,6 +254,47 @@ function morningBrief(counts, newLeads, fits, dueToday, drafts) {
   if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);
   return parts.length ? `Morning brief: ${parts.join(", ")}.` : "Morning brief: a quiet night. Your agents are watching your markets.";
 }
+var LEAD_PIPELINE_CAP = 200;
+function roomForLeadDeal(openLeadDeals2, cap = LEAD_PIPELINE_CAP) {
+  return openLeadDeals2 < cap;
+}
+
+// packages/engine/src/sms.ts
+function keyword(text) {
+  const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();
+  if (/^(stop|stopall|stop all|unsubscribe|cancel|end|quit|opt out|optout|opt-out|remove me|revoke)$/.test(t)) return "stop";
+  if (/^(start|unstop|subscribe|opt in|optin|opt-in)$/.test(t)) return "start";
+  if (/^(help|info)$/.test(t)) return "help";
+  return null;
+}
+var helpReply = (sender) => `${sender ? `This is ${sender}` : "You're getting texts from a real estate investor"} about a property. Reply STOP to opt out. Msg & data rates may apply.`;
+var money2 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+function fallbackReply(last, who, facts) {
+  const t = ` ${last.toLowerCase().replace(/[^a-z0-9$' ]+/g, " ")} `;
+  const has = (re) => re.test(t);
+  const where = facts?.address ? ` ${facts.address}` : " the house";
+  if (keyword(last) === "help") return helpReply(null);
+  if (has(/\b(not interested|no thanks|no thank you|not selling|wrong number|leave me alone|don't text|dont text)\b/))
+    return who === "seller" ? `Understood, thanks for letting me know. I won't bother you again.` : `No problem, thanks for the quick reply.`;
+  if (who === "seller") {
+    if (has(/\b(how much|price|offer|number|cash|pay|worth|value)\b|\$/)) return `I'd rather go over numbers on a quick call so I get the details right. What's a good time today or tomorrow?`;
+    if (has(/\b(call|phone|talk)\b/)) return `Sounds good. What time works best for a quick call?`;
+    if (has(/\b(who is this|who's this|whos this|how did you get)\b/)) return `Sorry for the confusion. I buy houses in the area and reached out about${where}. Happy to stop texting if you'd like.`;
+    if (has(/\b(yes|yeah|yep|sure|maybe|interested|possibly|depends)\b/)) return `Great. A few quick questions so I can make a fair offer: what shape is it in, and is anyone living there now?`;
+    return `Thanks for getting back to me. Would a quick call work to talk about${where}?`;
+  }
+  if (has(/\b(walk|walkthrough|see it|showing|tour|look at|access|lockbox)\b/)) return `Happy to get you in${facts?.address ? ` at ${facts.address}` : ""}. What day and time works for a walkthrough?`;
+  if (has(/\b(price|how much|best|lowest|number|offer)\b|\$/))
+    return facts?.askingPrice ? `I'm at ${money2(facts.askingPrice)}${facts.address ? ` on ${facts.address}` : ""}. What number works for you?` : `What number works for you? I'll see what I can do.`;
+  if (has(/\b(comps?|arv|repairs?|rehab|photos?|pics?)\b/)) return facts?.shareLink ? `Comps, repairs and photos are here: ${facts.shareLink}` : `I'll send over the comps and repair estimate shortly.`;
+  if (has(/\b(yes|yeah|yep|sure|interested|details|info|more|send)\b/)) return facts?.shareLink ? `Great. Everything's here: ${facts.shareLink}. Want to set a walkthrough?` : `Great, I'll send the details over. Want to set a walkthrough?`;
+  if (has(/\b(no|nope|pass)\b/)) return `No problem, thanks for the quick reply.`;
+  return `Thanks for getting back to me. What questions can I answer?`;
+}
+var samePhone = (a, b) => {
+  const d = (s) => (s ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return !!a && !!b && d(a).length >= 10 && d(a) === d(b);
+};
 
 // packages/engine/src/index.ts
 function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), networkBuyers = []) {
@@ -720,43 +761,6 @@ async function fromCron(req) {
   return diff === 0;
 }
 
-// packages/engine/src/sms.ts
-function keyword(text) {
-  const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();
-  if (/^(stop|stopall|stop all|unsubscribe|cancel|end|quit|opt out|optout|opt-out|remove me|revoke)$/.test(t)) return "stop";
-  if (/^(start|unstop|subscribe|opt in|optin|opt-in)$/.test(t)) return "start";
-  if (/^(help|info)$/.test(t)) return "help";
-  return null;
-}
-var helpReply = (sender) => `${sender ? `This is ${sender}` : "You're getting texts from a real estate investor"} about a property. Reply STOP to opt out. Msg & data rates may apply.`;
-var money2 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
-function fallbackReply(last, who, facts) {
-  const t = ` ${last.toLowerCase().replace(/[^a-z0-9$' ]+/g, " ")} `;
-  const has = (re) => re.test(t);
-  const where = facts?.address ? ` ${facts.address}` : " the house";
-  if (keyword(last) === "help") return helpReply(null);
-  if (has(/\b(not interested|no thanks|no thank you|not selling|wrong number|leave me alone|don't text|dont text)\b/))
-    return who === "seller" ? `Understood, thanks for letting me know. I won't bother you again.` : `No problem, thanks for the quick reply.`;
-  if (who === "seller") {
-    if (has(/\b(how much|price|offer|number|cash|pay|worth|value)\b|\$/)) return `I'd rather go over numbers on a quick call so I get the details right. What's a good time today or tomorrow?`;
-    if (has(/\b(call|phone|talk)\b/)) return `Sounds good. What time works best for a quick call?`;
-    if (has(/\b(who is this|who's this|whos this|how did you get)\b/)) return `Sorry for the confusion. I buy houses in the area and reached out about${where}. Happy to stop texting if you'd like.`;
-    if (has(/\b(yes|yeah|yep|sure|maybe|interested|possibly|depends)\b/)) return `Great. A few quick questions so I can make a fair offer: what shape is it in, and is anyone living there now?`;
-    return `Thanks for getting back to me. Would a quick call work to talk about${where}?`;
-  }
-  if (has(/\b(walk|walkthrough|see it|showing|tour|look at|access|lockbox)\b/)) return `Happy to get you in${facts?.address ? ` at ${facts.address}` : ""}. What day and time works for a walkthrough?`;
-  if (has(/\b(price|how much|best|lowest|number|offer)\b|\$/))
-    return facts?.askingPrice ? `I'm at ${money2(facts.askingPrice)}${facts.address ? ` on ${facts.address}` : ""}. What number works for you?` : `What number works for you? I'll see what I can do.`;
-  if (has(/\b(comps?|arv|repairs?|rehab|photos?|pics?)\b/)) return facts?.shareLink ? `Comps, repairs and photos are here: ${facts.shareLink}` : `I'll send over the comps and repair estimate shortly.`;
-  if (has(/\b(yes|yeah|yep|sure|interested|details|info|more|send)\b/)) return facts?.shareLink ? `Great. Everything's here: ${facts.shareLink}. Want to set a walkthrough?` : `Great, I'll send the details over. Want to set a walkthrough?`;
-  if (has(/\b(no|nope|pass)\b/)) return `No problem, thanks for the quick reply.`;
-  return `Thanks for getting back to me. What questions can I answer?`;
-}
-var samePhone = (a, b) => {
-  const d = (s) => (s ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
-  return !!a && !!b && d(a).length >= 10 && d(a) === d(b);
-};
-
 // supabase/functions/_shared/envoy.ts
 var money3 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
 var SYSTEM = `You are Envoy, the messaging agent inside Acq. Desk AI, an AI acquisitions team for real estate investors and first-time homebuyers.
@@ -883,6 +887,10 @@ async function addTasks(userId, tasks) {
     }
   }
   return added;
+}
+async function openLeadDeals(userId) {
+  const rows = await select(`deals?user_id=${eq(userId)}&stage=eq.lead&select=id&limit=${LEAD_PIPELINE_CAP}`);
+  return rows.length;
 }
 async function addToPipeline(userId, d, fee, address) {
   const existing = await select(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
@@ -1060,6 +1068,7 @@ async function runUser(p, deadline) {
     const box = boxFor(p);
     const shared = await sharedValues(leads.map((l) => l.parcel_id ?? ""));
     let reused = 0;
+    let leadCount = await openLeadDeals(p.id);
     const queue = [...leads].sort((x, y) => Number(shared.has(y.parcel_id ?? "")) - Number(shared.has(x.parcel_id ?? "")));
     const priceLead = async (l) => {
       try {
@@ -1111,14 +1120,19 @@ async function runUser(p, deadline) {
           if (v.buyersNearby && v.topBuyer) {
             await log(p.id, "matchmaker", "match", `${v.buyersNearby} cash buyer${v.buyersNearby === 1 ? "" : "s"} bought near ${l.address}, led by ${v.topBuyer}`, { lead_id: l.id });
           }
-          const deal = await addToPipeline(p.id, { address: v.address, zip: v.zip, lat, lng, sqft: v.sqft, yearBuilt: v.yearBuilt ?? null, lowArv: v.lowArv, highArv: v.highArv, rehab: o.rehab, maxOffer: o.maxOffer, answer: a }, o.fee, l.address);
-          const dealId = deal?.id ?? null;
-          if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
-          if (deal?.created) {
-            added++;
-            await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(v.lowArv)}\u2013${money4(v.highArv)}, offer up to ${money4(o.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
+          if (!roomForLeadDeal(leadCount)) {
+            await log(p.id, "offer", "offer", `${l.address} fits, and the pipeline is at its ${LEAD_PIPELINE_CAP} lead cap, so it was not added`, { lead_id: l.id });
+          } else {
+            const deal = await addToPipeline(p.id, { address: v.address, zip: v.zip, lat, lng, sqft: v.sqft, yearBuilt: v.yearBuilt ?? null, lowArv: v.lowArv, highArv: v.highArv, rehab: o.rehab, maxOffer: o.maxOffer, answer: a }, o.fee, l.address);
+            const dealId = deal?.id ?? null;
+            if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
+            if (deal?.created) {
+              leadCount++;
+              added++;
+              await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(v.lowArv)}\u2013${money4(v.highArv)}, offer up to ${money4(o.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
+            }
+            await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money4(o.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
           }
-          await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money4(o.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
         }
       } catch (e) {
         s.pricerError = String(e).slice(0, 200);
@@ -1139,6 +1153,10 @@ async function runUser(p, deadline) {
         if (left() < 25e3) break;
         const existing = await select(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
         let dealId = existing[0]?.id ?? null;
+        if (!dealId && !roomForLeadDeal(leadCount)) {
+          await log(p.id, "offer", "offer", `${l.address} fits, and the pipeline is at its ${LEAD_PIPELINE_CAP} lead cap, so it was not added`, { lead_id: l.id });
+          continue;
+        }
         if (!dealId) {
           const [d] = await insert("deals", {
             user_id: p.id,
@@ -1158,6 +1176,7 @@ async function runUser(p, deadline) {
           });
           dealId = d?.id ?? null;
           if (dealId) {
+            leadCount++;
             added++;
             await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: it fits your new buy box, offer up to ${money4(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
           }

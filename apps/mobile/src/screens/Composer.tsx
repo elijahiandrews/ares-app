@@ -1,3 +1,4 @@
+import { DNC_WARNING } from "@ares/engine";
 import { nicePhone } from "../format";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -117,6 +118,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
             </ScrollView>
           )}
           {req.channel !== "call" && <Text style={ui.note}>Edit anything. Nothing goes out until you hit send.</Text>}
+          {req.channel === "text" && <Text style={ui.note}>{DNC_WARNING}</Text>}
           {err && <Text style={ui.error}>{err}</Text>}
 
           {req.channel === "text" && line && (

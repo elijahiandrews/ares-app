@@ -3,6 +3,20 @@
 
 export type Keyword = "stop" | "start" | "help" | null;
 
+/** Shown before a text goes out. There is no Do Not Call scrub in this build. */
+export const DNC_WARNING = "Check your Do Not Call list before you text. Acq. Desk AI does not scrub numbers against it.";
+
+/** Compare two strings without stopping at the first difference. */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const x = enc.encode(a);
+  const y = enc.encode(b);
+  const n = Math.max(x.length, y.length, 1);
+  let diff = x.length === y.length ? 0 : 1;
+  for (let i = 0; i < n; i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}
+
 /** Carrier-standard keywords (CTIA). Only the whole message counts: "stop by tomorrow?" is not an opt-out. */
 export function keyword(text: string): Keyword {
   const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();

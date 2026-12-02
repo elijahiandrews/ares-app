@@ -38,6 +38,19 @@ async function account(userId: string): Promise<Account | null> {
   return (await select<Account>(`billing_accounts?user_id=${eq(userId)}&select=user_id,stripe_customer_id,status,is_founder`))[0] ?? null;
 }
 
+const ATTR_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid", "twclid"];
+
+async function attributionFor(userId: string): Promise<Record<string, string>> {
+  const rows = await select<{ attribution: Record<string, unknown> | null }>(`profiles?id=${eq(userId)}&select=attribution`).catch(() => []);
+  const raw = rows[0]?.attribution ?? {};
+  const out: Record<string, string> = {};
+  for (const k of ATTR_KEYS) {
+    const v = raw[k];
+    if (typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 480);
+  }
+  return out;
+}
+
 async function customerFor(userId: string, email: string | null): Promise<string> {
   const a = await account(userId);
   if (a?.stripe_customer_id) return a.stripe_customer_id;
@@ -106,7 +119,9 @@ async function checkout(userId: string, interval: string | undefined) {
   }
   try {
     const customer = await customerFor(userId, email);
-    const meta = { user_id: userId, tier, seat_no: seat ? String(seat) : "" };
+    const attr = await attributionFor(userId);
+    const meta = { user_id: userId, tier, seat_no: seat ? String(seat) : "", ...attr };
+    if (Object.keys(attr).length) await stripe("POST", `customers/${customer}`, { metadata: meta }).catch(() => null);
     const session = await stripe<{ id: string; url: string }>("POST", "checkout/sessions", {
       mode: "subscription",
       customer,

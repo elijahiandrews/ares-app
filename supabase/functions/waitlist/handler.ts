@@ -83,15 +83,50 @@ async function unsubscribe(token: string | null): Promise<Response> {
   return json({ ok: !!ok });
 }
 
-async function join(b: { email?: string; role?: string | null; market?: string | null; source?: string | null }): Promise<Response> {
+const ATTR_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid", "twclid"] as const;
+
+function attributionOf(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, string> = {};
+  for (const k of ATTR_KEYS) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 200);
+  }
+  return out;
+}
+
+async function turnstileOk(token: string | undefined, ip: string): Promise<boolean> {
+  const secret = env("TURNSTILE_SECRET_KEY");
+  if (!secret) return true;
+  if (!token) return false;
+  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ secret, response: token, remoteip: ip }),
+    signal: AbortSignal.timeout(8000),
+  });
+  const j = (await r.json().catch(() => null)) as { success?: boolean } | null;
+  return !!j?.success;
+}
+
+async function join(b: { email?: string; role?: string | null; market?: string | null; source?: string | null; attribution?: unknown; turnstile?: string }, ip: string): Promise<Response> {
   const email = (b.email ?? "").trim().toLowerCase();
   if (!EMAIL.test(email) || email.length > 254) return json({ error: "Enter a valid email." }, 400);
-  await rpc("join_waitlist", {
-    p_email: email,
-    p_role: b.role ?? null,
-    p_market: b.market ?? null,
-    p_source: b.source ?? null,
-  });
+  try {
+    const allowed = await rpc<boolean>("rate_allow", { p_key: `waitlist:${ip || "unknown"}`, p_limit: 8, p_seconds: 3600 });
+    if (!allowed) return json({ error: "Too many tries from this network. Please wait and try again." }, 429);
+  } catch (e) {
+    // rate_allow arrives with migration 0024. Until then, don't block the join.
+    if (!/rate_allow|PGRST202|404/.test(String(e))) throw e;
+  }
+  if (!(await turnstileOk(b.turnstile, ip))) return json({ error: "Confirm you're a person, then try again." }, 400);
+  const base = { p_email: email, p_role: b.role ?? null, p_market: b.market ?? null, p_source: b.source ?? null };
+  try {
+    await rpc("join_waitlist", { ...base, p_attribution: attributionOf(b.attribution) });
+  } catch (e) {
+    if (!/p_attribution|PGRST202/.test(String(e))) throw e;
+    await rpc("join_waitlist", base);
+  }
   const [row] = await select<{ unsub_token: string; welcome_sent_at: string | null; unsubscribed_at: string | null }>(
     `waitlist?email=${eq(email)}&select=unsub_token,welcome_sent_at,unsubscribed_at`,
   );
@@ -109,7 +144,7 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "POST only." }, 405);
   const url = new URL(req.url);
   const raw = await req.text();
-  let body: { action?: string; email?: string; role?: string | null; market?: string | null; source?: string | null; token?: string } = {};
+  let body: { action?: string; email?: string; role?: string | null; market?: string | null; source?: string | null; token?: string; attribution?: unknown; turnstile?: string } = {};
   if (raw && raw.trim().startsWith("{")) {
     try {
       body = JSON.parse(raw);
@@ -120,7 +155,8 @@ export async function handle(req: Request): Promise<Response> {
   const action = body.action || url.searchParams.get("action") || (raw.includes("List-Unsubscribe=One-Click") ? "unsubscribe" : "join");
   try {
     if (action === "unsubscribe") return await unsubscribe(body.token || url.searchParams.get("token"));
-    return await join(body);
+    const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
+    return await join(body, ip);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("waitlist failed", action, msg);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deliveryStatus, fallbackReply, helpReply, keyword, samePhone, sendProblem, withOptOut } from "../src/sms";
+import { constantTimeEqual, DNC_WARNING, deliveryStatus, fallbackReply, helpReply, keyword, samePhone, sendProblem, withOptOut } from "../src/sms";
 
 describe("keywords", () => {
   it("opts out on carrier-standard words only", () => {
@@ -76,6 +76,19 @@ describe("Envoy fallback", () => {
   });
   it("gives buyers the asking price", () => {
     expect(fallbackReply("what's your best price?", "buyer", { askingPrice: 52000, address: "12 Elm" })).toMatch(/\$52,000/);
+  });
+});
+
+describe("token compare and DNC warning", () => {
+  it("matches equal strings and rejects a one-character difference", () => {
+    expect(constantTimeEqual("abc", "abc")).toBe(true);
+    expect(constantTimeEqual("abc", "abd")).toBe(false);
+    expect(constantTimeEqual("abc", "abcd")).toBe(false);
+    expect(constantTimeEqual("", "")).toBe(true);
+  });
+  it("warns that texts are not scrubbed against the Do Not Call list", () => {
+    expect(DNC_WARNING).toMatch(/Do Not Call/);
+    expect(DNC_WARNING).toMatch(/does not scrub/);
   });
 });
 

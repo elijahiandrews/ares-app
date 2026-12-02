@@ -102,15 +102,46 @@ async function unsubscribe(token) {
   const ok = await rpc("unsubscribe_waitlist", { p_token: token });
   return json({ ok: !!ok });
 }
-async function join(b) {
+var ATTR_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid", "twclid"];
+function attributionOf(raw) {
+  if (!raw || typeof raw !== "object") return {};
+  const out = {};
+  for (const k of ATTR_KEYS) {
+    const v = raw[k];
+    if (typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 200);
+  }
+  return out;
+}
+async function turnstileOk(token, ip) {
+  const secret = env("TURNSTILE_SECRET_KEY");
+  if (!secret) return true;
+  if (!token) return false;
+  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ secret, response: token, remoteip: ip }),
+    signal: AbortSignal.timeout(8e3)
+  });
+  const j = await r.json().catch(() => null);
+  return !!j?.success;
+}
+async function join(b, ip) {
   const email = (b.email ?? "").trim().toLowerCase();
   if (!EMAIL.test(email) || email.length > 254) return json({ error: "Enter a valid email." }, 400);
-  await rpc("join_waitlist", {
-    p_email: email,
-    p_role: b.role ?? null,
-    p_market: b.market ?? null,
-    p_source: b.source ?? null
-  });
+  try {
+    const allowed = await rpc("rate_allow", { p_key: `waitlist:${ip || "unknown"}`, p_limit: 8, p_seconds: 3600 });
+    if (!allowed) return json({ error: "Too many tries from this network. Please wait and try again." }, 429);
+  } catch (e) {
+    if (!/rate_allow|PGRST202|404/.test(String(e))) throw e;
+  }
+  if (!await turnstileOk(b.turnstile, ip)) return json({ error: "Confirm you're a person, then try again." }, 400);
+  const base2 = { p_email: email, p_role: b.role ?? null, p_market: b.market ?? null, p_source: b.source ?? null };
+  try {
+    await rpc("join_waitlist", { ...base2, p_attribution: attributionOf(b.attribution) });
+  } catch (e) {
+    if (!/p_attribution|PGRST202/.test(String(e))) throw e;
+    await rpc("join_waitlist", base2);
+  }
   const [row] = await select(
     `waitlist?email=${eq(email)}&select=unsub_token,welcome_sent_at,unsubscribed_at`
   );
@@ -138,7 +169,8 @@ async function handle(req) {
   const action = body.action || url.searchParams.get("action") || (raw.includes("List-Unsubscribe=One-Click") ? "unsubscribe" : "join");
   try {
     if (action === "unsubscribe") return await unsubscribe(body.token || url.searchParams.get("token"));
-    return await join(body);
+    const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
+    return await join(body, ip);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("waitlist failed", action, msg);

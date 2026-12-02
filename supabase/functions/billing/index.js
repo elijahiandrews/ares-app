@@ -148,6 +148,17 @@ async function userEmail(userId) {
 async function account(userId) {
   return (await select(`billing_accounts?user_id=${eq(userId)}&select=user_id,stripe_customer_id,status,is_founder`))[0] ?? null;
 }
+var ATTR_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid", "twclid"];
+async function attributionFor(userId) {
+  const rows = await select(`profiles?id=${eq(userId)}&select=attribution`).catch(() => []);
+  const raw = rows[0]?.attribution ?? {};
+  const out = {};
+  for (const k of ATTR_KEYS) {
+    const v = raw[k];
+    if (typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 480);
+  }
+  return out;
+}
 async function customerFor(userId, email) {
   const a = await account(userId);
   if (a?.stripe_customer_id) return a.stripe_customer_id;
@@ -205,7 +216,9 @@ async function checkout(userId, interval) {
   }
   try {
     const customer = await customerFor(userId, email);
-    const meta = { user_id: userId, tier, seat_no: seat ? String(seat) : "" };
+    const attr = await attributionFor(userId);
+    const meta = { user_id: userId, tier, seat_no: seat ? String(seat) : "", ...attr };
+    if (Object.keys(attr).length) await stripe("POST", `customers/${customer}`, { metadata: meta }).catch(() => null);
     const session = await stripe("POST", "checkout/sessions", {
       mode: "subscription",
       customer,

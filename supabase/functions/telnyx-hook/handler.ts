@@ -2,6 +2,7 @@
 // Accepted if Telnyx's Ed25519 signature checks out, or the secret ?k= token in the URL matches (backup).
 // Answers fast: Envoy's draft is written after the response. If a text can't be saved it answers 500,
 // so Telnyx retries (retries are de-duplicated by the Telnyx message id).
+import { constantTimeEqual } from "../../../packages/engine/src/sms";
 import { e164, env, select } from "../_shared/db";
 import { recordInbound, recordStatus, type Media } from "../_shared/inbound";
 import { recount } from "../_shared/outbound";
@@ -13,7 +14,7 @@ const retry = () => new Response("try again", { status: 500 });
 async function tokenOk(k: string | null): Promise<boolean> {
   if (!k || k.length < 32) return false;
   const row = (await select<{ value: string }>(`app_config?key=eq.telnyx_webhook_token&select=value`))[0];
-  return !!row && row.value === k;
+  return !!row && constantTimeEqual(row.value, k);
 }
 
 type Party = { phone_number?: string; status?: string };
@@ -30,9 +31,11 @@ type Event = { data?: { event_type?: string; payload?: Payload } };
 export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return ok();
   const raw = await req.text();
-  const signed =
-    (env("TELNYX_PUBLIC_KEY") && (await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp")))) ||
-    (await tokenOk(new URL(req.url).searchParams.get("k")).catch(() => false));
+  // When the public key is set, only a valid signature is accepted. The URL token is the backup for when the key is not set.
+  const pub = env("TELNYX_PUBLIC_KEY");
+  const signed = pub
+    ? await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp"))
+    : await tokenOk(new URL(req.url).searchParams.get("k")).catch(() => false);
   if (!signed) {
     console.warn("telnyx-hook: rejected an unsigned request");
     return new Response("not allowed", { status: 401 });
