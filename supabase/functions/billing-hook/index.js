@@ -1,5 +1,5 @@
 // packages/engine/src/billing.ts
-var isFounderKey = (k) => k === "founder_monthly" || k === "founder_annual";
+var isFounderKey = (k) => k === "founder_monthly";
 var ENDED = /* @__PURE__ */ new Set(["canceled", "unpaid", "incomplete_expired"]);
 var isEndedStatus = (status) => !!status && ENDED.has(status);
 function seatChange(event, subscriptionStatus) {

@@ -2,6 +2,9 @@
 // on a visitor's first visit. Joins go to the join_waitlist RPC (public anon key, insert-only).
 (function () {
   var RPC = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/join_waitlist";
+  var FN = "https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/waitlist";
+  var SEATS = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/founder_seats_left";
+  var CUSTOM = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/request_custom_plan";
   var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc";
   var SEEN = "acq_waitlist_seen";
   var store = {
@@ -9,9 +12,33 @@
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
   };
   var q = new URLSearchParams(location.search);
-  var source = ["utm_source", "utm_campaign"].map(function (k) { return q.get(k); }).filter(Boolean).join(" / ")
+  var ATTR_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid", "twclid"];
+  function attribution() {
+    var out = {};
+    ATTR_KEYS.forEach(function (k) { var v = q.get(k); if (v) out[k] = v.slice(0, 200); });
+    return out;
+  }
+  var source = ["utm_source", "utm_medium", "utm_campaign"].map(function (k) { return q.get(k); }).filter(Boolean).join(" / ")
     || (document.referrer && document.referrer.indexOf(location.host) < 0 ? document.referrer.replace(/^https?:\/\//, "").split("/")[0] : "")
     || "direct";
+  var siteKey = window.ACQ && window.ACQ.turnstileSiteKey;
+  if (siteKey) {
+    var ts = document.createElement("script");
+    ts.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+    ts.async = true;
+    document.head.appendChild(ts);
+    document.querySelectorAll(".wl-form, .cp-form, .ct-form").forEach(function (form) {
+      var box = document.createElement("div");
+      box.className = "cf-turnstile";
+      box.setAttribute("data-sitekey", siteKey);
+      var btn = form.querySelector("button[type=submit]");
+      if (btn) form.insertBefore(box, btn);
+    });
+  }
+  function turnstileToken(form) {
+    var input = form.querySelector("[name=cf-turnstile-response]");
+    return input ? input.value : "";
+  }
 
   var css = ""
     + ".wl-msg{flex-basis:100%;font-size:16px;font-weight:600;min-height:1px}.wl-msg.ok{color:#366948}.wl-msg.err{color:#9B2C2C}"
@@ -45,17 +72,38 @@
       if (!/^\S+@\S+\.\S+$/.test(email)) { msg.className = "wl-msg err"; msg.textContent = "Enter a valid email."; return; }
       btn.disabled = true; msg.className = "wl-msg"; msg.textContent = "";
       try {
-        var r = await fetch(RPC, {
-          method: "POST",
-          headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
-          body: JSON.stringify({ p_email: email, p_role: form.role ? form.role.value : null, p_market: form.market ? form.market.value : null, p_source: source }),
-        });
-        if (!r.ok) throw new Error(String(r.status));
+        var payload = { p_email: email, p_role: form.role ? form.role.value : null, p_market: form.market ? form.market.value : null, p_source: source };
+        var headers = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
+        var emailed = false;
+        var r = null;
+        try {
+          r = await fetch(FN, {
+            method: "POST",
+            headers: headers,
+            body: JSON.stringify({ action: "join", email: email, role: payload.p_role, market: payload.p_market, source: source, attribution: attribution(), turnstile: turnstileToken(form) }),
+          });
+        } catch (net) { r = null; }
+        // 404 or a network block means the function isn't deployed yet: save through the database instead.
+        if (!r || r.status === 404) {
+          var fallback = await fetch(RPC, { method: "POST", headers: headers, body: JSON.stringify(payload) });
+          if (!fallback.ok) throw new Error(String(fallback.status));
+        } else {
+          var body = await r.json().catch(function () { return {}; });
+          if (!r.ok) throw new Error(body.error || String(r.status));
+          emailed = !!body.emailed;
+        }
         store.set(SEEN, "joined");
         form.classList.add("wl-done");
         msg.className = "wl-msg ok";
-        msg.textContent = "You're on the list. We'll email you the moment your spot is ready.";
-        try { if (window.fbq) window.fbq("track", "Lead", { content_name: "Waitlist", content_category: (form.role && form.role.value) || "unspecified" }); } catch (e) {}
+        msg.textContent = emailed
+          ? "You're on the list. Check your email for a confirmation."
+          : "You're on the list. We'll email you when your spot is ready.";
+        try {
+          if (window.fbq) {
+            window.fbq("track", "Lead", { content_name: "Waitlist", content_category: (form.role && form.role.value) || "unspecified" });
+            window.fbq("track", "CompleteRegistration", { content_name: "Waitlist" });
+          }
+        } catch (e) {}
         if (onJoined) onJoined();
       } catch (e) {
         btn.disabled = false; msg.className = "wl-msg err"; msg.textContent = "Couldn't add you just now. Please try again.";
@@ -64,8 +112,79 @@
   }
   document.querySelectorAll(".wl-form").forEach(function (f) { wire(f); });
 
+  function loadSeats() {
+    var nodes = document.querySelectorAll("[data-seats]");
+    if (!nodes.length) return;
+    fetch(SEATS, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: "{}" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (n) {
+        if (typeof n !== "number") return;
+        nodes.forEach(function (el) { el.textContent = String(n); });
+      })
+      .catch(function () {});
+  }
+  loadSeats();
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) loadSeats(); });
+  setInterval(loadSeats, 60000);
+
+  document.querySelectorAll(".ct-form").forEach(function (form) {
+    form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      var msg = form.querySelector(".ct-msg"), btn = form.querySelector("button[type=submit]");
+      var email = (form.email.value || "").trim();
+      var note = (form.note.value || "").trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) { msg.textContent = "Enter a valid email."; return; }
+      if (note.length < 2) { msg.textContent = "Add a short note."; return; }
+      btn.disabled = true; msg.textContent = "";
+      try {
+        var r = await fetch("https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/send_contact", {
+          method: "POST",
+          headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ p_email: email, p_name: form.name.value || null, p_topic: "contact", p_note: note }),
+        });
+        if (!r.ok) throw new Error(String(r.status));
+        form.reset();
+        msg.textContent = "Sent. We'll reply at " + email + ".";
+      } catch (e) {
+        btn.disabled = false;
+        msg.textContent = "Couldn't send that. Email hello@acqdesk.app.";
+      }
+    });
+  });
+
+  document.querySelectorAll(".cp-form").forEach(function (form) {
+    form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      var msg = form.querySelector(".cp-msg"), btn = form.querySelector("button[type=submit]");
+      var email = (form.email.value || "").trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) { msg.className = "cp-msg err"; msg.textContent = "Enter a valid email."; return; }
+      btn.disabled = true; msg.className = "cp-msg"; msg.textContent = "";
+      try {
+        var r = await fetch(CUSTOM, {
+          method: "POST",
+          headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            p_email: email,
+            p_name: form.name ? form.name.value : null,
+            p_company: null,
+            p_market: form.market ? form.market.value : null,
+            p_note: form.market ? form.market.value : null,
+          }),
+        });
+        if (!r.ok) throw new Error(String(r.status));
+        form.classList.add("cp-done");
+        msg.className = "cp-msg ok";
+        msg.textContent = "Got it. We'll reply at " + email + ".";
+      } catch (e) {
+        btn.disabled = false;
+        msg.className = "cp-msg err";
+        msg.textContent = "Couldn't save that. Email hello@acqdesk.app and we'll set it up.";
+      }
+    });
+  });
+
   // One-time popup on the first visit.
-  if (store.get(SEEN) || /[?&]nopopup\b/.test(location.search)) return;
+  if (store.get(SEEN) || /[?&]nopopup\b/.test(location.search) || /^\/(contact|unsubscribe|terms|privacy|404)/.test(location.pathname)) return;
   setTimeout(function () {
     if (store.get(SEEN)) return;
     var wrap = document.createElement("div");
@@ -78,8 +197,8 @@
       + '<button class="wlm-x" type="button" aria-label="Close">&times;</button>'
       + '<img src="/logo-512.png" alt="" />'
       + '<div class="wlm-brand">Acq. <b>Desk</b><span class="wlm-ai">AI</span></div>'
-      + '<h2 id="wlm-title">Lock in Founder pricing</h2>'
-      + '<p class="sub">Your AI acquisitions team launches January 1, 2027. Join the waitlist for first access: the first 100 people to subscribe keep their price for life.</p>'
+      + '<h2 id="wlm-title">Founder pricing is $100 a month</h2>'
+      + '<p class="sub">The first 100 monthly subscribers keep that price for life. Waitlist members can subscribe January 1, 2027. Public signup opens January 2.</p>'
       + '<form class="wl-form" novalidate>'
       + '<input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />'
       + '<select name="role" aria-label="I\'m a"><option value="">I\'m a…</option><option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option></select>'

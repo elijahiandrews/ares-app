@@ -7,13 +7,30 @@ name: Phone preview
 on:
   push:
     branches: [main, foundations]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  # Required check to turn on in GitHub → Settings → Rules → foundations: this job's name is "test".
+  # The repo cannot set the default branch or required checks; those steps are in docs/deploys.md.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+
   update:
+    needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -65,6 +82,8 @@ jobs:
   # Needs one repository secret: CLOUDFLARE_API_TOKEN (permission: Account > Cloudflare Pages > Edit).
   # Skipped until it's set. The Expo deploy above keeps running.
   web:
+    needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -100,3 +119,35 @@ jobs:
         if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: apps/mobile
         run: npx --yes wrangler@4 pages deploy dist --project-name acqdesk --branch production --commit-dirty=true
+
+  # Preview URL for a pull request. Does not touch the production branch.
+  preview:
+    needs: test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 038f0ef4c30d2bb4caf432b331684676
+      EXPO_PUBLIC_BUILD: ${{ github.sha }}
+      EXPO_PUBLIC_SITE_URL: https://acqdesk.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        with:
+          node-version: 22
+          cache: npm
+      - if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npm ci
+      - name: Build the web app
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: apps/mobile
+        run: npx expo export --platform web --output-dir dist
+      - name: Add the marketing page
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: apps/mobile
+        run: ../site/build.sh dist
+      - name: Deploy a preview
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: apps/mobile
+        run: npx --yes wrangler@4 pages deploy dist --project-name acqdesk --branch pr-${{ github.event.number }} --commit-dirty=true

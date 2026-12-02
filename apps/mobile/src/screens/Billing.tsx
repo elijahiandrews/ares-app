@@ -3,9 +3,11 @@ import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { billingStatus, openPortal, startCheckout, type BillingStatus } from "../billing";
+import { track } from "../pixel";
 
 /** Set once when the web app loads with ?billing=success|cancel (Stripe's return), then cleared from the URL. */
 let returnedFrom: "success" | "cancel" | null = null;
+let purchaseTracked = false;
 export function captureBillingReturn(): boolean {
   if (Platform.OS !== "web" || typeof window === "undefined") return false;
   const q = new URLSearchParams(window.location.search);
@@ -33,13 +35,13 @@ const STATUS: Record<string, string> = {
 
 /**
  * PLAN & BILLING. Checkout is web only (Stripe Checkout; Stripe handles tax); the phone app has no buy button.
- * Founder: the first 100 paid subscribers keep $129/mo or $1,290/yr for life while active. Standard: $199 / $1,990.
+ * Founder: the first 100 monthly subscribers keep $100/mo for life while active. Standard: $149/mo.
+ * Custom markets are $3,000/yr and are not sold here.
  */
 export default function Billing() {
   const nav = useNav();
   const [s, setS] = useState<BillingStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [period, setPeriod] = useState<"monthly" | "annual">("monthly");
   const [busy, setBusy] = useState(false);
   const [back] = useState(returnedFrom);
   const web = Platform.OS === "web";
@@ -47,9 +49,16 @@ export default function Billing() {
   useEffect(() => {
     returnedFrom = null;
     billingStatus()
-      .then(setS)
+      .then((status) => {
+        setS(status);
+        if (back === "success" && !purchaseTracked) {
+          purchaseTracked = true;
+          const cents = status.founder ? status.prices.founder_monthly : status.prices.standard_monthly;
+          track("Purchase", { currency: "USD", value: cents / 100, content_name: status.founder ? "Founder" : "Standard" });
+        }
+      })
       .catch((e) => setErr(e instanceof Error ? e.message : "Couldn't load your plan."));
-  }, [nav.version]);
+  }, [nav.version, back]);
 
   async function go(fn: () => Promise<{ url: string }>) {
     setBusy(true);
@@ -64,9 +73,7 @@ export default function Billing() {
   }
 
   const founder = (s?.founderSeatsLeft ?? 0) > 0;
-  const key = `${founder ? "founder" : "standard"}_${period}` as const;
-  const price = s ? s.prices[key] : 0;
-  const yearSaves = s ? s.prices[`${founder ? "founder" : "standard"}_monthly`] * 12 - s.prices[`${founder ? "founder" : "standard"}_annual`] : 0;
+  const price = s ? s.prices[founder ? "founder_monthly" : "standard_monthly"] : 0;
 
   return (
     <View style={{ gap: 14, maxWidth: 640 }}>
@@ -114,25 +121,28 @@ export default function Billing() {
       {s && !s.subscribed && !s.comped && (
         <View style={[ui.card, { gap: 10 }]}>
           <Text style={ui.label}>{founder ? "FOUNDER PRICE" : "STANDARD PRICE"}</Text>
-          <View style={ui.row}>
-            {(["monthly", "annual"] as const).map((k) => (
-              <Pressable key={k} style={[ui.chip, period === k && ui.chipOn]} onPress={() => setPeriod(k)} accessibilityRole="radio" accessibilityState={{ selected: period === k }}>
-                <Text style={ui.chipText}>{k === "monthly" ? "MONTHLY" : "ANNUAL"}</Text>
-              </Pressable>
-            ))}
-          </View>
           <Text style={{ color: C.ink, fontSize: 34, fontWeight: "800" }}>
             {usd(price)}
-            <Text style={{ color: C.muted, fontSize: 16, fontWeight: "600" }}>{period === "monthly" ? " / month" : " / year"}</Text>
+            <Text style={{ color: C.muted, fontSize: 16, fontWeight: "600" }}> / month</Text>
           </Text>
-          {period === "annual" && yearSaves > 0 && <Text style={[ui.note, { color: C.green }]}>Saves {usd(yearSaves)} a year over monthly.</Text>}
           {founder ? (
             <Text style={ui.note}>
-              {s.founderSeatsLeft} of 100 Founder seats left. The first 100 subscribers keep this price for life while their subscription stays active. After that, Standard is {usd(s.prices[`standard_${period}`])}.
+              {s.founderSeatsLeft} of 100 Founder seats left. The first 100 monthly subscribers keep {usd(s.prices.founder_monthly)}/month for life while the subscription stays active. Founder pricing is monthly only. After that, Standard is {usd(s.prices.standard_monthly)}/month.
             </Text>
           ) : (
-            <Text style={ui.note}>All 100 Founder seats are taken.</Text>
+            <Text style={ui.note}>All 100 Founder seats are taken. Standard is {usd(s.prices.standard_monthly)}/month.</Text>
           )}
+          <Text style={ui.note}>
+            Custom markets and custom business solutions are {usd(s.prices.custom_annual)} a year.
+            {web ? (
+              <Text style={{ color: C.gold, fontWeight: "700" }} onPress={() => window.open("mailto:hello@acqdesk.app", "_self")}>
+                {" "}
+                Email hello@acqdesk.app.
+              </Text>
+            ) : (
+              " Email hello@acqdesk.app."
+            )}
+          </Text>
 
           {!s.gate.open ? (
             <Text style={[ui.body, { color: C.steel }]}>
@@ -143,7 +153,7 @@ export default function Billing() {
                   : `Subscriptions open ${when(s.gate.opensAt)}. Waitlist members get in 24 hours early.`}
             </Text>
           ) : web ? (
-            <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout(period))} disabled={busy} accessibilityRole="button">
+            <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout())} disabled={busy} accessibilityRole="button">
               {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SUBSCRIBE</Text>}
             </Pressable>
           ) : (

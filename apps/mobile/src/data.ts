@@ -135,7 +135,7 @@ export interface NetworkContact {
 export type Mode = "investor" | "homebuyer" | "wholesaler";
 export const modeOf = (p: { mode?: string | null } | null | undefined): Mode => (p?.mode === "homebuyer" || p?.mode === "wholesaler" ? p.mode : "investor");
 /** What the upside is called in lists for each mode. */
-export const upsideLabel = (mode: Mode) => (mode === "homebuyer" ? "Vs. fair value" : mode === "wholesaler" ? "Fee" : "Profit");
+export const upsideLabel = (mode: Mode) => (mode === "homebuyer" ? "Vs. fair value" : mode === "wholesaler" ? "Fee" : "Projected profit");
 
 /**
  * What the deal is worth to you at the price you're paying (accepted, else offered, else your max offer).
@@ -148,7 +148,7 @@ export const upside = (d: Pick<DealRow, "arv_low" | "rehab" | "contract_price" |
 export const upsideShort = (d: Parameters<typeof upside>[0], mode: Mode, pct?: number | null) => {
   const u = upside(d, mode, pct);
   if (!u) return "";
-  return mode === "homebuyer" ? `${u.label.replace(" by", "").toLowerCase()} ${money(u.amount)}` : `${mode === "wholesaler" ? "fee" : "profit"} ${money(u.amount)}`;
+  return mode === "homebuyer" ? `${u.label.replace(" by", "").toLowerCase()} ${money(u.amount)}` : `${mode === "wholesaler" ? "fee" : "projected"} ${money(u.amount)}`;
 };
 
 /** Closer's closing checklist, added as follow-ups when an offer is accepted. Each step is added once per deal. */

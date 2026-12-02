@@ -53,6 +53,11 @@ def page(path, title, description, body, ld=None, og_type="website"):
 <meta property="og:url" content="{url}" />
 <meta property="og:image" content="{BASE}/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="{t}" />
+<meta name="twitter:description" content="{d}" />
+<meta name="twitter:image" content="{BASE}/og.png" />
+<script src="/config.js"></script>
+<script src="/analytics.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet" />
@@ -68,7 +73,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 {body}
 <footer><div class="wrap">
   <span>© 2026 Acq. Desk AI</span>
-  <span class="links"><a href="/?home">Home</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></span>
+  <span class="links"><a href="/?home">Home</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
 </div></footer>
 <script src="/waitlist.js" defer></script>
 </body>
@@ -78,7 +83,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 
 CTA = """<div class="cta-box">
   <h2 style="margin:0;color:#fff">Get your deal with just an address</h2>
-  <p>Acq. Desk AI is your AI acquisitions team: agents that find off-market houses, price them from county sales, set your max offer and work sellers and buyers for you. It launches January 1, 2027, and the first 100 paid members lock in Founder pricing for life. Join the waitlist for first access.</p>
+  <p>Acq. Desk AI is your AI acquisitions team: agents that find off-market houses, price them from county sales, set your max offer and keep sellers and buyers moving. Waitlist members can subscribe January 1, 2027. The first 100 monthly subscribers lock in $100 a month for life. Public signup opens January 2.</p>
   <a class="btn" href="/#waitlist">Join the waitlist</a>
 </div>"""
 
@@ -151,7 +156,7 @@ def build():
       <tr><th>Available</th><td>On the web, with iPhone and Android apps coming</td></tr>
       <tr><th>Markets</th><td>Detroit, Michigan, with more markets coming</td></tr>
       <tr><th>Data</th><td>Public county property sales, deeds and parcel records</td></tr>
-      <tr><th>Price</th><td>Founder pricing, locked for life, for the first 100 paid users</td></tr>
+      <tr><th>Price</th><td>Founder $100/month for the first 100 monthly subscribers, locked for life while active. Standard $149/month. Custom markets $3,000/year.</td></tr>
     </table>
 
     <h2>Boilerplate</h2>
@@ -173,7 +178,7 @@ def build():
     (SITE / "press.html").write_text(page("/press", "Press · Acq. Desk AI", "Acq. Desk AI press kit: company facts, boilerplate, logos and contact.", press_body, ld))
     written.append(("/press", "2026-11-28"))
 
-    urls = [("/", "2026-11-28"), ("/terms", "2026-11-28"), ("/privacy", "2026-11-28")] + written
+    urls = [("/", "2026-12-02"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written
     sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     sitemap += "".join(f"  <url><loc>{BASE}{u}</loc><lastmod>{d}</lastmod></url>\n" for u, d in urls)
     sitemap += "</urlset>\n"

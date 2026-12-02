@@ -490,7 +490,10 @@ export function NextAction({
     case "at_title":
       return box("CLOSE IT", "When title funds and you have the keys, mark it closed.", <Btn text="MARK CLOSED" onPress={() => run(() => setStage(deal, "closed", {}, "closer"))} />);
     case "closed":
-      return box("CLOSED", `Closed ${deal.closed_at ? shortDate(deal.closed_at) : ""}.${up ? ` ${up.label} ${money(up.amount)}.` : ""}`);
+      return box(
+        "CLOSED",
+        `Closed ${deal.closed_at ? shortDate(deal.closed_at) : ""}.${up ? ` ${up.label} ${money(up.amount)}.` : ""}${mode === "investor" && up ? " At your max offer, projected profit equals your buy-box profit target. It is not cash collected." : ""}`,
+      );
     default:
       return box("DEAD", "This deal is off.", <Btn text="REOPEN" onPress={() => run(() => setStage(deal, "analyzing", {}, "auditor"))} />);
   }
@@ -526,6 +529,9 @@ function Numbers({ deal, mode, onDeal }: { deal: DealRow; mode: Mode; onDeal: (d
         <Line k={wholesale ? "Contract price" : "Accepted price"} v={money(deal.contract_price)} />
         {wholesale && <Line k="Buyer's price" v={money(deal.assignment_price)} />}
         {up && <Line k={up.label} v={money(up.amount)} strong />}
+        {mode === "investor" && up && (
+          <Text style={ui.note}>Projected profit. At your max offer this equals your buy-box profit target, not cash already collected.</Text>
+        )}
       </View>
       {edit ? (
         <View style={{ gap: 8 }}>

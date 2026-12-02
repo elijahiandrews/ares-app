@@ -282,7 +282,8 @@ export function closingChecklist(mode: Mode, state: string | null | undefined): 
 
 /**
  * What a deal is worth to the user at the price they're paying.
- * Investor: projected profit = fixed-up value − price − repairs. Homebuyer: how far under fair value (fixed-up value − repairs) the price is.
+ * Investor: projected profit. At the max offer this equals the buy-box profit target, not cash collected.
+ * Homebuyer: how far under fair value (fixed-up value − repairs) the price is.
  * Wholesaler: the assignment fee = the buyer's price − the contract price. Before a buyer is found, the buyer's price is
  * what a cash buyer pays (fixed-up value x MAO % − repairs), so the fee shown is projected.
  */
@@ -306,6 +307,14 @@ export function dealUpside(
   // the profit target, not fixed-up value minus price minus repairs
   const line = Math.floor((d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0)) / 100) * 100;
   return { label: "Projected profit", amount: line - d.price };
+}
+
+/** Same calendar month in the timezone of `now` (the viewer's clock). Year is part of the check. */
+export function sameCalendarMonth(iso: string | null | undefined, now: Date): boolean {
+  if (!iso) return false;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return false;
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
 }
 
 export type Verdict = "GO" | "VERIFY" | "PASS";
@@ -354,7 +363,18 @@ export function missReason(why: string): string {
   if (/your fee eat the whole/.test(why)) return "Repairs leave no room for your fee";
   if (/eat the whole/.test(why)) return "Repairs leave no room for your profit";
   if (/Too few/.test(why)) return "Too few sales nearby to value";
-  return "Other";
+  if (/single-family/.test(why)) return "Larger than a single-family house";
+  if (/Repairs eat the whole value/.test(why)) return "Repairs eat the whole value";
+  if (!why) return "Not enough information";
+  return why.length > 120 ? "Other" : why;
+}
+
+/** Open Lead-stage deals an account may hold before Offer stops auto-adding more. */
+export const LEAD_PIPELINE_CAP = 200;
+
+/** True when this account can take another auto-added Lead-stage deal. */
+export function roomForLeadDeal(openLeadDeals: number, cap = LEAD_PIPELINE_CAP): boolean {
+  return openLeadDeals < cap;
 }
 
 /**

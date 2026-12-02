@@ -2,10 +2,10 @@
 // Signed-in users only (the gateway verifies the JWT). Rules live in packages/engine/src/billing.ts;
 // the plan is in the project doc "Payments Rollout".
 //   {"action":"status"}                          -> gate, seats left, prices, your billing state
-//   {"action":"checkout","interval":"monthly"}   -> { url } of a Stripe Checkout page (Founder while seats last)
+//   {"action":"checkout","interval":"monthly"}   -> { url } of a Stripe Checkout page (Founder while seats last). Annual is refused.
 //   {"action":"portal"}                          -> { url } of the Stripe billing portal
 //   {"action":"health"} + x-cron-key header      -> which secrets are set, key mode, prices and portals found (no values)
-import { PRICES, SEAT_HOLD_MINUTES, checkoutGate, earnedHeadStart, isLiveStatus, lookupKey, type Gate, type Interval, type Tier } from "../../../packages/engine/src/billing";
+import { CHECKOUT_KEYS, PRICES, SEAT_HOLD_MINUTES, checkoutGate, earnedHeadStart, isLiveStatus, lookupKey, type Gate, type Tier } from "../../../packages/engine/src/billing";
 import { userIdFrom } from "../_shared/auth";
 import { env, eq, insert, rpc, select, update } from "../_shared/db";
 import { StripeError, pricesByLookupKey, stripe } from "../_shared/stripe";
@@ -36,6 +36,19 @@ async function userEmail(userId: string): Promise<string | null> {
 
 async function account(userId: string): Promise<Account | null> {
   return (await select<Account>(`billing_accounts?user_id=${eq(userId)}&select=user_id,stripe_customer_id,status,is_founder`))[0] ?? null;
+}
+
+const ATTR_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid", "twclid"];
+
+async function attributionFor(userId: string): Promise<Record<string, string>> {
+  const rows = await select<{ attribution: Record<string, unknown> | null }>(`profiles?id=${eq(userId)}&select=attribution`).catch(() => []);
+  const raw = rows[0]?.attribution ?? {};
+  const out: Record<string, string> = {};
+  for (const k of ATTR_KEYS) {
+    const v = raw[k];
+    if (typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 480);
+  }
+  return out;
 }
 
 async function customerFor(userId: string, email: string | null): Promise<string> {
@@ -78,7 +91,9 @@ async function status(userId: string) {
   };
 }
 
-async function checkout(userId: string, interval: Interval) {
+async function checkout(userId: string, interval: string | undefined) {
+  // Founder and Standard are monthly. Custom ($3,000/yr) is not sold here.
+  if (interval === "annual") return json({ error: "Founder and Standard are monthly plans. Custom markets are $3,000 a year. Email hello@acqdesk.app." }, 400);
   const [g, a, email] = await Promise.all([gate(), account(userId), userEmail(userId)]);
   if (isLiveStatus(a?.status)) return json({ error: "You're already subscribed. Manage your plan in Billing.", subscribed: true }, 409);
   const wl = await onWaitlist(email, g);
@@ -94,7 +109,7 @@ async function checkout(userId: string, interval: Interval) {
   // Founder while seats last (and only if this account never let a Founder seat lapse).
   const seat = (await lapsedFounder(userId)) ? null : await rpc<number | null>("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
   const tier: Tier = seat ? "founder" : "standard";
-  const key = lookupKey(tier, interval);
+  const key = lookupKey(tier);
   const prices = await pricesByLookupKey([key]);
   const price = prices[key];
   const releaseHold = () => (seat ? update("founder_seats", `seat_no=eq.${seat}&user_id=${eq(userId)}&status=eq.held`, { status: "open", user_id: null, held_until: null, checkout_session_id: null }) : Promise.resolve());
@@ -104,7 +119,9 @@ async function checkout(userId: string, interval: Interval) {
   }
   try {
     const customer = await customerFor(userId, email);
-    const meta = { user_id: userId, tier, seat_no: seat ? String(seat) : "" };
+    const attr = await attributionFor(userId);
+    const meta = { user_id: userId, tier, seat_no: seat ? String(seat) : "", ...attr };
+    if (Object.keys(attr).length) await stripe("POST", `customers/${customer}`, { metadata: meta }).catch(() => null);
     const session = await stripe<{ id: string; url: string }>("POST", "checkout/sessions", {
       mode: "subscription",
       customer,
@@ -121,7 +138,7 @@ async function checkout(userId: string, interval: Interval) {
       allow_promotion_codes: "false",
     });
     if (seat) await rpc("attach_founder_session", { p_seat: seat, p_user: userId, p_session: session.id });
-    return json({ url: session.url, tier, interval, seat });
+    return json({ url: session.url, tier, interval: "monthly", seat });
   } catch (e) {
     await releaseHold().catch(() => null);
     throw e;
@@ -165,7 +182,7 @@ async function attempt(fn: () => Promise<string>): Promise<Check> {
 
 /**
  * Billing health, for the server only (x-cron-key). Says which secrets are set and whether Stripe accepts
- * the key, finds the four prices and both portal setups. Never returns a secret's value.
+ * the key, finds the checkout prices (and the custom annual price) and both portal setups. Never returns a secret's value.
  */
 async function health() {
   const key = env("STRIPE_SECRET_KEY");
@@ -180,14 +197,15 @@ async function health() {
     STRIPE_MANAGED_PAYMENTS: env("STRIPE_MANAGED_PAYMENTS") === "off" ? "off" : "on",
   };
   if (!key) return { ready: false, secrets, stripe: null };
-  const keys = ["founder_monthly", "founder_annual", "standard_monthly", "standard_annual"];
+  const keys = [...CHECKOUT_KEYS, "custom_annual"];
   const prices = await attempt(async () => {
     const res = await stripe<{ data: { lookup_key: string | null; unit_amount: number; livemode: boolean }[] }>("GET", "prices", { lookup_keys: keys, active: "true", limit: 10 });
     const found = keys.map((k) => {
       const p = res.data.find((x) => x.lookup_key === k);
       return p ? `${k} $${p.unit_amount / 100}${p.livemode ? " (live)" : " (test)"}` : `${k} MISSING`;
     });
-    if (found.some((f) => f.endsWith("MISSING"))) throw new Error(found.join(", "));
+    // custom_annual is reported even when missing. Checkout only needs the two monthly prices.
+    if (found.some((f) => f === "founder_monthly MISSING" || f === "standard_monthly MISSING")) throw new Error(found.join(", "));
     return found.join(", ");
   });
   const portal = (id: string) =>

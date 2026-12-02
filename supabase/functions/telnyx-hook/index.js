@@ -1,3 +1,58 @@
+// packages/engine/src/sms.ts
+function constantTimeEqual(a, b) {
+  const enc = new TextEncoder();
+  const x = enc.encode(a);
+  const y = enc.encode(b);
+  const n = Math.max(x.length, y.length, 1);
+  let diff = x.length === y.length ? 0 : 1;
+  for (let i = 0; i < n; i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}
+function keyword(text) {
+  const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();
+  if (/^(stop|stopall|stop all|unsubscribe|cancel|end|quit|opt out|optout|opt-out|remove me|revoke)$/.test(t)) return "stop";
+  if (/^(start|unstop|subscribe|opt in|optin|opt-in)$/.test(t)) return "start";
+  if (/^(help|info)$/.test(t)) return "help";
+  return null;
+}
+var helpReply = (sender) => `${sender ? `This is ${sender}` : "You're getting texts from a real estate investor"} about a property. Reply STOP to opt out. Msg & data rates may apply.`;
+function deliveryStatus(result) {
+  const r = result.trim().toLowerCase();
+  if (!r) return null;
+  if (/unconfirmed/.test(r)) return "sent";
+  if (/fail|undeliver|reject|expired|blocked/.test(r)) return "failed";
+  if (/^delivered$|delivery_success|^delivered_/.test(r) || r === "delivered") return "delivered";
+  if (/^sent$/.test(r)) return "sent";
+  return null;
+}
+var money = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+function fallbackReply(last, who, facts) {
+  const t = ` ${last.toLowerCase().replace(/[^a-z0-9$' ]+/g, " ")} `;
+  const has = (re) => re.test(t);
+  const where = facts?.address ? ` ${facts.address}` : " the house";
+  if (keyword(last) === "help") return helpReply(null);
+  if (has(/\b(not interested|no thanks|no thank you|not selling|wrong number|leave me alone|don't text|dont text)\b/))
+    return who === "seller" ? `Understood, thanks for letting me know. I won't bother you again.` : `No problem, thanks for the quick reply.`;
+  if (who === "seller") {
+    if (has(/\b(how much|price|offer|number|cash|pay|worth|value)\b|\$/)) return `I'd rather go over numbers on a quick call so I get the details right. What's a good time today or tomorrow?`;
+    if (has(/\b(call|phone|talk)\b/)) return `Sounds good. What time works best for a quick call?`;
+    if (has(/\b(who is this|who's this|whos this|how did you get)\b/)) return `Sorry for the confusion. I buy houses in the area and reached out about${where}. Happy to stop texting if you'd like.`;
+    if (has(/\b(yes|yeah|yep|sure|maybe|interested|possibly|depends)\b/)) return `Great. A few quick questions so I can make a fair offer: what shape is it in, and is anyone living there now?`;
+    return `Thanks for getting back to me. Would a quick call work to talk about${where}?`;
+  }
+  if (has(/\b(walk|walkthrough|see it|showing|tour|look at|access|lockbox)\b/)) return `Happy to get you in${facts?.address ? ` at ${facts.address}` : ""}. What day and time works for a walkthrough?`;
+  if (has(/\b(price|how much|best|lowest|number|offer)\b|\$/))
+    return facts?.askingPrice ? `I'm at ${money(facts.askingPrice)}${facts.address ? ` on ${facts.address}` : ""}. What number works for you?` : `What number works for you? I'll see what I can do.`;
+  if (has(/\b(comps?|arv|repairs?|rehab|photos?|pics?)\b/)) return facts?.shareLink ? `Comps, repairs and photos are here: ${facts.shareLink}` : `I'll send over the comps and repair estimate shortly.`;
+  if (has(/\b(yes|yeah|yep|sure|interested|details|info|more|send)\b/)) return facts?.shareLink ? `Great. Everything's here: ${facts.shareLink}. Want to set a walkthrough?` : `Great, I'll send the details over. Want to set a walkthrough?`;
+  if (has(/\b(no|nope|pass)\b/)) return `No problem, thanks for the quick reply.`;
+  return `Thanks for getting back to me. What questions can I answer?`;
+}
+var samePhone = (a, b) => {
+  const d = (s) => (s ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return !!a && !!b && d(a).length >= 10 && d(a) === d(b);
+};
+
 // supabase/functions/_shared/db.ts
 var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var base = () => `${env("SUPABASE_URL")}/rest/v1`;
@@ -43,52 +98,6 @@ function e164(raw) {
   if (d.length === 11 && d.startsWith("1")) return `+${d}`;
   return null;
 }
-
-// packages/engine/src/sms.ts
-function keyword(text) {
-  const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();
-  if (/^(stop|stopall|stop all|unsubscribe|cancel|end|quit|opt out|optout|opt-out|remove me|revoke)$/.test(t)) return "stop";
-  if (/^(start|unstop|subscribe|opt in|optin|opt-in)$/.test(t)) return "start";
-  if (/^(help|info)$/.test(t)) return "help";
-  return null;
-}
-var helpReply = (sender) => `${sender ? `This is ${sender}` : "You're getting texts from a real estate investor"} about a property. Reply STOP to opt out. Msg & data rates may apply.`;
-function deliveryStatus(result) {
-  const r = result.trim().toLowerCase();
-  if (!r) return null;
-  if (/unconfirmed/.test(r)) return "sent";
-  if (/fail|undeliver|reject|expired|blocked/.test(r)) return "failed";
-  if (/^delivered$|delivery_success|^delivered_/.test(r) || r === "delivered") return "delivered";
-  if (/^sent$/.test(r)) return "sent";
-  return null;
-}
-var money = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
-function fallbackReply(last, who, facts) {
-  const t = ` ${last.toLowerCase().replace(/[^a-z0-9$' ]+/g, " ")} `;
-  const has = (re) => re.test(t);
-  const where = facts?.address ? ` ${facts.address}` : " the house";
-  if (keyword(last) === "help") return helpReply(null);
-  if (has(/\b(not interested|no thanks|no thank you|not selling|wrong number|leave me alone|don't text|dont text)\b/))
-    return who === "seller" ? `Understood, thanks for letting me know. I won't bother you again.` : `No problem, thanks for the quick reply.`;
-  if (who === "seller") {
-    if (has(/\b(how much|price|offer|number|cash|pay|worth|value)\b|\$/)) return `I'd rather go over numbers on a quick call so I get the details right. What's a good time today or tomorrow?`;
-    if (has(/\b(call|phone|talk)\b/)) return `Sounds good. What time works best for a quick call?`;
-    if (has(/\b(who is this|who's this|whos this|how did you get)\b/)) return `Sorry for the confusion. I buy houses in the area and reached out about${where}. Happy to stop texting if you'd like.`;
-    if (has(/\b(yes|yeah|yep|sure|maybe|interested|possibly|depends)\b/)) return `Great. A few quick questions so I can make a fair offer: what shape is it in, and is anyone living there now?`;
-    return `Thanks for getting back to me. Would a quick call work to talk about${where}?`;
-  }
-  if (has(/\b(walk|walkthrough|see it|showing|tour|look at|access|lockbox)\b/)) return `Happy to get you in${facts?.address ? ` at ${facts.address}` : ""}. What day and time works for a walkthrough?`;
-  if (has(/\b(price|how much|best|lowest|number|offer)\b|\$/))
-    return facts?.askingPrice ? `I'm at ${money(facts.askingPrice)}${facts.address ? ` on ${facts.address}` : ""}. What number works for you?` : `What number works for you? I'll see what I can do.`;
-  if (has(/\b(comps?|arv|repairs?|rehab|photos?|pics?)\b/)) return facts?.shareLink ? `Comps, repairs and photos are here: ${facts.shareLink}` : `I'll send over the comps and repair estimate shortly.`;
-  if (has(/\b(yes|yeah|yep|sure|interested|details|info|more|send)\b/)) return facts?.shareLink ? `Great. Everything's here: ${facts.shareLink}. Want to set a walkthrough?` : `Great, I'll send the details over. Want to set a walkthrough?`;
-  if (has(/\b(no|nope|pass)\b/)) return `No problem, thanks for the quick reply.`;
-  return `Thanks for getting back to me. What questions can I answer?`;
-}
-var samePhone = (a, b) => {
-  const d = (s) => (s ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
-  return !!a && !!b && d(a).length >= 10 && d(a) === d(b);
-};
 
 // supabase/functions/_shared/envoy.ts
 var money2 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
@@ -245,12 +254,13 @@ var retry = () => new Response("try again", { status: 500 });
 async function tokenOk(k) {
   if (!k || k.length < 32) return false;
   const row = (await select(`app_config?key=eq.telnyx_webhook_token&select=value`))[0];
-  return !!row && row.value === k;
+  return !!row && constantTimeEqual(row.value, k);
 }
 async function handle(req) {
   if (req.method !== "POST") return ok();
   const raw = await req.text();
-  const signed = env("TELNYX_PUBLIC_KEY") && await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp")) || await tokenOk(new URL(req.url).searchParams.get("k")).catch(() => false);
+  const pub = env("TELNYX_PUBLIC_KEY");
+  const signed = pub ? await verifyTelnyx(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp")) : await tokenOk(new URL(req.url).searchParams.get("k")).catch(() => false);
   if (!signed) {
     console.warn("telnyx-hook: rejected an unsigned request");
     return new Response("not allowed", { status: 401 });
