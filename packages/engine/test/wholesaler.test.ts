@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxFromProfile, closingChecklist, dealTasks, dealUpside, fitsBuyBox, missReason, offerFromShared, type DealFacts } from "../src/agents";
+import { boxFromProfile, closingChecklist, dealTasks, dealUpside, fitsBuyBox, missReason, offerFromShared, sameCalendarMonth, type DealFacts } from "../src/agents";
 import { maxOffer } from "../src/offer";
 
 describe("Wholesaler mode", () => {
@@ -36,6 +36,14 @@ describe("Wholesaler mode", () => {
     expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000, pct: 0.7 }, "wholesaler")).toEqual({ label: "Projected fee", amount: 10000 });
     expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000, buyerPrice: 78000 }, "wholesaler")).toEqual({ label: "Assignment fee", amount: 13000 });
     expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000 }, "investor")).toEqual({ label: "Projected profit", amount: 10000 });
+  });
+
+  it("counts a closing in this calendar month only, including the year", () => {
+    const now = new Date("2026-12-15T18:00:00Z");
+    expect(sameCalendarMonth("2026-12-02T15:00:00Z", now)).toBe(true);
+    expect(sameCalendarMonth("2025-12-02T15:00:00Z", now)).toBe(false);
+    expect(sameCalendarMonth("2026-11-20T15:00:00Z", now)).toBe(false);
+    expect(sameCalendarMonth(null, now)).toBe(false);
   });
 
   it("Closer's wholesale checklist: title or an attorney, state rules, buyers, assignment; no contract drafting", () => {

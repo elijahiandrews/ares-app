@@ -48,6 +48,11 @@ export default function Auth() {
     setBusy(true);
     try {
       if (mode === "signup") {
+        const { data: allowed, error: gateErr } = await supabase.rpc("signup_allowed", { p_email: email.trim() });
+        // A missing function means the migration isn't applied yet; the database trigger enforces it once it is.
+        if (!gateErr && allowed === false) {
+          throw new Error("Join the waitlist at acqdesk.app with this email. Public signup opens January 2, 2027. Already have an account? Sign in.");
+        }
         const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
         if (error) throw error;
         if (data.session) track("CompleteRegistration");
@@ -61,7 +66,11 @@ export default function Auth() {
       }
     } catch (e) {
       const text = e instanceof Error ? e.message : "Something went wrong. Try again.";
-      setMsg({ kind: "error", text: /Invalid login/i.test(text) ? "Email or password is wrong." : text });
+      const closed = /waitlist|public signup opens/i.test(text);
+      setMsg({
+        kind: "error",
+        text: /Invalid login/i.test(text) ? "Email or password is wrong." : closed ? "Join the waitlist at acqdesk.app with this email. Public signup opens January 2, 2027." : text,
+      });
     } finally {
       setBusy(false);
     }
@@ -72,6 +81,9 @@ export default function Auth() {
       <View style={{ marginTop: 12 }}><Wordmark size={40} /></View>
       <Text style={ui.tag}>Type in an address. Get the deal.</Text>
       <Text style={[ui.h1, { marginTop: 18 }]}>{mode === "signup" ? "Create your account" : "Welcome back"}</Text>
+      {mode === "signup" && (
+        <Text style={ui.note}>Before January 2, 2027, use the email you put on the waitlist. Public signup opens that day. Waitlist members can subscribe January 1.</Text>
+      )}
       {google && (
         <>
           <Pressable

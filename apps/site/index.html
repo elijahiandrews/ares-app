@@ -230,7 +230,27 @@
   .founder-cap { margin-top: 6px; font-weight: 700; }
   .founder-side .pill { margin-top: 18px; width: 100%; }
   .founder-side .founder-fine { font-size: 15px; margin-top: 10px; }
-  @media (max-width: 960px) { .founder-card { grid-template-columns: 1fr; padding: 28px; } }
+  .prices { margin-top: 48px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: stretch; }
+  .price { background: var(--card); border: 1px solid var(--line); border-radius: 28px; padding: 28px; display: flex; flex-direction: column; gap: 12px; }
+  .price.featured { border-color: var(--green); box-shadow: 0 0 0 4px var(--green-tint); }
+  .price h3 { font-size: 22px; letter-spacing: -0.02em; }
+  .price .amt { font-size: 40px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+  .price .amt span { font-size: 16px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+  .price p { color: var(--muted); font-size: 16px; line-height: 1.5; }
+  .price .seats { color: var(--ink); font-weight: 600; }
+  .price .seats b { color: var(--green-dk); font-size: 28px; font-weight: 800; }
+  .price .pill { margin-top: auto; }
+  .cp-form { display: flex; flex-direction: column; gap: 8px; }
+  .cp-form input, .cp-form button { font: inherit; }
+  .cp-form input { font-size: 15px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); outline: none; }
+  .cp-form input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(54,105,72,.18); }
+  .cp-form button { cursor: pointer; border: 0; }
+  .cp-form button[disabled] { opacity: .6; }
+  .cp-msg { font-size: 15px; font-weight: 600; min-height: 1px; }
+  .cp-msg.ok { color: var(--green); }
+  .cp-msg.err { color: #9B2C2C; }
+  .cp-done input, .cp-done button { display: none; }
+  @media (max-width: 960px) { .prices { grid-template-columns: 1fr; } }
   @media (max-width: 560px) { .cd-box { min-width: 0; flex: 1; padding: 10px 4px 8px; } .cd-box b { font-size: 24px; } .founder-card { margin: 0 8px; width: auto; padding: 22px; border-radius: 26px; } }
 </style>
 <!-- Metricool tracker -->
@@ -258,6 +278,7 @@
     <a class="brand" href="/" aria-label="Acq. Desk AI home"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b><i class="ai">AI</i></span></a>
     <div class="links">
       <a class="text" href="#how">How it works</a>
+      <a class="text" href="#pricing">Pricing</a>
       <a class="text" href="#agents">Agents</a>
       <a class="text" href="#faq">FAQ</a>
       <a class="text" href="/blog">Blog</a>
@@ -286,7 +307,7 @@
         <button class="pill dark big" type="submit">Join the waitlist</button>
         <p class="wl-msg" role="status" aria-live="polite"></p>
       </form>
-      <p class="fine"><b>Founder pricing:</b> the first 100 paid users lock in their price for life. Waitlist members get first shot. No spam.</p>
+      <p class="fine"><b>Founder pricing is $100 a month</b> for the first 100 monthly subscribers, locked for life while you stay subscribed. Waitlist members can subscribe January 1. Public signup opens January 2. No spam.</p>
     </div>
 
     <div class="phones" aria-hidden="true">
@@ -320,19 +341,39 @@
   </div>
 </header>
 
-<section class="founder">
-  <div class="wrap founder-card">
-    <div>
-      <span class="badge">FOUNDER PRICING</span>
-      <h2>The first 100 members lock in their price for life</h2>
-      <p>When Acq. Desk AI launches on January 1, 2027, the first 100 people to subscribe get Founder pricing. Your price never goes up for as long as you stay subscribed, no matter what we charge later.</p>
-    </div>
-    <div class="founder-side">
-      <div class="founder-num">100</div>
-      <div class="founder-cap">Founder spots, first come, first served</div>
-      <a class="pill green big" href="#waitlist">Get first access</a>
-      <p class="founder-fine">Waitlist members hear first when Founder pricing opens.</p>
-    </div>
+<section class="block" id="pricing">
+  <div class="wrap center">
+    <h2>Simple pricing</h2>
+    <p class="sub">Waitlist members can create an account now and subscribe January 1, 2027. Public signup and subscriptions open January 2. Cancel anytime. Prices are before tax.</p>
+  </div>
+  <div class="wrap prices">
+    <article class="price featured">
+      <span class="badge">FIRST 100</span>
+      <h3>Founder</h3>
+      <p class="amt">$100<span> / month</span></p>
+      <p>The first 100 monthly subscribers. Your price stays $100 a month for life while the subscription stays active. Monthly only.</p>
+      <p class="seats"><b data-seats>—</b> of 100 seats left</p>
+      <a class="pill green" href="#waitlist">Join the waitlist</a>
+    </article>
+    <article class="price">
+      <h3>Standard</h3>
+      <p class="amt">$149<span> / month</span></p>
+      <p>The full desk after the Founder seats are gone, or whenever you join later. Monthly. Same agents, same county numbers.</p>
+      <a class="pill dark" href="#waitlist">Join the waitlist</a>
+    </article>
+    <article class="price">
+      <h3>Custom</h3>
+      <p class="amt">$3,000<span> / year</span></p>
+      <p>Custom markets and custom business solutions. We scope the work with you, then bill the year through Stripe.</p>
+      <form class="cp-form" novalidate>
+        <input type="email" name="email" placeholder="Work email" autocomplete="email" required aria-label="Work email" />
+        <input type="text" name="name" placeholder="Your name" autocomplete="name" aria-label="Your name" />
+        <input type="text" name="market" placeholder="Markets or what you need" aria-label="Markets or what you need" />
+        <button class="pill dark" type="submit">Talk to us</button>
+        <p class="cp-msg" role="status" aria-live="polite"></p>
+      </form>
+      <p class="fine"><a href="mailto:hello@acqdesk.app">or email hello@acqdesk.app</a></p>
+    </article>
   </div>
 </section>
 
@@ -356,7 +397,7 @@
     <div class="inc"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M7 15l4-4 3 3 5-6"/></svg></div>
       <h3>A real value and your max offer</h3><p>Analyst values the best leads from renovated county sales, and Offer turns your buy box and repair prices into the number to offer, with every step shown.</p></div>
     <div class="inc"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/></svg></div>
-      <h3>Sellers and buyers, worked for you</h3><p>Your own business number. Agents draft every text and follow-up, flag anyone who goes quiet, and show who's buying nearby. Nothing sends until you tap yes.</p></div>
+      <h3>Sellers and buyers, drafted for you</h3><p>Texts go from your own phone today. Agents draft every text and follow-up and flag anyone who goes quiet. Nothing goes out until you send it. Business numbers are coming later.</p></div>
     <div class="inc"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 10h8"/></svg></div>
       <h3>Every deal tracked to closing</h3><p>Closer and Auditor watch every deal under contract. Missing paperwork, stalled offers, title and closing dates land in your Due today list.</p></div>
   </div>
@@ -378,12 +419,12 @@
   <div class="wrap">
     <div>
       <span class="badge">NEW</span>
-      <h2>Sellers and buyers, worked around the clock</h2>
-      <p class="sub" style="margin-left:0">Text owners and buyers from your own business number, and let Envoy keep every conversation moving.</p>
+      <h2>Sellers and buyers, drafted around the clock</h2>
+      <p class="sub" style="margin-left:0">Text owners and buyers from your own phone. Envoy drafts the next message. You send it.</p>
       <ul>
-        <li>Get a local business number in one tap. Your personal number stays private.</li>
-        <li>Blast a deal to the buyers who opted in, with STOP handled for you.</li>
-        <li>Envoy drafts a reply to every answer and flags anyone who goes quiet. Edit it, then send.</li>
+        <li>Texts go from your phone. A business number isn't offered yet. Business numbers are coming later.</li>
+        <li>Paste the reply you got into the conversation. If they said STOP, it's recorded, and you won't be nudged to text them again.</li>
+        <li>Envoy drafts a reply and flags anyone who goes quiet. Edit it, then send it from your phone.</li>
       </ul>
     </div>
     <div class="phones" aria-hidden="true">
@@ -421,7 +462,7 @@
 <section class="cta" id="waitlist">
   <img src="/logo-512.png" alt="" />
   <h2>Lock in Founder pricing</h2>
-  <p>Your AI acquisitions team launches January 1, 2027, starting in Detroit. Waitlist members get first access, and the first 100 to subscribe keep their price for life.</p>
+  <p>Waitlist members can create an account now and subscribe on January 1, 2027, starting in Detroit. Public signup opens January 2. The first 100 monthly subscribers keep $100 a month for life.</p>
   <form class="wl-form wl-full" novalidate>
     <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
     <select name="role" aria-label="I'm a">
@@ -443,11 +484,11 @@
     <details><summary>Is it for wholesalers or investors?</summary><p>Both. Wholesalers use it to find off-market sellers, price the house and set a max offer that leaves room for their fee, then see which cash buyers bought closest. Investors use it to find and buy deals for themselves.</p></details>
     <details><summary>Which markets does Acq. Desk AI cover?</summary><p>Detroit, Michigan, today, because its county sales and deed records are public and current. More markets are being added; tell us yours when you sign up.</p></details>
     <details><summary>Where do the numbers come from?</summary><p>From the City of Detroit's public property sales and parcel records for the last 12 months. Every value links to the dated sales behind it, so you can check it yourself.</p></details>
-    <details><summary>Does Acq. Desk AI text people on its own?</summary><p>No. Envoy drafts messages, but nothing is sent, signed or spent until you tap yes. Blasts only go to contacts who agreed to get texts, and anyone who replies STOP is removed automatically.</p></details>
+    <details><summary>Does Acq. Desk AI text people on its own?</summary><p>No. Envoy drafts messages, and you send them from your own phone. Nothing is sent, signed or spent until you say yes. Text only people who agreed to hear from you. When you paste a reply that says STOP, Acq. Desk AI records it. A business texting number is not available yet. Business numbers are coming later.</p></details>
     <details><summary>Who owns my leads and buyer list?</summary><p>You do. Your leads, deals and buyer contacts are private to your account, and nobody else on Acq. Desk AI can see them.</p></details>
     <details><summary>Is there a phone app?</summary><p>Acq. Desk AI works in any browser on your phone or computer today. Native iPhone and Android apps are on the way.</p></details>
-    <details><summary>When can I start using it?</summary><p>Acq. Desk AI officially launches on January 1, 2027, starting with Detroit investors and wholesalers. Waitlist members get access first, and we'll email you as soon as your spot is ready.</p></details>
-    <details><summary>What is Founder pricing?</summary><p>The first 100 people to subscribe after launch get Founder pricing, locked for life: your price never goes up for as long as your subscription stays active. Waitlist members hear about it first, and you'll see the exact price before you ever pay anything.</p></details>
+    <details><summary>When can I start using it?</summary><p>Waitlist members can create an account now with the email they joined with, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then, a new account has to be on the waitlist or invited. If you already have an account, log in.</p></details>
+    <details><summary>What does it cost?</summary><p>Founder is $100 a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. Standard is $149 a month. Custom markets and custom business solutions are $3,000 a year: use Talk to us on this page or email hello@acqdesk.app. Stripe adds tax at checkout. Cancel anytime from Manage billing; the plan runs through the end of the period you already paid.</p></details>
   </div>
 </section>
 
@@ -455,7 +496,7 @@
   <div class="wrap">
     <a class="brand" href="/"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b><i class="ai">AI</i></span></a>
     <div class="links">
-      <a href="#how">How it works</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">Log in</a>
+      <a href="#pricing">Pricing</a><a href="#how">How it works</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a><a href="/app">Log in</a>
     </div>
     <small>© 2026 Acq. Desk AI</small>
   </div>

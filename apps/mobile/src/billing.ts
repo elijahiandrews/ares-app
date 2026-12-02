@@ -5,8 +5,8 @@ export interface BillingStatus {
   gate: { open: true; phase: "waitlist" | "public" } | { open: false; reason: "not_open" | "waitlist_only"; opensAt: string | null };
   waitlistHeadStart: boolean;
   founderSeatsLeft: number;
-  /** cents, by lookup key */
-  prices: Record<"founder_monthly" | "founder_annual" | "standard_monthly" | "standard_annual", number>;
+  /** cents, by lookup key. Founder and Standard are monthly. Custom is annual and not sold in Checkout. */
+  prices: Record<"founder_monthly" | "standard_monthly" | "custom_annual", number>;
   subscribed: boolean;
   status: string | null;
   founder: boolean;
@@ -26,8 +26,8 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 export const billingStatus = () => call<BillingStatus>({ action: "status" });
-/** Opens Stripe Checkout (web only). Holds a Founder seat for you while it's open. */
-export const startCheckout = (interval: "monthly" | "annual") => call<{ url: string; tier: "founder" | "standard" }>({ action: "checkout", interval });
+/** Opens Stripe Checkout for the monthly plan (web only). Holds a Founder seat while it's open. */
+export const startCheckout = () => call<{ url: string; tier: "founder" | "standard" }>({ action: "checkout", interval: "monthly" });
 export const openPortal = () => call<{ url: string }>({ action: "portal" });
 
 /** The access message the agents send when an account has no subscription (keep in sync with _shared/db.ts NO_ACCESS). */

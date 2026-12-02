@@ -1,12 +1,12 @@
 // packages/engine/src/billing.ts
 var PRICES = {
-  founder_monthly: 12900,
-  founder_annual: 129e3,
-  standard_monthly: 19900,
-  standard_annual: 199e3
+  founder_monthly: 1e4,
+  standard_monthly: 14900,
+  custom_annual: 3e5
 };
+var CHECKOUT_KEYS = ["founder_monthly", "standard_monthly"];
 var SEAT_HOLD_MINUTES = 30;
-var lookupKey = (tier, interval) => `${tier}_${interval}`;
+var lookupKey = (tier) => tier === "founder" ? "founder_monthly" : "standard_monthly";
 var t = (iso) => iso ? Date.parse(iso) : NaN;
 function checkoutGate(gate2, now, onWaitlist2) {
   const n = now.getTime();
@@ -184,6 +184,7 @@ async function status(userId) {
   };
 }
 async function checkout(userId, interval) {
+  if (interval === "annual") return json({ error: "Founder and Standard are monthly plans. Custom markets are $3,000 a year. Email hello@acqdesk.app." }, 400);
   const [g, a, email] = await Promise.all([gate(), account(userId), userEmail(userId)]);
   if (isLiveStatus(a?.status)) return json({ error: "You're already subscribed. Manage your plan in Billing.", subscribed: true }, 409);
   const wl = await onWaitlist(email, g);
@@ -194,7 +195,7 @@ async function checkout(userId, interval) {
   }
   const seat = await lapsedFounder(userId) ? null : await rpc("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
   const tier = seat ? "founder" : "standard";
-  const key = lookupKey(tier, interval);
+  const key = lookupKey(tier);
   const prices = await pricesByLookupKey([key]);
   const price = prices[key];
   const releaseHold = () => seat ? update("founder_seats", `seat_no=eq.${seat}&user_id=${eq(userId)}&status=eq.held`, { status: "open", user_id: null, held_until: null, checkout_session_id: null }) : Promise.resolve();
@@ -221,7 +222,7 @@ async function checkout(userId, interval) {
       allow_promotion_codes: "false"
     });
     if (seat) await rpc("attach_founder_session", { p_seat: seat, p_user: userId, p_session: session.id });
-    return json({ url: session.url, tier, interval, seat });
+    return json({ url: session.url, tier, interval: "monthly", seat });
   } catch (e) {
     await releaseHold().catch(() => null);
     throw e;
@@ -266,14 +267,14 @@ async function health() {
     STRIPE_MANAGED_PAYMENTS: env("STRIPE_MANAGED_PAYMENTS") === "off" ? "off" : "on"
   };
   if (!key) return { ready: false, secrets, stripe: null };
-  const keys = ["founder_monthly", "founder_annual", "standard_monthly", "standard_annual"];
+  const keys = [...CHECKOUT_KEYS, "custom_annual"];
   const prices = await attempt(async () => {
     const res = await stripe("GET", "prices", { lookup_keys: keys, active: "true", limit: 10 });
     const found = keys.map((k) => {
       const p = res.data.find((x) => x.lookup_key === k);
       return p ? `${k} $${p.unit_amount / 100}${p.livemode ? " (live)" : " (test)"}` : `${k} MISSING`;
     });
-    if (found.some((f) => f.endsWith("MISSING"))) throw new Error(found.join(", "));
+    if (found.some((f) => f === "founder_monthly MISSING" || f === "standard_monthly MISSING")) throw new Error(found.join(", "));
     return found.join(", ");
   });
   const portal2 = (id) => attempt(async () => {

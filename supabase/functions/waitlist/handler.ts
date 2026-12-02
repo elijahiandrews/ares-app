@@ -1,0 +1,130 @@
+// Waitlist join + welcome email. The marketing site calls this with the public anon key.
+// Deploy with JWT verification OFF so a mail client's one-click unsubscribe (no Supabase token) can POST.
+// The join still works if JWT verification stays on, because the site sends the anon key.
+// RESEND_API_KEY is optional: without it the person is still added and emailed is false.
+//   {"action":"join", email, role?, market?, source?}
+//   POST ?action=unsubscribe&token=   (List-Unsubscribe one-click, or {"action":"unsubscribe","token"})
+import { PRICES, dollars } from "../../../packages/engine/src/billing";
+import { env, eq, rpc, select, update } from "../_shared/db";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function welcome(email: string, token: string): { subject: string; text: string; html: string } {
+  const unsub = `https://acqdesk.app/unsubscribe?t=${token}`;
+  const founder = dollars(PRICES.founder_monthly);
+  const standard = dollars(PRICES.standard_monthly);
+  const custom = dollars(PRICES.custom_annual);
+  const subject = "You're on the Acq. Desk AI waitlist";
+  const text = [
+    "You're on the Acq. Desk AI waitlist.",
+    "",
+    "Waitlist members can create an account with this email, and can subscribe on January 1, 2027.",
+    "Public signup and subscriptions open January 2, 2027.",
+    "",
+    `Founder pricing is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only.`,
+    `After those seats are gone, Standard is ${standard} a month.`,
+    `Custom markets and custom business solutions are ${custom} a year. Reply to this email or write hello@acqdesk.app.`,
+    "",
+    "Nothing is sent, signed, or spent until you say yes.",
+    "",
+    `Unsubscribe: ${unsub}`,
+    "Acq. Desk AI · hello@acqdesk.app",
+  ].join("\n");
+  const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#121513;line-height:1.5;max-width:560px">
+<p>You're on the Acq. Desk AI waitlist.</p>
+<p>Waitlist members can create an account with this email, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2, 2027.</p>
+<p><b>Founder</b> is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. After those seats are gone, <b>Standard</b> is ${standard} a month. <b>Custom</b> markets and custom business solutions are ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
+<p>Nothing is sent, signed, or spent until you say yes.</p>
+<p style="color:#5C625F;font-size:14px">You're receiving this because ${email} joined the waitlist at acqdesk.app. <a href="${unsub}">Unsubscribe</a>.</p>
+</div>`;
+  return { subject, text, html };
+}
+
+async function sendWelcome(email: string, token: string): Promise<boolean> {
+  const key = env("RESEND_API_KEY");
+  if (!key) return false;
+  const msg = welcome(email, token);
+  const oneClick = `https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/waitlist?action=unsubscribe&token=${token}`;
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: "Acq. Desk AI <hello@acqdesk.app>",
+      to: [email],
+      reply_to: "hello@acqdesk.app",
+      subject: msg.subject,
+      text: msg.text,
+      html: msg.html,
+      headers: {
+        "List-Unsubscribe": `<${oneClick}>, <mailto:hello@acqdesk.app?subject=Unsubscribe%20${encodeURIComponent(email)}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
+    }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!r.ok) {
+    console.error("waitlist email failed", r.status, (await r.text()).slice(0, 300));
+    return false;
+  }
+  return true;
+}
+
+async function unsubscribe(token: string | null): Promise<Response> {
+  if (!token || !UUID.test(token)) return json({ ok: false }, 400);
+  const ok = await rpc<boolean>("unsubscribe_waitlist", { p_token: token });
+  return json({ ok: !!ok });
+}
+
+async function join(b: { email?: string; role?: string | null; market?: string | null; source?: string | null }): Promise<Response> {
+  const email = (b.email ?? "").trim().toLowerCase();
+  if (!EMAIL.test(email) || email.length > 254) return json({ error: "Enter a valid email." }, 400);
+  await rpc("join_waitlist", {
+    p_email: email,
+    p_role: b.role ?? null,
+    p_market: b.market ?? null,
+    p_source: b.source ?? null,
+  });
+  const [row] = await select<{ unsub_token: string; welcome_sent_at: string | null; unsubscribed_at: string | null }>(
+    `waitlist?email=${eq(email)}&select=unsub_token,welcome_sent_at,unsubscribed_at`,
+  );
+  if (!row?.unsub_token || row.unsubscribed_at || row.welcome_sent_at) return json({ ok: true, emailed: false });
+  const emailed = await sendWelcome(email, row.unsub_token).catch((e) => {
+    console.error("waitlist email error", e instanceof Error ? e.message : String(e));
+    return false;
+  });
+  if (emailed) await update("waitlist", `email=${eq(email)}`, { welcome_sent_at: new Date().toISOString() });
+  return json({ ok: true, emailed });
+}
+
+export async function handle(req: Request): Promise<Response> {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "POST only." }, 405);
+  const url = new URL(req.url);
+  const raw = await req.text();
+  let body: { action?: string; email?: string; role?: string | null; market?: string | null; source?: string | null; token?: string } = {};
+  if (raw && raw.trim().startsWith("{")) {
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return json({ error: "Send JSON." }, 400);
+    }
+  }
+  const action = body.action || url.searchParams.get("action") || (raw.includes("List-Unsubscribe=One-Click") ? "unsubscribe" : "join");
+  try {
+    if (action === "unsubscribe") return await unsubscribe(body.token || url.searchParams.get("token"));
+    return await join(body);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("waitlist failed", action, msg);
+    if (/invalid email|22023/.test(msg)) return json({ error: "Enter a valid email." }, 400);
+    return json({ error: "Couldn't add you just now. Please try again." }, 500);
+  }
+}

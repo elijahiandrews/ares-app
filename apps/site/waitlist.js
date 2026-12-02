@@ -2,6 +2,9 @@
 // on a visitor's first visit. Joins go to the join_waitlist RPC (public anon key, insert-only).
 (function () {
   var RPC = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/join_waitlist";
+  var FN = "https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/waitlist";
+  var SEATS = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/founder_seats_left";
+  var CUSTOM = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/request_custom_plan";
   var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc";
   var SEEN = "acq_waitlist_seen";
   var store = {
@@ -45,16 +48,32 @@
       if (!/^\S+@\S+\.\S+$/.test(email)) { msg.className = "wl-msg err"; msg.textContent = "Enter a valid email."; return; }
       btn.disabled = true; msg.className = "wl-msg"; msg.textContent = "";
       try {
-        var r = await fetch(RPC, {
-          method: "POST",
-          headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
-          body: JSON.stringify({ p_email: email, p_role: form.role ? form.role.value : null, p_market: form.market ? form.market.value : null, p_source: source }),
-        });
-        if (!r.ok) throw new Error(String(r.status));
+        var payload = { p_email: email, p_role: form.role ? form.role.value : null, p_market: form.market ? form.market.value : null, p_source: source };
+        var headers = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
+        var emailed = false;
+        var r = null;
+        try {
+          r = await fetch(FN, {
+            method: "POST",
+            headers: headers,
+            body: JSON.stringify({ action: "join", email: email, role: payload.p_role, market: payload.p_market, source: source }),
+          });
+        } catch (net) { r = null; }
+        // 404 or a network block means the function isn't deployed yet: save through the database instead.
+        if (!r || r.status === 404) {
+          var fallback = await fetch(RPC, { method: "POST", headers: headers, body: JSON.stringify(payload) });
+          if (!fallback.ok) throw new Error(String(fallback.status));
+        } else {
+          var body = await r.json().catch(function () { return {}; });
+          if (!r.ok) throw new Error(body.error || String(r.status));
+          emailed = !!body.emailed;
+        }
         store.set(SEEN, "joined");
         form.classList.add("wl-done");
         msg.className = "wl-msg ok";
-        msg.textContent = "You're on the list. We'll email you the moment your spot is ready.";
+        msg.textContent = emailed
+          ? "You're on the list. Check your email for a confirmation."
+          : "You're on the list. We'll email you when your spot is ready.";
         try { if (window.fbq) window.fbq("track", "Lead", { content_name: "Waitlist", content_category: (form.role && form.role.value) || "unspecified" }); } catch (e) {}
         if (onJoined) onJoined();
       } catch (e) {
@@ -63,6 +82,52 @@
     });
   }
   document.querySelectorAll(".wl-form").forEach(function (f) { wire(f); });
+
+  function loadSeats() {
+    var nodes = document.querySelectorAll("[data-seats]");
+    if (!nodes.length) return;
+    fetch(SEATS, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: "{}" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (n) {
+        if (typeof n !== "number") return;
+        nodes.forEach(function (el) { el.textContent = String(n); });
+      })
+      .catch(function () {});
+  }
+  loadSeats();
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) loadSeats(); });
+  setInterval(loadSeats, 60000);
+
+  document.querySelectorAll(".cp-form").forEach(function (form) {
+    form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      var msg = form.querySelector(".cp-msg"), btn = form.querySelector("button[type=submit]");
+      var email = (form.email.value || "").trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) { msg.className = "cp-msg err"; msg.textContent = "Enter a valid email."; return; }
+      btn.disabled = true; msg.className = "cp-msg"; msg.textContent = "";
+      try {
+        var r = await fetch(CUSTOM, {
+          method: "POST",
+          headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            p_email: email,
+            p_name: form.name ? form.name.value : null,
+            p_company: null,
+            p_market: form.market ? form.market.value : null,
+            p_note: form.market ? form.market.value : null,
+          }),
+        });
+        if (!r.ok) throw new Error(String(r.status));
+        form.classList.add("cp-done");
+        msg.className = "cp-msg ok";
+        msg.textContent = "Got it. We'll reply at " + email + ".";
+      } catch (e) {
+        btn.disabled = false;
+        msg.className = "cp-msg err";
+        msg.textContent = "Couldn't save that. Email hello@acqdesk.app and we'll set it up.";
+      }
+    });
+  });
 
   // One-time popup on the first visit.
   if (store.get(SEEN) || /[?&]nopopup\b/.test(location.search)) return;
@@ -78,8 +143,8 @@
       + '<button class="wlm-x" type="button" aria-label="Close">&times;</button>'
       + '<img src="/logo-512.png" alt="" />'
       + '<div class="wlm-brand">Acq. <b>Desk</b><span class="wlm-ai">AI</span></div>'
-      + '<h2 id="wlm-title">Lock in Founder pricing</h2>'
-      + '<p class="sub">Your AI acquisitions team launches January 1, 2027. Join the waitlist for first access: the first 100 people to subscribe keep their price for life.</p>'
+      + '<h2 id="wlm-title">Founder pricing is $100 a month</h2>'
+      + '<p class="sub">The first 100 monthly subscribers keep that price for life. Waitlist members can subscribe January 1, 2027. Public signup opens January 2.</p>'
       + '<form class="wl-form" novalidate>'
       + '<input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />'
       + '<select name="role" aria-label="I\'m a"><option value="">I\'m a…</option><option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option></select>'

@@ -2,24 +2,31 @@
 // Pure functions only (no Stripe, no database) so the rules are tested here and shared by the
 // `billing` and `billing-hook` edge functions. Plan details: project doc "Payments Rollout".
 
-export type Interval = "monthly" | "annual";
 export type Tier = "founder" | "standard";
-export type LookupKey = `${Tier}_${Interval}`;
+/**
+ * Stripe lookup keys that exist (live and sandbox).
+ * Founder is monthly only: the first 100 monthly subscribers, locked while that subscription stays active.
+ * There is no founder annual price, and no self-serve Standard annual price. A 10-month Standard annual
+ * ($1,490) was never created in Stripe, so Checkout does not offer it. Custom markets are the annual plan.
+ */
+export type LookupKey = "founder_monthly" | "standard_monthly" | "custom_annual";
 
 /** List prices in cents. Stripe holds the real prices (looked up by lookup key); these are for display and checks. */
 export const PRICES: Record<LookupKey, number> = {
-  founder_monthly: 12900,
-  founder_annual: 129000,
-  standard_monthly: 19900,
-  standard_annual: 199000,
+  founder_monthly: 10000,
+  standard_monthly: 14900,
+  custom_annual: 300000,
 };
+
+/** Prices Checkout can sell. Custom is annual and sold by request, not through Checkout. */
+export const CHECKOUT_KEYS = ["founder_monthly", "standard_monthly"] as const;
 
 export const FOUNDER_SEATS = 100;
 /** How long a Founder seat is held while the user is on the Stripe Checkout page. Stripe's minimum session life is 30 minutes. */
 export const SEAT_HOLD_MINUTES = 30;
 
-export const lookupKey = (tier: Tier, interval: Interval): LookupKey => `${tier}_${interval}`;
-export const isFounderKey = (k: string): boolean => k === "founder_monthly" || k === "founder_annual";
+export const lookupKey = (tier: Tier): "founder_monthly" | "standard_monthly" => (tier === "founder" ? "founder_monthly" : "standard_monthly");
+export const isFounderKey = (k: string): boolean => k === "founder_monthly";
 
 export type Gate = {
   /** When waitlist members may start checking out (ISO). Missing = checkout closed. */
@@ -95,7 +102,7 @@ export type SeatChange = "take" | "release" | "lapse" | "keep";
  * - checkout completed -> take the held seat
  * - checkout expired -> release the hold (someone else can buy it)
  * - subscription ended (canceled / unpaid) -> lapse for good; lapsed seats are never resold
- * - anything else (renewals, past_due, cancel-at-period-end, monthly <-> annual) -> keep
+ * - anything else (renewals, past_due, cancel-at-period-end) -> keep
  */
 export function seatChange(event: string, subscriptionStatus?: string | null): SeatChange {
   if (event === "checkout.session.completed") return "take";
@@ -106,3 +113,24 @@ export function seatChange(event: string, subscriptionStatus?: string | null): S
 }
 
 export const dollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+/**
+ * May this email create an account right now?
+ * Mirrors signup_allowed() (migration 0023). The flag defaults ON. While it is on, and before public
+ * signup opens, the email has to be on the waitlist or on the invite list. Existing accounts are not
+ * checked again: the database trigger runs only when a user row is inserted.
+ */
+export function signupAllowed(input: {
+  /** app_config signup_requires_waitlist. Missing or anything other than false means ON. */
+  requiresWaitlist?: boolean | null;
+  /** app_config billing_public_open_at. Missing means public signup stays closed. */
+  publicOpenAt?: string | null;
+  now: Date;
+  onWaitlist: boolean;
+  invited: boolean;
+}): boolean {
+  if (input.requiresWaitlist === false) return true;
+  const pub = t(input.publicOpenAt);
+  if (!Number.isNaN(pub) && input.now.getTime() >= pub) return true;
+  return input.onWaitlist || input.invited;
+}

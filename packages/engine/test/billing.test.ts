@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRICES, agentsAllowed, checkoutGate, earnedHeadStart, isFounderKey, lookupKey, seatChange } from "../src/billing";
+import { CHECKOUT_KEYS, PRICES, agentsAllowed, checkoutGate, earnedHeadStart, isFounderKey, lookupKey, seatChange, signupAllowed } from "../src/billing";
 
 const gate = { waitlistOpenAt: "2027-01-01T06:00:00Z", publicOpenAt: "2027-01-02T06:00:00Z" };
 const at = (iso: string) => new Date(iso);
@@ -29,16 +29,38 @@ describe("head start", () => {
 });
 
 describe("prices", () => {
-  it("has founder 35% under standard, annual = 10 months", () => {
-    expect(PRICES.founder_monthly).toBe(12900);
-    expect(PRICES.standard_monthly).toBe(19900);
-    expect(PRICES.founder_annual).toBe(PRICES.founder_monthly * 10);
-    expect(PRICES.standard_annual).toBe(PRICES.standard_monthly * 10);
+  it("is Founder $100/mo, Standard $149/mo, Custom $3,000/yr, monthly checkout only", () => {
+    expect(PRICES.founder_monthly).toBe(10000);
+    expect(PRICES.standard_monthly).toBe(14900);
+    expect(PRICES.custom_annual).toBe(300000);
+    expect(CHECKOUT_KEYS).toEqual(["founder_monthly", "standard_monthly"]);
+    expect("founder_annual" in PRICES).toBe(false);
+    expect("standard_annual" in PRICES).toBe(false);
   });
   it("builds and recognizes lookup keys", () => {
-    expect(lookupKey("founder", "annual")).toBe("founder_annual");
+    expect(lookupKey("founder")).toBe("founder_monthly");
+    expect(lookupKey("standard")).toBe("standard_monthly");
     expect(isFounderKey("founder_monthly")).toBe(true);
-    expect(isFounderKey("standard_annual")).toBe(false);
+    expect(isFounderKey("founder_annual")).toBe(false);
+    expect(isFounderKey("custom_annual")).toBe(false);
+    expect(isFounderKey("standard_monthly")).toBe(false);
+  });
+});
+
+describe("signup gate", () => {
+  const open = "2027-01-02T06:00:00Z";
+  it("requires the waitlist or an invite before public signup, and the flag defaults on", () => {
+    const now = at("2026-12-02T00:00:00Z");
+    expect(signupAllowed({ publicOpenAt: open, now, onWaitlist: false, invited: false })).toBe(false);
+    expect(signupAllowed({ requiresWaitlist: null, publicOpenAt: open, now, onWaitlist: true, invited: false })).toBe(true);
+    expect(signupAllowed({ publicOpenAt: open, now, onWaitlist: false, invited: true })).toBe(true);
+  });
+  it("opens to everyone at the public time, and the flag can turn the gate off", () => {
+    expect(signupAllowed({ publicOpenAt: open, now: at("2027-01-02T06:00:00Z"), onWaitlist: false, invited: false })).toBe(true);
+    expect(signupAllowed({ requiresWaitlist: false, publicOpenAt: open, now: at("2026-12-02T00:00:00Z"), onWaitlist: false, invited: false })).toBe(true);
+  });
+  it("stays closed when no public date is set", () => {
+    expect(signupAllowed({ now: at("2030-01-01T00:00:00Z"), onWaitlist: false, invited: false })).toBe(false);
   });
 });
 
