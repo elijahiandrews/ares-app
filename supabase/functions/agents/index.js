@@ -254,10 +254,6 @@ function morningBrief(counts, newLeads, fits, dueToday, drafts) {
   if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);
   return parts.length ? `Morning brief: ${parts.join(", ")}.` : "Morning brief: a quiet night. Your agents are watching your markets.";
 }
-var LEAD_PIPELINE_CAP = 200;
-function roomForLeadDeal(openLeadDeals2, cap = LEAD_PIPELINE_CAP) {
-  return openLeadDeals2 < cap;
-}
 
 // packages/engine/src/sms.ts
 function keyword(text) {
@@ -888,10 +884,6 @@ async function addTasks(userId, tasks) {
   }
   return added;
 }
-async function openLeadDeals(userId) {
-  const rows = await select(`deals?user_id=${eq(userId)}&stage=eq.lead&select=id&limit=${LEAD_PIPELINE_CAP}`);
-  return rows.length;
-}
 async function addToPipeline(userId, d, fee, address) {
   const existing = await select(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
   if (existing.length) return { id: existing[0].id, created: false };
@@ -1068,7 +1060,6 @@ async function runUser(p, deadline) {
     const box = boxFor(p);
     const shared = await sharedValues(leads.map((l) => l.parcel_id ?? ""));
     let reused = 0;
-    let leadCount = await openLeadDeals(p.id);
     const queue = [...leads].sort((x, y) => Number(shared.has(y.parcel_id ?? "")) - Number(shared.has(x.parcel_id ?? "")));
     const priceLead = async (l) => {
       try {
@@ -1120,19 +1111,14 @@ async function runUser(p, deadline) {
           if (v.buyersNearby && v.topBuyer) {
             await log(p.id, "matchmaker", "match", `${v.buyersNearby} cash buyer${v.buyersNearby === 1 ? "" : "s"} bought near ${l.address}, led by ${v.topBuyer}`, { lead_id: l.id });
           }
-          if (!roomForLeadDeal(leadCount)) {
-            await log(p.id, "offer", "offer", `${l.address} fits, and the pipeline is at its ${LEAD_PIPELINE_CAP} lead cap, so it was not added`, { lead_id: l.id });
-          } else {
-            const deal = await addToPipeline(p.id, { address: v.address, zip: v.zip, lat, lng, sqft: v.sqft, yearBuilt: v.yearBuilt ?? null, lowArv: v.lowArv, highArv: v.highArv, rehab: o.rehab, maxOffer: o.maxOffer, answer: a }, o.fee, l.address);
-            const dealId = deal?.id ?? null;
-            if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
-            if (deal?.created) {
-              leadCount++;
-              added++;
-              await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(v.lowArv)}\u2013${money4(v.highArv)}, offer up to ${money4(o.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
-            }
-            await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money4(o.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
+          const deal = await addToPipeline(p.id, { address: v.address, zip: v.zip, lat, lng, sqft: v.sqft, yearBuilt: v.yearBuilt ?? null, lowArv: v.lowArv, highArv: v.highArv, rehab: o.rehab, maxOffer: o.maxOffer, answer: a }, o.fee, l.address);
+          const dealId = deal?.id ?? null;
+          if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
+          if (deal?.created) {
+            added++;
+            await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(v.lowArv)}\u2013${money4(v.highArv)}, offer up to ${money4(o.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
           }
+          await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money4(o.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
         }
       } catch (e) {
         s.pricerError = String(e).slice(0, 200);
@@ -1153,10 +1139,6 @@ async function runUser(p, deadline) {
         if (left() < 25e3) break;
         const existing = await select(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
         let dealId = existing[0]?.id ?? null;
-        if (!dealId && !roomForLeadDeal(leadCount)) {
-          await log(p.id, "offer", "offer", `${l.address} fits, and the pipeline is at its ${LEAD_PIPELINE_CAP} lead cap, so it was not added`, { lead_id: l.id });
-          continue;
-        }
         if (!dealId) {
           const [d] = await insert("deals", {
             user_id: p.id,
@@ -1176,7 +1158,6 @@ async function runUser(p, deadline) {
           });
           dealId = d?.id ?? null;
           if (dealId) {
-            leadCount++;
             added++;
             await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: it fits your new buy box, offer up to ${money4(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
           }

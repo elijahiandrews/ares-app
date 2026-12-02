@@ -194,7 +194,10 @@ function missReason(why) {
   if (/your fee eat the whole/.test(why)) return "Repairs leave no room for your fee";
   if (/eat the whole/.test(why)) return "Repairs leave no room for your profit";
   if (/Too few/.test(why)) return "Too few sales nearby to value";
-  return "Other";
+  if (/single-family/.test(why)) return "Larger than a single-family house";
+  if (/Repairs eat the whole value/.test(why)) return "Repairs eat the whole value";
+  if (!why) return "Not enough information";
+  return why.length > 120 ? "Other" : why;
 }
 function scoreBuyBox(rows, p) {
   const box = boxFromProfile(p);

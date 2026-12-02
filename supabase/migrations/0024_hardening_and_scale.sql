@@ -1,9 +1,10 @@
 -- Should-fix pass (Dec 2026). Not applied to production by this repo.
--- Search path on keep_comped, default grants, RLS auth.uid() once per query,
--- a cap on auto-added Lead deals and reach-the-owner tasks, waitlist attribution, rate limit, contact form.
--- Every statement below is allowed inside a transaction, so the migration runner applies this file in one transaction.
--- Re-running it is safe: policies and triggers are replaced, columns and tables use IF NOT EXISTS,
--- and the lead-cap archive only touches rows that are still over the cap.
+-- Search path on keep_comped, default grants for the migration role, RLS auth.uid() once per query,
+-- waitlist attribution, rate limit, contact form.
+-- There is no cap on Lead-stage deals and no archive of existing deals or tasks.
+-- Every statement below is allowed inside a transaction, and each one is something the
+-- hosted postgres role can run (it is not a superuser). Re-running is safe: policies and
+-- triggers are replaced, and new columns and tables use IF NOT EXISTS.
 
 -- 1. keep_comped must not follow a caller-controlled search_path.
 create or replace function public.keep_comped()
@@ -25,26 +26,32 @@ $$;
 --    Dropping and recreating the extension is not a workaround: that would drop the net
 --    schema and the cron jobs that call net.http_post. Those calls are already
 --    schema-qualified, so the extension stays where Supabase installed it.
+--    The catalog comment is written only when this role owns the extension. On hosted
+--    Supabase pg_net is owned by supabase_admin, and postgres cannot comment on it.
 do $$
+declare
+  owner oid;
 begin
-  if exists (select 1 from pg_extension where extname = 'pg_net') then
+  select extowner into owner from pg_extension where extname = 'pg_net';
+  if owner is null then
+    return;
+  end if;
+  if owner = current_user::regrole or pg_has_role(owner, 'member') then
     execute $c$comment on extension pg_net is 'Stays in public. pg_net does not support ALTER EXTENSION SET SCHEMA (SQLSTATE 0A000). Do not drop and recreate it; cron jobs call net.http_post.'$c$;
+  else
+    raise notice 'pg_net stays in public; % owns it, so this role does not comment on the extension.', pg_get_userbyid(owner);
   end if;
 end $$;
 
--- 3. New tables in public should not be granted to anon/authenticated by default.
+-- 3. New tables this role creates in public are not granted to anon or authenticated.
 --    Existing grants are unchanged. Row-level security still decides rows.
-do $$
-declare r text;
-begin
-  foreach r in array array['postgres', 'supabase_admin'] loop
-    if exists (select 1 from pg_roles where rolname = r) then
-      execute format('alter default privileges for role %I in schema public revoke all on tables from anon, authenticated, public', r);
-      execute format('alter default privileges for role %I in schema public revoke all on sequences from anon, authenticated, public', r);
-      execute format('alter default privileges for role %I in schema public revoke all on functions from anon, authenticated, public', r);
-    end if;
-  end loop;
-end $$;
+--    On hosted Supabase the migration role is postgres and it is not a superuser, so
+--    ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin fails with 42501
+--    (permission denied to change default privileges). These statements name no other
+--    role: they change only the current role's defaults, which is what postgres may do.
+alter default privileges in schema public revoke all on tables from anon, authenticated, public;
+alter default privileges in schema public revoke all on sequences from anon, authenticated, public;
+alter default privileges in schema public revoke all on functions from anon, authenticated, public;
 
 -- 4. buyers is the shared county-buyer list. It has no owner column; every signed-in user can read it.
 --    A person's own contacts live in buyer_contacts, which stays limited to that account.
@@ -137,54 +144,38 @@ drop policy if exists "read own subscriptions" on public.subscriptions;
 create policy "read own subscriptions" on public.subscriptions for select
   using ((select auth.uid()) = user_id);
 
-drop policy if exists "own deal files read" on storage.objects;
-create policy "own deal files read" on storage.objects for select to authenticated
-  using (bucket_id = 'deal-files' and (storage.foldername(name))[1] = (select auth.uid())::text);
+-- storage.objects is a system table. On hosted Supabase it is owned by
+-- supabase_storage_admin, and a non-superuser postgres role cannot drop or create
+-- policies on a table it does not own. The policies from 0003 stay as they are then.
+-- When this role does own the table, replace them with the cached auth.uid() form.
+do $$
+declare
+  owner oid;
+begin
+  select c.relowner into owner
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'storage' and c.relname = 'objects';
+  if owner is null then
+    raise notice 'storage.objects is not present; skipping its policies';
+    return;
+  end if;
+  if owner <> current_user::regrole and not pg_has_role(owner, 'member') then
+    raise notice 'skipping storage.objects policies: owned by %, and this role cannot change them', pg_get_userbyid(owner);
+    return;
+  end if;
+  execute 'drop policy if exists "own deal files read" on storage.objects';
+  execute $p$create policy "own deal files read" on storage.objects for select to authenticated
+    using (bucket_id = 'deal-files' and (storage.foldername(name))[1] = (select auth.uid())::text)$p$;
+  execute 'drop policy if exists "own deal files write" on storage.objects';
+  execute $p$create policy "own deal files write" on storage.objects for insert to authenticated
+    with check (bucket_id = 'deal-files' and (storage.foldername(name))[1] = (select auth.uid())::text)$p$;
+  execute 'drop policy if exists "own deal files delete" on storage.objects';
+  execute $p$create policy "own deal files delete" on storage.objects for delete to authenticated
+    using (bucket_id = 'deal-files' and (storage.foldername(name))[1] = (select auth.uid())::text)$p$;
+end $$;
 
-drop policy if exists "own deal files write" on storage.objects;
-create policy "own deal files write" on storage.objects for insert to authenticated
-  with check (bucket_id = 'deal-files' and (storage.foldername(name))[1] = (select auth.uid())::text);
-
-drop policy if exists "own deal files delete" on storage.objects;
-create policy "own deal files delete" on storage.objects for delete to authenticated
-  using (bucket_id = 'deal-files' and (storage.foldername(name))[1] = (select auth.uid())::text);
-
--- 6. Cap auto-added Lead deals and the matching "reach the owner" tasks.
---    Keep the 200 newest lead-stage deals per account. Older ones are marked dead.
-with ranked as (
-  select id, row_number() over (partition by user_id order by created_at desc) as n
-  from public.deals
-  where stage = 'lead'
-), extra as (
-  select id from ranked where n > 200
-)
-update public.deals d
-set stage = 'dead',
-    next_step = 'Archived automatically: this account was over the 200 lead-deal cap',
-    updated_at = now()
-from extra e
-where d.id = e.id;
-
-update public.deal_events e
-set done_at = coalesce(e.done_at, now())
-where e.kind = 'followup'
-  and e.done_at is null
-  and e.deal_id in (
-    select id from public.deals
-    where stage = 'dead' and next_step = 'Archived automatically: this account was over the 200 lead-deal cap'
-  );
-
-with ranked as (
-  select id, row_number() over (partition by user_id order by created_at desc) as n
-  from public.deal_events
-  where kind = 'followup' and done_at is null and task_key like 'lead-offer:%'
-)
-update public.deal_events e
-set done_at = now()
-from ranked r
-where e.id = r.id and r.n > 200;
-
--- 7. Attribution on the waitlist, copied onto the profile, and a contact form.
+-- 6. Attribution on the waitlist, copied onto the profile, and a contact form.
 alter table public.waitlist add column if not exists attribution jsonb not null default '{}'::jsonb;
 alter table public.profiles add column if not exists attribution jsonb not null default '{}'::jsonb;
 
@@ -259,7 +250,7 @@ create trigger copy_waitlist_attribution
   before insert on public.profiles
   for each row execute function public.copy_waitlist_attribution();
 
--- 8. Rate limit used by the waitlist edge function (service role only).
+-- 7. Rate limit used by the waitlist edge function (service role only).
 create table if not exists public.rate_buckets (
   bucket text primary key,
   window_start timestamptz not null default now(),
@@ -298,7 +289,7 @@ $$;
 revoke all on function public.rate_allow(text, integer, integer) from public, anon, authenticated;
 grant execute on function public.rate_allow(text, integer, integer) to service_role;
 
--- 9. Contact form on /contact.
+-- 8. Contact form on /contact.
 create table if not exists public.contact_messages (
   id uuid primary key default gen_random_uuid(),
   email text not null,

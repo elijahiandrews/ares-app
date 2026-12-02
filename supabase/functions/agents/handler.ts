@@ -3,7 +3,7 @@
 // have waited longest. A signed-in user can also call {"action":"run"} to run their own agents now.
 // Agents find, price, match, draft and remind. They never send, sign or spend: every text waits for the user.
 import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
-import { LEAD_PIPELINE_CAP, boxFromProfile, dealTasks, morningBrief, networkTasks, offerFromShared, roomForLeadDeal, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
+import { boxFromProfile, dealTasks, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { userIdFrom } from "../_shared/auth";
@@ -97,12 +97,6 @@ interface PipelineDeal {
   /** The full answer with comps, when this run priced it; null when the value came from the shared table (the deal page fetches comps on open). */
   answer: DealAnswer | null;
 }
-/** How many Lead-stage deals this account already has. Offer stops auto-adding at LEAD_PIPELINE_CAP. */
-async function openLeadDeals(userId: string): Promise<number> {
-  const rows = await select<{ id: string }>(`deals?user_id=${eq(userId)}&stage=eq.lead&select=id&limit=${LEAD_PIPELINE_CAP}`);
-  return rows.length;
-}
-
 async function addToPipeline(userId: string, d: PipelineDeal, fee: number, address: string): Promise<{ id: string; created: boolean } | null> {
   const existing = await select<{ id: string }>(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
   if (existing.length) return { id: existing[0].id, created: false };
@@ -304,7 +298,6 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     const box = boxFor(p);
     const shared = await sharedValues(leads.map((l) => l.parcel_id ?? ""));
     let reused = 0;
-    let leadCount = await openLeadDeals(p.id);
     // leads with a shared value need no county calls, so they go first
     const queue = [...leads].sort((x, y) => Number(shared.has(y.parcel_id ?? "")) - Number(shared.has(x.parcel_id ?? "")));
     // keep time for the deal checks, tasks and drafts after this; stop early if the county stops answering
@@ -360,20 +353,15 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           if (v.buyersNearby && v.topBuyer) {
             await log(p.id, "matchmaker", "match", `${v.buyersNearby} cash buyer${v.buyersNearby === 1 ? "" : "s"} bought near ${l.address}, led by ${v.topBuyer}`, { lead_id: l.id });
           }
-          // OFFER puts the deal in the pipeline until the account is at the lead cap. Past that, the lead stays priced and no new reach-the-owner task is added.
-          if (!roomForLeadDeal(leadCount)) {
-            await log(p.id, "offer", "offer", `${l.address} fits, and the pipeline is at its ${LEAD_PIPELINE_CAP} lead cap, so it was not added`, { lead_id: l.id });
-          } else {
-            const deal = await addToPipeline(p.id, { address: v.address, zip: v.zip, lat, lng, sqft: v.sqft, yearBuilt: v.yearBuilt ?? null, lowArv: v.lowArv, highArv: v.highArv, rehab: o.rehab, maxOffer: o.maxOffer, answer: a }, o.fee, l.address);
-            const dealId = deal?.id ?? null;
-            if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
-            if (deal?.created) {
-              leadCount++;
-              added++;
-              await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(v.lowArv)}–${money(v.highArv)}, offer up to ${money(o.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
-            }
-            await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money(o.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
+          // OFFER puts the deal in the pipeline with its numbers (and comps, when this run fetched them), ready for the user to reach the owner.
+          const deal = await addToPipeline(p.id, { address: v.address, zip: v.zip, lat, lng, sqft: v.sqft, yearBuilt: v.yearBuilt ?? null, lowArv: v.lowArv, highArv: v.highArv, rehab: o.rehab, maxOffer: o.maxOffer, answer: a }, o.fee, l.address);
+          const dealId = deal?.id ?? null;
+          if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
+          if (deal?.created) {
+            added++;
+            await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(v.lowArv)}–${money(v.highArv)}, offer up to ${money(o.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
           }
+          await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money(o.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
         }
       } catch (e) {
         s.pricerError = String(e).slice(0, 200);
@@ -395,10 +383,6 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         if (left() < 25_000) break;
         const existing = await select<{ id: string }>(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
         let dealId = existing[0]?.id ?? null;
-        if (!dealId && !roomForLeadDeal(leadCount)) {
-          await log(p.id, "offer", "offer", `${l.address} fits, and the pipeline is at its ${LEAD_PIPELINE_CAP} lead cap, so it was not added`, { lead_id: l.id });
-          continue;
-        }
         if (!dealId) {
           const [d] = await insert<{ id: string }>("deals", {
             user_id: p.id, address: l.address, zip: l.zip, lat: l.lat, lng: l.lng, sqft: l.sqft,
@@ -408,7 +392,6 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           });
           dealId = d?.id ?? null;
           if (dealId) {
-            leadCount++;
             added++;
             await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: it fits your new buy box, offer up to ${money(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
           }

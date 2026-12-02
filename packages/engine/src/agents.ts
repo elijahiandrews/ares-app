@@ -369,14 +369,6 @@ export function missReason(why: string): string {
   return why.length > 120 ? "Other" : why;
 }
 
-/** Open Lead-stage deals an account may hold before Offer stops auto-adding more. */
-export const LEAD_PIPELINE_CAP = 200;
-
-/** True when this account can take another auto-added Lead-stage deal. */
-export function roomForLeadDeal(openLeadDeals: number, cap = LEAD_PIPELINE_CAP): boolean {
-  return openLeadDeals < cap;
-}
-
 /**
  * Score every valued lead against a buy box: how many fit, the typical max offer, the top reasons the rest miss,
  * and which rows changed (to save). Same math as the agents (`boxFromProfile` + `maxOffer` + `fitsBuyBox`).
