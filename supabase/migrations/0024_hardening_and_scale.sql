@@ -1,6 +1,9 @@
 -- Should-fix pass (Dec 2026). Not applied to production by this repo.
--- Search path on keep_comped, pg_net out of public, default grants, RLS auth.uid() once per query,
+-- Search path on keep_comped, default grants, RLS auth.uid() once per query,
 -- a cap on auto-added Lead deals and reach-the-owner tasks, waitlist attribution, rate limit, contact form.
+-- Every statement below is allowed inside a transaction, so the migration runner applies this file in one transaction.
+-- Re-running it is safe: policies and triggers are replaced, columns and tables use IF NOT EXISTS,
+-- and the lead-cap archive only touches rows that are still over the cap.
 
 -- 1. keep_comped must not follow a caller-controlled search_path.
 create or replace function public.keep_comped()
@@ -16,17 +19,16 @@ begin
 end;
 $$;
 
--- 2. pg_net. Calls in this repo are schema-qualified (net.http_post), so moving the extension
---    out of public does not change them. Skip when it is not installed in public.
+-- 2. pg_net stays in public.
+--    ALTER EXTENSION pg_net SET SCHEMA raises 0A000
+--    ("extension pg_net does not support SET SCHEMA") and rolls the whole file back.
+--    Dropping and recreating the extension is not a workaround: that would drop the net
+--    schema and the cron jobs that call net.http_post. Those calls are already
+--    schema-qualified, so the extension stays where Supabase installed it.
 do $$
 begin
-  if exists (
-    select 1 from pg_extension e
-    join pg_namespace n on n.oid = e.extnamespace
-    where e.extname = 'pg_net' and n.nspname = 'public'
-  ) then
-    create schema if not exists extensions;
-    alter extension pg_net set schema extensions;
+  if exists (select 1 from pg_extension where extname = 'pg_net') then
+    execute $c$comment on extension pg_net is 'Stays in public. pg_net does not support ALTER EXTENSION SET SCHEMA (SQLSTATE 0A000). Do not drop and recreate it; cron jobs call net.http_post.'$c$;
   end if;
 end $$;
 
