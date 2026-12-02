@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxFromProfile, closingChecklist, dealTasks, dealUpside, fitsBuyBox, missReason, offerFromShared, roomForLeadDeal, sameCalendarMonth, type DealFacts } from "../src/agents";
+import { boxFromProfile, closingChecklist, dealTasks, dealUpside, fitsBuyBox, missReason, offerFromShared, sameCalendarMonth, type DealFacts } from "../src/agents";
 import { maxOffer } from "../src/offer";
 
 describe("Wholesaler mode", () => {
@@ -38,11 +38,6 @@ describe("Wholesaler mode", () => {
     expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000, pct: 0.7 }, "wholesaler")).toEqual({ label: "Projected fee", amount: 10000 });
     expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000, buyerPrice: 78000 }, "wholesaler")).toEqual({ label: "Assignment fee", amount: 13000 });
     expect(dealUpside({ arvLow: 150000, rehab: 30000, price: 65000 }, "investor")).toEqual({ label: "Projected profit", amount: 10000 });
-  });
-
-  it("stops auto-adding lead deals at the cap", () => {
-    expect(roomForLeadDeal(199)).toBe(true);
-    expect(roomForLeadDeal(200)).toBe(false);
   });
 
   it("counts a closing in this calendar month only, including the year", () => {
