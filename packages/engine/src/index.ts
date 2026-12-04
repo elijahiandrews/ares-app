@@ -28,3 +28,4 @@ export function answer(
 }
 export { buyerBlast, fitsBuyBox, boxFromProfile, offerFromShared, sharedFromAnswer, closingChecklist, dealUpside, sameCalendarMonth, analystVerdict, offerRange, scoreBuyBox, missReason, type BoxLead, type Verdict, type ChecklistItem, type LeadNumbers, type BuyBoxProfile, type SharedValue } from "./agents";
 export { constantTimeEqual, DNC_WARNING } from "./sms";
+export { quotaAllows, signedInUserId } from "./access";

@@ -1,3 +1,12 @@
+// packages/engine/src/access.ts
+function signedInUserId(claims) {
+  if (!claims) return null;
+  if (claims.role !== "authenticated") return null;
+  const sub = (claims.sub ?? "").trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub)) return null;
+  return sub;
+}
+
 // supabase/functions/_shared/auth.ts
 function userIdFrom(req) {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -5,8 +14,7 @@ function userIdFrom(req) {
   if (!part) return null;
   try {
     const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
-    const claims = JSON.parse(json2);
-    return claims.role === "authenticated" && claims.sub ? claims.sub : null;
+    return signedInUserId(JSON.parse(json2));
   } catch {
     return null;
   }

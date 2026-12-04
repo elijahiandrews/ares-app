@@ -219,6 +219,15 @@ function scoreBuyBox(rows, p) {
   };
 }
 
+// packages/engine/src/access.ts
+function signedInUserId(claims) {
+  if (!claims) return null;
+  if (claims.role !== "authenticated") return null;
+  const sub = (claims.sub ?? "").trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub)) return null;
+  return sub;
+}
+
 // packages/engine/src/index.ts
 function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), networkBuyers = []) {
   const withMiles = sales.map((s) => ({ ...s, miles: milesFrom(subject, s) }));
@@ -392,13 +401,12 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
 
 // supabase/functions/_shared/auth.ts
 function userIdFrom(req) {
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const part = token.split(".")[1];
+  const token2 = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token2.split(".")[1];
   if (!part) return null;
   try {
     const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
-    const claims = JSON.parse(json2);
-    return claims.role === "authenticated" && claims.sub ? claims.sub : null;
+    return signedInUserId(JSON.parse(json2));
   } catch {
     return null;
   }
@@ -473,6 +481,38 @@ function countyFetch(timeoutMs = 9e3) {
   return f;
 }
 
+// supabase/functions/_shared/db.ts
+var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env2("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+
+// supabase/functions/_shared/cron.ts
+var token = null;
+async function fromCron(req) {
+  if ((req.headers.get("Authorization") ?? "") === `Bearer ${env2("SUPABASE_SERVICE_ROLE_KEY")}`) return true;
+  const got = req.headers.get("x-cron-key") ?? "";
+  if (!got) return false;
+  if (!token) token = (await select("app_config?key=eq.cron_token&select=value"))[0]?.value ?? null;
+  if (!token || got.length !== token.length) return false;
+  let diff = 0;
+  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ token.charCodeAt(i);
+  return diff === 0;
+}
+
 // supabase/functions/lookup/handler.ts
 var CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -481,11 +521,11 @@ var CORS = {
 };
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 var DEFAULT_BOX = { strategy: "wholesale", buyerPercentOfArv: 0.7, minFee: 1e4 };
-var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var env3 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var DEFAULT_RATES = { light: 25, medium: 40, heavy: 60 };
 async function callerBox(req, level) {
   const auth = req.headers.get("Authorization") ?? "";
-  const url = env2("SUPABASE_URL"), anon = env2("SUPABASE_ANON_KEY");
+  const url = env3("SUPABASE_URL"), anon = env3("SUPABASE_ANON_KEY");
   const fallback = { userId: null, box: { ...DEFAULT_BOX, rehabPerSqft: DEFAULT_RATES[level], rehabLevel: level }, network: [] };
   if (!auth || !url || !anon) return fallback;
   try {
@@ -506,7 +546,7 @@ async function callerBox(req, level) {
   }
 }
 async function saveSearch(req, row) {
-  const url = env2("SUPABASE_URL"), anon = env2("SUPABASE_ANON_KEY");
+  const url = env3("SUPABASE_URL"), anon = env3("SUPABASE_ANON_KEY");
   try {
     await fetch(`${url}/rest/v1/searches`, {
       method: "POST",
@@ -523,7 +563,7 @@ async function saveSearch(req, row) {
   }
 }
 async function parcelFromPastSearches(address) {
-  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  const url = env3("SUPABASE_URL"), key = env3("SUPABASE_SERVICE_ROLE_KEY");
   const n = normalizeAddress(address).replace(/[%_*,()]/g, "");
   if (!url || !key || !/^\d+\s+\S/.test(n)) return null;
   try {
@@ -549,7 +589,7 @@ async function parcelFromPastSearches(address) {
 var BOX_FIELDS = "strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy";
 async function buyBox(req, action, draft) {
   const auth = req.headers.get("Authorization") ?? "";
-  const url = env2("SUPABASE_URL"), anon = env2("SUPABASE_ANON_KEY");
+  const url = env3("SUPABASE_URL"), anon = env3("SUPABASE_ANON_KEY");
   const userId = userIdFrom(req);
   if (!userId || !url || !anon) return json({ error: "Sign in again to use your buy box." }, 401);
   const h = { Authorization: auth, apikey: anon };
@@ -610,6 +650,7 @@ async function handle(req) {
     return json({ error: 'Send JSON like { "address": "303 Marston" }.' }, 400);
   }
   if (warmZips.length) {
+    if (!await fromCron(req)) return json({ error: "Not allowed." }, 403);
     const warmed = [];
     for (const z of warmZips) {
       try {
@@ -621,6 +662,20 @@ async function handle(req) {
     return json({ warmed });
   }
   if (!address.trim()) return json({ error: "Type an address first." }, 400);
+  const userId = userIdFrom(req);
+  if (!userId) return json({ error: "Sign in to analyze an address." }, 401);
+  let allowed = true;
+  try {
+    allowed = await rpc("use_quota", { uid: userId, what: "analyses" });
+  } catch (e) {
+    const msg = String(e);
+    if (!/analyses|23514|usage_daily_kind/.test(msg)) {
+      console.error("analysis quota failed", msg);
+    }
+  }
+  if (!allowed) {
+    return json({ error: "You've used today's analyses. They reset overnight.", code: "analysis_cap" }, 429);
+  }
   const county = countyFetch(9e3);
   try {
     let parcel;
@@ -636,7 +691,7 @@ async function handle(req) {
     if (!parcel.sqft) {
       return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
     }
-    const [{ userId, box, network }, sales] = await Promise.all([
+    const [{ box, network }, sales] = await Promise.all([
       callerBox(req, level),
       fetchDetroitSales(parcel.zip, /* @__PURE__ */ new Date(), county, parcel.location)
     ]);

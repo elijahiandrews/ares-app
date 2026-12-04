@@ -4,6 +4,8 @@ import { answer, boxFromProfile, scoreBuyBox, type BoxLead, type BuyBox, type Bu
 import { fetchDetroitSales, findDetroitParcel, normalizeAddress, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { userIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
+import { fromCron } from "../_shared/cron";
+import { rpc } from "../_shared/db";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -172,6 +174,7 @@ export async function handle(req: Request): Promise<Response> {
   }
   // Scheduled job: refresh saved county sales for these ZIPs so users never wait on the county.
   if (warmZips.length) {
+    if (!(await fromCron(req))) return json({ error: "Not allowed." }, 403);
     const warmed: string[] = [];
     for (const z of warmZips) {
       try {
@@ -185,6 +188,23 @@ export async function handle(req: Request): Promise<Response> {
   }
 
   if (!address.trim()) return json({ error: "Type an address first." }, 400);
+
+  // The gateway's verify_jwt accepts the public anon key. Only a real account may spend a county lookup.
+  const userId = userIdFrom(req);
+  if (!userId) return json({ error: "Sign in to analyze an address." }, 401);
+  let allowed = true;
+  try {
+    allowed = await rpc<boolean>("use_quota", { uid: userId, what: "analyses" });
+  } catch (e) {
+    const msg = String(e);
+    // Before migration 0025 the analyses kind is rejected. Don't take the site down; the cap starts once it applies.
+    if (!/analyses|23514|usage_daily_kind/.test(msg)) {
+      console.error("analysis quota failed", msg);
+    }
+  }
+  if (!allowed) {
+    return json({ error: "You've used today's analyses. They reset overnight.", code: "analysis_cap" }, 429);
+  }
 
   const county = countyFetch(9000);
   try {
@@ -201,7 +221,7 @@ export async function handle(req: Request): Promise<Response> {
     if (!parcel.sqft) {
       return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
     }
-    const [{ userId, box, network }, sales] = await Promise.all([
+    const [{ box, network }, sales] = await Promise.all([
       callerBox(req, level),
       fetchDetroitSales(parcel.zip, new Date(), county, parcel.location),
     ]);
