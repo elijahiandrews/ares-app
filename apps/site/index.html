@@ -110,6 +110,18 @@
   .draft .m-label { color: var(--green); }
   .caption { position: absolute; bottom: -6px; left: 0; right: 0; text-align: center; font-size: 13px; color: var(--muted); }
 
+  /* demo videos */
+  .phone .screen video { width: 100%; height: 100%; object-fit: cover; display: block; background: var(--paper); }
+  .demo { padding-top: 24px; }
+  .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 40px; }
+  .demo-card { margin: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 14px 22px; box-shadow: 0 30px 60px -36px rgba(18,21,19,0.35); }
+  .demo-frame { position: relative; aspect-ratio: 960 / 658; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid var(--line); }
+  .demo-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .demo-card figcaption { padding: 18px 8px 0; }
+  .demo-card figcaption b { display: block; font-size: 20px; letter-spacing: -0.01em; font-weight: 800; }
+  .demo-card figcaption span { display: block; margin-top: 4px; color: var(--muted); font-size: 16px; line-height: 1.5; }
+  .demo-note { text-align: center; color: var(--muted); font-size: 14px; margin-top: 18px; }
+
   /* strip */
   .strip { padding: 8px 0 40px; }
   .strip .wrap { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
@@ -177,6 +189,11 @@
   footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; }
   footer .links { font-size: 16px; color: var(--muted); gap: 22px; flex-wrap: wrap; }
   footer small { color: var(--muted); font-size: 15px; }
+  footer .foot-r { flex: 1 1 100%; display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 14px; }
+  footer .social { display: flex; align-items: center; gap: 10px; }
+  footer .social a { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); transition: color .15s, border-color .15s, background .15s; }
+  footer .social a:hover, footer .social a:focus-visible { color: var(--green); border-color: var(--green); background: var(--green-tint); }
+  footer .social svg { width: 18px; height: 18px; fill: currentColor; display: block; }
 
   @media (max-width: 960px) {
     .hero .wrap, .new .wrap { grid-template-columns: 1fr; }
@@ -186,6 +203,8 @@
     .agents { grid-template-columns: 1fr 1fr; }
     .include { grid-template-columns: 1fr; }
     .links a.text { display: none; }
+    .demo-grid { grid-template-columns: 1fr; }
+    footer .foot-r { flex-direction: column; justify-content: flex-start; align-items: flex-start; }
   }
   @media (max-width: 560px) {
     .wrap { padding: 0 16px; }
@@ -200,6 +219,9 @@
     .why, .cta { margin: 0 8px; border-radius: 28px; }
     section.block { padding: 64px 0; }
     .pill.big { width: 100%; }
+    .demo-card { padding: 10px 10px 18px; border-radius: 20px; }
+    .demo-card figcaption b { font-size: 18px; }
+    footer .social a { width: 44px; height: 44px; }
   }
 .ai { font-style: normal; font-size: 0.58em; font-weight: 800; letter-spacing: 0.02em; color: #366948; background: rgba(54,105,72,0.12); border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; position: relative; top: -0.1em; }
 
@@ -327,34 +349,34 @@
 
     <div class="phones" aria-hidden="true">
       <div class="phone a"><div class="notch"></div><div class="screen">
-        <div class="sbar"><span>9:41</span><span>● ● ●</span></div>
-        <div class="appbar"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b><i class="ai">AI</i></span></div>
-        <div class="search">1185 Seward<span>ANALYZE</span></div>
-        <div class="map"><i class="b" style="left:22%;top:30%"></i><i class="b" style="left:70%;top:24%"></i><i class="b" style="left:64%;top:72%"></i><i class="b" style="left:30%;top:70%"></i><i class="pin"></i></div>
-        <div class="m-card"><div class="m-label">FIXED-UP VALUE</div><div class="m-big">$338k – $411k</div><small style="color:var(--muted);font-size:10px">23 renovated county sales in 48202</small></div>
-        <div class="m-card"><div class="m-label">YOUR MAX OFFER</div><div class="m-big">$115,000</div><small style="color:var(--muted);font-size:10px">70% of $338k − $111,500 rehab − $10,000</small></div>
-        <div class="m-btn">SEE THE BUYERS</div>
+        <video class="demo-vid" muted loop playsinline autoplay preload="metadata" poster="/video/phone-analyze.jpg" width="400" height="864" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/phone-analyze.webm" type="video/webm" /><source src="/video/phone-analyze.mp4" type="video/mp4" /></video>
       </div></div>
 
       <div class="phone b"><div class="notch"></div><div class="screen">
-        <div class="sbar"><span>9:41</span><span>● ● ●</span></div>
-        <div class="appbar">Who will buy it</div>
-        <div class="m-card">
-          <div class="m-row"><div><b>Cash buyer 1</b><small>Bought 0.3 mi away · 4 buys within 1 mile</small></div><span class="m-tag">TOP</span></div>
-          <div class="m-row"><div><b>Cash buyer 2</b><small>Bought 0.6 mi away · 3 buys within 1 mile</small></div><span class="m-tag">NEAR</span></div>
-          <div class="m-row"><div><b>Cash buyer 3</b><small>Bought 0.9 mi away · 2 buys within 1 mile</small></div><span class="m-tag">NEAR</span></div>
-          <div class="m-row"><div><b>From your list</b><small>Buys in this ZIP, up to $60k</small></div><span class="m-tag">YOURS</span></div>
-        </div>
-        <div class="m-card"><div class="m-label">COMPS</div>
-          <div class="m-row"><div><b>Investors paid ~$130,000</b><small>As-is, near 1185 Seward · county records</small></div></div>
-          <div class="m-row"><div><b>Fixed up $338k–$411k</b><small>23 renovated sales in 48202</small></div></div>
-        </div>
-        <div class="m-btn">TEXT YOUR BUYERS</div>
+        <video class="demo-vid" muted loop playsinline preload="none" poster="/video/phone-command-center.jpg" width="400" height="864" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/phone-command-center.webm" type="video/webm" /><source src="/video/phone-command-center.mp4" type="video/mp4" /></video>
       </div></div>
-      <div class="caption">Sample analysis</div>
+      <div class="caption">Real app footage, Detroit</div>
     </div>
   </div>
 </header>
+
+<section class="block demo" id="demo">
+  <div class="wrap center">
+    <h2>See it in action</h2>
+    <p class="sub">Real footage from the app. Type a Detroit address, then watch Acq. Desk AI work your pipeline.</p>
+  </div>
+  <div class="wrap demo-grid">
+    <figure class="demo-card">
+      <div class="demo-frame"><video class="demo-vid" muted loop playsinline preload="none" poster="/video/demo-analyze.jpg" width="960" height="658" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze.webm" type="video/webm" /><source src="/video/demo-analyze.mp4" type="video/mp4" /></video></div>
+      <figcaption><b>Type an address</b><span>Acq. Desk AI pulls the county sales, then shows what the house is worth and what to offer.</span></figcaption>
+    </figure>
+    <figure class="demo-card">
+      <div class="demo-frame"><video class="demo-vid" muted loop playsinline preload="none" poster="/video/demo-command-center.jpg" width="960" height="658" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-command-center.webm" type="video/webm" /><source src="/video/demo-command-center.mp4" type="video/mp4" /></video></div>
+      <figcaption><b>Run it from the command center</b><span>Follow leads from found to priced to pipeline, with all eight agents working in one view.</span></figcaption>
+    </figure>
+  </div>
+  <p class="demo-note wrap">Street addresses and private details are blurred in these clips.</p>
+</section>
 
 <section class="block" id="pricing">
   <div class="wrap center">
@@ -557,7 +579,15 @@
     <div class="links">
       <a href="#pricing">Pricing</a><a href="#how">How it works</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a><a href="/app">Log in</a>
     </div>
-    <small>© 2026 Acq. Desk AI</small>
+    <div class="foot-r">
+      <div class="social" role="group" aria-label="Acq. Desk on social media">
+        <a href="https://x.com/acqdesk" target="_blank" rel="noopener noreferrer me" aria-label="Acq. Desk on X"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817-5.966 6.817H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+        <a href="https://www.instagram.com/acqdesk.app/" target="_blank" rel="noopener noreferrer me" aria-label="Acq. Desk on Instagram"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg></a>
+        <a href="https://www.facebook.com/profile.php?id=1493022423894511" target="_blank" rel="noopener noreferrer me" aria-label="Acq. Desk on Facebook"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.413c0-3.026 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.971h-1.513c-1.491 0-1.956.931-1.956 1.887v2.263h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073z"/></svg></a>
+        <a href="https://www.youtube.com/channel/UCFCZnuTOGWE1ynSi7PiC-9Q" target="_blank" rel="noopener noreferrer me" aria-label="Acq. Desk on YouTube"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></a>
+      </div>
+      <small>© 2026 Acq. Desk AI</small>
+    </div>
   </div>
 </footer>
 
@@ -579,6 +609,26 @@
       setTimeout(tick, 1000 - (Date.now() % 1000));
     }
     tick();
+  })();
+</script>
+<script>
+  // Demo videos: play only while visible, never under reduced motion.
+  (function () {
+    var vids = [].slice.call(document.querySelectorAll("video.demo-vid"));
+    if (!vids.length) return;
+    var mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+    function still(v) { v.removeAttribute("autoplay"); v.pause(); if (!v.closest(".phone")) v.setAttribute("controls", ""); v.removeAttribute("aria-hidden"); v.removeAttribute("tabindex"); v.setAttribute("aria-label", "Acq. Desk AI app demo. Press play to watch."); }
+    if (mq.matches) { vids.forEach(still); return; }
+    if (!("IntersectionObserver" in window)) { vids.forEach(function (v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }); return; }
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        var v = e.target;
+        if (e.isIntersecting) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } else { v.pause(); }
+      });
+    }, { rootMargin: "120px 0px", threshold: 0.15 });
+    vids.forEach(function (v) { io.observe(v); });
+    var onChange = function () { if (mq.matches) { io.disconnect(); vids.forEach(still); } };
+    if (mq.addEventListener) mq.addEventListener("change", onChange); else if (mq.addListener) mq.addListener(onChange);
   })();
 </script>
 <script src="/waitlist.js" defer></script>
