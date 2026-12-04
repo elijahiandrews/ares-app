@@ -72,7 +72,7 @@
 
   /* hero */
   .hero { padding: 40px 0 72px; }
-  .hero .wrap { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; }
+  .hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 48px; align-items: center; }
   .eyebrow { display: inline-flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 6px; font-size: 14px; font-weight: 600; }
   .eyebrow .dot { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--green-tint); }
   .eyebrow .dot i { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(54,105,72,0.18); }
@@ -87,8 +87,15 @@
   .phone { position: absolute; width: 270px; height: 560px; border-radius: 44px; background: #101211; padding: 10px; box-shadow: 0 40px 80px -30px rgba(18,21,19,0.45), 0 10px 30px -10px rgba(18,21,19,0.25); }
   .phone .screen { width: 100%; height: 100%; border-radius: 35px; background: var(--paper); overflow: hidden; position: relative; font-size: 13px; }
   .phone .notch { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); width: 84px; height: 24px; background: #101211; border-radius: 14px; z-index: 2; }
-  .phone.a { left: 0; top: 30px; transform: rotate(-4deg); }
-  .phone.b { right: 0; top: 0; transform: rotate(4deg); }
+  /* hero desktop screen */
+  .hero-screen { margin: 0; width: 100%; min-width: 0; }
+  .hero-frame { background: #161918; border-radius: 18px; padding: 12px 12px 14px; box-shadow: 0 40px 80px -36px rgba(18,21,19,0.5), 0 12px 28px -16px rgba(18,21,19,0.28); }
+  .hero-bar { display: flex; align-items: center; gap: 7px; height: 28px; margin: 0 4px 10px; }
+  .hero-bar i { width: 9px; height: 9px; border-radius: 50%; background: #3c423e; display: block; }
+  .hero-bar span { margin-left: 6px; flex: 1; min-width: 0; background: #242825; color: #b7beb8; border-radius: 7px; font-size: 12px; font-weight: 600; line-height: 24px; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hero-stage { position: relative; aspect-ratio: 960 / 658; border-radius: 10px; overflow: hidden; background: var(--paper); }
+  .hero-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hero-screen figcaption { margin-top: 12px; text-align: center; font-size: 13px; color: var(--muted); }
   .sbar { height: 44px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 22px 6px; font-weight: 700; font-size: 11px; }
   .appbar { display: flex; align-items: center; gap: 7px; padding: 8px 16px; font-weight: 800; font-size: 14px; }
   .appbar img { width: 20px; height: 20px; }
@@ -202,7 +209,8 @@
 
   @media (max-width: 960px) {
     .hero .wrap, .new .wrap { grid-template-columns: 1fr; }
-    .phones { height: 560px; max-width: 520px; margin: 0 auto; width: 100%; }
+    .new .phones { height: 560px; max-width: 520px; margin: 0 auto; width: 100%; }
+    .hero-screen { max-width: 760px; margin: 4px auto 0; }
     .strip .wrap { grid-template-columns: 1fr 1fr; }
     .why-grid { grid-template-columns: 1fr; }
     .agents { grid-template-columns: 1fr 1fr; }
@@ -231,12 +239,10 @@
   }
   @media (max-width: 700px) {
     .demo-grid, .include, .prices, html.show-later .prices { grid-template-columns: 1fr; }
-    .phones { height: auto; max-width: 280px; }
-    .phone { position: relative; width: 240px; height: 500px; left: auto; right: auto; top: auto; margin: 0 auto; transform: none; }
-    .phone.b { display: none; }
-    .phones .caption { position: static; display: block; margin-top: 14px; }
-    .phone.a { left: auto; transform: none; }
     .new .phones { height: auto; max-width: 280px; }
+    .new .phones .caption { position: static; display: block; margin-top: 14px; }
+    .phone { position: relative; width: 240px; height: 500px; left: auto; right: auto; top: auto; margin: 0 auto; transform: none; }
+    .hero-screen { max-width: none; }
     .new .phone { position: relative; left: auto; top: auto; transform: none; }
     h1 { font-size: clamp(32px, 8.6vw, 40px); }
     h2 { font-size: clamp(28px, 7.6vw, 36px); }
@@ -403,16 +409,15 @@
       <p class="fine"><b>Founder pricing is $100 a month</b> for the first 100 monthly subscribers, locked for life while you stay subscribed. Waitlist members can subscribe January 1. Public signup opens January 2. No spam.</p>
     </div>
 
-    <div class="phones" aria-hidden="true">
-      <div class="phone a"><div class="notch"></div><div class="screen">
-        <video class="demo-vid" muted loop playsinline autoplay preload="metadata" poster="/video/phone-analyze.jpg" width="400" height="864" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/phone-analyze.webm" type="video/webm" /><source src="/video/phone-analyze.mp4" type="video/mp4" /></video>
-      </div></div>
-
-      <div class="phone b"><div class="notch"></div><div class="screen">
-        <video class="demo-vid" muted loop playsinline preload="none" poster="/video/phone-command-center.jpg" width="400" height="864" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/phone-command-center.webm" type="video/webm" /><source src="/video/phone-command-center.mp4" type="video/mp4" /></video>
-      </div></div>
-      <div class="caption">Real app footage, Detroit</div>
-    </div>
+    <figure class="hero-screen">
+      <div class="hero-frame">
+        <div class="hero-bar" aria-hidden="true"><i></i><i></i><i></i><span>acqdesk.app</span></div>
+        <div class="hero-stage">
+          <video class="demo-vid" muted loop playsinline autoplay preload="metadata" poster="/video/demo-analyze.jpg" width="960" height="658" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze.webm" type="video/webm" /><source src="/video/demo-analyze.mp4" type="video/mp4" /></video>
+        </div>
+      </div>
+      <figcaption>Real app footage, Detroit</figcaption>
+    </figure>
   </div>
 </header>
 
