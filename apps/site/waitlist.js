@@ -22,22 +22,62 @@
     || (document.referrer && document.referrer.indexOf(location.host) < 0 ? document.referrer.replace(/^https?:\/\//, "").split("/")[0] : "")
     || "direct";
   var siteKey = window.ACQ && window.ACQ.turnstileSiteKey;
-  if (siteKey) {
-    var ts = document.createElement("script");
-    ts.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
-    ts.async = true;
-    document.head.appendChild(ts);
-    document.querySelectorAll(".wl-form, .cp-form, .ct-form").forEach(function (form) {
-      var box = document.createElement("div");
-      box.className = "cf-turnstile";
-      box.setAttribute("data-sitekey", siteKey);
-      var btn = form.querySelector("button[type=submit]");
-      if (btn) form.insertBefore(box, btn);
-    });
+  var widgetQueue = [];
+  // Explicit render so a form added after load (the first-visit popup) still gets a widget.
+  // The implicit api.js scan only sees forms that exist when the script arrives.
+  function mountWidget(form) {
+    if (!siteKey || !form || form.querySelector(".cf-turnstile")) return;
+    var box = document.createElement("div");
+    box.className = "cf-turnstile";
+    var btn = form.querySelector("button[type=submit]");
+    if (btn) form.insertBefore(box, btn);
+    else form.appendChild(box);
+    function render() {
+      if (!window.turnstile || box.getAttribute("data-widget-id")) return;
+      var id = window.turnstile.render(box, { sitekey: siteKey });
+      box.setAttribute("data-widget-id", String(id));
+    }
+    if (window.turnstile) render();
+    else widgetQueue.push(render);
+  }
+  function mountWidgets(root) {
+    if (!siteKey || !root || !root.querySelectorAll) return;
+    if (root.matches && root.matches(".wl-form, .cp-form, .ct-form")) mountWidget(root);
+    root.querySelectorAll(".wl-form, .cp-form, .ct-form").forEach(mountWidget);
   }
   function turnstileToken(form) {
+    var box = form.querySelector(".cf-turnstile");
+    var id = box && box.getAttribute("data-widget-id");
+    if (id && window.turnstile && window.turnstile.getResponse) {
+      var fromApi = window.turnstile.getResponse(id);
+      if (fromApi) return fromApi;
+    }
     var input = form.querySelector("[name=cf-turnstile-response]");
     return input ? input.value : "";
+  }
+  function resetWidget(form) {
+    var box = form.querySelector(".cf-turnstile");
+    var id = box && box.getAttribute("data-widget-id");
+    if (id && window.turnstile && window.turnstile.reset) window.turnstile.reset(id);
+  }
+  if (siteKey) {
+    var ts = document.createElement("script");
+    ts.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    ts.async = true;
+    ts.onload = function () {
+      var queued = widgetQueue.slice();
+      widgetQueue = [];
+      queued.forEach(function (fn) { fn(); });
+    };
+    document.head.appendChild(ts);
+    mountWidgets(document);
+    if (window.MutationObserver && document.body) {
+      new MutationObserver(function (records) {
+        records.forEach(function (rec) {
+          rec.addedNodes.forEach(function (node) { mountWidgets(node); });
+        });
+      }).observe(document.body, { childList: true, subtree: true });
+    }
   }
 
   var css = ""
@@ -59,7 +99,8 @@
     + ".wlm-card button[type=submit]{font:inherit;font-weight:700;font-size:16px;padding:15px;border:0;border-radius:999px;background:#121513;color:#fff;cursor:pointer}"
     + ".wlm-card button[disabled]{opacity:.6}"
     + ".wlm-card .fine{margin-top:12px;font-size:14px;color:#6B716E}.wlm-card .fine a{color:#6B716E}"
-    + ".wlm-card .wl-msg{margin-top:4px}";
+    + ".wlm-card .wl-msg{margin-top:4px}"
+    + ".wlm-card .cf-turnstile{display:flex;justify-content:center}";
   var style = document.createElement("style");
   style.textContent = css;
   document.head.appendChild(style);
@@ -70,6 +111,11 @@
       var msg = form.querySelector(".wl-msg"), btn = form.querySelector("button[type=submit]");
       var email = (form.email.value || "").trim();
       if (!/^\S+@\S+\.\S+$/.test(email)) { msg.className = "wl-msg err"; msg.textContent = "Enter a valid email."; return; }
+      if (siteKey && !turnstileToken(form)) {
+        msg.className = "wl-msg err";
+        msg.textContent = "Confirm you're a person, then try again.";
+        return;
+      }
       btn.disabled = true; msg.className = "wl-msg"; msg.textContent = "";
       try {
         var payload = { p_email: email, p_role: form.role ? form.role.value : null, p_market: form.market ? form.market.value : null, p_source: source };
@@ -106,7 +152,12 @@
         } catch (e) {}
         if (onJoined) onJoined();
       } catch (e) {
-        btn.disabled = false; msg.className = "wl-msg err"; msg.textContent = "Couldn't add you just now. Please try again.";
+        btn.disabled = false;
+        resetWidget(form);
+        msg.className = "wl-msg err";
+        msg.textContent = e && /person|turnstile/i.test(e.message || "")
+          ? "Confirm you're a person, then try again."
+          : "Couldn't add you just now. Please try again.";
       }
     });
   }
@@ -219,7 +270,9 @@
     wrap.addEventListener("click", function (e) { if (e.target === wrap) close(); });
     wrap.querySelector(".wlm-x").addEventListener("click", close);
     document.addEventListener("keydown", onKey);
-    wire(wrap.querySelector("form"), function () { setTimeout(close, 2200); });
+    var popupForm = wrap.querySelector("form");
+    wire(popupForm, function () { setTimeout(close, 2200); });
+    mountWidget(popupForm);
     requestAnimationFrame(function () { wrap.classList.add("open"); wrap.querySelector("input").focus({ preventScroll: true }); });
   }, 1500);
 })();
