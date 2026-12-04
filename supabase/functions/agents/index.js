@@ -292,6 +292,15 @@ var samePhone = (a, b) => {
   return !!a && !!b && d(a).length >= 10 && d(a) === d(b);
 };
 
+// packages/engine/src/access.ts
+function signedInUserId(claims) {
+  if (!claims) return null;
+  if (claims.role !== "authenticated") return null;
+  const sub = (claims.sub ?? "").trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub)) return null;
+  return sub;
+}
+
 // packages/engine/src/index.ts
 function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), networkBuyers = []) {
   const withMiles = sales.map((s) => ({ ...s, miles: milesFrom(subject, s) }));
@@ -629,8 +638,7 @@ function userIdFrom(req) {
   if (!part) return null;
   try {
     const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
-    const claims = JSON.parse(json2);
-    return claims.role === "authenticated" && claims.sub ? claims.sub : null;
+    return signedInUserId(JSON.parse(json2));
   } catch {
     return null;
   }

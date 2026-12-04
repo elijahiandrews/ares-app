@@ -1,9 +1,14 @@
 import Wordmark from "../Wordmark";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from "../supabase";
 import { C, ui } from "../theme";
 import { track } from "../pixel";
+
+/** Public Turnstile site key (same value as apps/site/config.js). Override with EXPO_PUBLIC_TURNSTILE_SITE_KEY. */
+const TURNSTILE_SITE_KEY = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY || "0x4AAAAAAGfCsmXTlUsW8Yoi";
+
+type TurnstileApi = { render: (el: HTMLElement, opts: { sitekey: string; callback: (token: string) => void; "expired-callback"?: () => void }) => string; reset: (id: string) => void };
 
 /** True once Google sign-in is switched on for the project (so the button never leads to an error page). */
 async function googleEnabled(): Promise<boolean> {
@@ -24,9 +29,40 @@ export default function Auth() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "error" | "info"; text: string } | null>(null);
   const [google, setGoogle] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const widgetId = useRef<string | null>(null);
   useEffect(() => {
     if (Platform.OS === "web") googleEnabled().then(setGoogle);
   }, []);
+  useEffect(() => {
+    if (Platform.OS !== "web" || mode !== "signup" || !TURNSTILE_SITE_KEY) return;
+    let cancelled = false;
+    const render = () => {
+      const el = document.getElementById("signup-turnstile");
+      const api = (window as unknown as { turnstile?: TurnstileApi }).turnstile;
+      if (!el || !api || cancelled || widgetId.current) return;
+      widgetId.current = api.render(el, {
+        sitekey: TURNSTILE_SITE_KEY,
+        callback: (token) => setTurnstileToken(token),
+        "expired-callback": () => setTurnstileToken(null),
+      });
+    };
+    const existing = document.querySelector("script[data-turnstile]");
+    if ((window as unknown as { turnstile?: TurnstileApi }).turnstile) render();
+    else if (!existing) {
+      const s = document.createElement("script");
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.async = true;
+      s.dataset.turnstile = "1";
+      s.onload = () => render();
+      document.head.appendChild(s);
+    } else {
+      existing.addEventListener("load", () => render());
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
 
   async function withGoogle() {
     setMsg(null);
@@ -52,6 +88,20 @@ export default function Auth() {
         // A missing function means the migration isn't applied yet; the database trigger enforces it once it is.
         if (!gateErr && allowed === false) {
           throw new Error("Join the waitlist at acqdesk.app with this email. Public signup opens January 2, 2027. Already have an account? Sign in.");
+        }
+        if (Platform.OS === "web" && TURNSTILE_SITE_KEY) {
+          if (!turnstileToken) throw new Error("Confirm you're a person, then try again.");
+          const { data: cleared, error: clearErr } = await supabase.functions.invoke<{ error?: string; enforced?: boolean }>("signup-clearance", {
+            body: { email: email.trim(), token: turnstileToken },
+          });
+          const clearMsg = cleared?.error;
+          if (clearMsg) throw new Error(clearMsg);
+          // A missing function (not deployed yet) must not block signup. A real rejection already threw via clearMsg.
+          if (clearErr) {
+            const ctx = (clearErr as { context?: Response }).context;
+            const body = ctx ? await ctx.json().then((j: { error?: string }) => j.error).catch(() => null) : null;
+            if (body) throw new Error(body);
+          }
         }
         const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
         if (error) throw error;
@@ -124,6 +174,7 @@ export default function Auth() {
         onSubmitEditing={submit}
         accessibilityLabel="Password"
       />
+      {mode === "signup" && Platform.OS === "web" && <View nativeID="signup-turnstile" style={{ minHeight: 70 }} />}
       {msg && <Text style={msg.kind === "error" ? ui.error : [ui.note, { color: C.green }]}>{msg.text}</Text>}
       <Pressable style={({ pressed }) => [ui.button, pressed && { opacity: 0.8 }]} onPress={submit} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{mode === "signup" ? "CREATE ACCOUNT" : "SIGN IN"}</Text>}
