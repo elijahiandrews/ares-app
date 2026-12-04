@@ -5,12 +5,14 @@ export interface BillingStatus {
   gate: { open: true; phase: "waitlist" | "public" } | { open: false; reason: "not_open" | "waitlist_only"; opensAt: string | null };
   waitlistHeadStart: boolean;
   founderSeatsLeft: number;
-  /** cents, by lookup key. Founder and Standard are monthly. Custom is annual and not sold in Checkout. */
-  prices: Record<"founder_monthly" | "standard_monthly" | "custom_annual", number>;
+  /** cents, by lookup key. Desk stays on standard_monthly. Custom is shown as from $6,000/yr and is not sold in Checkout. */
+  prices: Record<"founder_monthly" | "standard_monthly" | "custom_annual", number> & Partial<Record<"home_monthly" | "starter_monthly" | "desk_pro_monthly", number>>;
   subscribed: boolean;
   status: string | null;
   founder: boolean;
   comped: boolean;
+  /** explore, home, starter, desk, desk_pro, or custom. Null until the plans migration is applied. */
+  plan?: string | null;
 }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
@@ -26,8 +28,9 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 export const billingStatus = () => call<BillingStatus>({ action: "status" });
-/** Opens Stripe Checkout for the monthly plan (web only). Holds a Founder seat while it's open. */
-export const startCheckout = () => call<{ url: string; tier: "founder" | "standard" }>({ action: "checkout", interval: "monthly" });
+/** Opens Stripe Checkout (web only). Omit the plan for Desk, which still holds a Founder seat while it's open. */
+export const startCheckout = (plan?: "home" | "desk") =>
+  call<{ url: string; tier: "founder" | "standard" }>({ action: "checkout", interval: "monthly", ...(plan ? { plan } : {}) });
 export const openPortal = () => call<{ url: string }>({ action: "portal" });
 
 /** The access message the agents send when an account has no subscription (keep in sync with _shared/db.ts NO_ACCESS). */

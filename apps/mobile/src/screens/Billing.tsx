@@ -21,6 +21,8 @@ export function captureBillingReturn(): boolean {
 }
 
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+const PLAN_NAMES: Record<string, string> = { explore: "Explore", home: "Home", starter: "Starter", desk: "Desk", desk_pro: "Desk Pro", custom: "Custom" };
+const planName = (plan: string | null | undefined) => (plan && PLAN_NAMES[plan]) || "Desk";
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " Central" : "soon";
 const STATUS: Record<string, string> = {
@@ -35,8 +37,8 @@ const STATUS: Record<string, string> = {
 
 /**
  * PLAN & BILLING. Checkout is web only (Stripe Checkout; Stripe handles tax); the phone app has no buy button.
- * Founder: the first 100 monthly subscribers keep $100/mo for life while active. Standard: $149/mo.
- * Custom markets are $3,000/yr and are not sold here.
+ * Explore is free. Home is $10/mo. Desk is $149/mo (standard_monthly), with Founder at $100/mo for the first 100.
+ * Custom is from $6,000/yr and is not sold here. Starter and Desk Pro stay hidden.
  */
 export default function Billing() {
   const nav = useNav();
@@ -54,7 +56,7 @@ export default function Billing() {
         if (back === "success" && !purchaseTracked) {
           purchaseTracked = true;
           const cents = status.founder ? status.prices.founder_monthly : status.prices.standard_monthly;
-          track("Purchase", { currency: "USD", value: cents / 100, content_name: status.founder ? "Founder" : "Standard" });
+          track("Purchase", { currency: "USD", value: cents / 100, content_name: status.founder ? "Founder" : "Desk" });
         }
       })
       .catch((e) => setErr(e instanceof Error ? e.message : "Couldn't load your plan."));
@@ -98,7 +100,7 @@ export default function Billing() {
       {s && s.subscribed && (
         <View style={[ui.card, { gap: 8 }]}>
           <Text style={ui.label}>YOUR PLAN</Text>
-          <Text style={[ui.body, { fontWeight: "800", fontSize: 18 }]}>{s.founder ? "Founder" : "Standard"}</Text>
+          <Text style={[ui.body, { fontWeight: "800", fontSize: 18 }]}>{s.founder ? "Founder" : planName(s.plan)}</Text>
           <Text style={ui.note}>{STATUS[s.status ?? ""] ?? s.status}</Text>
           {s.founder && <Text style={ui.note}>Your Founder price is locked for life as long as your subscription stays active.</Text>}
           {web ? (
@@ -120,20 +122,19 @@ export default function Billing() {
 
       {s && !s.subscribed && !s.comped && (
         <View style={[ui.card, { gap: 10 }]}>
-          <Text style={ui.label}>{founder ? "FOUNDER PRICE" : "STANDARD PRICE"}</Text>
-          <Text style={{ color: C.ink, fontSize: 34, fontWeight: "800" }}>
-            {usd(price)}
-            <Text style={{ color: C.muted, fontSize: 16, fontWeight: "600" }}> / month</Text>
+          <Text style={ui.label}>{planName(s.plan).toUpperCase()}</Text>
+          <Text style={ui.note}>
+            Explore is free: 3 analyses a day and 3 saved deals. Home is {usd(s.prices.home_monthly ?? 1000)}/month for first-time homebuyers. Desk is the full eight-agent desk.
           </Text>
           {founder ? (
             <Text style={ui.note}>
-              {s.founderSeatsLeft} of 100 Founder seats left. The first 100 monthly subscribers keep {usd(s.prices.founder_monthly)}/month for life while the subscription stays active. Founder pricing is monthly only. After that, Standard is {usd(s.prices.standard_monthly)}/month.
+              {s.founderSeatsLeft} of 100 Founder seats left. The first 100 monthly subscribers keep {usd(s.prices.founder_monthly)}/month for life while the subscription stays active. Founder pricing is monthly only. After that, Desk is {usd(s.prices.standard_monthly)}/month.
             </Text>
           ) : (
-            <Text style={ui.note}>All 100 Founder seats are taken. Standard is {usd(s.prices.standard_monthly)}/month.</Text>
+            <Text style={ui.note}>All 100 Founder seats are taken. Desk is {usd(s.prices.standard_monthly)}/month.</Text>
           )}
           <Text style={ui.note}>
-            Custom markets and custom business solutions are {usd(s.prices.custom_annual)} a year.
+            Custom markets start from {usd(s.prices.custom_annual)} a year.
             {web ? (
               <Text style={{ color: C.gold, fontWeight: "700" }} onPress={() => window.open("mailto:hello@acqdesk.app", "_self")}>
                 {" "}
@@ -153,9 +154,14 @@ export default function Billing() {
                   : `Subscriptions open ${when(s.gate.opensAt)}. Waitlist members get in 24 hours early.`}
             </Text>
           ) : web ? (
-            <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout())} disabled={busy} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SUBSCRIBE</Text>}
-            </Pressable>
+            <View style={{ gap: 8 }}>
+              <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("home"))} disabled={busy} accessibilityRole="button">
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>HOME · {usd(s.prices.home_monthly ?? 1000)}/MO</Text>}
+              </Pressable>
+              <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk"))} disabled={busy} accessibilityRole="button">
+                <Text style={ui.buttonText}>{founder ? `FOUNDER · ${usd(s.prices.founder_monthly)}/MO` : `DESK · ${usd(price)}/MO`}</Text>
+              </Pressable>
+            </View>
           ) : (
             <Text style={ui.body}>Subscribe on the web at acqdesk.app, then sign in here.</Text>
           )}

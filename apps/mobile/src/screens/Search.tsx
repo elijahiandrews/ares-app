@@ -2,6 +2,7 @@ import { cityLine, niceDate } from "../format";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { CountyDown, lookup, type LiveAnswer } from "../api";
+import { PlanLimit } from "../limits";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { findDealByAddress, modeOf, money as $, startDeal, type DealRow } from "../data";
@@ -18,6 +19,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
   const [level, setLevel] = useState<Level>("medium");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cap, setCap] = useState<string | null>(null);
   const [countyDown, setCountyDown] = useState(false);
   // 0 = normal, 1 = county is slow, 2 = very slow
   const [slow, setSlow] = useState(0);
@@ -36,6 +38,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
     if (busy || !address.trim()) return;
     setBusy(true);
     setError(null);
+    setCap(null);
     setCountyDown(false);
     setSlow(0);
     const t1 = setTimeout(() => setSlow(1), 7000);
@@ -58,6 +61,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
       setScanning(false);
       setBusy(false);
       if (e instanceof CountyDown) setCountyDown(true);
+      else if (e instanceof PlanLimit) setCap(e.message);
       else setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
     } finally {
       clearTimeout(t1);
@@ -86,7 +90,8 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
       nav.touch();
       nav.go({ tab: "deals", dealId: d.id });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't start the deal.");
+      if (e instanceof PlanLimit) setCap(e.message);
+      else setError(e instanceof Error ? e.message : "Couldn't start the deal.");
     } finally {
       setStarting(false);
     }
@@ -138,6 +143,16 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
       </View>
 
       {error && <Text style={ui.error}>{error}</Text>}
+      {cap && (
+        <View style={[ui.card, { gap: 8, borderColor: C.green }]}>
+          <Text style={ui.label}>THIS PLAN IS FULL</Text>
+          <Text style={ui.body}>{cap}</Text>
+          <Text style={ui.note}>County sales stay visible on the analyses you already ran. A higher plan raises the cap.</Text>
+          <Pressable style={ui.button} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
+            <Text style={ui.buttonText}>SEE PLANS</Text>
+          </Pressable>
+        </View>
+      )}
       {countyDown && (
         <View style={[ui.card, { gap: 8, borderColor: C.silver }]}>
           <Text style={ui.label}>COUNTY RECORDS ARE OFFLINE</Text>

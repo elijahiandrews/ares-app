@@ -1,6 +1,6 @@
 # Launch checklist for Sage
 
-The repo does not create Stripe products, send mail, or change Cloudflare DNS. Prices are already in Stripe under these lookup keys: `founder_monthly` ($100/month), `standard_monthly` ($149/month), `custom_annual` ($3,000/year). Checkout sells the two monthly prices only.
+The repo does not create Stripe products, send mail, or change Cloudflare DNS. Prices already in Stripe: `founder_monthly` ($100/month, Founder on Desk), `standard_monthly` ($149/month, Desk), `custom_annual` ($3,000/year until it is replaced). Checkout sells monthly prices only. After the plan PRs are reviewed, create `home_monthly` ($10), `starter_monthly` ($49) and `desk_pro_monthly` ($300), and replace `custom_annual` so the charge matches the "from $6,000/yr" page. Do not create those prices before review. Health stays ready without the new keys.
 
 **Annual Standard was dropped.** The old app offered a "10 months for the price of 12" annual plan. Stripe has no `standard_annual` price, and Founder is monthly only (there is no `founder_annual` price in live). Inventing a $1,490 Standard annual plan would advertise a price that Checkout cannot charge. Custom is the annual plan, sold from the pricing section ("Talk to us") into `custom_requests`, not through Checkout.
 
@@ -70,7 +70,7 @@ curl -s -X POST https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/billing \
   -d '{"action":"health"}'
 ```
 
-`ready` should be true. `stripe.prices.detail` should show `founder_monthly $100 (live)`, `standard_monthly $149 (live)`, and `custom_annual $3000 (live)`. A missing custom price is reported and does not by itself mark checkout unready. A missing monthly price does.
+`ready` should be true when `founder_monthly` and `standard_monthly` are found. `home_monthly`, `starter_monthly`, `desk_pro_monthly` and `custom_annual` are reported and a missing one does not mark checkout unready.
 
 Also deploy the updated `billing` function (JWT verification stays **on** for that one) and the waitlist function:
 

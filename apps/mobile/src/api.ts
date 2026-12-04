@@ -1,4 +1,5 @@
 import type { DealAnswer } from "@ares/engine";
+import { planLimitFrom } from "./limits";
 import { supabase } from "./supabase";
 import { freshSession, niceAnswer } from "./data";
 import { timeoutSignal } from "./format";
@@ -62,6 +63,8 @@ async function callLookup(address: string, rehabLevel: string): Promise<LiveAnsw
       body = null;
     }
     if (body?.countyDown) throw new CountyDown();
+    const capped = planLimitFrom(body?.error, (body as { code?: string } | null)?.code);
+    if (capped) throw capped;
     if (body?.error) throw new Error(body.error);
     if (/abort|timeout/i.test(String(error.message) + String((error as { context?: unknown }).context))) throw new CountyDown();
     if (/fetch|network/i.test(String(error.message))) throw new Error("No connection. Check your signal and try again.");
