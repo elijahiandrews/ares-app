@@ -1,5 +1,6 @@
 import { nice, niceRuns, timeoutSignal } from "./format";
 import type { LiveAnswer } from "./api";
+import { planLimitFrom } from "./limits";
 import { supabase } from "./supabase";
 import { closingChecklist, dealUpside } from "@ares/engine";
 
@@ -241,7 +242,11 @@ export async function startDeal(r: LiveAnswer, level: "light" | "medium" | "heav
     .insert({ ...snapshot, stage: "analyzing", next_step: "Make the seller an offer" })
     .select("*")
     .single();
-  if (error || !data) throw new Error("Couldn't start the deal. Try again.");
+  if (error || !data) {
+    const capped = planLimitFrom(error?.message) ?? planLimitFrom(error?.details);
+    if (capped) throw capped;
+    throw new Error("Couldn't start the deal. Try again.");
+  }
   await logEvent(data.id, {
     kind: "stage",
     agent: "pricer",
