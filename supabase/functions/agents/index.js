@@ -1025,13 +1025,22 @@ async function phase(s, name, fn) {
     console.error("agents step failed", name, s[`${name}Error`]);
   }
 }
+async function planGate(userId, action, used = 0) {
+  try {
+    return await rpc("plan_gate", { p_user: userId, p_action: action, p_used: used });
+  } catch {
+    return { allow: true, mao: true, brief: true, checklists: true, scout: true, zip_scans: null };
+  }
+}
 async function runUser(p, deadline) {
   const s = {};
-  const markets = (p.markets ?? []).filter((z) => /^\d{5}$/.test(z)).slice(0, 10);
+  const gate = await planGate(p.id, "agents");
+  if (gate.allow === false) return s;
+  const markets = (p.markets ?? []).filter((z) => /^\d{5}$/.test(z)).slice(0, gate.zip_scans == null ? 10 : gate.zip_scans);
   const contacts = await select(`buyer_contacts?user_id=${eq(p.id)}&select=id,name,phone,email,zips,max_price,do_not_contact,opted_in`);
   const network = toNetwork(contacts);
   const left = () => deadline - Date.now();
-  if (markets.length && (!p.scout_ran_at || Date.now() - new Date(p.scout_ran_at).getTime() > 20 * HOUR2) && left() > 4e4) {
+  if (gate.scout !== false && markets.length && (!p.scout_ran_at || Date.now() - new Date(p.scout_ran_at).getTime() > 20 * HOUR2) && left() > 4e4) {
     try {
       const found = [];
       const seen = /* @__PURE__ */ new Set();
@@ -1113,7 +1122,7 @@ async function runUser(p, deadline) {
         });
         priced++;
         await log(p.id, "pricer", "price", o.line, { lead_id: l.id });
-        if (o.fits) {
+        if (o.fits && gate.mao !== false) {
           fits++;
           await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money4(o.maxOffer)}`, { lead_id: l.id });
           if (v.buyersNearby && v.topBuyer) {
@@ -1144,6 +1153,7 @@ async function runUser(p, deadline) {
         `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,owner_mailing&order=score.desc&limit=20`
       );
       for (const l of fitting) {
+        if (gate.mao === false) break;
         if (left() < 25e3) break;
         const existing = await select(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
         let dealId = existing[0]?.id ?? null;
@@ -1227,26 +1237,28 @@ async function runUser(p, deadline) {
       select(`deal_parties?deal_id=in.${inList}&select=deal_id,role`)
     ]) : [[], []];
     const tasks = [];
-    for (const d of deals) {
-      const stageAt = stageEvents.find((e) => e.deal_id === d.id)?.created_at ?? d.created_at;
-      for (const t of dealTasks({
-        id: d.id,
-        address: d.address,
-        stage: d.stage,
-        stageAt,
-        contractPath: d.contract_path,
-        maxOffer: d.max_offer,
-        offerPrice: d.offer_price,
-        contractPrice: d.contract_price,
-        assignmentPrice: d.assignment_price,
-        assignedBuyer: d.assigned_buyer,
-        partyRoles: parties.filter((x) => x.deal_id === d.id).map((x) => x.role),
-        hasCampaign: false
-      }))
-        tasks.push({ ...t, deal_id: d.id });
-    }
-    tasks.push(...networkTasks(contacts));
-    s.tasks = await addTasks(p.id, tasks);
+    if (gate.checklists !== false) {
+      for (const d of deals) {
+        const stageAt = stageEvents.find((e) => e.deal_id === d.id)?.created_at ?? d.created_at;
+        for (const t of dealTasks({
+          id: d.id,
+          address: d.address,
+          stage: d.stage,
+          stageAt,
+          contractPath: d.contract_path,
+          maxOffer: d.max_offer,
+          offerPrice: d.offer_price,
+          contractPrice: d.contract_price,
+          assignmentPrice: d.assignment_price,
+          assignedBuyer: d.assigned_buyer,
+          partyRoles: parties.filter((x) => x.deal_id === d.id).map((x) => x.role),
+          hasCampaign: false
+        }))
+          tasks.push({ ...t, deal_id: d.id });
+      }
+      tasks.push(...networkTasks(contacts));
+      s.tasks = await addTasks(p.id, tasks);
+    } else s.tasks = 0;
   });
   await phase(s, "envoy", async () => {
     let drafts = 0;
@@ -1267,7 +1279,7 @@ async function runUser(p, deadline) {
   await phase(s, "logger", async () => {
     const local = new Date((/* @__PURE__ */ new Date()).toLocaleString("en-US", { timeZone: "America/Detroit" }));
     const today = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
-    if (local.getHours() >= 6 && local.getHours() < 12 && p.brief_on !== today) {
+    if (gate.brief !== false && local.getHours() >= 6 && local.getHours() < 12 && p.brief_on !== today) {
       const since = new Date(Date.now() - 24 * HOUR2).toISOString();
       const recent = await select(`deal_events?user_id=${eq(p.id)}&created_at=gt.${since}&kind=neq.followup&select=agent,kind`);
       const counts = {};

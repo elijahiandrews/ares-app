@@ -29,11 +29,14 @@ describe("head start", () => {
 });
 
 describe("prices", () => {
-  it("is Founder $100/mo, Standard $149/mo, Custom $3,000/yr, monthly checkout only", () => {
+  it("is Founder $100/mo, Desk $149/mo, Home $10/mo, Custom from $6,000/yr", () => {
     expect(PRICES.founder_monthly).toBe(10000);
     expect(PRICES.standard_monthly).toBe(14900);
-    expect(PRICES.custom_annual).toBe(300000);
-    expect(CHECKOUT_KEYS).toEqual(["founder_monthly", "standard_monthly"]);
+    expect(PRICES.home_monthly).toBe(1000);
+    expect(PRICES.starter_monthly).toBe(4900);
+    expect(PRICES.desk_pro_monthly).toBe(30000);
+    expect(PRICES.custom_annual).toBe(600000);
+    expect(CHECKOUT_KEYS).toEqual(["founder_monthly", "standard_monthly", "home_monthly"]);
     expect("founder_annual" in PRICES).toBe(false);
     expect("standard_annual" in PRICES).toBe(false);
   });
@@ -80,6 +83,14 @@ describe("agents entitlement", () => {
   });
   it("the billing_enforced switch turns it on early", () => {
     expect(agentsAllowed({ enforced: true, enforceAt, status: null }, at("2026-12-15T00:00:00Z"))).toBe(false);
+  });
+  it("when plans are enforced, Explore has no agents, Home keeps its scan, and a comp stays on Desk", () => {
+    const now = at("2027-01-05T00:00:00Z");
+    expect(agentsAllowed({ plansMode: "enforce", plan: "explore" }, now)).toBe(false);
+    expect(agentsAllowed({ plansMode: "enforce", plan: "home", status: "active" }, now)).toBe(true);
+    expect(agentsAllowed({ plansMode: "enforce", plan: "home", status: null }, now)).toBe(false);
+    expect(agentsAllowed({ plansMode: "enforce", plan: "explore", comped: true }, now)).toBe(true);
+    expect(agentsAllowed({ plansMode: "shadow", plan: "explore", status: null }, now)).toBe(true);
   });
 });
 

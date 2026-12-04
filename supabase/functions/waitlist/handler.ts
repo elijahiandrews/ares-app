@@ -30,8 +30,8 @@ function welcome(email: string, token: string): { subject: string; text: string;
     "Public signup and subscriptions open January 2, 2027.",
     "",
     `Founder pricing is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only.`,
-    `After those seats are gone, Standard is ${standard} a month.`,
-    `Custom markets and custom business solutions are ${custom} a year. Reply to this email or write hello@acqdesk.app.`,
+    `Desk is ${standard} a month. Home, for first-time homebuyers, is ${dollars(PRICES.home_monthly)} a month.`,
+    `Custom markets start from ${custom} a year. Reply to this email or write hello@acqdesk.app.`,
     "",
     "Nothing is sent, signed, or spent until you say yes.",
     "",
@@ -41,7 +41,7 @@ function welcome(email: string, token: string): { subject: string; text: string;
   const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#121513;line-height:1.5;max-width:560px">
 <p>You're on the Acq. Desk AI waitlist.</p>
 <p>Waitlist members can create an account with this email, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2, 2027.</p>
-<p><b>Founder</b> is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. After those seats are gone, <b>Standard</b> is ${standard} a month. <b>Custom</b> markets and custom business solutions are ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
+<p><b>Founder</b> is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. <b>Desk</b> is ${standard} a month. <b>Home</b>, for first-time homebuyers, is ${dollars(PRICES.home_monthly)} a month. <b>Custom</b> markets start from ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
 <p>Nothing is sent, signed, or spent until you say yes.</p>
 <p style="color:#5C625F;font-size:14px">You're receiving this because ${email} joined the waitlist at acqdesk.app. <a href="${unsub}">Unsubscribe</a>.</p>
 </div>`;

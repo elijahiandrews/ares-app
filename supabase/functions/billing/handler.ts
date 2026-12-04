@@ -5,7 +5,8 @@
 //   {"action":"checkout","interval":"monthly"}   -> { url } of a Stripe Checkout page (Founder while seats last). Annual is refused.
 //   {"action":"portal"}                          -> { url } of the Stripe billing portal
 //   {"action":"health"} + x-cron-key header      -> which secrets are set, key mode, prices and portals found (no values)
-import { CHECKOUT_KEYS, PRICES, SEAT_HOLD_MINUTES, checkoutGate, earnedHeadStart, isLiveStatus, lookupKey, type Gate, type Tier } from "../../../packages/engine/src/billing";
+import { PRICES, SEAT_HOLD_MINUTES, checkoutGate, earnedHeadStart, isLiveStatus, lookupKey, type Gate, type Tier } from "../../../packages/engine/src/billing";
+import { PLAN_LOOKUP_KEYS } from "../../../packages/engine/src/plans";
 import { userIdFrom } from "../_shared/auth";
 import { env, eq, insert, rpc, select, update } from "../_shared/db";
 import { StripeError, pricesByLookupKey, stripe } from "../_shared/stripe";
@@ -88,12 +89,14 @@ async function status(userId: string) {
     status: a?.status ?? null,
     founder: a?.is_founder ?? false,
     comped: comp[0]?.comped ?? false,
+    plan: (await select<{ plan: string }>(`profiles?id=${eq(userId)}&select=plan`).catch(() => []))[0]?.plan ?? null,
   };
 }
 
-async function checkout(userId: string, interval: string | undefined) {
-  // Founder and Standard are monthly. Custom ($3,000/yr) is not sold here.
-  if (interval === "annual") return json({ error: "Founder and Standard are monthly plans. Custom markets are $3,000 a year. Email hello@acqdesk.app." }, 400);
+async function checkout(userId: string, interval: string | undefined, plan: string | undefined) {
+  // Desk (standard_monthly), Founder and Home are monthly. Custom is sales-led. Starter and Desk Pro wait.
+  if (interval === "annual" || plan === "custom") return json({ error: "Custom markets start at $6,000 a year. Email hello@acqdesk.app." }, 400);
+  if (plan === "starter" || plan === "desk_pro") return json({ error: "That plan isn't open yet." }, 400);
   const [g, a, email] = await Promise.all([gate(), account(userId), userEmail(userId)]);
   if (isLiveStatus(a?.status)) return json({ error: "You're already subscribed. Manage your plan in Billing.", subscribed: true }, 409);
   const wl = await onWaitlist(email, g);
@@ -106,10 +109,11 @@ async function checkout(userId: string, interval: string | undefined) {
     return json({ error, gate: open }, 403);
   }
 
-  // Founder while seats last (and only if this account never let a Founder seat lapse).
-  const seat = (await lapsedFounder(userId)) ? null : await rpc<number | null>("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
+  // Home is its own price. Desk keeps the Founder seat when one is free, otherwise standard_monthly.
+  const home = plan === "home";
+  const seat = home || (await lapsedFounder(userId)) ? null : await rpc<number | null>("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
   const tier: Tier = seat ? "founder" : "standard";
-  const key = lookupKey(tier);
+  const key = home ? PLAN_LOOKUP_KEYS.home : lookupKey(tier);
   const prices = await pricesByLookupKey([key]);
   const price = prices[key];
   const releaseHold = () => (seat ? update("founder_seats", `seat_no=eq.${seat}&user_id=${eq(userId)}&status=eq.held`, { status: "open", user_id: null, held_until: null, checkout_session_id: null }) : Promise.resolve());
@@ -197,15 +201,16 @@ async function health() {
     STRIPE_MANAGED_PAYMENTS: env("STRIPE_MANAGED_PAYMENTS") === "off" ? "off" : "on",
   };
   if (!key) return { ready: false, secrets, stripe: null };
-  const keys = [...CHECKOUT_KEYS, "custom_annual"];
+  const required = ["founder_monthly", "standard_monthly"];
+  const keys = [...required, "home_monthly", "starter_monthly", "desk_pro_monthly", "custom_annual"];
   const prices = await attempt(async () => {
     const res = await stripe<{ data: { lookup_key: string | null; unit_amount: number; livemode: boolean }[] }>("GET", "prices", { lookup_keys: keys, active: "true", limit: 10 });
     const found = keys.map((k) => {
       const p = res.data.find((x) => x.lookup_key === k);
       return p ? `${k} $${p.unit_amount / 100}${p.livemode ? " (live)" : " (test)"}` : `${k} MISSING`;
     });
-    // custom_annual is reported even when missing. Checkout only needs the two monthly prices.
-    if (found.some((f) => f === "founder_monthly MISSING" || f === "standard_monthly MISSING")) throw new Error(found.join(", "));
+    // Later prices are reported when missing. Ready still means the Desk prices that already exist.
+    if (found.some((f) => required.some((k) => f === `${k} MISSING`))) throw new Error(found.join(", "));
     return found.join(", ");
   });
   const portal = (id: string) =>
@@ -222,7 +227,7 @@ async function health() {
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  let b: { action?: string; interval?: string } = {};
+  let b: { action?: string; interval?: string; plan?: string } = {};
   try {
     b = await req.json();
   } catch {
@@ -236,7 +241,7 @@ export async function handle(req: Request): Promise<Response> {
   if (!userId) return json({ error: "Sign in again to manage billing." }, 401);
   try {
     if (b.action === "status") return json(await status(userId));
-    if (b.action === "checkout") return await checkout(userId, b.interval === "annual" ? "annual" : "monthly");
+    if (b.action === "checkout") return await checkout(userId, b.interval === "annual" ? "annual" : "monthly", b.plan);
     if (b.action === "portal") return await portal(userId);
     return json({ error: "Unknown action." }, 400);
   } catch (e) {

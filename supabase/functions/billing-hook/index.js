@@ -1,5 +1,26 @@
+// packages/engine/src/plans.ts
+function planFromLookupKey(key) {
+  switch (key) {
+    case "founder_monthly":
+    case "standard_monthly":
+      return "desk";
+    case "home_monthly":
+      return "home";
+    case "starter_monthly":
+      return "starter";
+    case "desk_pro_monthly":
+      return "desk_pro";
+    case "custom_annual":
+      return "custom";
+    default:
+      return null;
+  }
+}
+
 // packages/engine/src/billing.ts
 var isFounderKey = (k) => k === "founder_monthly";
+var LIVE = /* @__PURE__ */ new Set(["active", "trialing", "past_due"]);
+var isLiveStatus = (status) => !!status && LIVE.has(status);
 var ENDED = /* @__PURE__ */ new Set(["canceled", "unpaid", "incomplete_expired"]);
 var isEndedStatus = (status) => !!status && ENDED.has(status);
 function seatChange(event, subscriptionStatus) {
@@ -29,6 +50,10 @@ async function insert(table, rows, opts = {}) {
   const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
   return opts.returning === false ? [] : await r.json();
+}
+async function update(table, filter, patch) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
 }
 async function remove(table, filter) {
   const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
@@ -138,6 +163,10 @@ async function syncSubscription(sub, eventType) {
   );
   if (seatChange(eventType, sub.status) === "lapse") await rpc("lapse_founder_seat", { p_subscription: sub.id });
   await rpc("refresh_billing_status", { p_user: userId });
+  const plan = planFromLookupKey(key);
+  if (plan && isLiveStatus(sub.status)) {
+    await update("profiles", `id=${eq(userId)}`, { plan }).catch((e) => console.error("billing-hook: plan not saved", String(e).slice(0, 200)));
+  }
 }
 async function apply(ev) {
   const obj = ev.data.object;

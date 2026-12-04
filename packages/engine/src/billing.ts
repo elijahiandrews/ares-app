@@ -2,6 +2,8 @@
 // Pure functions only (no Stripe, no database) so the rules are tested here and shared by the
 // `billing` and `billing-hook` edge functions. Plan details: project doc "Payments Rollout".
 
+import { ENTITLEMENTS, effectivePlan, type Plan } from "./plans";
+
 export type Tier = "founder" | "standard";
 /**
  * Stripe lookup keys that exist (live and sandbox).
@@ -9,17 +11,25 @@ export type Tier = "founder" | "standard";
  * There is no founder annual price, and no self-serve Standard annual price. A 10-month Standard annual
  * ($1,490) was never created in Stripe, so Checkout does not offer it. Custom markets are the annual plan.
  */
-export type LookupKey = "founder_monthly" | "standard_monthly" | "custom_annual";
+export type LookupKey = "founder_monthly" | "standard_monthly" | "home_monthly" | "starter_monthly" | "desk_pro_monthly" | "custom_annual";
 
-/** List prices in cents. Stripe holds the real prices (looked up by lookup key); these are for display and checks. */
+/**
+ * List prices in cents. Stripe holds the real prices (looked up by lookup key).
+ * home_monthly, starter_monthly and desk_pro_monthly are placeholders until those Stripe prices exist.
+ * custom_annual is the sales-led plan; the displayed price is "from $6,000/yr" and replaces the old $3,000 price when Sage updates Stripe.
+ * standard_monthly stays the Desk price. founder_monthly stays Desk, monthly only.
+ */
 export const PRICES: Record<LookupKey, number> = {
   founder_monthly: 10000,
   standard_monthly: 14900,
-  custom_annual: 300000,
+  home_monthly: 1000,
+  starter_monthly: 4900,
+  desk_pro_monthly: 30000,
+  custom_annual: 600000,
 };
 
-/** Prices Checkout can sell. Custom is annual and sold by request, not through Checkout. */
-export const CHECKOUT_KEYS = ["founder_monthly", "standard_monthly"] as const;
+/** Prices Checkout can sell today. Starter and Desk Pro wait. Custom is requested, not checked out. */
+export const CHECKOUT_KEYS = ["founder_monthly", "standard_monthly", "home_monthly"] as const;
 
 export const FOUNDER_SEATS = 100;
 /** How long a Founder seat is held while the user is on the Stripe Checkout page. Stripe's minimum session life is 30 minutes. */
@@ -84,10 +94,18 @@ export type Entitlement = {
   enforceAt?: string | null;
   comped?: boolean;
   status?: string | null;
+  /** app_config plans_enforced. Off and shadow keep the billing rule above. Enforce uses the plan ladder. */
+  plansMode?: "off" | "shadow" | "enforce";
+  plan?: Plan;
 };
 
 /** Should the agents run for this account? */
 export function agentsAllowed(e: Entitlement, now: Date): boolean {
+  if (e.plansMode === "enforce") {
+    const plan = effectivePlan({ plan: e.plan ?? "explore", comped: e.comped, subscribed: isLiveStatus(e.status) });
+    const ent = ENTITLEMENTS[plan];
+    return ent.agents || ent.scout || ent.morningBrief || ent.closingChecklists;
+  }
   const enforce = t(e.enforceAt);
   const on = !!e.enforced || (!Number.isNaN(enforce) && now.getTime() >= enforce);
   if (!on) return true;
