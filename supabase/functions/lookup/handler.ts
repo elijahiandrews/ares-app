@@ -192,18 +192,22 @@ export async function handle(req: Request): Promise<Response> {
   // The gateway's verify_jwt accepts the public anon key. Only a real account may spend a county lookup.
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in to analyze an address." }, 401);
-  let allowed = true;
   try {
-    allowed = await rpc<boolean>("use_quota", { uid: userId, what: "analyses" });
+    const gate = await rpc<{ allow?: boolean; reason?: string | null }>("take_analysis", { p_user: userId });
+    if (gate && gate.allow === false) {
+      return json({ error: gate.reason || "You've used today's analyses on this plan.", code: "plan_cap" }, 429);
+    }
   } catch (e) {
     const msg = String(e);
-    // Before migration 0025 the analyses kind is rejected. Don't take the site down; the cap starts once it applies.
-    if (!/analyses|23514|usage_daily_kind/.test(msg)) {
-      console.error("analysis quota failed", msg);
+    if (!/take_analysis|PGRST202|404/.test(msg)) console.error("plan analysis gate failed", msg);
+    let allowed = true;
+    try {
+      allowed = await rpc<boolean>("use_quota", { uid: userId, what: "analyses" });
+    } catch (err) {
+      const m = String(err);
+      if (!/analyses|23514|usage_daily_kind/.test(m)) console.error("analysis quota failed", m);
     }
-  }
-  if (!allowed) {
-    return json({ error: "You've used today's analyses. They reset overnight.", code: "analysis_cap" }, 429);
+    if (!allowed) return json({ error: "You've used today's analyses. They reset overnight.", code: "analysis_cap" }, 429);
   }
 
   const county = countyFetch(9000);

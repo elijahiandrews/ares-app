@@ -1,10 +1,22 @@
+// packages/engine/src/plans.ts
+var PLAN_LOOKUP_KEYS = {
+  home: "home_monthly",
+  starter: "starter_monthly",
+  desk: "standard_monthly",
+  founder: "founder_monthly",
+  desk_pro: "desk_pro_monthly",
+  custom: "custom_annual"
+};
+
 // packages/engine/src/billing.ts
 var PRICES = {
   founder_monthly: 1e4,
   standard_monthly: 14900,
-  custom_annual: 3e5
+  home_monthly: 1e3,
+  starter_monthly: 4900,
+  desk_pro_monthly: 3e4,
+  custom_annual: 6e5
 };
-var CHECKOUT_KEYS = ["founder_monthly", "standard_monthly"];
 var SEAT_HOLD_MINUTES = 30;
 var lookupKey = (tier) => tier === "founder" ? "founder_monthly" : "standard_monthly";
 var t = (iso) => iso ? Date.parse(iso) : NaN;
@@ -199,11 +211,13 @@ async function status(userId) {
     subscribed: isLiveStatus(a?.status),
     status: a?.status ?? null,
     founder: a?.is_founder ?? false,
-    comped: comp[0]?.comped ?? false
+    comped: comp[0]?.comped ?? false,
+    plan: (await select(`profiles?id=${eq(userId)}&select=plan`).catch(() => []))[0]?.plan ?? null
   };
 }
-async function checkout(userId, interval) {
-  if (interval === "annual") return json({ error: "Founder and Standard are monthly plans. Custom markets are $3,000 a year. Email hello@acqdesk.app." }, 400);
+async function checkout(userId, interval, plan) {
+  if (interval === "annual" || plan === "custom") return json({ error: "Custom markets start at $6,000 a year. Email hello@acqdesk.app." }, 400);
+  if (plan === "starter" || plan === "desk_pro") return json({ error: "That plan isn't open yet." }, 400);
   const [g, a, email] = await Promise.all([gate(), account(userId), userEmail(userId)]);
   if (isLiveStatus(a?.status)) return json({ error: "You're already subscribed. Manage your plan in Billing.", subscribed: true }, 409);
   const wl = await onWaitlist(email, g);
@@ -212,9 +226,10 @@ async function checkout(userId, interval) {
     const error = open.reason === "waitlist_only" ? "Founder early access is open to the waitlist right now. Everyone else can subscribe Jan 2. Joined the waitlist with another email? Sign up with that email." : "Subscriptions open January 1, 2027. Join the waitlist to get a 24-hour head start.";
     return json({ error, gate: open }, 403);
   }
-  const seat = await lapsedFounder(userId) ? null : await rpc("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
+  const home = plan === "home";
+  const seat = home || await lapsedFounder(userId) ? null : await rpc("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
   const tier = seat ? "founder" : "standard";
-  const key = lookupKey(tier);
+  const key = home ? PLAN_LOOKUP_KEYS.home : lookupKey(tier);
   const prices = await pricesByLookupKey([key]);
   const price = prices[key];
   const releaseHold = () => seat ? update("founder_seats", `seat_no=eq.${seat}&user_id=${eq(userId)}&status=eq.held`, { status: "open", user_id: null, held_until: null, checkout_session_id: null }) : Promise.resolve();
@@ -288,14 +303,15 @@ async function health() {
     STRIPE_MANAGED_PAYMENTS: env("STRIPE_MANAGED_PAYMENTS") === "off" ? "off" : "on"
   };
   if (!key) return { ready: false, secrets, stripe: null };
-  const keys = [...CHECKOUT_KEYS, "custom_annual"];
+  const required = ["founder_monthly", "standard_monthly"];
+  const keys = [...required, "home_monthly", "starter_monthly", "desk_pro_monthly", "custom_annual"];
   const prices = await attempt(async () => {
     const res = await stripe("GET", "prices", { lookup_keys: keys, active: "true", limit: 10 });
     const found = keys.map((k) => {
       const p = res.data.find((x) => x.lookup_key === k);
       return p ? `${k} $${p.unit_amount / 100}${p.livemode ? " (live)" : " (test)"}` : `${k} MISSING`;
     });
-    if (found.some((f) => f === "founder_monthly MISSING" || f === "standard_monthly MISSING")) throw new Error(found.join(", "));
+    if (found.some((f) => required.some((k) => f === `${k} MISSING`))) throw new Error(found.join(", "));
     return found.join(", ");
   });
   const portal2 = (id) => attempt(async () => {
@@ -324,7 +340,7 @@ async function handle(req) {
   if (!userId) return json({ error: "Sign in again to manage billing." }, 401);
   try {
     if (b.action === "status") return json(await status(userId));
-    if (b.action === "checkout") return await checkout(userId, b.interval === "annual" ? "annual" : "monthly");
+    if (b.action === "checkout") return await checkout(userId, b.interval === "annual" ? "annual" : "monthly", b.plan);
     if (b.action === "portal") return await portal(userId);
     return json({ error: "Unknown action." }, 400);
   } catch (e) {

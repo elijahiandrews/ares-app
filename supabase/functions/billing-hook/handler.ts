@@ -3,8 +3,9 @@
 // Keeps `subscriptions`, `billing_accounts` and the Founder seats in step with Stripe.
 // Each event is applied once (event ids in `stripe_events`); if handling fails, the id is removed and
 // Stripe's retry gets another go.
-import { isFounderKey, seatChange } from "../../../packages/engine/src/billing";
-import { env, eq, insert, remove, rpc, select } from "../_shared/db";
+import { isFounderKey, isLiveStatus, seatChange } from "../../../packages/engine/src/billing";
+import { planFromLookupKey } from "../../../packages/engine/src/plans";
+import { env, eq, insert, remove, rpc, select, update } from "../_shared/db";
 import { stripe, verifyStripeSignature } from "../_shared/stripe";
 
 type Sub = {
@@ -57,6 +58,10 @@ async function syncSubscription(sub: Sub, eventType: string) {
   );
   if (seatChange(eventType, sub.status) === "lapse") await rpc("lapse_founder_seat", { p_subscription: sub.id });
   await rpc("refresh_billing_status", { p_user: userId });
+  const plan = planFromLookupKey(key);
+  if (plan && isLiveStatus(sub.status)) {
+    await update("profiles", `id=${eq(userId)}`, { plan }).catch((e) => console.error("billing-hook: plan not saved", String(e).slice(0, 200)));
+  }
 }
 
 async function apply(ev: Event) {
