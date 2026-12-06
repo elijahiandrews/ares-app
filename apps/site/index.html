@@ -355,6 +355,16 @@
   .founder-side .founder-fine { font-size: 15px; margin-top: 10px; }
   .prices { margin-top: 48px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
   .price { min-width: 0; }
+  .prices.two { max-width: 860px; }
+  html.show-later .prices.two { max-width: 1180px; }
+  @media (min-width: 701px) {
+    .prices.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    html.show-later .prices.two { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  .price .trial { font-size: 14px; font-weight: 700; color: var(--green-dk); background: var(--green-tint); border-radius: 999px; padding: 6px 12px; align-self: flex-start; margin-top: auto; }
+  .trial-note { margin-top: 18px; text-align: center; color: var(--muted); font-size: 15px; }
+  #pricing .compare-scroll { max-width: 860px; }
+  html.show-later #pricing .compare-scroll { max-width: 1180px; }
   .price.later-plan { display: none; }
   html.show-later .price.later-plan { display: flex; }
   html.show-later .prices { grid-template-columns: repeat(3, 1fr); }
@@ -495,17 +505,7 @@
     <h2>Simple pricing</h2>
     <p class="sub">Waitlist members can create an account now and subscribe January 1, 2027. Public signup and subscriptions open January 2. Cancel anytime. Prices are before tax.</p>
   </div>
-  <div class="wrap prices">
-    <article class="price">
-      <h3>Explore</h3>
-      <p class="amt">Free</p>
-      <p>3 Detroit address analyses a day and 3 saved deals. Dated county sales are always shown. No agents.</p>
-    </article>
-    <article class="price">
-      <h3>Home</h3>
-      <p class="amt">$10<span> / month</span></p>
-      <p>For first-time homebuyers. 25 analyses a day, a daily scan of 2 ZIPs, a morning brief and closing checklists. No investor offer tools.</p>
-    </article>
+  <div class="wrap prices two">
     <article class="price later-plan">
       <h3>Starter</h3>
       <p class="amt">$49<span> / month</span></p>
@@ -515,53 +515,41 @@
       <span class="badge">FIRST 100</span>
       <h3>Desk</h3>
       <p class="amt">$149<span> / month</span></p>
-      <p>The full eight-agent desk. The first 100 monthly subscribers. Your price stays $100 a month for life while the subscription stays active. Monthly only.</p>
-      <p class="seats"><b data-seats>—</b> of 100 seats left</p>
-    </article>
-    <article class="price later-plan">
-      <h3>Desk Pro</h3>
-      <p class="amt">$300<span> / month</span></p>
-      <p>Higher limits, priority runs, CSV export and 3 seats. Opens later in January.</p>
+      <p>The full eight-agent desk. The first 100 monthly subscribers pay $100 a month instead, for life while the subscription stays active. Monthly only.</p>
+      <p class="seats"><b data-seats>—</b> of 100 Founder seats left</p>
+      <p class="trial">7 days free, then billed monthly</p>
     </article>
     <article class="price">
-      <h3>Custom</h3>
-      <p class="amt">from $6,000<span> / year</span></p>
-      <p>Custom markets and custom business solutions. We scope the work with you, then bill the year through Stripe.</p>
-      <form class="cp-form" novalidate>
-        <input type="email" name="email" placeholder="Work email" autocomplete="email" required aria-label="Work email" />
-        <input type="text" name="name" placeholder="Your name" autocomplete="name" aria-label="Your name" />
-        <input type="text" name="market" placeholder="Markets or what you need" aria-label="Markets or what you need" />
-        <button class="pill dark" type="submit">Talk to us</button>
-        <p class="cp-msg" role="status" aria-live="polite"></p>
-      </form>
-      <p class="fine"><a href="mailto:hello@acqdesk.app">or email hello@acqdesk.app</a></p>
+      <h3>Desk Pro</h3>
+      <p class="amt">$300<span> / month</span></p>
+      <p>Everything in Desk, plus priority agent runs, CSV export and 3 seats for your team.</p>
+      <p class="trial">7 days free, then billed monthly</p>
     </article>
   </div>
+  <p class="wrap trial-note">Both plans start with a 7-day free trial. Your card is taken at checkout and charged on day 8 unless you cancel. One free trial per account.</p>
   <div class="wrap compare-scroll">
     <table class="compare">
       <thead>
         <tr>
           <th></th>
-          <th>Explore</th>
-          <th>Home</th>
           <th class="later-plan">Starter</th>
           <th>Desk</th>
-          <th class="later-plan">Desk Pro</th>
-          <th>Custom</th>
+          <th>Desk Pro</th>
         </tr>
       </thead>
       <tbody>
-        <tr><td class="feat">Price</td><td>Free</td><td>$10/mo</td><td class="later-plan">$49/mo</td><td>$149/mo, or $100/mo for the first 100</td><td class="later-plan">$300/mo</td><td>from $6,000/yr</td></tr>
-        <tr><td class="feat">Analyses</td><td>3 a day</td><td>25 a day</td><td class="later-plan">50 a day</td><td>The full desk</td><td class="later-plan">Higher limits</td><td>Scoped with you</td></tr>
-        <tr><td class="feat">Saved deals</td><td>3</td><td>Unlimited</td><td class="later-plan">25</td><td>Unlimited</td><td class="later-plan">Unlimited</td><td>Unlimited</td></tr>
-        <tr><td class="feat">Daily ZIP scan</td><td>—</td><td>2 ZIPs</td><td class="later-plan">5 ZIPs</td><td>Your markets</td><td class="later-plan">Your markets</td><td>Your markets</td></tr>
-        <tr><td class="feat">Agents</td><td>—</td><td>Scan, morning brief, closing checklists</td><td class="later-plan">Full desk</td><td>All eight</td><td class="later-plan">All eight, priority runs</td><td>All eight, priority runs</td></tr>
-        <tr><td class="feat">Offer tools</td><td>—</td><td>—</td><td class="later-plan">Yes</td><td>Yes</td><td class="later-plan">Yes</td><td>Yes</td></tr>
-        <tr><td class="feat">County evidence</td><td>Always shown</td><td>Always shown</td><td class="later-plan">Always shown</td><td>Always shown</td><td class="later-plan">Always shown</td><td>Always shown</td></tr>
-        <tr><td class="feat">Seats</td><td>1</td><td>1</td><td class="later-plan">1</td><td>1</td><td class="later-plan">3</td><td>Custom</td></tr>
+        <tr><td class="feat">Price</td><td class="later-plan">$49/mo</td><td>$149/mo ($100 for the first 100)</td><td>$300/mo</td></tr>
+        <tr><td class="feat">Free trial</td><td class="later-plan">7 days</td><td>7 days</td><td>7 days</td></tr>
+        <tr><td class="feat">Analyses</td><td class="later-plan">50 a day</td><td>Unlimited</td><td>Unlimited</td></tr>
+        <tr><td class="feat">Saved deals</td><td class="later-plan">25</td><td>Unlimited</td><td>Unlimited</td></tr>
+        <tr><td class="feat">Daily ZIP scan</td><td class="later-plan">5 ZIPs</td><td>Your markets</td><td>Your markets</td></tr>
+        <tr><td class="feat">Agents</td><td class="later-plan">Full desk</td><td>All eight</td><td>All eight, priority runs</td></tr>
+        <tr><td class="feat">Offer tools</td><td class="later-plan">Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><td class="feat">CSV export</td><td class="later-plan">—</td><td>—</td><td>Yes</td></tr>
+        <tr><td class="feat">County evidence</td><td class="later-plan">Always shown</td><td>Always shown</td><td>Always shown</td></tr>
+        <tr><td class="feat">Seats</td><td class="later-plan">1</td><td>1</td><td>3</td></tr>
       </tbody>
     </table>
-    <p class="compare-hint">Swipe sideways to compare plans.</p>
   </div>
   <script>if (window.ACQ && window.ACQ.showLaterPlans) document.documentElement.classList.add("show-later");</script>
 </section>
@@ -677,7 +665,7 @@
     <details><summary>Who owns my leads and buyer list?</summary><p>You do. Your leads, deals and buyer contacts are private to your account, and nobody else on Acq. Desk can see them.</p></details>
     <details><summary>Is there a phone app?</summary><p>Acq. Desk works in any browser on your phone or computer today. Native iPhone and Android apps are on the way.</p></details>
     <details><summary>When can I start using it?</summary><p>Waitlist members can create an account now with the email they joined with, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then, a new account has to be on the waitlist or invited. If you already have an account, log in.</p></details>
-    <details><summary>What does it cost?</summary><p>Explore is free: 3 Detroit analyses a day and 3 saved deals, with the county sales always shown. Home is $10 a month for first-time homebuyers. Desk is $149 a month for the full eight-agent desk. The first 100 monthly subscribers keep Founder pricing: $100 a month for life while the subscription stays active. Founder is monthly only. Custom markets start from $6,000 a year: use Talk to us on this page or email hello@acqdesk.app. Stripe adds tax at checkout. Cancel anytime from Manage billing; the plan runs through the end of the period you already paid.</p></details>
+    <details><summary>What does it cost?</summary><p>Desk is $149 a month for the full eight-agent desk. The first 100 monthly subscribers keep Founder pricing: $100 a month for life while the subscription stays active. Founder is monthly only. Desk Pro is $300 a month and adds priority agent runs, CSV export and 3 seats. Both start with a 7-day free trial: your card is taken at checkout and charged on day 8 unless you cancel, and each account gets one trial. Stripe adds tax at checkout. Cancel anytime from Manage billing; the plan runs through the end of the period you already paid.</p></details>
   </div>
 </section>
 

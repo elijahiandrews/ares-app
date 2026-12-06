@@ -28,9 +28,9 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 export const billingStatus = () => call<BillingStatus>({ action: "status" });
-/** Opens Stripe Checkout (web only). Omit the plan for Desk, which still holds a Founder seat while it's open. */
-export const startCheckout = (plan?: "home" | "desk") =>
-  call<{ url: string; tier: "founder" | "standard" }>({ action: "checkout", interval: "monthly", ...(plan ? { plan } : {}) });
+/** Opens Stripe Checkout (web only), with a 7-day free trial on a first subscription. Desk holds a Founder seat while one is open. */
+export const startCheckout = (plan?: "desk" | "desk_pro") =>
+  call<{ url: string; tier: "founder" | "standard"; trialDays?: number | null }>({ action: "checkout", interval: "monthly", ...(plan ? { plan } : {}) });
 export const openPortal = () => call<{ url: string }>({ action: "portal" });
 
 /** The access message the agents send when an account has no subscription (keep in sync with _shared/db.ts NO_ACCESS). */

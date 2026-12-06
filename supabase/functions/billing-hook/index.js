@@ -23,11 +23,11 @@ var LIVE = /* @__PURE__ */ new Set(["active", "trialing", "past_due"]);
 var isLiveStatus = (status) => !!status && LIVE.has(status);
 var ENDED = /* @__PURE__ */ new Set(["canceled", "unpaid", "incomplete_expired"]);
 var isEndedStatus = (status) => !!status && ENDED.has(status);
-function seatChange(event, subscriptionStatus) {
+function seatChange(event, subscriptionStatus, paid = true) {
   if (event === "checkout.session.completed") return "take";
   if (event === "checkout.session.expired") return "release";
-  if (event === "customer.subscription.deleted") return "lapse";
-  if (event === "customer.subscription.updated" && isEndedStatus(subscriptionStatus)) return "lapse";
+  const ended = event === "customer.subscription.deleted" || event === "customer.subscription.updated" && isEndedStatus(subscriptionStatus);
+  if (ended) return paid ? "lapse" : "release";
   return "keep";
 }
 
@@ -157,11 +157,16 @@ async function syncSubscription(sub, eventType) {
       founder_seat_no: seat,
       current_period_end: periodEnd ? new Date(periodEnd * 1e3).toISOString() : null,
       cancel_at_period_end: !!sub.cancel_at_period_end,
-      updated_at: (/* @__PURE__ */ new Date()).toISOString()
+      updated_at: (/* @__PURE__ */ new Date()).toISOString(),
+      // active (not trialing) means a real invoice was paid; never set it back to false here
+      ...sub.status === "active" ? { paid: true } : {}
     },
     { upsert: "stripe_subscription_id", returning: false }
   );
-  if (seatChange(eventType, sub.status) === "lapse") await rpc("lapse_founder_seat", { p_subscription: sub.id });
+  const [row] = await select(`subscriptions?stripe_subscription_id=${eq(sub.id)}&select=paid`).catch(() => []);
+  const change = seatChange(eventType, sub.status, row?.paid ?? false);
+  if (change === "lapse") await rpc("lapse_founder_seat", { p_subscription: sub.id });
+  if (change === "release") await rpc("reopen_founder_seat", { p_subscription: sub.id });
   await rpc("refresh_billing_status", { p_user: userId });
   const plan = planFromLookupKey(key);
   if (plan && isLiveStatus(sub.status)) {
@@ -191,8 +196,13 @@ async function apply(ev) {
     case "customer.subscription.deleted":
       await syncSubscription(obj, ev.type);
       return;
+    case "invoice.paid": {
+      const inv = obj;
+      const subId = inv.subscription ?? inv.parent?.subscription_details?.subscription ?? null;
+      if (subId && (inv.amount_paid ?? 0) > 0) await rpc("mark_subscription_paid", { p_subscription: subId });
+      return;
+    }
     case "invoice.payment_failed":
-    case "invoice.paid":
       console.log("billing-hook:", ev.type, obj.id);
       return;
     default:

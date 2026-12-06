@@ -27,7 +27,7 @@ const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " Central" : "soon";
 const STATUS: Record<string, string> = {
   active: "Active",
-  trialing: "Active",
+  trialing: "Free trial: your card is charged when the 7 days end, unless you cancel in Manage billing",
   past_due: "Payment past due: update your card in Manage billing",
   canceled: "Canceled",
   unpaid: "Unpaid",
@@ -37,8 +37,8 @@ const STATUS: Record<string, string> = {
 
 /**
  * PLAN & BILLING. Checkout is web only (Stripe Checkout; Stripe handles tax); the phone app has no buy button.
- * Explore is free. Home is $10/mo. Desk is $149/mo (standard_monthly), with Founder at $100/mo for the first 100.
- * Custom is from $6,000/yr and is not sold here. Starter and Desk Pro stay hidden.
+ * Dec 6: Desk ($149/mo, Founder $100/mo for the first 100) and Desk Pro ($300/mo), each with a 7-day free
+ * trial (card at checkout, charged on day 8 unless cancelled; one trial per account). No free plan, Home or Custom.
  */
 export default function Billing() {
   const nav = useNav();
@@ -89,7 +89,7 @@ export default function Billing() {
       {back && (
         <View style={[ui.card, { borderColor: back === "success" ? C.green : C.line, backgroundColor: C.tint }]}>
           <Text style={ui.body}>
-            {back === "success" ? "Thanks for subscribing. Stripe is confirming your payment; your plan shows here within a minute." : "Checkout canceled. Nothing was charged."}
+            {back === "success" ? "You're in. Stripe is confirming; your plan shows here within a minute. If you started a free trial, nothing is charged for 7 days." : "Checkout canceled. Nothing was charged."}
           </Text>
         </View>
       )}
@@ -122,9 +122,9 @@ export default function Billing() {
 
       {s && !s.subscribed && !s.comped && (
         <View style={[ui.card, { gap: 10 }]}>
-          <Text style={ui.label}>{planName(s.plan).toUpperCase()}</Text>
+          <Text style={ui.label}>START YOUR 7-DAY FREE TRIAL</Text>
           <Text style={ui.note}>
-            Explore is free: 3 analyses a day and 3 saved deals. Home is {usd(s.prices.home_monthly ?? 1000)}/month for first-time homebuyers. Desk is the full eight-agent desk.
+            Desk is the full eight-agent desk. Desk Pro adds priority agent runs, CSV export and 3 seats for {usd(s.prices.desk_pro_monthly ?? 30000)}/month. Both start with 7 days free: your card is taken at checkout and charged on day 8 unless you cancel.
           </Text>
           {founder ? (
             <Text style={ui.note}>
@@ -133,17 +133,6 @@ export default function Billing() {
           ) : (
             <Text style={ui.note}>All 100 Founder seats are taken. Desk is {usd(s.prices.standard_monthly)}/month.</Text>
           )}
-          <Text style={ui.note}>
-            Custom markets start from {usd(s.prices.custom_annual)} a year.
-            {web ? (
-              <Text style={{ color: C.gold, fontWeight: "700" }} onPress={() => window.open("mailto:hello@acqdesk.app", "_self")}>
-                {" "}
-                Email hello@acqdesk.app.
-              </Text>
-            ) : (
-              " Email hello@acqdesk.app."
-            )}
-          </Text>
 
           {!s.gate.open ? (
             <Text style={[ui.body, { color: C.steel }]}>
@@ -155,12 +144,13 @@ export default function Billing() {
             </Text>
           ) : web ? (
             <View style={{ gap: 8 }}>
-              <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("home"))} disabled={busy} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>HOME · {usd(s.prices.home_monthly ?? 1000)}/MO</Text>}
-              </Pressable>
               <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk"))} disabled={busy} accessibilityRole="button">
-                <Text style={ui.buttonText}>{founder ? `FOUNDER · ${usd(s.prices.founder_monthly)}/MO` : `DESK · ${usd(price)}/MO`}</Text>
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{founder ? `FOUNDER DESK · ${usd(s.prices.founder_monthly)}/MO AFTER 7 FREE DAYS` : `DESK · ${usd(price)}/MO AFTER 7 FREE DAYS`}</Text>}
               </Pressable>
+              <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
+                <Text style={ui.ghostText}>DESK PRO · {usd(s.prices.desk_pro_monthly ?? 30000)}/MO AFTER 7 FREE DAYS</Text>
+              </Pressable>
+              <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>
             </View>
           ) : (
             <Text style={ui.body}>Subscribe on the web at acqdesk.app, then sign in here.</Text>
