@@ -235,7 +235,7 @@
   });
 
   // One-time popup on the first visit.
-  if (store.get(SEEN) || /[?&]nopopup\b/.test(location.search) || /^\/(contact|unsubscribe|terms|privacy|404)/.test(location.pathname)) return;
+  if (document.documentElement.classList.contains("is-live") || store.get(SEEN) || /[?&]nopopup\b/.test(location.search) || /^\/(contact|unsubscribe|terms|privacy|404)/.test(location.pathname)) return;
   setTimeout(function () {
     if (store.get(SEEN)) return;
     var wrap = document.createElement("div");

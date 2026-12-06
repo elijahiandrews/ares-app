@@ -78,7 +78,7 @@ export async function lineStatus(): Promise<Line | null> {
 }
 export interface TextingStatus {
   line: Line | null;
-  /** "phone": texts go from the user's own phone (default). "line": from their Acq. Desk AI number or Dialpad. */
+  /** "phone": texts go from the user's own phone (default). "line": from their Acq. Desk number or Dialpad. */
   mode: "phone" | "line";
   /** false while carriers won't take texts from the number yet (10DLC approval), with a plain-words note */
   canSend?: boolean;
@@ -94,7 +94,7 @@ export async function textingStatus(): Promise<TextingStatus> {
   }
 }
 
-/** Acq. Desk AI gives the user a local number (the user tapped "Get my number"). */
+/** Acq. Desk gives the user a local number (the user tapped "Get my number"). */
 export const getNumber = (areaCode: string) => call<{ ok: boolean; fromNumber: string }>({ action: "get_number", areaCode });
 /** Use a number already bought in AcqDesk's Telnyx account. */
 export const claimNumber = (phone: string) => call<{ ok: boolean; fromNumber: string }>({ action: "claim_number", phone });

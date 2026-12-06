@@ -196,6 +196,16 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.fillText(s, x, y);
       X.restore();
     };
+    /** A brushed-metal gradient, light and dark bands like machined aluminum. */
+    const silver = (x0: number, y0: number, x1: number, y1: number) => {
+      const g = X.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, "#F4F5F7");
+      g.addColorStop(0.22, "#A9AFB6");
+      g.addColorStop(0.45, "#E7E9EC");
+      g.addColorStop(0.7, "#8C939B");
+      g.addColorStop(1, "#D9DCE0");
+      return g;
+    };
     const frame = (x: number, y: number, w: number, h: number, o: { cut?: number; fill?: string; stroke?: string } = {}) => {
       const { cut = 14, fill = "rgba(255,255,255,0.88)", stroke = DIM } = o;
       X.save();
@@ -209,8 +219,9 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.closePath();
       X.fillStyle = fill;
       X.fill();
-      X.strokeStyle = stroke;
-      X.lineWidth = 1;
+      // brushed-silver edge on standard panels; highlighted panels keep their own color
+      X.strokeStyle = stroke === DIM ? silver(x, y, x + w, y + h) : stroke;
+      X.lineWidth = stroke === DIM ? 1.5 : 1;
       X.stroke();
       X.strokeStyle = GOLD;
       X.lineWidth = 2;
@@ -548,7 +559,6 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.closePath();
       X.fill();
       txt("ACQ. DESK", 78, 32, { sz: 30, w: 700, c: INK, ls: 5 });
-      txt("AI", 302, 32, { sz: 22, w: 700, c: GOLD, ls: 3 });
       txt("YOUR AI ACQUISITIONS TEAM", 352, 33, { sz: 17, w: 600, c: SOFT(0.62), ls: 4 });
       txt(`DEAL DESK  //  DETROIT, MI  //  ${st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS"}`, 1050 + dx, 33, { sz: 19, w: 700, c: GOLD, al: "center", ls: 5 });
       const blink = Math.floor(t * 2) % 2;
@@ -716,6 +726,37 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       vg.addColorStop(1, "rgba(138,144,151,0.22)");
       X.fillStyle = vg;
       X.fillRect(0, 0, VW, H);
+
+      // metallic bezel: a machined silver rim with a dark inner bevel and a green hairline
+      X.save();
+      const B = 9;
+      X.lineWidth = B;
+      X.strokeStyle = silver(0, 0, VW, H);
+      X.strokeRect(B / 2, B / 2, VW - B, H - B);
+      X.lineWidth = 1;
+      X.strokeStyle = "rgba(27,31,29,0.35)";
+      X.strokeRect(B + 0.5, B + 0.5, VW - 2 * B - 1, H - 2 * B - 1);
+      X.strokeStyle = "rgba(255,255,255,0.9)";
+      X.strokeRect(0.5, 0.5, VW - 1, H - 1);
+      glow(() => {
+        X.strokeStyle = "rgba(54,105,72,0.55)";
+        X.strokeRect(B + 3.5, B + 3.5, VW - 2 * B - 7, H - 2 * B - 7);
+      }, 8, "rgba(47,125,78,0.6)");
+      // HUD corner brackets that breathe slowly
+      const pulse = 0.65 + 0.35 * Math.sin(t * 1.6);
+      const L = 46, o = B + 10;
+      glow(() => {
+        X.strokeStyle = `rgba(47,125,78,${pulse})`;
+        X.lineWidth = 3;
+        for (const [cx, cy, sx, sy] of [[o, o, 1, 1], [VW - o, o, -1, 1], [o, H - o, 1, -1], [VW - o, H - o, -1, -1]] as const) {
+          X.beginPath();
+          X.moveTo(cx, cy + sy * L);
+          X.lineTo(cx, cy);
+          X.lineTo(cx + sx * L, cy);
+          X.stroke();
+        }
+      }, 14, "rgba(47,125,78,0.8)");
+      X.restore();
     };
     raf = requestAnimationFrame(render);
     return () => {
@@ -724,5 +765,5 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
     };
   }, []);
 
-  return <View ref={host as never} style={{ width: "100%", height, backgroundColor: BG, borderColor: "#C9CDD2", borderWidth: 1, borderRadius: 6, overflow: "hidden" }} />;
+  return <View ref={host as never} style={{ width: "100%", height, backgroundColor: BG, borderColor: "#9AA1A9", borderWidth: 1, borderRadius: 8, overflow: "hidden", boxShadow: "0 18px 40px -18px rgba(36,80,58,0.45), 0 2px 0 rgba(255,255,255,0.8) inset" }} />;
 }

@@ -1,4 +1,4 @@
-// Billing rules for Acq. Desk AI: who may check out, which price they get, and who gets the agents.
+// Billing rules for Acq. Desk: who may check out, which price they get, and who gets the agents.
 // Pure functions only (no Stripe, no database) so the rules are tested here and shared by the
 // `billing` and `billing-hook` edge functions. Plan details: project doc "Payments Rollout".
 

@@ -3,24 +3,32 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Acq. Desk AI · Your AI acquisitions team</title>
-<meta name="description" content="Acq. Desk AI runs the acquisition side of your real estate business. AI agents find off-market deals in your markets, price them from county sales, set your max offer and keep sellers and buyers moving. Built for wholesalers and investors." />
+<title>Acq. Desk · Your AI acquisitions team</title>
+<meta name="description" content="Acq. Desk runs the acquisition side of your real estate business. AI agents find off-market deals in your markets, price them from county sales, set your max offer and keep sellers and buyers moving. Built for wholesalers and investors." />
 <meta name="theme-color" content="#366948" />
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/logo-512.png" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="canonical" href="https://acqdesk.app/" />
 <meta property="og:type" content="website" />
-<meta property="og:site_name" content="Acq. Desk AI" />
-<meta property="og:title" content="Acq. Desk AI · Your AI acquisitions team" />
+<meta property="og:site_name" content="Acq. Desk" />
+<meta property="og:title" content="Acq. Desk · Your AI acquisitions team" />
 <meta property="og:description" content="AI agents that run your acquisitions: find, price and work off-market deals. Built for wholesalers and investors." />
 <meta property="og:url" content="https://acqdesk.app/" />
 <meta property="og:image" content="https://acqdesk.app/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Acq. Desk AI · Your AI acquisitions team" />
+<meta name="twitter:title" content="Acq. Desk · Your AI acquisitions team" />
 <meta name="twitter:description" content="AI agents that run your acquisitions: find, price and work off-market deals. Built for wholesalers and investors." />
 <meta name="twitter:image" content="https://acqdesk.app/og.png" />
 <script src="/config.js"></script>
+<script>
+  // From launch (Jan 1, 2027, 00:00 Central), the main button is "Open my desk" (sign up / sign in at /app)
+  // instead of the waitlist. ?live=1 previews the launch-day page.
+  (function () {
+    var at = new Date((window.ACQ && window.ACQ.liveAt) || "2027-01-01T00:00:00-06:00").getTime();
+    if (Date.now() >= at || /[?&]live=1\b/.test(location.search)) document.documentElement.classList.add("is-live");
+  })();
+</script>
 <script src="/analytics.js" defer></script>
 <script>
   // Old links and sign-in emails land here: send them on to the app.
@@ -37,7 +45,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --bg: #ECEBE6; --paper: #F7F6F2; --card: #FFFFFF; --ink: #121513; --muted: #5C625F;
+    --bg: #F3EFE4; --paper: #FAF8F2; --card: #FFFFFF; --ink: #121513; --muted: #5C625F;
     --green: #366948; --green-dk: #24503A; --green-tint: rgba(54,105,72,0.10);
     --silver: #CACDD2; --line: #DCDBD5; --cream: #F4F3EE;
     --r: 24px;
@@ -49,7 +57,7 @@
   .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 
   /* nav */
-  nav { position: sticky; top: 0; z-index: 10; background: rgba(236,235,230,0.86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  nav { position: sticky; top: 0; z-index: 10; background: rgba(243,239,228,0.86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
   nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 72px; gap: 16px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; letter-spacing: -0.02em; }
   .brand img { width: 34px; height: 34px; }
@@ -288,6 +296,28 @@
   .cta .wl-msg.ok, .cta .wl-msg.err { color: #fff; }
   .wl-done input, .wl-done select, .wl-done button { display: none; }
 
+
+  /* launch switch */
+  .is-live .pre-only { display: none !important; }
+  html:not(.is-live) .live-only { display: none !important; }
+  /* main button: green, lit from within */
+  .pill.glow { background: linear-gradient(180deg, #437F58 0%, #366948 55%, #2C5A3D 100%); color: #fff; box-shadow: 0 14px 32px -10px rgba(54,105,72,0.65), 0 0 0 1px rgba(36,80,58,0.35), inset 0 1px 0 rgba(255,255,255,0.28); }
+  .pill.glow:hover { transform: translateY(-1px); box-shadow: 0 18px 40px -10px rgba(54,105,72,0.75), 0 0 0 1px rgba(36,80,58,0.4), inset 0 1px 0 rgba(255,255,255,0.3); }
+  .pill.glow.big { font-size: 18px; padding: 18px 34px; }
+  /* hero, centered like a product launch page */
+  .hero { padding: 56px 0 80px; background: radial-gradient(1200px 520px at 50% -120px, rgba(54,105,72,0.10), transparent 70%); }
+  .hero .wrap { display: block; text-align: center; }
+  .hero .hero-copy { max-width: 860px; margin: 0 auto; }
+  .hero .countdown { display: flex; flex-direction: column; align-items: center; }
+  .hero h1 { font-size: clamp(44px, 6.4vw, 78px); background: linear-gradient(180deg, #121513 30%, #4A504D 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero h1 .soft { -webkit-text-fill-color: transparent; }
+  .hero .lede { margin-left: auto; margin-right: auto; max-width: 680px; }
+  .hero .wl-hero { margin-left: auto; margin-right: auto; justify-content: center; }
+  .hero .fine { max-width: 640px; margin-left: auto; margin-right: auto; }
+  .hero .open-desk { margin-top: 30px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .hero .open-desk small { font-size: 14px; color: var(--muted); }
+  .hero .hero-screen { max-width: 1040px; margin: 56px auto 0; }
+
   /* countdown + founder pricing */
   .countdown { margin-bottom: 30px; }
   .cd-label { font-size: 14px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--green); }
@@ -370,7 +400,7 @@
 
 <nav>
   <div class="wrap">
-    <a class="brand" href="/" aria-label="Acq. Desk AI home"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b><i class="ai">AI</i></span></a>
+    <a class="brand" href="/" aria-label="Acq. Desk home"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b></span></a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">
       <svg class="icon-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       <svg class="icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -382,15 +412,15 @@
       <a class="text" href="#faq">FAQ</a>
       <a class="text" href="/blog">Blog</a>
       <a class="text" href="/app">Log in</a>
-      <a class="pill dark" href="#waitlist">Join the waitlist</a>
+      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </div>
   </div>
 </nav>
 
 <header class="hero">
   <div class="wrap">
-    <div>
-      <div class="countdown" aria-label="Time until launch on January 1, 2027">
+    <div class="hero-copy">
+      <div class="countdown pre-only" aria-label="Time until launch on January 1, 2027">
         <div class="cd-label">Launching January 1, 2027</div>
         <div class="cd-row" data-launch="2027-01-01T00:00:00-06:00">
           <div class="cd-box"><b data-u="d">--</b><span>days</span></div>
@@ -399,14 +429,18 @@
           <div class="cd-box"><b data-u="s">--</b><span>sec</span></div>
         </div>
       </div>
-      <h1>Meet Acq. Desk AI<span class="soft">Get your deal with just an address</span></h1>
+      <h1>Meet Acq. Desk<span class="soft">Get your deal with just an address</span></h1>
       <p class="lede"><b style="color:var(--ink)">Your AI acquisitions team.</b> Eight agents find off-market houses in your markets, price them from real county sales, set your max offer and keep sellers and buyers moving, around the clock. Built for wholesalers and investors.</p>
-      <form class="wl-form wl-hero" novalidate>
+      <form class="wl-form wl-hero pre-only" novalidate>
         <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
         <button class="pill dark big" type="submit">Join the waitlist</button>
         <p class="wl-msg" role="status" aria-live="polite"></p>
       </form>
-      <p class="fine"><b>Founder pricing is $100 a month</b> for the first 100 monthly subscribers, locked for life while you stay subscribed. Waitlist members can subscribe January 1. Public signup opens January 2. No spam.</p>
+      <div class="open-desk live-only">
+        <a class="pill glow big" href="/app">Open my desk</a>
+        <small>Create your account or sign in. Founder pricing is $100 a month for the first 100 monthly subscribers, locked for life while you stay subscribed.</small>
+      </div>
+      <p class="fine pre-only"><b>Founder pricing is $100 a month</b> for the first 100 monthly subscribers, locked for life while you stay subscribed. Waitlist members can subscribe January 1. Public signup opens January 2. No spam.</p>
     </div>
 
     <figure class="hero-screen">
@@ -424,12 +458,12 @@
 <section class="block demo" id="demo">
   <div class="wrap center">
     <h2>See it in action</h2>
-    <p class="sub">Real footage from the app. Type a Detroit address, then watch Acq. Desk AI work your pipeline.</p>
+    <p class="sub">Real footage from the app. Type a Detroit address, then watch Acq. Desk work your pipeline.</p>
   </div>
   <div class="wrap demo-grid">
     <figure class="demo-card">
       <div class="demo-frame"><video class="demo-vid" muted loop playsinline preload="none" poster="/video/demo-analyze.jpg" width="960" height="658" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze.webm" type="video/webm" /><source src="/video/demo-analyze.mp4" type="video/mp4" /></video></div>
-      <figcaption><b>Type an address</b><span>Acq. Desk AI pulls the county sales, then shows what the house is worth and what to offer.</span></figcaption>
+      <figcaption><b>Type an address</b><span>Acq. Desk pulls the county sales, then shows what the house is worth and what to offer.</span></figcaption>
     </figure>
     <figure class="demo-card">
       <div class="demo-frame"><video class="demo-vid" muted loop playsinline preload="none" poster="/video/demo-command-center.jpg" width="960" height="658" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-command-center.webm" type="video/webm" /><source src="/video/demo-command-center.mp4" type="video/mp4" /></video></div>
@@ -449,19 +483,19 @@
       <h3>Explore</h3>
       <p class="amt">Free</p>
       <p>3 Detroit address analyses a day and 3 saved deals. Dated county sales are always shown. No agents.</p>
-      <a class="pill dark" href="#waitlist">Join the waitlist</a>
+      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </article>
     <article class="price">
       <h3>Home</h3>
       <p class="amt">$10<span> / month</span></p>
       <p>For first-time homebuyers. 25 analyses a day, a daily scan of 2 ZIPs, a morning brief and closing checklists. No investor offer tools.</p>
-      <a class="pill dark" href="#waitlist">Join the waitlist</a>
+      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </article>
     <article class="price later-plan">
       <h3>Starter</h3>
       <p class="amt">$49<span> / month</span></p>
       <p>For new investors. 50 analyses a day, 25 saved deals, and a daily scan of 5 ZIPs. Opens later in January.</p>
-      <a class="pill dark" href="#waitlist">Join the waitlist</a>
+      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </article>
     <article class="price featured">
       <span class="badge">FIRST 100</span>
@@ -469,13 +503,13 @@
       <p class="amt">$149<span> / month</span></p>
       <p>The full eight-agent desk. The first 100 monthly subscribers. Your price stays $100 a month for life while the subscription stays active. Monthly only.</p>
       <p class="seats"><b data-seats>—</b> of 100 seats left</p>
-      <a class="pill green" href="#waitlist">Join the waitlist</a>
+      <a class="pill green pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </article>
     <article class="price later-plan">
       <h3>Desk Pro</h3>
       <p class="amt">$300<span> / month</span></p>
       <p>Higher limits, priority runs, CSV export and 3 seats. Opens later in January.</p>
-      <a class="pill dark" href="#waitlist">Join the waitlist</a>
+      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </article>
     <article class="price">
       <h3>Custom</h3>
@@ -549,7 +583,7 @@
 <section class="block why">
   <div class="wrap center">
     <h2>More deals, less legwork</h2>
-    <p class="sub">Wholesaling or buying to flip or hold, Acq. Desk AI keeps your pipeline full and your numbers honest, so you spend your time on the deals that close.</p>
+    <p class="sub">Wholesaling or buying to flip or hold, Acq. Desk keeps your pipeline full and your numbers honest, so you spend your time on the deals that close.</p>
   </div>
   <div class="wrap why-grid">
     <div class="why-card"><div class="num">1</div><h3>A pipeline that never runs dry</h3><p>Scout works every ZIP in your markets every day, so new off-market owners keep coming without more cold calling or driving for dollars.</p></div>
@@ -606,7 +640,7 @@
   <img src="/logo-512.png" alt="" />
   <h2>Lock in Founder pricing</h2>
   <p>Waitlist members can create an account now and subscribe on January 1, 2027, starting in Detroit. Public signup opens January 2. The first 100 monthly subscribers keep $100 a month for life.</p>
-  <form class="wl-form wl-full" novalidate>
+  <form class="wl-form wl-full pre-only" novalidate>
     <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
     <select name="role" aria-label="I'm a">
       <option value="">I'm a…</option>
@@ -616,6 +650,7 @@
     <button class="pill light big" type="submit">Join the waitlist</button>
     <p class="wl-msg" role="status" aria-live="polite"></p>
   </form>
+  <a class="pill light big live-only" href="/app">Open my desk</a>
 </section>
 
 <section class="block" id="faq">
@@ -625,11 +660,11 @@
   </div>
   <div class="wrap faq">
     <details><summary>Is it for wholesalers or investors?</summary><p>Both. Wholesalers use it to find off-market sellers, price the house and set a max offer that leaves room for their fee, then see which cash buyers bought closest. Investors use it to find and buy deals for themselves.</p></details>
-    <details><summary>Which markets does Acq. Desk AI cover?</summary><p>Detroit, Michigan, today, because its county sales and deed records are public and current. More markets are being added; tell us yours when you sign up.</p></details>
+    <details><summary>Which markets does Acq. Desk cover?</summary><p>Detroit, Michigan, today, because its county sales and deed records are public and current. More markets are being added; tell us yours when you sign up.</p></details>
     <details><summary>Where do the numbers come from?</summary><p>From the City of Detroit's public property sales and parcel records for the last 12 months. Every value links to the dated sales behind it, so you can check it yourself.</p></details>
-    <details><summary>Does Acq. Desk AI text people on its own?</summary><p>No. Envoy drafts messages, and you send them from your own phone. Nothing is sent, signed or spent until you say yes. Text only people who agreed to hear from you. When you paste a reply that says STOP, Acq. Desk AI records it. A business texting number is not available yet. Business numbers are coming later.</p></details>
-    <details><summary>Who owns my leads and buyer list?</summary><p>You do. Your leads, deals and buyer contacts are private to your account, and nobody else on Acq. Desk AI can see them.</p></details>
-    <details><summary>Is there a phone app?</summary><p>Acq. Desk AI works in any browser on your phone or computer today. Native iPhone and Android apps are on the way.</p></details>
+    <details><summary>Does Acq. Desk text people on its own?</summary><p>No. Envoy drafts messages, and you send them from your own phone. Nothing is sent, signed or spent until you say yes. Text only people who agreed to hear from you. When you paste a reply that says STOP, Acq. Desk records it. A business texting number is not available yet. Business numbers are coming later.</p></details>
+    <details><summary>Who owns my leads and buyer list?</summary><p>You do. Your leads, deals and buyer contacts are private to your account, and nobody else on Acq. Desk can see them.</p></details>
+    <details><summary>Is there a phone app?</summary><p>Acq. Desk works in any browser on your phone or computer today. Native iPhone and Android apps are on the way.</p></details>
     <details><summary>When can I start using it?</summary><p>Waitlist members can create an account now with the email they joined with, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then, a new account has to be on the waitlist or invited. If you already have an account, log in.</p></details>
     <details><summary>What does it cost?</summary><p>Explore is free: 3 Detroit analyses a day and 3 saved deals, with the county sales always shown. Home is $10 a month for first-time homebuyers. Desk is $149 a month for the full eight-agent desk. The first 100 monthly subscribers keep Founder pricing: $100 a month for life while the subscription stays active. Founder is monthly only. Custom markets start from $6,000 a year: use Talk to us on this page or email hello@acqdesk.app. Stripe adds tax at checkout. Cancel anytime from Manage billing; the plan runs through the end of the period you already paid.</p></details>
   </div>
@@ -637,7 +672,7 @@
 
 <footer>
   <div class="wrap">
-    <a class="brand" href="/"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b><i class="ai">AI</i></span></a>
+    <a class="brand" href="/"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b></span></a>
     <div class="links">
       <a href="#pricing">Pricing</a><a href="#how">How it works</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a><a href="/app">Log in</a>
     </div>
@@ -648,7 +683,7 @@
         <a href="https://www.facebook.com/profile.php?id=1493022423894511" target="_blank" rel="noopener noreferrer me" aria-label="Acq. Desk on Facebook"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.413c0-3.026 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.971h-1.513c-1.491 0-1.956.931-1.956 1.887v2.263h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073z"/></svg></a>
         <a href="https://www.youtube.com/channel/UCFCZnuTOGWE1ynSi7PiC-9Q" target="_blank" rel="noopener noreferrer me" aria-label="Acq. Desk on YouTube"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></a>
       </div>
-      <small>© 2026 Acq. Desk AI</small>
+      <small>© 2026 Acq. Desk</small>
     </div>
   </div>
 </footer>
@@ -679,7 +714,7 @@
     var vids = [].slice.call(document.querySelectorAll("video.demo-vid"));
     if (!vids.length) return;
     var mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
-    function still(v) { v.removeAttribute("autoplay"); v.pause(); if (!v.closest(".phone")) v.setAttribute("controls", ""); v.removeAttribute("aria-hidden"); v.removeAttribute("tabindex"); v.setAttribute("aria-label", "Acq. Desk AI app demo. Press play to watch."); }
+    function still(v) { v.removeAttribute("autoplay"); v.pause(); if (!v.closest(".phone")) v.setAttribute("controls", ""); v.removeAttribute("aria-hidden"); v.removeAttribute("tabindex"); v.setAttribute("aria-label", "Acq. Desk app demo. Press play to watch."); }
     if (mq.matches) { vids.forEach(still); return; }
     if (!("IntersectionObserver" in window)) { vids.forEach(function (v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }); return; }
     var io = new IntersectionObserver(function (es) {

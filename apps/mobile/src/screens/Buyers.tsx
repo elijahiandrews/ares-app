@@ -24,7 +24,7 @@ export default function Buyers({ deal, mode }: { deal: DealRow; mode: Mode }) {
   const fixed = a.valuation.renovatedComps ?? [];
   const footer = (
     <Text style={[ui.note, { marginTop: 10, fontSize: 12 }]}>
-      From county deed records, last 12 months. Market evidence only: Acq. Desk AI never contacts buyers for you.
+      From county deed records, last 12 months. Market evidence only: Acq. Desk never contacts buyers for you.
     </Text>
   );
 

@@ -169,9 +169,9 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
           <TextInput style={ui.input} value={a.phone} onChangeText={(v) => set({ phone: v })} placeholder="(313) 555-0100" placeholderTextColor={C.muted} keyboardType="phone-pad" autoComplete="tel" accessibilityLabel="Phone number" />
           <View style={[ui.card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
             <View style={{ flex: 1, gap: 4 }}>
-              <Text style={[ui.body, { fontWeight: "700" }]}>Let Acq. Desk AI listen to my deal calls</Text>
+              <Text style={[ui.body, { fontWeight: "700" }]}>Let Acq. Desk listen to my deal calls</Text>
               <Text style={ui.note}>
-                Calls you make from a deal are logged for you now. Coming next: calls run through your Acq. Desk AI line, get transcribed, and Logger fills in the price, condition and next step. A short "this call is recorded" notice plays at the start of each call.
+                Calls you make from a deal are logged for you now. Coming next: calls run through your Acq. Desk line, get transcribed, and Logger fills in the price, condition and next step. A short "this call is recorded" notice plays at the start of each call.
               </Text>
             </View>
             <Switch value={a.callListening} onValueChange={(v) => set({ callListening: v })} trackColor={{ true: C.gold, false: C.line }} accessibilityLabel="Call listening" />
@@ -242,7 +242,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
           <Text style={ui.note}>
             {a.mode === "homebuyer"
               ? "Dollars per square foot. Your agents subtract repairs from each home's fixed-up value to get its fair value. Not sure? Keep these starting numbers; you can change them anytime in Settings."
-              : "Dollars per square foot, based on your contractors' quotes. Acq. Desk AI uses these for every repair estimate and max offer. You can change them anytime in Settings."}
+              : "Dollars per square foot, based on your contractors' quotes. Acq. Desk uses these for every repair estimate and max offer. You can change them anytime in Settings."}
           </Text>
           {(
             [

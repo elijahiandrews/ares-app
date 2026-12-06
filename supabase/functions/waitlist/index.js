@@ -47,9 +47,9 @@ function welcome(email, token) {
   const founder = dollars(PRICES.founder_monthly);
   const standard = dollars(PRICES.standard_monthly);
   const custom = dollars(PRICES.custom_annual);
-  const subject = "You're on the Acq. Desk AI waitlist";
+  const subject = "You're on the Acq. Desk waitlist";
   const text = [
-    "You're on the Acq. Desk AI waitlist.",
+    "You're on the Acq. Desk waitlist.",
     "",
     "Waitlist members can create an account with this email, and can subscribe on January 1, 2027.",
     "Public signup and subscriptions open January 2, 2027.",
@@ -61,10 +61,10 @@ function welcome(email, token) {
     "Nothing is sent, signed, or spent until you say yes.",
     "",
     `Unsubscribe: ${unsub}`,
-    "Acq. Desk AI \xB7 hello@acqdesk.app"
+    "Acq. Desk \xB7 hello@acqdesk.app"
   ].join("\n");
   const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#121513;line-height:1.5;max-width:560px">
-<p>You're on the Acq. Desk AI waitlist.</p>
+<p>You're on the Acq. Desk waitlist.</p>
 <p>Waitlist members can create an account with this email, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2, 2027.</p>
 <p><b>Founder</b> is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. <b>Desk</b> is ${standard} a month. <b>Home</b>, for first-time homebuyers, is ${dollars(PRICES.home_monthly)} a month. <b>Custom</b> markets start from ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
 <p>Nothing is sent, signed, or spent until you say yes.</p>
@@ -81,7 +81,7 @@ async function sendWelcome(email, token) {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: "Acq. Desk AI <hello@acqdesk.app>",
+      from: "Acq. Desk <hello@acqdesk.app>",
       to: [email],
       reply_to: "hello@acqdesk.app",
       subject: msg.subject,
