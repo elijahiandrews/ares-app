@@ -13,9 +13,8 @@ import WeekCard from "../WeekCard";
 import FocusCard from "../FocusCard";
 
 /**
- * WEB HOME: Your 3 deals today first (Growth Plan: the deals to work are on the first screen), then the
- * command center (the live agent network on the user's real deals, unchanged), the funnel tiles and the
- * Today list, same order as the phone.
+ * WEB HOME: the command center (the live agent network on the user's real deals, unchanged), then Your 3
+ * deals today right below it (Elijah, Dec 6), then the funnel tiles and the Today list, same order as the phone.
  */
 export default function Command() {
   const nav = useNav();
@@ -46,7 +45,6 @@ export default function Command() {
 
   return (
     <View style={{ gap: 18 }}>
-      <FocusCard deals={deals} />
       <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
         <AgentNetwork events={events ?? []} stats={stats} height={heroH} />
         <Pressable
@@ -58,6 +56,8 @@ export default function Command() {
           <Text style={{ color: C.gold, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }}>FULL SCREEN</Text>
         </Pressable>
       </View>
+
+      <FocusCard deals={deals} />
 
       {deals === null ? (
         <ActivityIndicator color={C.gold} />
