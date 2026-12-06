@@ -1,0 +1,112 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
+import { isUserAction, pickFocus } from "@ares/engine";
+import { useNav } from "../nav";
+import { supabase } from "../supabase";
+import { useVisiblePoll } from "../freshness";
+import { modeOf, money, stageLabel, upside, upsideLabel, type DealRow } from "../data";
+import { C, ui } from "../theme";
+
+const N = 3;
+
+/** Deal ids the user worked on today (calls, texts, approvals, stage moves, follow-ups done). */
+async function workedToday(): Promise<Set<string>> {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const since = start.toISOString();
+  const { data } = await supabase
+    .from("deal_events")
+    .select("deal_id,kind,body,done_at")
+    .or(`created_at.gte.${since},done_at.gte.${since}`)
+    .not("deal_id", "is", null)
+    .limit(1000);
+  const ids = new Set<string>();
+  for (const e of (data ?? []) as { deal_id: string; kind: string; body: string | null; done_at: string | null }[]) {
+    if (isUserAction(e)) ids.add(e.deal_id);
+  }
+  return ids;
+}
+
+/**
+ * "Your 3 deals today": the few deals worth acting on, instead of a pipeline of thousands.
+ * Ranked by what each deal is worth to the user (engine pickFocus); deals worked today stay on the list.
+ */
+export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
+  const nav = useNav();
+  const [worked, setWorked] = useState<Set<string> | null>(null);
+  const mode = modeOf(nav.profile);
+  const pct = nav.profile.buyer_percent_of_arv;
+
+  const load = useCallback(async () => setWorked(await workedToday().catch(() => new Set<string>())), []);
+  useEffect(() => {
+    load();
+  }, [load, nav.version, deals]); // the deal list reloads after each action, so progress follows it
+  useVisiblePoll(load, 2 * 60000, [load]);
+
+  const { picks, done } = useMemo(() => {
+    if (!deals || !worked) return { picks: [], done: 0 };
+    const cands = deals.map((d) => ({ ...d, upside: upside(d, mode, pct)?.amount ?? null, updatedAt: d.updated_at }));
+    const r = pickFocus(cands, worked, N);
+    return { picks: r.picks, done: r.worked };
+  }, [deals, worked, mode, pct]);
+
+  if (!deals || !worked || picks.length === 0) return null;
+  const total = picks.length;
+  const all = done >= total;
+
+  return (
+    <View style={[ui.card, { gap: 12, borderColor: C.gold, borderWidth: 1 }]}>
+      <View style={ui.between}>
+        <Text style={ui.label}>YOUR {total === 1 ? "DEAL" : `${total} DEALS`} TODAY</Text>
+        <Text style={[ui.agent, { color: all ? C.green : C.gold }]}>{all ? "ALL WORKED" : `${done} OF ${total} WORKED`}</Text>
+      </View>
+
+      {/* one segment per deal: filled when that deal was worked today */}
+      <View style={{ flexDirection: "row", gap: 6 }}>
+        {picks.map((p) => (
+          <View key={p.id} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: worked.has(p.id) ? C.green : C.sunk }} />
+        ))}
+      </View>
+
+      {picks.map((p, i) => {
+        const isDone = worked.has(p.id);
+        const open = () => nav.go({ tab: "deals", dealId: p.id });
+        return (
+          <Pressable
+            key={p.id}
+            onPress={open}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 6, backgroundColor: isDone ? C.tint : C.bg },
+              pressed && { opacity: 0.85 },
+            ]}
+          >
+            <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: isDone ? C.green : C.card, borderWidth: isDone ? 0 : 1, borderColor: C.line }}>
+              {isDone ? <Feather name="check" size={15} color={C.card} /> : <Text style={{ color: C.hot, fontWeight: "800" }}>{i + 1}</Text>}
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }} numberOfLines={1}>
+                {p.address}
+              </Text>
+              <Text style={ui.note} numberOfLines={1}>
+                {stageLabel(p.stage, mode)} · max offer {money(p.max_offer)}
+              </Text>
+            </View>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={{ color: C.hot, fontWeight: "800", fontSize: 17 }}>{money(p.upside)}</Text>
+              <Text style={[ui.note, { fontSize: 11 }]}>{upsideLabel(mode).toLowerCase()}</Text>
+            </View>
+            <Feather name="chevron-right" size={18} color={C.silver} />
+          </Pressable>
+        );
+      })}
+
+      <Text style={[ui.note, { fontSize: 12 }]}>
+        {all
+          ? "That's everything on today's list. Tomorrow's picks come from your newest deals."
+          : "Ranked by what each deal is worth to you at your max offer. Approve the max offer, call or move a deal forward and it counts as worked."}
+      </Text>
+    </View>
+  );
+}

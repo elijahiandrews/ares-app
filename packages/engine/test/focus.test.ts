@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { isUserAction, pickFocus } from "../src/focus";
+
+const d = (id: string, stage: string, upside: number | null) => ({ id, stage, upside });
+
+describe("pickFocus", () => {
+  it("picks the 3 most valuable early-stage deals", () => {
+    const deals = [d("a", "lead", 5000), d("b", "lead", 20000), d("c", "analyzing", 12000), d("e", "offer_sent", 8000), d("f", "lead", 1000)];
+    const { picks, worked } = pickFocus(deals, new Set());
+    expect(picks.map((x) => x.id)).toEqual(["b", "c", "e"]);
+    expect(worked).toBe(0);
+  });
+
+  it("keeps deals worked today on the list, first, so progress holds", () => {
+    const deals = [d("a", "lead", 5000), d("b", "lead", 20000), d("c", "under_contract", 12000), d("e", "offer_sent", 8000)];
+    const { picks, worked } = pickFocus(deals, new Set(["c"]));
+    expect(picks.map((x) => x.id)).toEqual(["c", "b", "e"]);
+    expect(worked).toBe(1);
+  });
+
+  it("skips dead, closed, later stages and deals with no upside", () => {
+    const deals = [d("a", "dead", 90000), d("b", "closed", 90000), d("c", "at_title", 90000), d("e", "lead", 0), d("f", "lead", null), d("g", "lead", 100)];
+    expect(pickFocus(deals, new Set(["a"])).picks.map((x) => x.id)).toEqual(["g"]);
+  });
+
+  it("never returns more than n", () => {
+    const deals = Array.from({ length: 10 }, (_, i) => d(String(i), "lead", i * 1000 + 1));
+    expect(pickFocus(deals, new Set(["1", "2", "3", "4"]), 3).picks).toHaveLength(3);
+    expect(pickFocus(deals, new Set(), 0).picks).toHaveLength(0);
+  });
+});
+
+describe("isUserAction", () => {
+  it("counts what a person does, not agent background work", () => {
+    expect(isUserAction({ kind: "call", body: "Called Pat" })).toBe(true);
+    expect(isUserAction({ kind: "text", body: "Texted Pat" })).toBe(true);
+    expect(isUserAction({ kind: "offer", body: "Max offer approved: $42,000" })).toBe(true);
+    expect(isUserAction({ kind: "offer", body: "Offer range approved: $90,000–$100,000" })).toBe(true);
+    expect(isUserAction({ kind: "stage", body: "Moved to Offer sent" })).toBe(true);
+    expect(isUserAction({ kind: "followup", body: "Reach the owner", done_at: "2026-12-05T10:00:00Z" })).toBe(true);
+
+    expect(isUserAction({ kind: "offer", body: "123 Main fits your buy box: offer up to $40,000" })).toBe(false);
+    expect(isUserAction({ kind: "stage", body: "Added 123 Main to your pipeline" })).toBe(false);
+    expect(isUserAction({ kind: "stage", body: "Moved to Analyzing" })).toBe(false);
+    expect(isUserAction({ kind: "followup", body: "Reach the owner", done_at: null })).toBe(false);
+    expect(isUserAction({ kind: "price", body: "Valued" })).toBe(false);
+  });
+});
