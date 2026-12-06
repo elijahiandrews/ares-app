@@ -9,6 +9,7 @@ import AgentNetwork from "./AgentNetwork";
 import { TodayBody } from "../phone/Today";
 import { AgentGrid } from "../phone/PhoneCommand";
 import { useAgentFeed } from "../useAgentFeed";
+import WeekCard from "../WeekCard";
 
 /**
  * WEB HOME: the command center. The live agent network (the marketing film, running on the user's real
@@ -80,6 +81,7 @@ export default function Command() {
             <TodayBody showStats={false} />
           </View>
           <View style={{ flex: 1, gap: 14 }}>
+            <WeekCard />
             <AgentGrid events={events} />
             <Pressable style={ui.card} onPress={() => nav.go({ tab: "deals" })}>
               <View style={ui.between}>
