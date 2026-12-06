@@ -32,15 +32,15 @@ import { heartbeat } from "./src/phoneLink";
 import type { Outcome } from "./src/compose";
 
 type TabDef = { key: Tab; label: string; icon: keyof typeof Feather.glyphMap };
-// web: the command center's sidebar
+// web: the command center's sidebar, top to bottom (Elijah, Dec 6). Analyze has no sidebar tab: the top bar's
+// address search and the Analyze buttons on leads and deals still open it.
 const WEB_TABS: TabDef[] = [
-  { key: "search", label: "Analyze", icon: "search" },
-  { key: "home", label: "Command center", icon: "grid" },
-  { key: "leads", label: "Leads", icon: "radio" },
   { key: "buybox", label: "Buy box", icon: "crosshair" },
+  { key: "home", label: "Command center", icon: "grid" },
   { key: "deals", label: "Deals", icon: "layers" },
   { key: "messages", label: "Messages", icon: "message-square" },
   { key: "buyers", label: "Contacts", icon: "users" },
+  { key: "leads", label: "Leads", icon: "radio" },
   { key: "me", label: "Settings", icon: "settings" },
 ];
 // phone: the handheld companion's tab bar, Analyze in the middle
