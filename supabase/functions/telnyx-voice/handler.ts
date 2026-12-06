@@ -6,11 +6,13 @@
 //   i  someone calling the user's Acq. Desk number
 //   f  the user's own phone, rung for that inbound call ("Press 1 to answer")
 //   a  an assistant call the user approved
+//   d  the user calling their own Acq. Desk number from their own phone: they talk to their agents (desk mode)
 // Answers 200 quickly; a failure to save answers 500 so Telnyx retries.
 import { constantTimeEqual } from "../../../packages/engine/src/sms";
 import {
   bridgePrompt,
   decodeState,
+  deskGreeting,
   encodeState,
   gatheredFrom,
   hangupStatus,
@@ -25,6 +27,8 @@ import { e164, env, eq, insert, rpc, select, update } from "../_shared/db";
 import { later } from "../_shared/inbound";
 import { assistantGoodbye, finalizeSoon, getCall, lineByNumber, ownerName, patchCall, runAssistant, userPhone, type CallRow } from "../_shared/calls";
 import { upsertThread } from "../_shared/outbound";
+import { runCommand } from "../_shared/commands";
+import { samePhone } from "../../../packages/engine/src/commands";
 import { verifyTelnyx } from "../_shared/telnyx";
 import { VOICE, act, dial, hangup, speak } from "../_shared/voice";
 
@@ -67,6 +71,13 @@ async function incoming(p: P) {
     await act(ccid, "reject", { cause: "CALL_REJECTED" }).catch(() => hangup(ccid));
     return;
   }
+  // the account owner calling their own number from their own phone talks to their agents instead
+  const own = await userPhone(l);
+  if (own && samePhone(from, own)) {
+    const [d] = await insert<{ id: string }>("calls", { user_id: l.user_id, kind: "desk", phone: from, from_number: l.from_number, user_phone: own, status: "assistant", party_leg: ccid, session_id: p.call_session_id ?? null });
+    await act(ccid, "answer", { client_state: encodeState({ c: d.id, l: "d" }), command_id: `ans-${d.id}` });
+    return;
+  }
   const t = from.startsWith("+") ? await upsertThread(l.user_id, from, null, null, null).catch(() => null) : null;
   if (t) await update("sms_threads", `id=${eq(t.id)}`, { called_in_at: now() }).catch(() => null);
   const mine = l.ring_me ? await userPhone(l) : null;
@@ -99,7 +110,22 @@ async function onAnswered(s: LegState, c: CallRow, ccid: string) {
     await act(ccid, "gather_using_speak", { payload: inboundPrompt(c.name, c.phone, about), voice: VOICE(), language: "en-US", valid_digits: "1", minimum_digits: 1, maximum_digits: 1, timeout_millis: 10000, client_state: encodeState(s) });
   } else if (s.l === "a") {
     await patchCall(c.id, { answered_at: now() }); // the machine-detection result decides what happens next
+  } else if (s.l === "d") {
+    await patchCall(c.id, { answered_at: now() });
+    await speak(ccid, deskGreeting(await ownerName(c.user_id)), cs);
+    // only the caller's side is transcribed, so the agents never hear their own replies as orders
+    await act(ccid, "transcription_start", { transcription_engine: "B", transcription_tracks: "inbound", language: "en", client_state: cs });
   }
+}
+
+/** Desk mode: one final transcript line is one order. Each reply is spoken back; "goodbye" ends the call. */
+async function onDeskLine(s: LegState, c: CallRow, ccid: string, text: string) {
+  if (FINAL.has(c.status)) return;
+  await rpc("call_add_line", { p_call: c.id, p_who: "you", p_text: text });
+  const r = await runCommand(c.user_id, "voice", text);
+  await rpc("call_add_line", { p_call: c.id, p_who: "assistant", p_text: r.reply });
+  if (r.bye) await patchCall(c.id, { status: "completed" }); // speak.ended hangs up
+  await speak(ccid, r.reply, encodeState(s));
 }
 
 /** Nobody picked up for an inbound call: the assistant takes it, if the user wants that. */
@@ -173,6 +199,8 @@ async function onHangup(s: LegState, c: CallRow, ccid: string, cause: string | u
     if (!FINAL.has(c.status) || c.status !== status) await patchCall(c.id, { status, ...ended });
     if (c.status === "in_progress" && c.user_leg) await hangup(c.user_leg);
     finalizeSoon(c.id, c.answered_at ? 10000 : 1000);
+  } else if (s.l === "d") {
+    await patchCall(c.id, { status: "completed", ...ended }); // no summary onto a deal: the orders are in agent_commands
   } else if (s.l === "a") {
     const status = c.status === "voicemail" ? "voicemail" : c.status === "assistant" ? "completed" : hangupStatus(cause, !!c.answered_at);
     await patchCall(c.id, { status, ...ended });
@@ -227,7 +255,7 @@ export async function handle(req: Request): Promise<Response> {
         break;
       case "call.speak.ended":
         // after the voicemail, after the assistant's goodbye, or after "no one can take your call": hang up
-        if ((s.l === "a" && (c.status === "voicemail" || c.gathered)) || (s.l === "i" && (c.gathered || c.status === "no_answer"))) await hangup(ccid);
+        if ((s.l === "a" && (c.status === "voicemail" || c.gathered)) || (s.l === "i" && (c.gathered || c.status === "no_answer")) || (s.l === "d" && c.status === "completed")) await hangup(ccid);
         break;
       case "call.ai_gather.ended": {
         const gathered = gatheredFrom(p.result);
@@ -239,7 +267,9 @@ export async function handle(req: Request): Promise<Response> {
       case "call.transcription": {
         const t = p.transcription_data;
         const text = t?.transcript?.trim();
-        if (text && t?.is_final !== false) await rpc("call_add_line", { p_call: c.id, p_who: t?.transcription_track === "outbound" ? "you" : "them", p_text: text });
+        // desk orders can take a few seconds: answer Telnyx now so it never retries (and repeats) an order
+        if (text && t?.is_final !== false && s.l === "d") later(onDeskLine(s, c, ccid, text).catch((e) => console.error("desk line failed", e instanceof Error ? e.message : String(e))));
+        else if (text && t?.is_final !== false) await rpc("call_add_line", { p_call: c.id, p_who: t?.transcription_track === "outbound" ? "you" : "them", p_text: text });
         break;
       }
       case "call.recording.saved":

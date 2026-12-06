@@ -11,10 +11,12 @@ import { AgentGrid } from "../phone/PhoneCommand";
 import { useAgentFeed } from "../useAgentFeed";
 import WeekCard from "../WeekCard";
 import FocusCard from "../FocusCard";
+import TalkCard from "../TalkCard";
 
 /**
  * WEB HOME: the command center (the live agent network on the user's real deals, unchanged), then Your 3
- * deals today right below it (Elijah, Dec 6), then the funnel tiles and the Today list, same order as the phone.
+ * deals today right below it (Elijah, Dec 6), then Talk to your agents, the funnel tiles and the Today list, same order
+ * as the phone.
  */
 export default function Command() {
   const nav = useNav();
@@ -58,6 +60,7 @@ export default function Command() {
       </View>
 
       <FocusCard deals={deals} />
+      <TalkCard />
 
       {deals === null ? (
         <ActivityIndicator color={C.gold} />
