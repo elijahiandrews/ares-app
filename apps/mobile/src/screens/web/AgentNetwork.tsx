@@ -416,6 +416,70 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
             X.stroke();
           }
           X.restore();
+
+          // --- core detail: machined rim, agent ring, radar sweep, spokes ---
+          // brushed-silver outer rim
+          X.save();
+          X.lineWidth = 5;
+          X.strokeStyle = silver(-134, -134, 134, 134);
+          X.beginPath();
+          X.arc(0, 0, 134, 0, Math.PI * 2);
+          X.stroke();
+          X.lineWidth = 1;
+          X.strokeStyle = "rgba(27,31,29,0.25)";
+          X.beginPath();
+          X.arc(0, 0, 130.5, 0, Math.PI * 2);
+          X.stroke();
+          X.restore();
+          // one lit segment per agent: green when that agent worked today
+          AG.forEach((ag, j) => {
+            const a0 = -Math.PI / 2 + (j / AG.length) * Math.PI * 2 + 0.06;
+            const a1 = a0 + (Math.PI * 2) / AG.length - 0.12;
+            const on = (todayCount[ag] ?? 0) > 0 || act === ag;
+            const draw = () => {
+              X.strokeStyle = on ? (act === ag ? HOT : GREEN) : "rgba(138,144,151,0.28)";
+              X.lineWidth = 6;
+              X.lineCap = "butt";
+              X.beginPath();
+              X.arc(0, 0, 104, a0, a1);
+              X.stroke();
+            };
+            if (on) glow(draw, 10 + 6 * Math.sin(t * 2 + j), "rgba(47,125,78,0.7)");
+            else draw();
+          });
+          // radar sweep
+          X.save();
+          X.rotate(t * 0.9);
+          for (let k = 0; k < 14; k++) {
+            X.strokeStyle = `rgba(47,125,78,${0.16 * (1 - k / 14)})`;
+            X.lineWidth = 2;
+            X.beginPath();
+            X.arc(0, 0, 86, -k * 0.035, -(k + 1) * 0.035, true);
+            X.stroke();
+          }
+          X.strokeStyle = "rgba(47,125,78,0.55)";
+          X.lineWidth = 1;
+          X.beginPath();
+          X.moveTo(62, 0);
+          X.lineTo(96, 0);
+          X.stroke();
+          X.restore();
+          // six spokes joining the inner and outer hex, like a reactor housing
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+            X.strokeStyle = k % 2 ? DIM : GOLD;
+            X.lineWidth = 1.5;
+            X.beginPath();
+            X.moveTo(Math.cos(a) * 58, Math.sin(a) * 58);
+            X.lineTo(Math.cos(a) * 66, Math.sin(a) * 66);
+            X.stroke();
+          }
+          // compass marks
+          ["N", "E", "S", "W"].forEach((m, j) => {
+            const a = -Math.PI / 2 + (j * Math.PI) / 2;
+            txt(m, Math.cos(a) * 146, Math.sin(a) * 146, { f: "STM", sz: 11, c: SOFT(0.5), al: "center" });
+          });
+
           glow(() => {
             hexPath(X, 0, 0, 58, 0);
             X.fillStyle = "#FFFFFF";
@@ -436,9 +500,18 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
             X.lineTo(21, 12);
             X.lineTo(-21, 12);
             X.closePath();
+            const cg = X.createLinearGradient(0, -24, 0, 12);
+            cg.addColorStop(0, "rgba(47,125,78,0.05)");
+            cg.addColorStop(1, `rgba(47,125,78,${0.18 + 0.12 * Math.sin(t * 2.4)})`);
+            X.fillStyle = cg;
+            X.fill();
             X.strokeStyle = HOT;
             X.lineWidth = 2;
             X.stroke();
+            X.beginPath();
+            X.arc(0, 0, 3, 0, Math.PI * 2);
+            X.fillStyle = HOT;
+            X.fill();
           }, 18, HOT);
           X.restore();
           X.restore();
@@ -559,7 +632,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.closePath();
       X.fill();
       txt("ACQ. DESK", 78, 32, { sz: 30, w: 700, c: INK, ls: 5 });
-      txt("YOUR AI ACQUISITIONS TEAM", 352, 33, { sz: 17, w: 600, c: SOFT(0.62), ls: 4 });
+      txt("YOUR AI ACQUISITIONS TEAM", 276, 33, { sz: 17, w: 600, c: SOFT(0.62), ls: 4 });
       txt(`DEAL DESK  //  DETROIT, MI  //  ${st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS"}`, 1050 + dx, 33, { sz: 19, w: 700, c: GOLD, al: "center", ls: 5 });
       const blink = Math.floor(t * 2) % 2;
       X.fillStyle = blink ? GREEN : "rgba(47,125,78,0.3)";
@@ -727,7 +800,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.fillStyle = vg;
       X.fillRect(0, 0, VW, H);
 
-      // metallic bezel: a machined silver rim with a dark inner bevel and a green hairline
+      // metallic bezel: a machined silver rim with a dark inner bevel
       X.save();
       const B = 9;
       X.lineWidth = B;
@@ -738,10 +811,6 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.strokeRect(B + 0.5, B + 0.5, VW - 2 * B - 1, H - 2 * B - 1);
       X.strokeStyle = "rgba(255,255,255,0.9)";
       X.strokeRect(0.5, 0.5, VW - 1, H - 1);
-      glow(() => {
-        X.strokeStyle = "rgba(54,105,72,0.55)";
-        X.strokeRect(B + 3.5, B + 3.5, VW - 2 * B - 7, H - 2 * B - 7);
-      }, 8, "rgba(47,125,78,0.6)");
       // HUD corner brackets that breathe slowly
       const pulse = 0.65 + 0.35 * Math.sin(t * 1.6);
       const L = 46, o = B + 10;
