@@ -46,8 +46,10 @@ create index if not exists calls_legs on public.calls (party_leg) where party_le
 alter table public.calls enable row level security;
 drop policy if exists "own calls read" on public.calls;
 create policy "own calls read" on public.calls for select using (user_id = auth.uid());
--- Only the server writes calls.
-revoke insert, update, delete on public.calls from anon, authenticated;
+-- Users read their own calls (row-level security); only the server writes them. New tables get no default grants here.
+revoke all on public.calls from anon;
+revoke insert, update, delete on public.calls from authenticated;
+grant select on public.calls to authenticated;
 
 do $$ begin
   alter publication supabase_realtime add table public.calls;
