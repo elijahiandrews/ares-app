@@ -11,6 +11,8 @@ export interface FocusCandidate {
   /** What the deal is worth to the user (profit, fee or under fair value), from dealUpside. */
   upside: number | null;
   updatedAt?: string | null;
+  /** The approved-or-computed max offer: a bigger house is a bigger deal when profit is a flat target. */
+  maxOffer?: number | null;
 }
 
 export const FOCUS_STAGES = ["lead", "analyzing", "offer_sent"] as const;
@@ -18,7 +20,15 @@ export const FOCUS_STAGES = ["lead", "analyzing", "offer_sent"] as const;
 export function pickFocus<T extends FocusCandidate>(deals: T[], workedToday: ReadonlySet<string>, n = 3): { picks: T[]; worked: number } {
   if (n <= 0) return { picks: [], worked: 0 };
   const open = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead");
-  const byValue = (a: T, b: T) => (b.upside ?? 0) - (a.upside ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.id.localeCompare(b.id);
+  // Closest to money first (an offer out beats a lead), then the most it's worth to the user, then the bigger deal.
+  // At the max offer, investor profit equals the flat profit target on every deal, so upside alone can't rank them.
+  const stageRank = (s: string) => Math.max(0, (FOCUS_STAGES as readonly string[]).indexOf(s));
+  const byValue = (a: T, b: T) =>
+    stageRank(b.stage) - stageRank(a.stage) ||
+    (b.upside ?? 0) - (a.upside ?? 0) ||
+    (b.maxOffer ?? 0) - (a.maxOffer ?? 0) ||
+    String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) ||
+    a.id.localeCompare(b.id);
   const worked = open.filter((d) => workedToday.has(d.id)).sort(byValue).slice(0, n);
   const fill = open
     .filter((d) => !workedToday.has(d.id) && (FOCUS_STAGES as readonly string[]).includes(d.stage) && (d.upside ?? 0) > 0)
