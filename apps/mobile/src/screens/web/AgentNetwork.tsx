@@ -175,7 +175,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
     {
       const g = hexL.getContext("2d")!;
       const r = 26, hw = Math.sqrt(3) * r;
-      g.strokeStyle = "rgba(138,144,151,0.16)";
+      g.strokeStyle = "rgba(138,144,151,0.11)"; // light lattice so the panel reads ghost white
       g.lineWidth = 1;
       for (let row = -1; row < H / (r * 1.5) + 1; row++)
         for (let col = -1; col < (W * 2) / hw + 1; col++) {
@@ -339,7 +339,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.drawImage(hexL, Math.sin(t * 0.1) * 6, 0);
       X.globalAlpha = 1;
       X.save();
-      X.globalAlpha = 0.05 * on;
+      X.globalAlpha = 0.03 * on;
       X.fillStyle = "#8A9097";
       for (let k = 0; k < 5; k++) {
         const sx = ((t * 14 + k * 420) % (VW + 380)) - 300;
@@ -831,13 +831,13 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       }
       // scanlines + vignette
       X.save();
-      X.globalAlpha = 0.025;
+      X.globalAlpha = 0.012;
       X.fillStyle = "#000";
       for (let yy = 0; yy < H; yy += 3) X.fillRect(0, yy, VW, 1);
       X.restore();
       const vg = X.createRadialGradient(VW / 2, H / 2, H * 0.35, VW / 2, H / 2, Math.max(H, VW / 2));
       vg.addColorStop(0, "rgba(0,0,0,0)");
-      vg.addColorStop(1, "rgba(138,144,151,0.22)");
+      vg.addColorStop(1, "rgba(138,144,151,0.07)"); // faint edge only: ghost white stays the background
       X.fillStyle = vg;
       X.fillRect(0, 0, VW, H);
 
