@@ -83,23 +83,29 @@
   var css = ""
     + ".wl-msg{flex-basis:100%;font-size:16px;font-weight:600;min-height:1px}.wl-msg.ok{color:#366948}.wl-msg.err{color:#9B2C2C}"
     + ".wl-done input,.wl-done select,.wl-done button{display:none!important}"
-    + ".wlm{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(18,21,19,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);opacity:0;transition:opacity .25s ease}"
+    + ".wlm{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(18,21,19,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .25s ease}"
     + ".wlm.open{opacity:1}"
-    + ".wlm-card{position:relative;width:100%;max-width:420px;background:#fff;border-radius:28px;padding:36px 28px 26px;text-align:center;box-shadow:0 40px 80px -30px rgba(18,21,19,.5);transform:translateY(12px);transition:transform .25s ease;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#121513}"
+    + ".wlm-card{position:relative;width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;background:radial-gradient(420px 220px at 50% -60px,rgba(54,105,72,.09),transparent 70%),#FCFCFF;border:1px solid #E4E5EC;border-radius:32px;padding:40px 32px 26px;text-align:center;box-shadow:0 40px 90px -30px rgba(18,21,19,.5),0 0 0 1px rgba(255,255,255,.6) inset;transform:translateY(12px) scale(.98);transition:transform .3s cubic-bezier(.2,.8,.2,1);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#121513;-webkit-font-smoothing:antialiased}"
     + ".wlm.open .wlm-card{transform:none}"
-    + ".wlm-x{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:0;background:#F1F0EB;color:#121513;font-size:20px;line-height:36px;cursor:pointer}"
-    + ".wlm-card img{width:60px;height:60px}"
-    + ".wlm-ai{font-size:.6em;font-weight:800;color:#366948;background:rgba(54,105,72,.12);border-radius:6px;padding:2px 6px;margin-left:6px;vertical-align:middle;position:relative;top:-.1em}"
-    + ".wlm-brand{margin-top:10px;font-weight:800;font-size:20px;letter-spacing:-.02em}.wlm-brand b{color:#366948}"
-    + ".wlm-card h2{margin-top:16px;font-size:26px;line-height:1.15;letter-spacing:-.03em;font-weight:800}"
-    + ".wlm-card p.sub{margin-top:8px;color:#4A504D;font-size:16px;line-height:1.55}"
+    + ".wlm-x{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:1px solid #E4E5EC;background:#F8F8FF;color:#5C625F;font-size:20px;line-height:34px;cursor:pointer;transition:color .15s,border-color .15s}"
+    + ".wlm-x:hover{color:#121513;border-color:#CACDD2}"
+    + ".wlm-card img{width:56px;height:56px;display:block;margin:0 auto}"
+    + ".wlm-brand{margin-top:10px;font-weight:800;font-size:19px;letter-spacing:-.02em}.wlm-brand b{color:#366948;font-weight:800}"
+    + ".wlm-eyebrow{display:inline-block;margin-top:18px;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#366948}"
+    + ".wlm-card h2{margin-top:6px;font-size:30px;line-height:1.1;letter-spacing:-.035em;font-weight:800;text-wrap:balance;background:linear-gradient(180deg,#121513 35%,#4A504D 100%);-webkit-background-clip:text;background-clip:text;color:transparent}"
+    + ".wlm-card p.sub{text-wrap:pretty;margin-top:10px;color:#5C625F;font-size:16px;line-height:1.55}"
+    + ".wlm-seats{margin-top:14px;display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid #E4E5EC;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600;color:#121513}"
+    + ".wlm-seats i{width:8px;height:8px;border-radius:50%;background:#2F7D4E;box-shadow:0 0 0 4px rgba(47,125,78,.15)}"
+    + ".wlm-seats b{font-weight:800;color:#24503A;font-variant-numeric:tabular-nums}"
     + ".wlm-card form{margin-top:20px;display:flex;flex-direction:column;gap:10px}"
-    + ".wlm-card .wl-form input,.wlm-card .wl-form select{flex:none;width:100%;height:auto;font:inherit;font-size:16px;padding:14px 18px;border-radius:999px;border:1px solid #DCDBD5;background:#F7F6F2;color:#121513;outline:none}"
+    + ".wlm-card .wl-form input,.wlm-card .wl-form select{flex:none;width:100%;height:auto;font:inherit;font-size:16px;padding:14px 18px;border-radius:999px;border:1px solid #DCDDE5;background:#fff;color:#121513;outline:none;transition:border-color .15s,box-shadow .15s}"
     + ".wlm-card input:focus,.wlm-card select:focus{border-color:#366948;box-shadow:0 0 0 3px rgba(54,105,72,.18)}"
-    + ".wlm-card button[type=submit]{font:inherit;font-weight:700;font-size:16px;padding:15px;border:0;border-radius:999px;background:#121513;color:#fff;cursor:pointer}"
-    + ".wlm-card button[disabled]{opacity:.6}"
-    + ".wlm-card .fine{margin-top:12px;font-size:14px;color:#6B716E}.wlm-card .fine a{color:#6B716E}"
+    + ".wlm-card button[type=submit]{width:100%;margin-top:4px;font:inherit;font-weight:700;font-size:16px;padding:15px;border:0;border-radius:999px;background:linear-gradient(180deg,#437F58 0%,#366948 55%,#2C5A3D 100%);color:#fff;cursor:pointer;box-shadow:0 14px 32px -10px rgba(54,105,72,.65),0 0 0 1px rgba(36,80,58,.35),inset 0 1px 0 rgba(255,255,255,.28);transition:transform .15s,box-shadow .15s}"
+    + ".wlm-card button[type=submit]:hover{transform:translateY(-1px);box-shadow:0 18px 40px -10px rgba(54,105,72,.75),0 0 0 1px rgba(36,80,58,.4),inset 0 1px 0 rgba(255,255,255,.3)}"
+    + ".wlm-card button[disabled]{opacity:.6;transform:none}"
+    + ".wlm-card .fine{text-wrap:balance;margin-top:14px;font-size:13px;color:#6B716E}.wlm-card .fine a{color:#6B716E}"
     + ".wlm-card .wl-msg{margin-top:4px}"
+    + "@media (max-width:420px){.wlm-card{padding:36px 20px 22px;border-radius:28px}.wlm-card h2{font-size:26px}}"
     + ".wlm-card .cf-turnstile{display:flex;justify-content:center}";
   var style = document.createElement("style");
   style.textContent = css;
@@ -247,16 +253,18 @@
       + '<div class="wlm-card">'
       + '<button class="wlm-x" type="button" aria-label="Close">&times;</button>'
       + '<img src="/logo-512.png" alt="" />'
-      + '<div class="wlm-brand">Acq. <b>Desk</b><span class="wlm-ai">AI</span></div>'
-      + '<h2 id="wlm-title">Founder pricing is $100 a month</h2>'
-      + '<p class="sub">The first 100 monthly subscribers keep that price for life. Waitlist members can subscribe January 1, 2027. Public signup opens January 2.</p>'
+      + '<div class="wlm-brand">Acq. <b>Desk</b></div>'
+      + '<div class="wlm-eyebrow">Opens January 1, 2027</div>'
+      + '<h2 id="wlm-title">Lock in $100 a month for life</h2>'
+      + '<p class="sub">The first 100 monthly subscribers keep Founder pricing for as long as they stay subscribed. Waitlist members get in January 1, a day before everyone else.</p>'
+      + '<div class="wlm-seats"><i></i><span><b data-seats>—</b> of 100 Founder seats left</span></div>'
       + '<form class="wl-form" novalidate>'
       + '<input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />'
       + '<select name="role" aria-label="I\'m a"><option value="">I\'m a…</option><option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option></select>'
       + '<button type="submit">Join the waitlist</button>'
       + '<p class="wl-msg" role="status" aria-live="polite"></p>'
       + '</form>'
-      + '<p class="fine"><a href="/privacy">Privacy Policy</a></p>'
+      + '<p class="fine">No spam. Joining doesn\'t reserve a seat.<br /><a href="/privacy">Privacy Policy</a></p>'
       + '</div>';
     document.body.appendChild(wrap);
     store.set(SEEN, "shown");
@@ -273,6 +281,7 @@
     var popupForm = wrap.querySelector("form");
     wire(popupForm, function () { setTimeout(close, 2200); });
     mountWidget(popupForm);
+    loadSeats();
     requestAnimationFrame(function () { wrap.classList.add("open"); wrap.querySelector("input").focus({ preventScroll: true }); });
   }, 1500);
 })();
