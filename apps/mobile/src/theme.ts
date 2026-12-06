@@ -6,9 +6,9 @@ import { StyleSheet } from "react-native";
  * (Key names are kept from the first palette so every screen picks up the new colors.)
  */
 export const C = {
-  bg: "#ECEBE6", // warm off-white page (logo background)
+  bg: "#F8F8FF", // ghost white page (Elijah, Dec 5; was #ECEBE6)
   card: "#FFFFFF",
-  sunk: "#E2E1DB", // table headers, quiet panels
+  sunk: "#ECECF2", // table headers, quiet panels (cool, to sit on ghost white)
   line: "#CACDD2", // silver lines (logo door)
   silver: "#8A9097",
   steel: "#4A5057", // section labels

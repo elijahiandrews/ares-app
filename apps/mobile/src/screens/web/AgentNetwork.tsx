@@ -29,7 +29,7 @@ export interface NetStats {
 
 const W = 1920, H = 1080;
 // light palette: off-white paper, dollar green for flow and activity, metallic silver for structure, dark red accents
-const GOLD = "#366948", HOT = "#24503A", DIM = "rgba(138,144,151,0.55)", FAINT = "rgba(138,144,151,0.18)", INK = "#1B1F1D", BG = "#ECEBE6", RED = "#8B1A1F", GREEN = "#2F7D4E";
+const GOLD = "#366948", HOT = "#24503A", DIM = "rgba(138,144,151,0.55)", FAINT = "rgba(138,144,151,0.18)", INK = "#1B1F1D", BG = "#F8F8FF", RED = "#8B1A1F", GREEN = "#2F7D4E";
 const SOFT = (a: number) => `rgba(27,31,29,${a})`; // secondary text
 const BRIGHT = "#0E3A24"; // strongest emphasis
 const cl = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -674,12 +674,23 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
             txt(l, x + 22, y + 80 + j * 38, { f: "STM", sz: 15, c: j === 4 ? HOT : SOFT(0.78) }),
           );
         }
-        rows.forEach((e, j) => {
-          const ty = y + 80 + j * 50;
+        // each row: time and the agent's full name, then up to two lines of what it did, with a hairline between rows
+        rows.slice(0, 10).forEach((e, j) => {
+          const ty = y + 78 + j * 68;
           const fresh = cur?.id === e.id;
+          if (fresh) {
+            X.fillStyle = "rgba(47,125,78,0.07)";
+            X.fillRect(x + 12, ty - 14, w - 24, 62);
+            X.fillStyle = GREEN;
+            X.fillRect(x + 12, ty - 14, 2, 62);
+          }
           txt(hhmm(new Date(e.created_at)), x + 22, ty, { f: "STM", sz: 14, c: SOFT(0.5) });
-          txt(N[agentOf(e)].l.slice(0, 5), x + 82, ty, { f: "STM", sz: 14, c: GOLD });
-          wrap((e.body ?? "").toUpperCase(), 22, 2).forEach((ln, k) => txt(ln, x + 148, ty + k * 18, { f: "STM", sz: 14, c: fresh ? BRIGHT : SOFT(0.78) }));
+          txt(N[agentOf(e)].l, x + 82, ty, { sz: 15, w: 700, c: GOLD, ls: 2 });
+          wrap((e.body ?? "").toUpperCase(), 30, 2).forEach((ln, k) => txt(ln, x + 82, ty + 20 + k * 18, { f: "STM", sz: 13, c: fresh ? BRIGHT : SOFT(0.78) }));
+          if (j < Math.min(rows.length, 10) - 1) {
+            X.fillStyle = FAINT;
+            X.fillRect(x + 22, ty + 54, w - 44, 1);
+          }
         });
         if (Math.floor(t * 2) % 2) {
           X.fillStyle = HOT;
@@ -720,18 +731,8 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           const a = cur && act ? ease(ramp(pt, 0, 0.45)) * (1 - ramp(pt, SHOW - 0.4, SHOW)) : 0;
           frame(cx, cy, cw, ch, { fill: "rgba(255,255,255,0.97)", stroke: a > 0 ? GOLD : DIM });
           if (cur && act && a > 0) {
-            const n = N[act];
             X.save();
             X.globalAlpha = a * on;
-            // a dashed lead from the working agent to this card
-            X.strokeStyle = HOT;
-            X.lineWidth = 1.2;
-            X.setLineDash([3, 4]);
-            X.beginPath();
-            X.moveTo(n.x + dx, n.y);
-            X.lineTo(cx, cy + ch / 2);
-            X.stroke();
-            X.setLineDash([]);
             txt(`${N[act].l} // ${cur.kind.toUpperCase()}`, cx + 22, cy + 30, { sz: 20, w: 700, c: HOT, ls: 3 });
             X.fillStyle = GOLD;
             X.fillRect(cx + 22, cy + 48, cw - 44, 1);

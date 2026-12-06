@@ -10,7 +10,7 @@ For real estate investors and wholesalers. Detroit first (free county data), mor
 
 ## Rules
 - The product name is "Acq. Desk" (Elijah, 2026-12-05: "the name of the website is Acq. Desk, not Acq. Desk AI"; before that "Acq. Desk AI" from 2026-11-28 and "AcqDesk" before that; domain stays acqdesk.app, email hello@acqdesk.app). Use "Acq. Desk" in all copy; the wordmark is "Acq. " (ink, period included, then a space) "Desk" (green), with no "AI" tag. "A.R.E.S." is only an internal name for the agent network: no "powered by A.R.E.S." or other A.R.E.S. text in anything users see (decided 2026-11-28). No founder or personal names anywhere in code, copy, data or config.
-- Logo (2026-11-28): green circle `#366948`, cream roof chevron `#F4F3EE`, silver door `#CACDD2`, on page background `#ECEBE6`. App icons are in `apps/mobile/assets`; `Wordmark` shows the mark plus "Acq" (ink) "Desk" (green).
+- Logo (2026-11-28): green circle `#366948`, cream roof chevron `#F4F3EE`, silver door `#CACDD2`, on page background ghost white `#F8F8FF` (site and app since 2026-12-05; was `#ECEBE6`). App icons are in `apps/mobile/assets`; `Wordmark` shows the mark plus "Acq" (ink) "Desk" (green).
 - Built for thousands of users: nothing is hardcoded to one person, market defaults come from each user's onboarding, and every user table is scoped to its owner by row-level security.
 - Every number shown to a user links back to the dated county sales behind it.
 - No agent sends, signs or spends anything until the user taps yes.
