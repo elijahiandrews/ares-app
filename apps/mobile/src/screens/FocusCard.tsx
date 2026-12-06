@@ -46,7 +46,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
 
   const { picks, done } = useMemo(() => {
     if (!deals || !worked) return { picks: [], done: 0 };
-    const cands = deals.map((d) => ({ ...d, upside: upside(d, mode, pct)?.amount ?? null, updatedAt: d.updated_at }));
+    const cands = deals.map((d) => ({ ...d, upside: upside(d, mode, pct)?.amount ?? null, maxOffer: d.max_offer, updatedAt: d.updated_at }));
     const r = pickFocus(cands, worked, N);
     return { picks: r.picks, done: r.worked };
   }, [deals, worked, mode, pct]);
@@ -105,7 +105,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
       <Text style={[ui.note, { fontSize: 12 }]}>
         {all
           ? "That's everything on today's list. Tomorrow's picks come from your newest deals."
-          : "Ranked by what each deal is worth to you at your max offer. Approve the max offer, call or move a deal forward and it counts as worked."}
+          : "Offers already out come first, then what each deal is worth to you, then the bigger deal. Approve the max offer, call or move a deal forward and it counts as worked."}
       </Text>
     </View>
   );

@@ -4,23 +4,32 @@ import { isUserAction, pickFocus } from "../src/focus";
 const d = (id: string, stage: string, upside: number | null) => ({ id, stage, upside });
 
 describe("pickFocus", () => {
-  it("picks the 3 most valuable early-stage deals", () => {
+  it("puts deals closest to money first, then the most valuable", () => {
     const deals = [d("a", "lead", 5000), d("b", "lead", 20000), d("c", "analyzing", 12000), d("e", "offer_sent", 8000), d("f", "lead", 1000)];
     const { picks, worked } = pickFocus(deals, new Set());
-    expect(picks.map((x) => x.id)).toEqual(["b", "c", "e"]);
+    expect(picks.map((x) => x.id)).toEqual(["e", "c", "b"]);
     expect(worked).toBe(0);
   });
 
   it("keeps deals worked today on the list, first, so progress holds", () => {
     const deals = [d("a", "lead", 5000), d("b", "lead", 20000), d("c", "under_contract", 12000), d("e", "offer_sent", 8000)];
     const { picks, worked } = pickFocus(deals, new Set(["c"]));
-    expect(picks.map((x) => x.id)).toEqual(["c", "b", "e"]);
+    expect(picks.map((x) => x.id)).toEqual(["c", "e", "b"]);
     expect(worked).toBe(1);
   });
 
   it("skips dead, closed, later stages and deals with no upside", () => {
     const deals = [d("a", "dead", 90000), d("b", "closed", 90000), d("c", "at_title", 90000), d("e", "lead", 0), d("f", "lead", null), d("g", "lead", 100)];
     expect(pickFocus(deals, new Set(["a"])).picks.map((x) => x.id)).toEqual(["g"]);
+  });
+
+  it("breaks a flat-profit tie with the bigger max offer", () => {
+    const deals = [
+      { id: "small", stage: "lead", upside: 10000, maxOffer: 40000 },
+      { id: "big", stage: "lead", upside: 10000, maxOffer: 115000 },
+      { id: "mid", stage: "lead", upside: 10000, maxOffer: 80000 },
+    ];
+    expect(pickFocus(deals, new Set()).picks.map((x) => x.id)).toEqual(["big", "mid", "small"]);
   });
 
   it("never returns more than n", () => {
