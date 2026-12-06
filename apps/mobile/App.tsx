@@ -267,7 +267,15 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
       {wide ? (
         <View style={{ flex: 1, flexDirection: "row" }}>
           <View style={{ width: 220, borderRightColor: C.line, borderRightWidth: 1, paddingTop: 24, gap: 4 }}>
-            <View style={{ paddingHorizontal: 16, marginBottom: 18 }}><Wordmark size={24} /></View>
+            {/* the wordmark opens the homepage, signed in (Elijah, Dec 6: no need to sign out to see it) */}
+            <Pressable
+              onPress={() => { if (typeof window !== "undefined") window.location.href = "/?home"; }}
+              accessibilityRole="link"
+              accessibilityLabel="Acq. Desk homepage"
+              style={{ paddingHorizontal: 16, marginBottom: 18 }}
+            >
+              <Wordmark size={24} />
+            </Pressable>
             {WEB_TABS.map((t) => tabButton(t, true))}
             <View style={{ flex: 1 }} />
             <AgentStatus />
