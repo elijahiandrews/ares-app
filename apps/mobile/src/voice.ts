@@ -87,7 +87,8 @@ export async function saveVoiceSettings(p: { ringMe?: boolean; aiAnswer?: boolea
 }
 
 export async function listCalls(opts: { dealId?: string; limit?: number } = {}): Promise<Call[]> {
-  let q = supabase.from("calls").select("id,kind,purpose,phone,name,deal_id,thread_id,status,answered_at,ended_at,duration_s,recording_id,session_id,transcript,gathered,outcome,summary,error,created_at").order("created_at", { ascending: false }).limit(opts.limit ?? 50);
+  let q = supabase.from("calls").select("id,kind,purpose,phone,name,deal_id,thread_id,status,answered_at,ended_at,duration_s,recording_id,session_id,transcript,gathered,outcome,summary,error,created_at").neq("kind", "desk").order("created_at", { ascending: false }).limit(opts.limit ?? 50);
+  // desk calls (the user talking to their agents) show in the Talk panel, not the Calls list
   if (opts.dealId) q = q.eq("deal_id", opts.dealId);
   const { data } = await q;
   return (data ?? []) as Call[];

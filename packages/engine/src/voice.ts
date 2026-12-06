@@ -18,7 +18,7 @@
  * approved max offer.
  */
 
-export type CallKind = "bridge" | "inbound" | "ai";
+export type CallKind = "bridge" | "inbound" | "ai" | "desk";
 export type CallStatus =
   | "ringing_you" // bridge: calling the user's own phone
   | "ringing_them" // bridge/ai: calling the other person
@@ -32,14 +32,14 @@ export type CallStatus =
   | "failed";
 export const LIVE_STATUSES: readonly CallStatus[] = ["ringing_you", "ringing_them", "in_progress", "assistant"];
 export type CallPurpose = "intake" | "followup" | "schedule";
-export type Leg = "u" | "p" | "i" | "f" | "a";
+export type Leg = "u" | "p" | "i" | "f" | "a" | "d";
 
 export const RECORDED = "This call is recorded.";
 
 /** Telnyx client_state: base64 JSON, echoed on every webhook for that leg. */
 export interface LegState {
   c: string; // calls.id
-  l: Leg; // u = user's phone (bridge), p = the other person (bridge), i = inbound caller, f = user's phone (forwarded inbound), a = assistant call
+  l: Leg; // u = user's phone (bridge), p = the other person (bridge), i = inbound caller, f = user's phone (forwarded inbound), a = assistant call, d = the user talking to their agents
 }
 const b64e = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const b64d = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0)));
@@ -48,7 +48,7 @@ export function decodeState(raw: string | null | undefined): LegState | null {
   if (!raw) return null;
   try {
     const j = JSON.parse(b64d(raw)) as Partial<LegState>;
-    if (typeof j.c === "string" && /^[0-9a-f-]{36}$/.test(j.c) && typeof j.l === "string" && ["u", "p", "i", "f", "a"].includes(j.l)) return { c: j.c, l: j.l as Leg };
+    if (typeof j.c === "string" && /^[0-9a-f-]{36}$/.test(j.c) && typeof j.l === "string" && ["u", "p", "i", "f", "a", "d"].includes(j.l)) return { c: j.c, l: j.l as Leg };
   } catch {
     // not ours
   }
@@ -353,3 +353,7 @@ export function gatheredFrom(result: unknown): Record<string, unknown> | null {
   }
   return null;
 }
+
+/** The user called their own Acq. Desk number from their own phone: they're talking to their agents. */
+export const deskGreeting = (name?: string | null) =>
+  `Hi${firstName(name) ? " " + firstName(name) : ""}, your agents are listening. Your words are transcribed. Say what you need, like: what are my deals today, run my agents, or approve 1185 Seward. Say goodbye when you're done.`;
