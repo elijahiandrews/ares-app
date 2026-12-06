@@ -124,7 +124,7 @@ function Main() {
   if (session === undefined || (session && profile === undefined)) {
     body = <Centered><ActivityIndicator color={C.gold} /></Centered>;
   } else if (!session) {
-    body = <Plain><Auth /></Plain>;
+    body = <Auth />;
   } else if (!profile?.onboarded_at) {
     body = <Plain><Onboarding userId={session.user.id} email={session.user.email ?? ""} onDone={setProfile} /></Plain>;
   } else {

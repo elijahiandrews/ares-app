@@ -1,3 +1,4 @@
+import type React from "react";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -16,20 +17,26 @@ const clean = (b: string | null | undefined) => (b ?? "").replace(/\s*\(mails to
 const isLeadReach = (f: Due) => (f.task_key ?? "").startsWith("lead-offer:");
 const SHOW = 8;
 
-/** PHONE HOME: the command center (live agents and system log), then what to do right now. */
+/**
+ * PHONE HOME: Your 3 deals today first, then the command center (live agents and system log), then the
+ * stat tiles and what's due (Growth Plan: the deals to work are on the first screen).
+ */
 export default function Today() {
   const { events, stats } = useAgentFeed();
   return (
-    <View style={{ gap: 16 }}>
-      <Text style={ui.h1}>Command center</Text>
-      <PhoneCommand events={events} stats={stats} />
-      <TodayBody />
-    </View>
+    <TodayBody
+      between={
+        <View style={{ gap: 16 }}>
+          <Text style={[ui.h1, { fontSize: 22 }]}>Command center</Text>
+          <PhoneCommand events={events} stats={stats} />
+        </View>
+      }
+    />
   );
 }
 
 /** TODAY: follow-ups with one-tap call/text. On the phone home and the web command center. */
-export function TodayBody({ showStats = true, heading = true }: { showStats?: boolean; heading?: boolean }) {
+export function TodayBody({ showStats = true, heading = true, focus = true, between }: { showStats?: boolean; heading?: boolean; focus?: boolean; between?: React.ReactNode }) {
   const nav = useNav();
   const [deals, setDeals] = useState<DealRow[] | null>(null);
   const [due, setDue] = useState<Due[]>([]);
@@ -87,6 +94,10 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
         </View>
       )}
 
+      {focus && <FocusCard deals={deals} />}
+
+      {between}
+
       {showStats && (
         <View style={[ui.row, { gap: 8 }]}>
           <Stat label="ACTIVE" value={String(active.length)} />
@@ -95,7 +106,6 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
         </View>
       )}
 
-      <FocusCard deals={deals} />
 
       <View style={{ gap: 8 }}>
         <Text style={ui.label}>DUE TODAY</Text>

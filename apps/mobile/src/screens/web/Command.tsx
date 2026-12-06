@@ -10,10 +10,12 @@ import { TodayBody } from "../phone/Today";
 import { AgentGrid } from "../phone/PhoneCommand";
 import { useAgentFeed } from "../useAgentFeed";
 import WeekCard from "../WeekCard";
+import FocusCard from "../FocusCard";
 
 /**
- * WEB HOME: the command center. The live agent network (the marketing film, running on the user's real
- * deals) up top; the Today list (what needs a decision now) underneath, same as the phone.
+ * WEB HOME: Your 3 deals today first (Growth Plan: the deals to work are on the first screen), then the
+ * command center (the live agent network on the user's real deals, unchanged), the funnel tiles and the
+ * Today list, same order as the phone.
  */
 export default function Command() {
   const nav = useNav();
@@ -44,6 +46,7 @@ export default function Command() {
 
   return (
     <View style={{ gap: 18 }}>
+      <FocusCard deals={deals} />
       <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
         <AgentNetwork events={events ?? []} stats={stats} height={heroH} />
         <Pressable
@@ -78,7 +81,7 @@ export default function Command() {
         </View>
         <View style={{ flexDirection: "row", gap: 18, alignItems: "flex-start" }}>
           <View style={{ flex: 1.4, gap: 14 }}>
-            <TodayBody showStats={false} />
+            <TodayBody showStats={false} focus={false} />
           </View>
           <View style={{ flex: 1, gap: 14 }}>
             <WeekCard />

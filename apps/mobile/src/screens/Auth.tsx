@@ -1,6 +1,7 @@
 import Wordmark from "../Wordmark";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from "../supabase";
 import { C, ui } from "../theme";
 import { track } from "../pixel";
@@ -10,29 +11,76 @@ const TURNSTILE_SITE_KEY = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY || "0x4AAA
 
 type TurnstileApi = { render: (el: HTMLElement, opts: { sitekey: string; callback: (token: string) => void; "expired-callback"?: () => void }) => string; reset: (id: string) => void };
 
-/** True once Google sign-in is switched on for the project (so the button never leads to an error page). */
-async function googleEnabled(): Promise<boolean> {
+/** Which sign-in providers are switched on for the project (so a button never leads to an error page). */
+async function providersEnabled(): Promise<{ google: boolean; apple: boolean }> {
   try {
     const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY } });
-    const j = (await r.json()) as { external?: { google?: boolean } };
-    return !!j.external?.google;
+    const j = (await r.json()) as { external?: { google?: boolean; apple?: boolean } };
+    return { google: !!j.external?.google, apple: !!j.external?.apple };
   } catch {
-    return false;
+    return { google: false, apple: false };
   }
 }
 
-/** Sign up or sign in with Google (web), or with email and password. */
+/**
+ * Sign up or sign in. A split screen on wide web screens: on the left, a welcome step (wordmark, one line,
+ * Continue), then Google / Apple / email on one screen; on the right, a static sample of "Your 3 deals today".
+ * Phones get the left side only. The role question is asked after the account exists (onboarding).
+ * Waitlist head-start rules are unchanged (signup_allowed + the database trigger).
+ */
 export default function Auth() {
-  const [mode, setMode] = useState<"signup" | "signin">("signup");
+  const { width } = useWindowDimensions();
+  const wide = Platform.OS === "web" && width >= 960;
+  const [step, setStep] = useState<"welcome" | "signup" | "signin">("welcome");
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+      <LaunchBar />
+      <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: wide ? "center" : "flex-start", padding: 24 }} keyboardShouldPersistTaps="handled">
+          <View style={{ width: "100%", maxWidth: 440, alignSelf: "center", gap: 14 }}>
+            {step === "welcome" ? <Welcome onContinue={() => setStep("signup")} onSignIn={() => setStep("signin")} /> : <SignIn start={step} onBack={() => setStep("welcome")} />}
+          </View>
+        </ScrollView>
+        {wide && (
+          <View style={{ flex: 1, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center", padding: 40, borderLeftWidth: 1, borderLeftColor: C.line }}>
+            <SamplePreview />
+          </View>
+        )}
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+/** Screen 1: the wordmark, a welcome, one line and one button. */
+function Welcome({ onContinue, onSignIn }: { onContinue: () => void; onSignIn: () => void }) {
+  return (
+    <>
+      <View style={{ marginTop: 12 }}><Wordmark size={36} /></View>
+      <Text style={[ui.h1, { marginTop: 28, fontSize: 32 }]}>Welcome to Acq. Desk</Text>
+      <Text style={[ui.body, { color: C.muted, fontSize: 17, lineHeight: 25 }]}>Your AI acquisitions team: type an address, get the deal.</Text>
+      <Pressable style={({ pressed }) => [ui.button, { marginTop: 18 }, pressed && { opacity: 0.8 }]} onPress={onContinue} accessibilityRole="button">
+        <Text style={ui.buttonText}>CONTINUE</Text>
+      </Pressable>
+      <Text style={[ui.note, { textAlign: "center" }]}>
+        Already have an account?{" "}
+        <Text style={{ color: C.gold, fontWeight: "700" }} onPress={onSignIn} accessibilityRole="link">Log in</Text>
+      </Text>
+    </>
+  );
+}
+
+/** Screen 2: Google, Apple (each only once it's switched on) and email, all on one screen. */
+function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => void }) {
+  const [mode, setMode] = useState<"signup" | "signin">(start);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "error" | "info"; text: string } | null>(null);
-  const [google, setGoogle] = useState(false);
+  const [providers, setProviders] = useState({ google: false, apple: false });
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const widgetId = useRef<string | null>(null);
   useEffect(() => {
-    if (Platform.OS === "web") googleEnabled().then(setGoogle);
+    if (Platform.OS === "web") providersEnabled().then(setProviders);
   }, []);
   useEffect(() => {
     if (Platform.OS !== "web" || mode !== "signup" || !TURNSTILE_SITE_KEY) return;
@@ -64,16 +112,16 @@ export default function Auth() {
     };
   }, [mode]);
 
-  async function withGoogle() {
+  async function withProvider(provider: "google" | "apple") {
     setMsg(null);
     setBusy(true);
     const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
+      provider,
       options: { redirectTo: `${window.location.origin}/app` },
     });
     if (error) {
       setBusy(false);
-      setMsg({ kind: "error", text: "Couldn't open Google sign-in. Try again, or use your email." });
+      setMsg({ kind: "error", text: `Couldn't open ${provider === "google" ? "Google" : "Apple"} sign-in. Try again, or use your email.` });
     }
   }
 
@@ -128,29 +176,42 @@ export default function Auth() {
 
   return (
     <View style={{ gap: 14 }}>
-      <View style={{ marginTop: 12 }}><Wordmark size={40} /></View>
-      <Text style={ui.tag}>Type in an address. Get the deal.</Text>
-      <Text style={[ui.h1, { marginTop: 18 }]}>{mode === "signup" ? "Create your account" : "Welcome back"}</Text>
+      <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 6 }}>
+        <Feather name="arrow-left" size={16} color={C.muted} />
+        <Wordmark size={22} />
+      </Pressable>
+      <Text style={[ui.h1, { marginTop: 10 }]}>{mode === "signup" ? "Create your account" : "Welcome back"}</Text>
       {mode === "signup" && (
         <Text style={ui.note}>Before January 2, 2027, use the email you put on the waitlist. Public signup opens that day. Waitlist members can subscribe January 1.</Text>
       )}
-      {google && (
-        <>
-          <Pressable
-            style={({ pressed }) => [ui.ghost, { flexDirection: "row", gap: 10, paddingVertical: 16 }, pressed && { opacity: 0.8 }]}
-            onPress={withGoogle}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel="Continue with Google"
-          >
-            <Text style={[ui.ghostText, { fontSize: 15, letterSpacing: 0.3 }]}>Continue with Google</Text>
-          </Pressable>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
-            <Text style={ui.note}>or use your email</Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
-          </View>
-        </>
+      {providers.google && (
+        <Pressable
+          style={({ pressed }) => [ui.ghost, { flexDirection: "row", gap: 10, paddingVertical: 16 }, pressed && { opacity: 0.8 }]}
+          onPress={() => withProvider("google")}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Continue with Google"
+        >
+          <Text style={[ui.ghostText, { fontSize: 15, letterSpacing: 0.3 }]}>Continue with Google</Text>
+        </Pressable>
+      )}
+      {providers.apple && (
+        <Pressable
+          style={({ pressed }) => [ui.ghost, { flexDirection: "row", gap: 10, paddingVertical: 16, backgroundColor: C.ink, borderColor: C.ink }, pressed && { opacity: 0.8 }]}
+          onPress={() => withProvider("apple")}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Continue with Apple"
+        >
+          <Text style={[ui.ghostText, { fontSize: 15, letterSpacing: 0.3, color: C.card }]}>Continue with Apple</Text>
+        </Pressable>
+      )}
+      {(providers.google || providers.apple) && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
+          <Text style={ui.note}>or use your email</Text>
+          <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
+        </View>
       )}
       <TextInput
         style={ui.input}
@@ -189,6 +250,70 @@ export default function Auth() {
       <Pressable style={ui.ghost} onPress={() => { setMode(mode === "signup" ? "signin" : "signup"); setMsg(null); }} accessibilityRole="button">
         <Text style={ui.ghostText}>{mode === "signup" ? "I already have an account" : "Create a new account"}</Text>
       </Pressable>
+    </View>
+  );
+}
+
+/** The launch countdown and the real Founder seats left (founder_seats_left()), as on every site page. */
+function LaunchBar() {
+  const at = new Date(process.env.EXPO_PUBLIC_LIVE_AT || "2027-01-01T00:00:00-06:00").getTime();
+  const [now, setNow] = useState(Date.now());
+  const [seats, setSeats] = useState<number | null>(null);
+  useEffect(() => {
+    supabase.rpc("founder_seats_left").then(({ data }) => typeof data === "number" && setSeats(data));
+    const t = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(t);
+  }, []);
+  const ms = at - now;
+  const h = Math.floor(ms / 3600000), d = Math.floor(h / 24);
+  const when = ms <= 0 ? "Now open" : `Launching January 1 · ${d > 0 ? `${d}d ${h % 24}h` : `${h} ${h === 1 ? "hour" : "hours"}`}`;
+  return (
+    <View style={{ backgroundColor: "#121513", paddingVertical: 7, paddingHorizontal: 16, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8, flexWrap: "wrap" }} accessibilityRole="text">
+      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#4FB27A" }} />
+      <Text style={{ color: "#E9ECEA", fontSize: 13, fontWeight: "600" }}>
+        {when}
+        {seats !== null && <Text style={{ color: "#fff", fontWeight: "800" }}>{`  ·  ${seats} of 100 Founder seats left`}</Text>}
+      </Text>
+    </View>
+  );
+}
+
+/** A static picture of "Your 3 deals today", on sample data (labeled), beside sign-up. */
+function SamplePreview() {
+  const rows = [
+    { address: "1450 Sample Ave", stage: "Lead", offer: "$61,500", up: "$10,000", done: true },
+    { address: "2208 Example St", stage: "Analyzing", offer: "$48,200", up: "$10,000", done: false },
+    { address: "917 Demo Blvd", stage: "Offer sent", offer: "$73,900", up: "$10,000", done: false },
+  ];
+  return (
+    <View style={{ width: "100%", maxWidth: 460, gap: 14 }} accessibilityLabel="Sample of the Your 3 deals today card">
+      <Text style={[ui.label, { textAlign: "center" }]}>WHAT YOU'LL SEE EACH MORNING</Text>
+      <View style={[ui.card, { gap: 12, borderColor: C.gold, borderWidth: 1 }]}>
+        <View style={ui.between}>
+          <Text style={ui.label}>YOUR 3 DEALS TODAY</Text>
+          <Text style={[ui.agent, { color: C.gold }]}>1 OF 3 WORKED</Text>
+        </View>
+        <View style={{ flexDirection: "row", gap: 6 }}>
+          {rows.map((r) => <View key={r.address} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: r.done ? C.green : C.sunk }} />)}
+        </View>
+        {rows.map((r, i) => (
+          <View key={r.address} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 6, backgroundColor: r.done ? C.tint : C.bg }}>
+            <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: r.done ? C.green : C.card, borderWidth: r.done ? 0 : 1, borderColor: C.line }}>
+              {r.done ? <Feather name="check" size={15} color={C.card} /> : <Text style={{ color: C.hot, fontWeight: "800" }}>{i + 1}</Text>}
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }} numberOfLines={1}>{r.address}</Text>
+              <Text style={ui.note} numberOfLines={1}>{r.stage} · max offer {r.offer}</Text>
+            </View>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={{ color: C.hot, fontWeight: "800", fontSize: 17 }}>{r.up}</Text>
+              <Text style={[ui.note, { fontSize: 11 }]}>projected profit</Text>
+            </View>
+          </View>
+        ))}
+        <Text style={[ui.note, { fontSize: 12 }]}>Ranked by what each deal is worth to you at your max offer.</Text>
+      </View>
+      <Text style={[ui.note, { textAlign: "center" }]}>Sample data. Your list comes from your own market and buy box.</Text>
     </View>
   );
 }
