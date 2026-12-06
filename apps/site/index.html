@@ -213,6 +213,7 @@
   footer { padding: 56px 0 40px; border-top: 1px solid var(--line); margin-top: 88px; }
   footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; }
   footer .links { font-size: 16px; color: var(--muted); gap: 22px; flex-wrap: wrap; }
+  footer .compare-col .col-h { font-weight: 700; color: var(--ink); }
   footer small { color: var(--muted); font-size: 15px; }
   footer .foot-r { flex: 1 1 100%; display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 14px; }
   footer .social { display: flex; align-items: center; gap: 10px; }
@@ -348,6 +349,12 @@
     .hero-badge { font-size: 13px; }
     .strip .wrap { grid-template-columns: 1fr; }
   }
+  /* Dec 6 simplify: steps, sample tags, proof note */
+  .sample-tag { margin-top: 10px; text-align: center; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .steps-block .feature:first-of-type { margin-top: 48px; }
+  .proof-note { margin: 12px auto 0; padding: 0 24px; text-align: center; color: var(--muted); font-size: 14px; }
+  .hero { padding-bottom: 32px; }
+  #how { padding-top: 32px; }
   /* launch switch */
   .is-live .pre-only { display: none !important; }
   html:not(.is-live) .live-only { display: none !important; }
@@ -416,6 +423,9 @@
   .price .amt { font-size: 40px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
   .price .amt span { font-size: 16px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
   .price p { color: var(--muted); font-size: 16px; line-height: 1.5; }
+  .price .founder-price { color: var(--ink); font-weight: 600; }
+  .price .founder-price s { color: var(--muted); font-weight: 600; }
+  .price .founder-price b { color: var(--green-dk); font-size: 22px; font-weight: 800; }
   .price .seats { color: var(--ink); font-weight: 600; }
   .price .seats b { color: var(--green-dk); font-size: 28px; font-weight: 800; }
   .price .pill { margin-top: auto; }
@@ -471,8 +481,8 @@
       <a class="text" href="#pricing">Pricing</a>
       <a class="text" href="#faq">FAQ</a>
       <a class="text" href="/blog">Blog</a>
-      <a class="text signed-out" href="/app">Log in</a><a class="text signed-in-only" href="/app">My desk</a>
-      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Get my seat</a>
+      <a class="text signed-out" href="/app">Log in</a><a class="text signed-in-only pre-only" href="/app">My desk</a>
+      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </div>
   </div>
 </nav>
@@ -480,9 +490,8 @@
 <header class="hero">
   <div class="wrap">
     <div class="hero-copy">
-      <a class="hero-badge" href="#pricing"><i></i><span class="pre-only">Launching January 1, 2027 · <b data-cd>&nbsp;</b></span><span class="live-only">Now open · Founder pricing for the first 100</span></a>
-      <h1>Meet Acq. Desk<span class="soft">Get your deal with just an address</span></h1>
-      <p class="lede">Agentic real estate software for investors and wholesalers. Eight AI agents find off-market houses, price them from real county sales, set your max offer and keep sellers moving.</p>
+      <h1>Grow your business with just an address</h1>
+      <p class="lede">Meet Acq. Desk: eight AI agents that find off-market houses, price them from real county sales, set your max offer and draft every follow-up for you to approve.</p>
       <div class="pre-only hero-cta">
       <form class="wl-form wl-hero" novalidate>
         <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
@@ -490,50 +499,37 @@
         <p class="wl-msg" role="status" aria-live="polite"></p>
       </form>
       </div>
-      <div class="live-only hero-cta"><a class="pill glow big" href="/app">Get my seat</a></div>
-      <p class="proof"><b data-seats>—</b> of 100 Founder seats left · $100 a month for life · 7 days free</p>
+      <div class="live-only hero-cta"><a class="pill glow big" href="/app">Open my desk</a></div>
     </div>
-
-    <figure class="hero-screen">
-      <div class="hero-frame v-desk">
-        <div class="hero-bar" aria-hidden="true"><i></i><i></i><i></i><span>acqdesk.app</span></div>
-        <div class="hero-stage">
-          <video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-analyze-v2.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze-v2.webm" type="video/webm" /><source src="/video/demo-analyze-v2.mp4" type="video/mp4" /></video>
-        </div>
-      </div>
-      <div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-analyze-v2.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-analyze-v2.webm" type="video/webm" /><source src="/video/phone-analyze-v2.mp4" type="video/mp4" /></video></div></div>
-      <figcaption>The real app, running on sample data</figcaption>
-    </figure>
   </div>
 </header>
 
-<section class="block" id="how">
+<section class="block steps-block" id="how">
   <div class="wrap center">
-    <h2>How it works</h2>
-    <p class="sub">Type an address, or let the agents bring you the deals. You make the calls that matter.</p>
+    <h2>Three steps to your next deal</h2>
+    <p class="sub">Type an address, see the numbers, approve the text. You make the calls that matter.</p>
   </div>
   <div class="wrap feature">
     <div class="feature-copy">
-      <span class="step">01</span>
-      <h3>Type an address. Get the deal.</h3>
-      <p>Acq. Desk pulls the county's sales for that block, then shows what the house is worth fixed up, what investors paid as-is, your max offer with every step, and who bought closest.</p>
+      <span class="step">STEP 1</span>
+      <h3>Type an address</h3>
+      <p>Any house in your market. Or skip the typing: Scout brings you off-market owners in your ZIPs every day.</p>
     </div>
-    <div class="feature-media"><div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-analyze-v2.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze-v2.webm" type="video/webm" /><source src="/video/demo-analyze-v2.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-analyze-v2.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-analyze-v2.webm" type="video/webm" /><source src="/video/phone-analyze-v2.mp4" type="video/mp4" /></video></div></div></div>
+    <div class="feature-media"><div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-analyze-v2.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze-v2.webm" type="video/webm" /><source src="/video/demo-analyze-v2.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-analyze-v2.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-analyze-v2.webm" type="video/webm" /><source src="/video/phone-analyze-v2.mp4" type="video/mp4" /></video></div></div><p class="sample-tag">Sample data</p></div>
   </div>
   <div class="wrap feature flip">
     <div class="feature-copy">
-      <span class="step">02</span>
-      <h3>Eight agents work your pipeline</h3>
-      <p>Scout finds off-market owners in your ZIPs every day. Analyst prices them, Offer sets your max offer, Matchmaker shows who bought nearby, and Envoy, Logger, Auditor and Closer keep every deal moving to closing.</p>
-      <ul class="chips"><li>Scout</li><li>Analyst</li><li>Offer</li><li>Matchmaker</li><li>Envoy</li><li>Logger</li><li>Auditor</li><li>Closer</li></ul>
+      <span class="step">STEP 2</span>
+      <h3>See the value and your max offer, from county sales</h3>
+      <p>Acq. Desk pulls the county's sales for that block, then shows what the house is worth fixed up, what investors paid as-is and your max offer, with every step and every dated sale behind it.</p>
     </div>
-    <div class="feature-media"><div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-command-center-v2.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-command-center-v2.webm" type="video/webm" /><source src="/video/demo-command-center-v2.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-command-center-v2.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-command-center-v2.webm" type="video/webm" /><source src="/video/phone-command-center-v2.mp4" type="video/mp4" /></video></div></div></div>
+    <div class="feature-media"><div class="vphone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-analyze-v2.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-analyze-v2.webm" type="video/webm" /><source src="/video/phone-analyze-v2.mp4" type="video/mp4" /></video></div></div><p class="sample-tag">Sample data</p></div>
   </div>
   <div class="wrap feature">
     <div class="feature-copy">
-      <span class="step">03</span>
-      <h3>Drafted for you, sent by you</h3>
-      <p>Envoy drafts every text and follow-up, and you send it from your own phone. Nothing is sent, signed or spent until you say yes.</p>
+      <span class="step">STEP 3</span>
+      <h3>Approve a drafted text to the owner</h3>
+      <p>Envoy drafts the text and every follow-up. You edit it, approve it and send it from your own phone. Nothing is sent, signed or spent until you say yes.</p>
     </div>
     <div class="feature-media phones" aria-hidden="true">
       <div class="phone"><div class="notch"></div><div class="screen">
@@ -542,22 +538,49 @@
         <div class="bubble in">Is this the person interested in my house on Sample St?</div>
         <div class="bubble out">Yes. I buy houses as-is in Detroit and can close on your timeline. Is now a good time for a quick call?</div>
         <div class="bubble in">Sure, after 5 works.</div>
-        <div class="draft"><div class="m-label">ENVOY'S DRAFT · EDIT, THEN SEND</div><div style="margin-top:4px;font-size:11.5px">Great, I'll call you at 5:15 today. Talk soon.</div></div>
-        <div class="m-btn">SEND</div>
+        <div class="draft"><div class="m-label">ENVOY'S DRAFT · EDIT, THEN APPROVE</div><div style="margin-top:4px;font-size:11.5px">Great, I'll call you at 5:15 today. Talk soon.</div></div>
+        <div class="m-btn">APPROVE &amp; SEND FROM MY PHONE</div>
         <div class="caption" style="bottom:14px">Sample conversation</div>
       </div></div>
     </div>
+
+  </div>
+</section>
+
+<div class="strip proof-strip" aria-label="From the live Detroit desk">
+  <div class="wrap">
+    <div class="fact"><b>5,500+</b><span>off-market Detroit houses found by Scout</span></div>
+    <div class="fact"><b>5,200+</b><span>houses valued from county sales</span></div>
+    <div class="fact"><b>15 min</b><span>between agent check-ins on an account with work waiting</span></div>
+  </div>
+  <p class="proof-note">Counts from the live Detroit desk, December 6, 2026, rounded down.</p>
+</div>
+
+<section class="block" id="agents">
+  <div class="wrap center">
+    <h2>Eight agents running your acquisitions</h2>
+    <p class="sub">Each has one job, and they work your markets day and night. You make the calls that matter.</p>
+  </div>
+  <div class="wrap feature flip">
+    <div class="feature-copy">
+      <h3>Your command center</h3>
+      <p>Watch every agent work your real pipeline: leads found, houses priced, offers set and follow-ups due, all in one screen.</p>
+      <ul class="chips"><li>Scout</li><li>Analyst</li><li>Offer</li><li>Matchmaker</li><li>Envoy</li><li>Logger</li><li>Auditor</li><li>Closer</li></ul>
+    </div>
+    <div class="feature-media"><div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-command-center-v2.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-command-center-v2.webm" type="video/webm" /><source src="/video/demo-command-center-v2.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-command-center-v2.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-command-center-v2.webm" type="video/webm" /><source src="/video/phone-command-center-v2.mp4" type="video/mp4" /></video></div></div></div>
+  </div>
+  <div class="wrap agents">
+    <div class="agent"><div class="tag">FIND</div><h3>Scout</h3><p>Scans your ZIPs every day for motivated, off-market owners.</p></div>
+    <div class="agent"><div class="tag">VALUE</div><h3>Analyst</h3><p>Values the best leads from renovated county sales, and re-checks your deals as new sales land.</p></div>
+    <div class="agent"><div class="tag">OFFER</div><h3>Offer</h3><p>Sets your max offer from the value, repairs and your margin, and flags the leads worth an offer.</p></div>
+    <div class="agent"><div class="tag">MATCH</div><h3>Matchmaker</h3><p>Shows who bought closest to every house, so you know your exit before you commit.</p></div>
+    <div class="agent"><div class="tag">TALK</div><h3>Envoy</h3><p>Drafts every text and follow-up to owners and buyers, and waits for your yes.</p></div>
+    <div class="agent"><div class="tag">TRACK</div><h3>Logger</h3><p>Keeps the record of everything and writes your morning brief in the app.</p></div>
+    <div class="agent"><div class="tag">CHECK</div><h3>Auditor</h3><p>Catches bad numbers and missed steps before they cost you.</p></div>
+    <div class="agent"><div class="tag">CLOSE</div><h3>Closer</h3><p>Builds your closing checklist and tracks every deal to closing day.</p></div>
   </div>
   <p class="demo-note wrap">Every address, buyer and sale in these clips is sample data.</p>
 </section>
-
-<div class="strip">
-  <div class="wrap">
-    <div class="fact"><b>12 months</b><span>of county sales behind every value</span></div>
-    <div class="fact"><b>8 agents</b><span>sourcing, pricing, offers, follow-up and closing</span></div>
-    <div class="fact"><b>0 sends</b><span>without your yes</span></div>
-  </div>
-</div>
 
 <section class="block" id="pricing">
   <div class="wrap center">
@@ -574,8 +597,8 @@
       <span class="badge">FIRST 100</span>
       <h3>Desk</h3>
       <p class="amt">$149<span> / month</span></p>
-      <p>The full eight-agent desk. The first 100 monthly subscribers pay $100 a month instead, for life while the subscription stays active. Monthly only.</p>
-      <p class="seats"><b data-seats>—</b> of 100 Founder seats left</p>
+      <p class="founder-price">Founder price: <s>$149</s> <b>$100</b> a month for the first 100 monthly subscribers, for life while the subscription stays active.</p>
+      <p>The full eight-agent desk. Monthly only.</p>
       <p class="trial">7 days free, then billed monthly</p>
     </article>
     <article class="price">
@@ -606,8 +629,8 @@
 <section class="cta" id="waitlist">
   <img src="/logo-512.png" alt="" />
   <h2>Get your deal with just an address</h2>
-  <p class="pre-only">Join the waitlist to subscribe January 1, a day before everyone else. The first 100 monthly subscribers keep $100 a month for life.</p>
-  <p class="live-only">Every plan starts with 7 days free. The first 100 monthly subscribers keep $100 a month for life.</p>
+  <p class="pre-only">Join the waitlist to subscribe January 1, a day before everyone else.</p>
+  <p class="live-only">Every plan starts with 7 days free.</p>
   <form class="wl-form wl-full pre-only" novalidate>
     <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
     <select name="role" aria-label="I'm a">
@@ -617,15 +640,16 @@
     <button class="pill light big" type="submit">Join the waitlist</button>
     <p class="wl-msg" role="status" aria-live="polite"></p>
   </form>
-  <a class="pill light big live-only" href="/app">Get my seat</a>
+  <a class="pill light big live-only" href="/app">Open my desk</a>
 </section>
 
 <footer>
   <div class="wrap">
     <a class="brand" href="/"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b></span></a>
     <div class="links">
-      <a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a><a class="signed-out" href="/app">Log in</a><a class="signed-in-only" href="/app">My desk</a>
+      <a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a><a class="signed-out" href="/app">Log in</a><a class="signed-in-only pre-only" href="/app">My desk</a>
     </div>
+    <div class="links compare-col" aria-label="Compare"><span class="col-h">Compare</span><a href="/compare/propstream">Acq. Desk vs. PropStream</a><a href="/compare/batchleads">Acq. Desk vs. BatchLeads</a></div>
     <div class="foot-r">
       <div class="social" role="group" aria-label="Acq. Desk on social media">
         <a href="https://x.com/acqdesk" target="_blank" rel="noopener noreferrer me" aria-label="Acq. Desk on X"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817-5.966 6.817H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
@@ -639,21 +663,6 @@
 </footer>
 
 
-<script>
-  // Launch countdown in the hero badge (days and hours; the page doesn't tick every second).
-  (function () {
-    var el = document.querySelector("[data-cd]"); if (!el) return;
-    var end = new Date("2027-01-01T00:00:00-06:00").getTime();
-    function tick() {
-      var ms = end - Date.now();
-      if (ms <= 0) { el.textContent = "today"; return; }
-      var h = Math.floor(ms / 3600000), d = Math.floor(h / 24);
-      el.textContent = d > 0 ? d + (d === 1 ? " day " : " days ") + (h % 24) + (h % 24 === 1 ? " hr" : " hrs") : h + (h === 1 ? " hour" : " hours");
-      setTimeout(tick, 60000);
-    }
-    tick();
-  })();
-</script>
 <script>
   // Demo videos: play only while visible, never under reduced motion.
   (function () {
@@ -688,6 +697,7 @@
     window.addEventListener("resize", function () { if (window.innerWidth > 960) close(); });
   })();
 </script>
+<script src="/topbar.js" defer></script>
 <script src="/waitlist.js" defer></script>
 </body>
 </html>

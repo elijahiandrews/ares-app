@@ -73,8 +73,9 @@ def page(path, title, description, body, ld=None, og_type="website"):
 {body}
 <footer><div class="wrap">
   <span>© 2026 Acq. Desk</span>
-  <span class="links"><a href="/?home">Home</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
+  <span class="links"><a href="/?home">Home</a><a href="/compare/propstream">vs. PropStream</a><a href="/compare/batchleads">vs. BatchLeads</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
 </div></footer>
+<script src="/topbar.js" defer></script>
 <script src="/waitlist.js" defer></script>
 </body>
 </html>
@@ -83,9 +84,95 @@ def page(path, title, description, body, ld=None, og_type="website"):
 
 CTA = """<div class="cta-box">
   <h2 style="margin:0;color:#fff">Get your deal with just an address</h2>
-  <p>Acq. Desk is your AI acquisitions team: agents that find off-market houses, price them from county sales, set your max offer and keep sellers and buyers moving. Waitlist members can subscribe January 1, 2027. The first 100 monthly subscribers lock in $100 a month for life. Public signup opens January 2.</p>
+  <p>Acq. Desk is your AI acquisitions team: agents that find off-market houses, price them from county sales, set your max offer and keep sellers and buyers moving. Waitlist members can subscribe January 1, 2027. Public signup opens January 2.</p>
   <a class="btn" href="/#waitlist">Join the waitlist</a>
 </div>"""
+
+
+CHECKED = "2026-12-06"
+
+# Facts only, from each company's public pricing page, dated. No knocking anyone: each page says what the
+# other tool is good at. Re-check the prices before changing CHECKED.
+ACQ = {
+    "What it is": "An AI acquisitions team: eight agents that find off-market owners, value houses from county sales, set your max offer and draft every follow-up for you to approve",
+    "Monthly price": "Desk $149/month (the first 100 monthly subscribers pay $100/month for life while active); Desk Pro $300/month",
+    "Annual billing": "Monthly only at launch",
+    "Free trial": "7 days on both plans; card at checkout, one trial per account",
+    "Users": "Desk: 1; Desk Pro: 3 seats",
+    "Markets": "Detroit, Michigan today; more markets coming",
+    "Where the numbers come from": "Public county sales, deeds and parcel records; every value links to the dated sales behind it",
+    "Max offer": "Set from your buy box (MAO %, repairs and your profit or assignment fee) for every house",
+    "Texting": "Drafted in the app, sent by you from your own phone",
+    "Available": "From January 1, 2027 (waitlist open now)",
+}
+COMPARE = [
+    {
+        "slug": "propstream",
+        "name": "PropStream",
+        "source": "https://www.propstream.com/pricing",
+        "description": "Acq. Desk and PropStream side by side: prices, trials, users, data and features, from each company's public pricing page.",
+        "intro": "PropStream is a nationwide property data and lead list tool, with comps, MLS records and marketing tools. Acq. Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
+        "fits": "PropStream covers the whole country today, with 160+ million public records, 20 lead lists, MLS records, built-in marketing campaigns and skip tracing. If you need data in many markets right now, it's built for that.",
+        "rows": {
+            "What it is": "Property data and lead lists with comps, MLS records and marketing tools",
+            "Monthly price": "Essentials $99/month; Pro $199/month; Elite $699/month; Custom by quote",
+            "Annual billing": "Essentials $81/month ($972/year); Pro $165/month ($1,980/year); Elite $583/month ($6,996/year)",
+            "Free trial": "7 days with 50 free leads",
+            "Users": "Essentials: 1 (team members $30/month each, up to 5); Pro: 2 (up to 5); Elite: 9",
+            "Markets": "Nationwide",
+            "Where the numbers come from": "160+ million public records and MLS records",
+            "Max offer": "Comps on every plan",
+            "Texting": "Dialer campaigns on Pro and Elite; email marketing and dialer campaigns are add-ons on Essentials",
+            "Available": "Now",
+        },
+    },
+    {
+        "slug": "batchleads",
+        "name": "BatchLeads",
+        "source": "https://batchleads.io/pricing",
+        "description": "Acq. Desk and BatchLeads side by side: prices, trials, users, leads and features, from each company's public pricing page.",
+        "intro": "BatchLeads is a property search and lead platform with owner contact data, lead scoring (BatchRank AI), direct mail and click-to-dial. Acq. Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
+        "fits": "BatchLeads covers properties across the country, includes owner phone numbers and emails, and offers direct mail, click-to-dial and integrations such as Zapier. If you run high-volume outreach across many markets, it's built for that.",
+        "rows": {
+            "What it is": "Property search and leads with owner contact data, lead scoring, direct mail and click-to-dial",
+            "Monthly price": "Growth $119/month; Professional $349/month; Scale $749/month; Enterprise by quote",
+            "Annual billing": "The page says you save 40% when you commit annually",
+            "Free trial": "7 days on individual plans",
+            "Users": "Growth: 3; Professional: 8; Scale: 26",
+            "Markets": "Nationwide property search",
+            "Where the numbers come from": "Property and owner records, with comparables on every plan",
+            "Max offer": "Comparables and lead scoring (BatchRank AI: limited on Growth, full on Professional and Scale)",
+            "Texting": "Click-to-dial on every plan; Dialer AI add-on $89/month",
+            "Available": "Now",
+        },
+    },
+]
+
+
+def compare_body(c):
+    rows = "\n".join(
+        f"      <tr><th>{html.escape(k)}</th><td>{html.escape(ACQ[k])}</td><td>{html.escape(v)}</td></tr>" for k, v in c["rows"].items()
+    )
+    return f"""<main class="wrap">
+  <article class="doc" style="margin-top:40px">
+    <h1>Acq. Desk vs. {html.escape(c['name'])}</h1>
+    <p class="date">Checked {nice_date(CHECKED)}. Prices are before tax and can change; check each site for the latest.</p>
+    <p class="lede">{html.escape(c['intro'])}</p>
+    <div style="overflow-x:auto;margin-top:24px">
+    <table>
+      <tr><th></th><th>Acq. Desk</th><th>{html.escape(c['name'])}</th></tr>
+{rows}
+    </table>
+    </div>
+    <h2>Where {html.escape(c['name'])} fits</h2>
+    <p>{html.escape(c['fits'])}</p>
+    <h2>Where Acq. Desk fits</h2>
+    <p>If you work one market and want the legwork done for you: owners found every day, every house valued from dated county sales, your max offer set from your own buy box, and every text drafted for you to approve. Acq. Desk covers Detroit today, with more markets coming.</p>
+    <h2>Sources</h2>
+    <p>{html.escape(c['name'])}: <a href="{c['source']}" rel="nofollow noopener" target="_blank">{html.escape(c['source'].replace('https://', ''))}</a>, checked {nice_date(CHECKED)}. Acq. Desk: <a href="/?home#pricing">acqdesk.app pricing</a>. {html.escape(c['name'])} is a trademark of its owner; Acq. Desk is not affiliated with it.</p>
+    {CTA}
+  </article>
+</main>"""
 
 
 def nice_date(iso):
@@ -177,6 +264,12 @@ def build():
     ld = {"@context": "https://schema.org", "@type": "Organization", "name": "Acq. Desk", "url": BASE, "logo": f"{BASE}/logo-512.png", "email": "hello@acqdesk.app"}
     (SITE / "press.html").write_text(page("/press", "Press · Acq. Desk", "Acq. Desk press kit: company facts, boilerplate, logos and contact.", press_body, ld))
     written.append(("/press", "2026-11-28"))
+
+    for c in COMPARE:
+        path = f"/compare/{c['slug']}"
+        (SITE / "compare").mkdir(exist_ok=True)
+        (SITE / "compare" / f"{c['slug']}.html").write_text(page(path, f"Acq. Desk vs. {c['name']} · Acq. Desk", c["description"], compare_body(c)))
+        written.append((path, CHECKED))
 
     urls = [("/", "2026-12-02"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written
     sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
