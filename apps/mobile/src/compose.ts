@@ -4,11 +4,14 @@ import type { DealRow } from "./data";
 import { dealPageLink } from "./deal";
 import { money } from "./data";
 
-/** What happened when the user tapped Text/Call/Email, so the screen can say so and the log stays honest. */
+/**
+ * What happened when the user tapped Text/Call/Email, so the screen can say so and the log stays honest.
+ * "logged": a call placed through the Acq. Desk number; the server writes its summary to the deal itself.
+ */
 export interface Outcome {
   ok: boolean;
   /** "sent" only when the phone confirms it (iPhone); otherwise "opened" */
-  status: "sent" | "opened" | "cancelled" | "copied" | "failed" | "queued";
+  status: "sent" | "opened" | "cancelled" | "copied" | "failed" | "queued" | "logged";
   note?: string;
 }
 

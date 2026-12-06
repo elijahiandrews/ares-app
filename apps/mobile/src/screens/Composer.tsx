@@ -6,6 +6,7 @@ import { C, ui } from "../theme";
 import { openCall, openEmail, openText, type Outcome } from "../compose";
 import { ago, linkedPhone, queueToPhone, type Device } from "../phoneLink";
 import { MessagesError, sendText, textingStatus, type Line } from "../messages";
+import CallPanel from "./CallPanel";
 
 export interface ComposeRequest {
   channel: "text" | "email" | "call";
@@ -31,6 +32,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
   const [line, setLine] = useState<Line | null>(null);
   const [askOk, setAskOk] = useState(false);
   const [ok, setOk] = useState(false);
+  const [onCall, setOnCall] = useState(false);
   const web = Platform.OS === "web";
 
   useEffect(() => {
@@ -120,6 +122,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
           {req.channel !== "call" && <Text style={ui.note}>Edit anything. Nothing goes out until you hit send.</Text>}
           {req.channel === "text" && <Text style={ui.note}>{DNC_WARNING}</Text>}
           {err && <Text style={ui.error}>{err}</Text>}
+          {req.channel === "call" && <CallPanel req={req} onDone={onDone} onLive={setOnCall} />}
 
           {req.channel === "text" && line && (
             <>
@@ -136,7 +139,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
             </>
           )}
 
-          {web ? (
+          {onCall ? null : web ? (
             <>
               <Text style={[ui.note, { color: phone ? C.green : C.muted }]}>{phoneLine}</Text>
               <Pressable style={[ui.button, (!phone || busy) && { opacity: 0.5 }]} disabled={!phone || busy} onPress={viaPhone} accessibilityRole="button">

@@ -72,7 +72,7 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
     const o = await nav.compose({ channel, toName: f.party, toAddress: phone, body: channel === "text" ? `Hi ${f.party.split(" ")[0]}, following up on ${f.deals?.address ?? "the house"}.` : "", dealId: f.deal_id, agent: "envoy" });
     if (o.note) nav.toast(o.note);
     if (o.ok) {
-      await logEvent(f.deal_id, { kind: channel, agent: "logger", party: f.party, body: channel === "call" ? `Called ${f.party}` : `Texted ${f.party} (follow-up)` });
+      if (o.status !== "logged") await logEvent(f.deal_id, { kind: channel, agent: "logger", party: f.party, body: channel === "call" ? `Called ${f.party}` : `Texted ${f.party} (follow-up)` });
       await completeFollowup(f.id);
       load();
     }
