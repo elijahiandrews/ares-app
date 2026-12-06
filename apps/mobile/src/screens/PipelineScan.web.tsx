@@ -15,9 +15,9 @@ const HOLD = 7000; // ms on each house
 const CSS = `
 @keyframes ares-pulse { 0% { transform: scale(0.4); opacity: 1 } 100% { transform: scale(2.6); opacity: 0 } }
 .ares-target { position: relative; width: 22px; height: 22px; }
-.ares-target .dot { position: absolute; inset: 6px; background: #366948; border: 2px solid #ECEBE6; border-radius: 50%; box-shadow: 0 0 14px rgba(54,105,72,0.9); }
-.ares-target .ring { position: absolute; inset: 0; border: 2px solid #ECEBE6; border-radius: 50%; animation: ares-pulse 1.4s ease-out infinite; }
-.ares-pin { width: 10px; height: 10px; border-radius: 50%; background: rgba(236,235,230,0.9); border: 2px solid #366948; }
+.ares-target .dot { position: absolute; inset: 6px; background: #366948; border: 2px solid #F8F8FF; border-radius: 50%; box-shadow: 0 0 14px rgba(54,105,72,0.9); }
+.ares-target .ring { position: absolute; inset: 0; border: 2px solid #F8F8FF; border-radius: 50%; animation: ares-pulse 1.4s ease-out infinite; }
+.ares-pin { width: 10px; height: 10px; border-radius: 50%; background: rgba(248,248,255,0.9); border: 2px solid #366948; }
 .ares-map .leaflet-control-attribution { background: rgba(245,243,236,0.85); color: #4A5057; font-size: 10px; }
 .ares-map .leaflet-control-attribution a { color: #4A5057; }
 `;
@@ -123,7 +123,7 @@ export default function PipelineScan() {
   const buyer = useMemo(() => (nav.profile.mode === "homebuyer" ? null : (d as DealListRow | null)?.top_buyer ?? null), [d, nav.profile.mode]);
   const narrow = boxW < 700;
   const y = sweep.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
-  const corner = { position: "absolute" as const, width: 28, height: 28, borderColor: locked ? "#9FE0B4" : "#ECEBE6" };
+  const corner = { position: "absolute" as const, width: 28, height: 28, borderColor: locked ? "#9FE0B4" : "#F8F8FF" };
   const panel = { backgroundColor: "rgba(245,243,236,0.94)", borderRadius: 6, paddingHorizontal: 14, paddingVertical: 10 };
 
   return (
@@ -137,7 +137,7 @@ export default function PipelineScan() {
         {[25, 50, 75].map((p) => (
           <View pointerEvents="none" key={"h" + p} style={{ position: "absolute", left: 0, right: 0, top: `${p}%`, height: 1, backgroundColor: "rgba(245,243,236,0.14)" }} />
         ))}
-        {!d && <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: y, height: 2, backgroundColor: "#ECEBE6", opacity: 0.85, boxShadow: "0 0 16px rgba(54,105,72,0.9)" } as object} />}
+        {!d && <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: y, height: 2, backgroundColor: "#F8F8FF", opacity: 0.85, boxShadow: "0 0 16px rgba(54,105,72,0.9)" } as object} />}
 
         {/* reticle */}
         <View pointerEvents="none" style={{ position: "absolute", width: 150, height: 150, left: "50%", top: "50%", marginLeft: -75, marginTop: -75 }}>
