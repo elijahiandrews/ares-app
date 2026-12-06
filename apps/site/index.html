@@ -45,7 +45,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --bg: #F3EFE4; --paper: #FAF8F2; --card: #FFFFFF; --ink: #121513; --muted: #5C625F;
+    --bg: #F7F6F1; --paper: #FCFBF8; --card: #FFFFFF; --ink: #121513; --muted: #5C625F;
     --green: #366948; --green-dk: #24503A; --green-tint: rgba(54,105,72,0.10);
     --silver: #CACDD2; --line: #DCDBD5; --cream: #F4F3EE;
     --r: 24px;
@@ -57,7 +57,7 @@
   .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 
   /* nav */
-  nav { position: sticky; top: 0; z-index: 10; background: rgba(243,239,228,0.86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  nav { position: sticky; top: 0; z-index: 10; background: rgba(247,246,241,0.86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
   nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 72px; gap: 16px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; letter-spacing: -0.02em; }
   .brand img { width: 34px; height: 34px; }
@@ -305,7 +305,7 @@
   .pill.glow:hover { transform: translateY(-1px); box-shadow: 0 18px 40px -10px rgba(54,105,72,0.75), 0 0 0 1px rgba(36,80,58,0.4), inset 0 1px 0 rgba(255,255,255,0.3); }
   .pill.glow.big { font-size: 18px; padding: 18px 34px; }
   /* hero, centered like a product launch page */
-  .hero { padding: 56px 0 80px; background: radial-gradient(1200px 520px at 50% -120px, rgba(54,105,72,0.10), transparent 70%); }
+  .hero { padding: 56px 0 80px; background: radial-gradient(1200px 520px at 50% -120px, rgba(54,105,72,0.07), transparent 70%); }
   .hero .wrap { display: block; text-align: center; }
   .hero .hero-copy { max-width: 860px; margin: 0 auto; }
   .hero .countdown { display: flex; flex-direction: column; align-items: center; }
@@ -436,10 +436,7 @@
         <button class="pill dark big" type="submit">Join the waitlist</button>
         <p class="wl-msg" role="status" aria-live="polite"></p>
       </form>
-      <div class="open-desk live-only">
-        <a class="pill glow big" href="/app">Open my desk</a>
-        <small>Create your account or sign in. Founder pricing is $100 a month for the first 100 monthly subscribers, locked for life while you stay subscribed.</small>
-      </div>
+      <p class="fine live-only"><b>Founder pricing is $100 a month</b> for the first 100 monthly subscribers, locked for life while you stay subscribed. Use Open my desk at the top to create your account or sign in.</p>
       <p class="fine pre-only"><b>Founder pricing is $100 a month</b> for the first 100 monthly subscribers, locked for life while you stay subscribed. Waitlist members can subscribe January 1. Public signup opens January 2. No spam.</p>
     </div>
 
@@ -483,19 +480,16 @@
       <h3>Explore</h3>
       <p class="amt">Free</p>
       <p>3 Detroit address analyses a day and 3 saved deals. Dated county sales are always shown. No agents.</p>
-      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </article>
     <article class="price">
       <h3>Home</h3>
       <p class="amt">$10<span> / month</span></p>
       <p>For first-time homebuyers. 25 analyses a day, a daily scan of 2 ZIPs, a morning brief and closing checklists. No investor offer tools.</p>
-      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </article>
     <article class="price later-plan">
       <h3>Starter</h3>
       <p class="amt">$49<span> / month</span></p>
       <p>For new investors. 50 analyses a day, 25 saved deals, and a daily scan of 5 ZIPs. Opens later in January.</p>
-      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </article>
     <article class="price featured">
       <span class="badge">FIRST 100</span>
@@ -503,13 +497,11 @@
       <p class="amt">$149<span> / month</span></p>
       <p>The full eight-agent desk. The first 100 monthly subscribers. Your price stays $100 a month for life while the subscription stays active. Monthly only.</p>
       <p class="seats"><b data-seats>—</b> of 100 seats left</p>
-      <a class="pill green pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </article>
     <article class="price later-plan">
       <h3>Desk Pro</h3>
       <p class="amt">$300<span> / month</span></p>
       <p>Higher limits, priority runs, CSV export and 3 seats. Opens later in January.</p>
-      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </article>
     <article class="price">
       <h3>Custom</h3>
@@ -650,7 +642,6 @@
     <button class="pill light big" type="submit">Join the waitlist</button>
     <p class="wl-msg" role="status" aria-live="polite"></p>
   </form>
-  <a class="pill light big live-only" href="/app">Open my desk</a>
 </section>
 
 <section class="block" id="faq">
