@@ -29,4 +29,5 @@ export function answer(
 export { buyerBlast, fitsBuyBox, boxFromProfile, offerFromShared, sharedFromAnswer, closingChecklist, dealUpside, sameCalendarMonth, analystVerdict, offerRange, scoreBuyBox, missReason, type BoxLead, type Verdict, type ChecklistItem, type LeadNumbers, type BuyBoxProfile, type SharedValue } from "./agents";
 export { constantTimeEqual, DNC_WARNING } from "./sms";
 export { quotaAllows, signedInUserId } from "./access";
+export { pickFocus, isUserAction, FOCUS_STAGES, type FocusCandidate } from "./focus";
 export { ENTITLEMENTS, effectivePlan, planDecision, planFromLookupKey, plansMode, plansOnPage, isFounderLookup, PLAN_LOOKUP_KEYS, type Plan, type Entitlements, type PlansMode, type PlanAction } from "./plans";

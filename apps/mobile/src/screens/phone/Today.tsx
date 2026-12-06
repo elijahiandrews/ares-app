@@ -6,6 +6,7 @@ import { C, ui } from "../../theme";
 import { completeFollowup, dueFollowups, listDeals, modeOf, upside, listNetwork, listParties, logEvent, money, type DealEvent, type DealRow } from "../../data";
 import { useAgentFeed } from "../useAgentFeed";
 import PhoneCommand from "./PhoneCommand";
+import FocusCard from "../FocusCard";
 
 type Due = DealEvent & { deals: { address: string } | null };
 
@@ -79,7 +80,12 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
 
   return (
     <View style={{ gap: 16 }}>
-      {heading && <Text style={[ui.h1, { fontSize: 22 }]}>Today</Text>}
+      {heading && (
+        <View style={{ gap: 2 }}>
+          <Text style={[ui.h1, { fontSize: 22 }]}>Today</Text>
+          <Text style={ui.note}>{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</Text>
+        </View>
+      )}
 
       {showStats && (
         <View style={[ui.row, { gap: 8 }]}>
@@ -88,6 +94,8 @@ export function TodayBody({ showStats = true, heading = true }: { showStats?: bo
           <Stat label={modeOf(nav.profile) === "homebuyer" ? "UNDER FAIR VALUE" : modeOf(nav.profile) === "wholesaler" ? "FEES IN PLAY" : "PROJECTED PROFIT"} value={money(pipeline)} />
         </View>
       )}
+
+      <FocusCard deals={deals} />
 
       <View style={{ gap: 8 }}>
         <Text style={ui.label}>DUE TODAY</Text>
