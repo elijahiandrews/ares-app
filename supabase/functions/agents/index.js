@@ -254,6 +254,22 @@ function morningBrief(counts, newLeads, fits, dueToday, drafts) {
   if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);
   return parts.length ? `Morning brief: ${parts.join(", ")}.` : "Morning brief: a quiet night. Your agents are watching your markets.";
 }
+function dealUpside(d, mode) {
+  if (mode === "wholesaler") {
+    if (d.price == null) return null;
+    if (d.buyerPrice != null) return { label: "Assignment fee", amount: d.buyerPrice - d.price };
+    if (d.arvLow == null) return null;
+    const buyer = Math.floor((d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0)) / 100) * 100;
+    return { label: "Projected fee", amount: buyer - d.price };
+  }
+  if (d.arvLow == null || d.price == null) return null;
+  if (mode === "homebuyer") {
+    const room = d.arvLow - (d.rehab ?? 0) - d.price;
+    return { label: room >= 0 ? "Under fair value by" : "Over fair value by", amount: Math.abs(room) };
+  }
+  const line = Math.floor((d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0)) / 100) * 100;
+  return { label: "Projected profit", amount: line - d.price };
+}
 
 // packages/engine/src/sms.ts
 function keyword(text) {
@@ -299,6 +315,92 @@ function signedInUserId(claims) {
   const sub = (claims.sub ?? "").trim();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub)) return null;
   return sub;
+}
+
+// packages/engine/src/focus.ts
+var FOCUS_STAGES = ["lead", "analyzing", "offer_sent"];
+function pickFocus(deals, workedToday, n = 3) {
+  if (n <= 0) return { picks: [], worked: 0 };
+  const open = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead");
+  const stageRank = (s) => Math.max(0, FOCUS_STAGES.indexOf(s));
+  const byValue = (a, b) => stageRank(b.stage) - stageRank(a.stage) || (b.upside ?? 0) - (a.upside ?? 0) || (b.maxOffer ?? 0) - (a.maxOffer ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.id.localeCompare(b.id);
+  const worked = open.filter((d) => workedToday.has(d.id)).sort(byValue).slice(0, n);
+  const fill = open.filter((d) => !workedToday.has(d.id) && FOCUS_STAGES.includes(d.stage) && (d.upside ?? 0) > 0).sort(byValue).slice(0, n - worked.length);
+  return { picks: [...worked, ...fill], worked: worked.length };
+}
+function isUserAction(e) {
+  const body = e.body ?? "";
+  if (e.kind === "call" || e.kind === "text") return true;
+  if (e.kind === "followup") return !!e.done_at;
+  if (e.kind === "offer") return /^(Max offer approved|Offer range approved)/.test(body);
+  if (e.kind === "stage") return /^Moved to /.test(body) && !/^Moved to (Lead|Analyzing)$/.test(body);
+  return false;
+}
+function dayKey(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function workStreak(days, today) {
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const workedToday = days.has(dayKey(d));
+  if (!workedToday) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (days.has(dayKey(d))) {
+    n++;
+    d.setDate(d.getDate() - 1);
+  }
+  return { days: n, today: workedToday };
+}
+
+// packages/engine/src/digest.ts
+var STAGE = { lead: "Lead", analyzing: "Analyzing", offer_sent: "Offer sent" };
+var usd = (n) => n == null ? "\u2014" : "$" + Math.round(n).toLocaleString("en-US");
+var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function digestEmail(i) {
+  const deals = i.deals.slice(0, 3);
+  if (deals.length === 0 && i.newLeads === 0 && i.dueToday === 0 && i.drafts === 0) return null;
+  const hi = i.firstName?.trim() ? `Good morning, ${i.firstName.trim()}.` : "Good morning.";
+  const overnight = [];
+  if (i.newLeads) overnight.push(`Scout found ${i.newLeads} new lead${i.newLeads === 1 ? "" : "s"}`);
+  if (i.fits) overnight.push(`${i.fits} fit your buy box`);
+  if (i.drafts) overnight.push(`${i.drafts} draft${i.drafts === 1 ? "" : "s"} waiting for your OK`);
+  if (i.dueToday) overnight.push(`${i.dueToday} task${i.dueToday === 1 ? "" : "s"} due today`);
+  const overnightLine = overnight.length ? `Overnight: ${overnight.join(", ")}.` : "";
+  const streakLine = i.streak >= 2 ? `You're on a ${i.streak}-day streak. Work one deal today to keep it going.` : "";
+  const subject = deals.length ? `Your ${deals.length === 1 ? "deal" : `${deals.length} deals`} for today${deals[0].upside != null ? `: ${usd(deals[0].upside)} ${i.upsideLabel.toLowerCase()} on the top one` : ""}` : "Your morning brief from Acq. Desk AI";
+  const lines = deals.map(
+    (d, n) => `${n + 1}. ${d.address} \xB7 ${STAGE[d.stage] ?? d.stage} \xB7 max offer ${usd(d.maxOffer)} \xB7 ${i.upsideLabel.toLowerCase()} ${usd(d.upside)}`
+  );
+  const text = [
+    hi,
+    "",
+    ...deals.length ? ["Your deals for today:", ...lines, ""] : [],
+    ...overnightLine ? [overnightLine, ""] : [],
+    ...streakLine ? [streakLine, ""] : [],
+    `Open your desk: ${i.appUrl}`,
+    "",
+    "Numbers come from dated county sales; open a deal to see them. Nothing is sent, signed or spent until you say yes.",
+    `Stop these morning emails: ${i.unsubscribeUrl}`
+  ].join("\n");
+  const rows = deals.map(
+    (d, n) => `<tr>
+<td style="padding:10px 8px;border-top:1px solid #E2E1DB;color:#24503A;font-weight:800;width:24px">${n + 1}</td>
+<td style="padding:10px 8px;border-top:1px solid #E2E1DB"><div style="font-weight:700;color:#1B1F1D">${esc(d.address)}</div><div style="color:#5F666D;font-size:13px">${esc(STAGE[d.stage] ?? d.stage)} \xB7 max offer ${usd(d.maxOffer)}</div></td>
+<td style="padding:10px 8px;border-top:1px solid #E2E1DB;text-align:right;white-space:nowrap"><div style="font-weight:800;color:#24503A;font-size:17px">${usd(d.upside)}</div><div style="color:#5F666D;font-size:11px">${esc(i.upsideLabel.toLowerCase())}</div></td>
+</tr>`
+  ).join("");
+  const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#1B1F1D;line-height:1.5;max-width:560px;background:#ECEBE6;padding:20px">
+<div style="background:#FFFFFF;border:1px solid #CACDD2;border-radius:8px;padding:20px">
+<p style="margin:0 0 12px;font-size:16px">${esc(hi)}</p>
+${deals.length ? `<p style="margin:0 0 6px;font-size:11px;letter-spacing:1.5px;color:#4A5057;font-weight:700">YOUR ${deals.length === 1 ? "DEAL" : `${deals.length} DEALS`} TODAY</p><table style="width:100%;border-collapse:collapse;margin-bottom:12px">${rows}</table>` : ""}
+${overnightLine ? `<p style="margin:0 0 10px;color:#1B1F1D">${esc(overnightLine)}</p>` : ""}
+${streakLine ? `<p style="margin:0 0 10px;padding:8px 10px;background:rgba(54,105,72,0.10);border-radius:6px;color:#1B1F1D">${esc(streakLine)}</p>` : ""}
+<p style="margin:16px 0"><a href="${esc(i.appUrl)}" style="background:#366948;color:#FFFFFF;text-decoration:none;padding:12px 18px;border-radius:4px;font-weight:700;letter-spacing:1px;font-size:13px">OPEN MY DESK</a></p>
+<p style="margin:0;color:#5F666D;font-size:12px">Numbers come from dated county sales; open a deal to see them. Nothing is sent, signed or spent until you say yes.</p>
+</div>
+<p style="color:#5F666D;font-size:12px;margin:12px 4px 0">You get this because you have an Acq. Desk AI account. <a href="${esc(i.unsubscribeUrl)}" style="color:#366948">Stop these morning emails</a> or turn them off in Settings.</p>
+</div>`;
+  return { subject, text, html };
 }
 
 // packages/engine/src/index.ts
@@ -853,6 +955,68 @@ async function makeDraft(t) {
   return { draft: r.text, ai: r.ai };
 }
 
+// supabase/functions/_shared/digest.ts
+var APP_URL = "https://acqdesk.app/app";
+var OFF_URL = "https://acqdesk.app/digest-off";
+async function digestEnabled() {
+  if (!env2("RESEND_API_KEY")) return false;
+  const v = (await select("app_config?key=eq.digest_email&select=value"))[0]?.value;
+  return v === "true";
+}
+async function sendDigest(userId, today, counts) {
+  const [p] = await select(
+    `profiles?id=${eq(userId)}&select=id,email,full_name,mode,buyer_percent_of_arv,digest_email,digest_token,digest_sent_on`
+  );
+  if (!p || !p.email || !p.digest_email || p.digest_sent_on === today) return false;
+  const mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
+  const deals = await select(
+    `deals?user_id=${eq(userId)}&stage=in.(lead,analyzing,offer_sent)&select=id,address,stage,arv_low,rehab,max_offer,offer_price,contract_price,assignment_price,updated_at&order=updated_at.desc&limit=500`
+  );
+  const cands = deals.map((d2) => ({
+    ...d2,
+    upside: dealUpside({ arvLow: d2.arv_low, rehab: d2.rehab, price: d2.contract_price ?? d2.offer_price ?? d2.max_offer, buyerPrice: d2.assignment_price, pct: p.buyer_percent_of_arv }, mode)?.amount ?? null,
+    maxOffer: d2.max_offer,
+    updatedAt: d2.updated_at
+  }));
+  const { picks } = pickFocus(cands, /* @__PURE__ */ new Set(), 3);
+  const since = new Date(Date.now() - 45 * 864e5).toISOString();
+  const events = await select(
+    `deal_events?user_id=${eq(userId)}&deal_id=not.is.null&or=(and(kind.in.(call,text),created_at.gte.${since}),and(kind.eq.offer,created_at.gte.${since}),and(kind.eq.stage,created_at.gte.${since}),and(kind.eq.followup,done_at.gte.${since}))&select=kind,body,done_at,created_at&limit=2000`
+  );
+  const detroitDay = (iso) => dayKey(new Date(new Date(iso).toLocaleString("en-US", { timeZone: "America/Detroit" })));
+  const days = new Set(events.filter(isUserAction).map((e) => detroitDay(e.kind === "followup" && e.done_at ? e.done_at : e.created_at)));
+  const [y, m, d] = today.split("-").map(Number);
+  const streak = workStreak(days, new Date(y, m - 1, d)).days;
+  const label = mode === "homebuyer" ? "Vs. fair value" : mode === "wholesaler" ? "Fee" : "Projected profit";
+  const msg = digestEmail({
+    firstName: (p.full_name ?? "").split(" ")[0] || null,
+    upsideLabel: label,
+    deals: picks.map((x) => ({ address: x.address, stage: x.stage, upside: x.upside, maxOffer: x.max_offer })),
+    ...counts,
+    streak,
+    appUrl: APP_URL,
+    unsubscribeUrl: `${OFF_URL}?t=${p.digest_token}`
+  });
+  if (!msg) return false;
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env2("RESEND_API_KEY")}`, "Content-Type": "application/json", "Idempotency-Key": `digest-${userId}-${today}` },
+    body: JSON.stringify({
+      from: "Acq. Desk AI <hello@acqdesk.app>",
+      to: [p.email],
+      reply_to: "hello@acqdesk.app",
+      subject: msg.subject,
+      text: msg.text,
+      html: msg.html,
+      headers: { "List-Unsubscribe": `<${OFF_URL}?t=${p.digest_token}>, <mailto:hello@acqdesk.app?subject=Stop%20morning%20emails>` }
+    }),
+    signal: AbortSignal.timeout(8e3)
+  });
+  if (!r.ok) throw new Error(`digest email failed: ${r.status} ${(await r.text()).slice(0, 200)}`);
+  await update("profiles", `id=${eq(userId)}`, { digest_sent_on: today });
+  return true;
+}
+
 // supabase/functions/agents/handler.ts
 var CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -1293,6 +1457,9 @@ async function runUser(p, deadline) {
       await log(p.id, "logger", "brief", morningBrief(counts, newLeads, fitsToday, due, waiting));
       await update("profiles", `id=${eq(p.id)}`, { brief_on: today });
       s.brief = 1;
+      await phase(s, "digest", async () => {
+        if (await digestEnabled()) s.digest = await sendDigest(p.id, today, { newLeads, fits: fitsToday, dueToday: due, drafts: waiting }) ? 1 : 0;
+      });
     }
   });
   return s;

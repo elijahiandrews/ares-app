@@ -115,6 +115,25 @@ export default function Me() {
         <Text style={{ color: hide ? C.green : C.muted, fontWeight: "800" }}>{hide ? "ON" : "OFF"}</Text>
       </Pressable>
 
+      {typeof p.digest_email === "boolean" && (
+        <Pressable
+          style={[ui.card, ui.between]}
+          onPress={async () => {
+            const { data, error } = await supabase.from("profiles").update({ digest_email: !p.digest_email }).eq("id", p.id).select("*").single();
+            if (error || !data) return setMsg("Couldn't save. Try again.");
+            nav.setProfile(data as Profile);
+          }}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: p.digest_email }}
+        >
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={ui.label}>MORNING EMAIL</Text>
+            <Text style={ui.note}>Your 3 deals for today and what your agents found overnight, once a day. Skipped on days with nothing new.</Text>
+          </View>
+          <Text style={{ color: p.digest_email ? C.green : C.muted, fontWeight: "800" }}>{p.digest_email ? "ON" : "OFF"}</Text>
+        </Pressable>
+      )}
+
       <View style={ui.card}>
         <Text style={ui.label}>ACCOUNT</Text>
         {hide ? (

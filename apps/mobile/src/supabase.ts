@@ -28,6 +28,8 @@ if (Platform.OS !== "web") {
 
 export interface Profile {
   id: string;
+  /** Morning email with today's deals (migration 0028). Undefined until that migration is applied. */
+  digest_email?: boolean;
   full_name: string | null;
   email: string | null;
   phone: string | null;

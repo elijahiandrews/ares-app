@@ -30,4 +30,5 @@ export { buyerBlast, fitsBuyBox, boxFromProfile, offerFromShared, sharedFromAnsw
 export { constantTimeEqual, DNC_WARNING } from "./sms";
 export { quotaAllows, signedInUserId } from "./access";
 export { pickFocus, isUserAction, workStreak, dayKey, FOCUS_STAGES, type FocusCandidate } from "./focus";
+export { digestEmail, type DigestDeal, type DigestInput } from "./digest";
 export { ENTITLEMENTS, effectivePlan, planDecision, planFromLookupKey, plansMode, plansOnPage, isFounderLookup, PLAN_LOOKUP_KEYS, type Plan, type Entitlements, type PlansMode, type PlanAction } from "./plans";

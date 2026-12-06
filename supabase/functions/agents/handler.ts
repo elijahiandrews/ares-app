@@ -11,6 +11,7 @@ import { countyFetch } from "../_shared/countyCache";
 import { fromCron } from "../_shared/cron";
 import { env, eq, hasAccess, insert, NO_ACCESS, rpc, select, update } from "../_shared/db";
 import { makeDraft } from "../_shared/drafts";
+import { digestEnabled, sendDigest } from "../_shared/digest";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -545,6 +546,10 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       await log(p.id, "logger", "brief", morningBrief(counts, newLeads, fitsToday, due, waiting));
       await update("profiles", `id=${eq(p.id)}`, { brief_on: today });
       s.brief = 1;
+      // the morning email (migration 0028): its own step, so a mail or data problem never fails the brief
+      await phase(s, "digest", async () => {
+        if (await digestEnabled()) s.digest = (await sendDigest(p.id, today, { newLeads, fits: fitsToday, dueToday: due, drafts: waiting })) ? 1 : 0;
+      });
     }
   });
 

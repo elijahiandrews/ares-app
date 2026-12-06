@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Acq. Desk AI · Morning emails</title>
+<meta name="description" content="Unsubscribe from Acq. Desk AI waitlist email." />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#366948" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="canonical" href="https://acqdesk.app/unsubscribe" />
+<link rel="stylesheet" href="/legal.css" />
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="/?home" aria-label="Acq. Desk AI home"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b><i class="ai">AI</i></span></a>
+  <a class="pill" href="/">Home</a>
+</div></nav>
+<main class="wrap doc">
+  <h1>Morning emails</h1>
+  <p id="msg">One moment.</p>
+  <p>Questions: <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></p>
+</main>
+<script>
+(function () {
+  var msg = document.getElementById("msg");
+  var token = new URLSearchParams(location.search).get("t");
+  if (!token) { msg.textContent = "That link is missing its token. Use the link in the email, turn morning emails off in Settings, or write hello@acqdesk.app."; return; }
+  var RPC = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/digest_unsubscribe";
+  var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc";
+  fetch(RPC, {
+    method: "POST",
+    headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_token: token }),
+  }).then(function (r) { return r.ok ? r.json() : null; }).then(function (ok) {
+    msg.textContent = ok ? "Done. Your morning emails are off. You can turn them back on any time in Settings." : "That link doesn't match an account. Turn morning emails off in Settings, or write hello@acqdesk.app and we'll do it.";
+  }).catch(function () {
+    msg.textContent = "Couldn't update that just now. Turn morning emails off in Settings, or write hello@acqdesk.app.";
+  });
+})();
+</script>
+</body>
+</html>
