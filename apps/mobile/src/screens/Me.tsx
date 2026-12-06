@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Text, TextInput, View, Linking } from "react-native";
 import { ago, linkedPhone, type Device } from "../phoneLink";
 import { setScreenshotMode, useScreenshotMode } from "../privacy";
 import { useNav } from "../nav";
@@ -131,6 +131,13 @@ export default function Me() {
       {msg && <Text style={[ui.note, { color: msg.startsWith("Saved") ? C.green : C.red }]}>{msg}</Text>}
       <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
+      </Pressable>
+      <Pressable
+        style={ui.ghost}
+        onPress={() => (Platform.OS === "web" ? (window.location.href = "/?home") : Linking.openURL("https://acqdesk.app/?home"))}
+        accessibilityRole="link"
+      >
+        <Text style={ui.ghostText}>VIEW THE HOMEPAGE</Text>
       </Pressable>
       <Pressable style={ui.ghost} onPress={() => signOutHere()} accessibilityRole="button">
         <Text style={ui.ghostText}>SIGN OUT</Text>

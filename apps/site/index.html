@@ -37,7 +37,12 @@
     var toApp = /[?&]d=/.test(q) || /access_token|refresh_token|type=recovery|type=signup|error_description/.test(h);
     var signedIn = false;
     try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^sb-.*-auth-token$/.test(k) && localStorage.getItem(k)) signedIn = true; } } catch (e) {}
-    if (toApp || (signedIn && !/[?&]home\b/.test(q))) location.replace("/app" + q + h);
+    // Signed in: go to the app, unless they came for the homepage (?home, from the app's wordmark or
+    // Settings). That choice lasts for this tab, so the logo and page links don't bounce them back.
+    var stay = false;
+    try { if (/[?&]home\b/.test(q)) sessionStorage.setItem("acq_home", "1"); stay = sessionStorage.getItem("acq_home") === "1"; } catch (e) { stay = /[?&]home\b/.test(q); }
+    if (toApp || (signedIn && !stay)) location.replace("/app" + q + h);
+    if (signedIn) document.documentElement.classList.add("signed-in");
   })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -308,6 +313,9 @@
     .v-phone { display: block; }
     .demo-card { padding: 22px 10px 18px; }
   }
+  /* signed-in visitors on the homepage */
+  html:not(.signed-in) .signed-in-only { display: none !important; }
+  html.signed-in .signed-out { display: none !important; }
   /* launch switch */
   .is-live .pre-only { display: none !important; }
   html:not(.is-live) .live-only { display: none !important; }
@@ -422,7 +430,7 @@
       <a class="text" href="#agents">Agents</a>
       <a class="text" href="#faq">FAQ</a>
       <a class="text" href="/blog">Blog</a>
-      <a class="text" href="/app">Log in</a>
+      <a class="text signed-out" href="/app">Log in</a><a class="text signed-in-only" href="/app">My desk</a>
       <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </div>
   </div>
@@ -677,7 +685,7 @@
   <div class="wrap">
     <a class="brand" href="/"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b></span></a>
     <div class="links">
-      <a href="#pricing">Pricing</a><a href="#how">How it works</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a><a href="/app">Log in</a>
+      <a href="#pricing">Pricing</a><a href="#how">How it works</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a><a class="signed-out" href="/app">Log in</a><a class="signed-in-only" href="/app">My desk</a>
     </div>
     <div class="foot-r">
       <div class="social" role="group" aria-label="Acq. Desk on social media">
