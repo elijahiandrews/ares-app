@@ -18,25 +18,25 @@ const isLeadReach = (f: Due) => (f.task_key ?? "").startsWith("lead-offer:");
 const SHOW = 8;
 
 /**
- * PHONE HOME: Your 3 deals today first, then the command center (live agents and system log), then the
- * stat tiles and what's due (Growth Plan: the deals to work are on the first screen).
+ * PHONE HOME: the command center, with Your 3 deals today right below its visual (Elijah, Dec 6), then the
+ * agents and system log, the stat tiles and what's due.
  */
 export default function Today() {
   const { events, stats } = useAgentFeed();
   return (
     <TodayBody
-      between={
+      between={(focusCard) => (
         <View style={{ gap: 16 }}>
           <Text style={[ui.h1, { fontSize: 22 }]}>Command center</Text>
-          <PhoneCommand events={events} stats={stats} />
+          <PhoneCommand events={events} stats={stats} afterVisual={focusCard} />
         </View>
-      }
+      )}
     />
   );
 }
 
 /** TODAY: follow-ups with one-tap call/text. On the phone home and the web command center. */
-export function TodayBody({ showStats = true, heading = true, focus = true, between }: { showStats?: boolean; heading?: boolean; focus?: boolean; between?: React.ReactNode }) {
+export function TodayBody({ showStats = true, heading = true, focus = true, between }: { showStats?: boolean; heading?: boolean; focus?: boolean; between?: React.ReactNode | ((focusCard: React.ReactNode) => React.ReactNode) }) {
   const nav = useNav();
   const [deals, setDeals] = useState<DealRow[] | null>(null);
   const [due, setDue] = useState<Due[]>([]);
@@ -94,9 +94,10 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
         </View>
       )}
 
-      {focus && <FocusCard deals={deals} />}
+      {/* a render-prop `between` places Your 3 deals today itself (below the command center visual) */}
+      {focus && typeof between !== "function" && <FocusCard deals={deals} />}
 
-      {between}
+      {typeof between === "function" ? between(focus ? <FocusCard deals={deals} /> : null) : between}
 
       {showStats && (
         <View style={[ui.row, { gap: 8 }]}>

@@ -60,9 +60,12 @@ const hhmm = (iso: string) =>
 export default function PhoneCommand({
   events,
   stats,
+  afterVisual,
 }: {
   events: NetEvent[] | null;
   stats: NetStats;
+  /** shown right below the agent network visual (Your 3 deals today on the phone home) */
+  afterVisual?: React.ReactNode;
 }) {
   const { width, height } = useWindowDimensions();
   const [full, setFull] = useState(false);
@@ -115,6 +118,8 @@ export default function PhoneCommand({
           </Pressable>
         </View>
       )}
+
+      {afterVisual}
 
       <WeekCard />
 
