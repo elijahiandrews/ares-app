@@ -618,29 +618,58 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
 
       X.restore(); // end of the centered network
 
-      // top bar
+      // top bar: a brushed-silver plate with black lettering
       X.save();
       X.globalAlpha = on;
-      X.fillStyle = "rgba(255,255,255,0.92)";
+      const plate = X.createLinearGradient(0, 0, 0, 64);
+      plate.addColorStop(0, "#FBFBFC");
+      plate.addColorStop(0.35, "#DADDE1");
+      plate.addColorStop(0.6, "#EEF0F2");
+      plate.addColorStop(1, "#BCC1C7");
+      X.fillStyle = plate;
       X.fillRect(0, 0, VW, 64);
-      X.fillStyle = GOLD;
+      // fine horizontal brush strokes
+      for (let yy = 1; yy < 64; yy += 2) {
+        X.fillStyle = `rgba(${yy % 4 ? "255,255,255" : "27,31,29"},${yy % 4 ? 0.18 : 0.035})`;
+        X.fillRect(0, yy, VW, 1);
+      }
+      // a soft diagonal sheen that drifts slowly across the plate
+      const sx = ((t * 60) % (VW + 600)) - 300;
+      const sheen = X.createLinearGradient(sx - 220, 0, sx + 220, 64);
+      sheen.addColorStop(0, "rgba(255,255,255,0)");
+      sheen.addColorStop(0.5, "rgba(255,255,255,0.35)");
+      sheen.addColorStop(1, "rgba(255,255,255,0)");
+      X.fillStyle = sheen;
+      X.fillRect(0, 0, VW, 64);
+      X.fillStyle = "rgba(255,255,255,0.95)";
+      X.fillRect(0, 0, VW, 1);
+      X.fillStyle = "rgba(27,31,29,0.45)";
+      X.fillRect(0, 63, VW, 1);
+      X.fillStyle = "rgba(255,255,255,0.7)";
       X.fillRect(0, 64, VW, 1);
+      X.fillStyle = GOLD;
       X.beginPath();
-      X.moveTo(40, 20);
-      X.lineTo(62, 20);
-      X.lineTo(51, 40);
+      X.moveTo(38, 19);
+      X.lineTo(62, 19);
+      X.lineTo(50, 41);
       X.closePath();
       X.fill();
-      txt("ACQ. DESK", 78, 32, { sz: 30, w: 700, c: INK, ls: 5 });
-      txt("YOUR AI ACQUISITIONS TEAM", 276, 33, { sz: 17, w: 600, c: SOFT(0.62), ls: 4 });
-      txt(`DEAL DESK  //  DETROIT, MI  //  ${st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS"}`, 1050 + dx, 33, { sz: 19, w: 700, c: GOLD, al: "center", ls: 5 });
+      // place the tagline right after the name, whatever its rendered width
+      X.save();
+      X.font = "700 34px Rajdhani, sans-serif";
+      (X as unknown as { letterSpacing: string }).letterSpacing = "5px";
+      const nameW = X.measureText("ACQ. DESK").width;
+      X.restore();
+      txt("ACQ. DESK", 76, 33, { sz: 34, w: 700, c: INK, ls: 5 });
+      txt("YOUR AI ACQUISITIONS TEAM", 76 + nameW + 22, 34, { sz: 21, w: 700, c: INK, ls: 4 });
+      txt(`DEAL DESK  //  DETROIT, MI  //  ${st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS"}`, VW - 360, 34, { sz: 22, w: 700, c: INK, al: "right", ls: 4 });
       const blink = Math.floor(t * 2) % 2;
       X.fillStyle = blink ? GREEN : "rgba(47,125,78,0.3)";
       X.beginPath();
-      X.arc(VW - 300, 33, 5, 0, 7);
+      X.arc(VW - 318, 33, 6, 0, 7);
       X.fill();
-      txt("LIVE", VW - 286, 33, { f: "STM", sz: 16, c: GREEN, ls: 2 });
-      txt(new Date().toTimeString().slice(0, 8), VW - 40, 33, { f: "STM", sz: 26, c: HOT, al: "right", ls: 2 });
+      txt("LIVE", VW - 302, 34, { f: "STM", sz: 20, c: INK, ls: 2 });
+      txt(new Date().toTimeString().slice(0, 8), VW - 36, 34, { f: "STM", sz: 30, c: INK, al: "right", ls: 2 });
       X.restore();
 
       // system log (real events)
@@ -800,24 +829,15 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.fillStyle = vg;
       X.fillRect(0, 0, VW, H);
 
-      // metallic bezel: a machined silver rim with a dark inner bevel
       X.save();
-      const B = 9;
-      X.lineWidth = B;
-      X.strokeStyle = silver(0, 0, VW, H);
-      X.strokeRect(B / 2, B / 2, VW - B, H - B);
-      X.lineWidth = 1;
-      X.strokeStyle = "rgba(27,31,29,0.35)";
-      X.strokeRect(B + 0.5, B + 0.5, VW - 2 * B - 1, H - 2 * B - 1);
-      X.strokeStyle = "rgba(255,255,255,0.9)";
-      X.strokeRect(0.5, 0.5, VW - 1, H - 1);
       // HUD corner brackets that breathe slowly
       const pulse = 0.65 + 0.35 * Math.sin(t * 1.6);
-      const L = 46, o = B + 10;
+      // top brackets sit just under the silver plate
+      const L = 46, o = 14, top = 78;
       glow(() => {
         X.strokeStyle = `rgba(47,125,78,${pulse})`;
         X.lineWidth = 3;
-        for (const [cx, cy, sx, sy] of [[o, o, 1, 1], [VW - o, o, -1, 1], [o, H - o, 1, -1], [VW - o, H - o, -1, -1]] as const) {
+        for (const [cx, cy, sx, sy] of [[o, top, 1, 1], [VW - o, top, -1, 1], [o, H - o, 1, -1], [VW - o, H - o, -1, -1]] as const) {
           X.beginPath();
           X.moveTo(cx, cy + sy * L);
           X.lineTo(cx, cy);
