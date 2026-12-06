@@ -43,13 +43,16 @@ const WEB_TABS: TabDef[] = [
   { key: "leads", label: "Leads", icon: "radio" },
   { key: "me", label: "Settings", icon: "settings" },
 ];
-// phone: the handheld companion's tab bar, Analyze in the middle
+// phone: the bottom bar in the same order as the web sidebar (Elijah, Dec 6). Analyze is the search button in
+// the phone header, so a new address is still one tap away.
 const PHONE_TABS: TabDef[] = [
+  { key: "buybox", label: "Buy box", icon: "crosshair" },
   { key: "home", label: "Command", icon: "grid" },
-  { key: "leads", label: "Leads", icon: "radio" },
-  { key: "search", label: "Analyze", icon: "search" },
   { key: "deals", label: "Deals", icon: "layers" },
+  { key: "messages", label: "Messages", icon: "message-square" },
   { key: "buyers", label: "Contacts", icon: "users" },
+  { key: "leads", label: "Leads", icon: "radio" },
+  { key: "me", label: "Settings", icon: "settings" },
 ];
 
 // A buyer or title company opening a deal link (?d=<share id>) sees the public deal page, no sign-in.
@@ -239,25 +242,17 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
 
   const tabButton = (t: TabDef, side: boolean) => {
     const on = route.tab === t.key;
-    if (!side && t.key === "search")
-      return (
-        <Pressable key={t.key} onPress={() => setRoute({ tab: "search" })} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, alignItems: "center" }}>
-          <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: C.gold, alignItems: "center", justifyContent: "center", marginTop: -18, borderColor: C.bg, borderWidth: 4 }}>
-            <Feather name="search" size={22} color={C.bg} />
-          </View>
-          <Text style={{ color: on ? C.gold : C.muted, fontSize: 10, fontWeight: "700", letterSpacing: 1, marginTop: 2 }}>ANALYZE</Text>
-        </Pressable>
-      );
     return (
       <Pressable
         key={t.key}
         onPress={() => setRoute({ tab: t.key })}
         accessibilityRole="tab"
         accessibilityState={{ selected: on }}
-        style={side ? { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: on ? C.tint : "transparent", borderLeftWidth: 3, borderLeftColor: on ? C.gold : "transparent" } : { flex: 1, alignItems: "center", paddingVertical: 8, gap: 3 }}
+        style={side ? { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: on ? C.tint : "transparent", borderLeftWidth: 3, borderLeftColor: on ? C.gold : "transparent" } : { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: 8, paddingHorizontal: 1, gap: 3 }}
       >
         <Feather name={t.icon} size={side ? 18 : 20} color={on ? C.gold : C.muted} />
-        <Text style={{ color: on ? C.gold : C.muted, fontSize: side ? 14 : 10, fontWeight: "700", letterSpacing: 1 }}>{(() => { const l = t.key === "buyers" && profile.mode === "wholesaler" ? "Buyers" : t.label; return side ? l : l.toUpperCase(); })()}</Text>
+        {/* phone: 7 tabs share the width, so labels are title case, one line, and shrink to fit on small phones */}
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: on ? C.gold : C.muted, fontSize: side ? 14 : 10, fontWeight: "700", letterSpacing: side ? 1 : 0 }}>{t.key === "buyers" && profile.mode === "wholesaler" ? "Buyers" : t.label}</Text>
       </Pressable>
     );
   };
@@ -291,20 +286,16 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
         <View style={{ flex: 1 }}>
           {inbox}
           <NewBuildBanner />
-          {/* phone header: same on every tab, Settings always one tap away */}
+          {/* phone header: same on every tab, Analyze (type an address) always one tap away */}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
             <Pressable onPress={() => setRoute({ tab: "home" })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Command center">
               <Wordmark size={22} />
             </Pressable>
             <View style={{ flexDirection: "row", gap: 10 }}>
-            <Pressable onPress={() => setRoute({ tab: "messages" })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Messages">
-              <View style={{ width: 36, height: 36, borderRadius: 18, borderColor: C.gold, borderWidth: 1, backgroundColor: route.tab === "messages" && !route.dealId ? C.tint : "transparent", alignItems: "center", justifyContent: "center" }}>
-                <Feather name="message-square" size={17} color={C.gold} />
-              </View>
-            </Pressable>
-            <Pressable onPress={() => setRoute({ tab: "me" })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Settings">
-              <View style={{ width: 36, height: 36, borderRadius: 18, borderColor: C.gold, borderWidth: 1, backgroundColor: route.tab === "me" && !route.dealId ? C.tint : "transparent", alignItems: "center", justifyContent: "center" }}>
-                <Feather name="settings" size={17} color={C.gold} />
+            <Pressable onPress={() => setRoute({ tab: "search" })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Analyze an address">
+              <View style={{ height: 36, borderRadius: 18, borderColor: C.gold, borderWidth: 1, backgroundColor: route.tab === "search" ? C.tint : "transparent", flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12 }}>
+                <Feather name="search" size={16} color={C.gold} />
+                <Text style={{ color: C.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1 }}>ANALYZE</Text>
               </View>
             </Pressable>
             </View>
