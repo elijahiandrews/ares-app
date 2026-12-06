@@ -2,9 +2,12 @@
 // Accepted if Telnyx's Ed25519 signature checks out, or the secret ?k= token in the URL matches (backup).
 // Answers fast: Envoy's draft is written after the response. If a text can't be saved it answers 500,
 // so Telnyx retries (retries are de-duplicated by the Telnyx message id).
-import { constantTimeEqual } from "../../../packages/engine/src/sms";
+import { samePhone } from "../../../packages/engine/src/commands";
+import { constantTimeEqual, keyword } from "../../../packages/engine/src/sms";
 import { e164, env, select } from "../_shared/db";
-import { recordInbound, recordStatus, type Media } from "../_shared/inbound";
+import { later, recordInbound, recordStatus, type Media } from "../_shared/inbound";
+import { userPhone, voiceLine } from "../_shared/calls";
+import { runCommand } from "../_shared/commands";
 import { recount } from "../_shared/outbound";
 import { verifyTelnyx } from "../_shared/telnyx";
 
@@ -58,8 +61,18 @@ export async function handle(req: Request): Promise<Response> {
         console.warn("telnyx-hook: text to a number no account owns", ours.map((n) => `…${n.slice(-4)}`).join(","));
         return ok();
       }
+      // The account owner texting their own Acq. Desk number from their own phone is giving their agents an order
+      // (the reply is in the command center's Talk panel). STOP, START and HELP keep their usual meaning.
+      const text = String(p.text ?? "");
+      const l = await voiceLine(owner.user_id).catch(() => null);
+      const own = l ? await userPhone(l).catch(() => null) : null;
+      if (own && samePhone(p.from?.phone_number, own) && !keyword(text)) {
+        const seen = p.id ? await select<{ id: string }>(`agent_commands?provider_id=eq.${encodeURIComponent(p.id)}&select=id`) : [];
+        if (!seen.length) later(runCommand(owner.user_id, "sms", text, p.id ?? null).catch((e) => console.error("texted order failed", e instanceof Error ? e.message : String(e))));
+        return ok();
+      }
       const media: Media = (p.media ?? []).filter((m) => m.url).map((m) => ({ url: m.url as string, type: m.content_type ?? null }));
-      await recordInbound(owner.user_id, p.from?.phone_number ?? "", String(p.text ?? ""), p.id ?? null, media.length ? media : null);
+      await recordInbound(owner.user_id, p.from?.phone_number ?? "", text, p.id ?? null, media.length ? media : null);
     } else if (type === "message.finalized" && p.id) {
       const e = p.errors?.[0];
       const campaign = await recordStatus(p.id, String(p.to?.[0]?.status ?? ""), e ? { code: e.code != null ? String(e.code) : null, detail: e.detail || e.title || null } : null);
