@@ -168,8 +168,9 @@ function QuickBar({ deal, parties, onDeal, reload }: { deal: DealRow; parties: P
         {btn("phone", seller ? "CALL SELLER" : "NO SELLER #", async () => {
           if (!seller) return;
           const o = await nav.compose({ channel: "call", toName: seller.name, toAddress: seller.phone!, body: "", dealId: deal.id, agent: "logger" });
+          if (o.note && o.status === "logged") nav.toast(o.note);
           if (o.ok) {
-            await logEvent(deal.id, { kind: "call", agent: "logger", party: seller.name, body: `Called ${seller.name} (seller)` });
+            if (o.status !== "logged") await logEvent(deal.id, { kind: "call", agent: "logger", party: seller.name, body: `Called ${seller.name} (seller)` });
             reload();
           }
         }, !seller)}
@@ -631,6 +632,7 @@ function Parties({ deal, parties, reload }: { deal: DealRow; parties: Party[]; r
     const o = await nav.compose({ channel: "call", toName: p.name, toAddress: p.phone!, body: "", dealId: deal.id, agent: "logger" });
     if (o.note) nav.toast(o.note);
     if (!o.ok || o.status === "copied") return;
+    if (o.status === "logged") return reload();
     await logEvent(deal.id, { kind: "call", agent: "logger", party: p.name, body: o.status === "queued" ? `Call to ${p.name} (${p.role}) sent to your phone` : `Called ${p.name} (${p.role})` });
     reload();
   };

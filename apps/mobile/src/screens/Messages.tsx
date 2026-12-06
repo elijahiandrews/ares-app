@@ -7,6 +7,7 @@ import { buyerBlast } from "@ares/engine";
 import { dealPageLink } from "../deal";
 import { outcomeVerb, type Outcome } from "../compose";
 import { nicePhone } from "../format";
+import Calls from "./Calls";
 import {
   MessagesError,
   askEnvoy,
@@ -43,7 +44,7 @@ import {
 export default function Messages({ blastId }: { blastId?: string }) {
   const nav = useNav();
   const wholesale = modeOf(nav.profile) === "wholesaler";
-  const [tab, setTab] = useState<"inbox" | "blasts">(blastId ? "blasts" : "inbox");
+  const [tab, setTab] = useState<"inbox" | "calls" | "blasts">(blastId ? "blasts" : "inbox");
   const [status, setStatus] = useState<Line | null | undefined>(undefined);
   const [mode, setMode] = useState<"phone" | "line">("phone");
   const [note, setNote] = useState<string | null>(null);
@@ -65,16 +66,18 @@ export default function Messages({ blastId }: { blastId?: string }) {
         <Text style={ui.agent}>ENVOY</Text>
       </View>
       {status === undefined && <ActivityIndicator color={C.gold} />}
-      {wholesale && status !== undefined && (mode === "phone" || status) && (
+      {status !== undefined && (
         <View style={ui.row}>
-          {([["inbox", "Conversations"], ["blasts", "Text your buyers"]] as const).map(([k, l]) => (
+          {([["inbox", "Conversations"], ["calls", "Calls"], ...(wholesale && (mode === "phone" || status) ? ([["blasts", "Text your buyers"]] as const) : [])] as const).map(([k, l]) => (
             <Pressable key={k} style={[ui.chip, tab === k && ui.chipOn]} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
               <Text style={ui.chipText}>{l}</Text>
             </Pressable>
           ))}
         </View>
       )}
-      {wholesale && tab === "blasts" && status !== undefined && (mode === "phone" || status) ? (
+      {tab === "calls" ? (
+        <Calls noLine={<GetNumber onDone={loadStatus} />} />
+      ) : wholesale && tab === "blasts" && status !== undefined && (mode === "phone" || status) ? (
         <Blasts viaPhone={mode === "phone"} openId={blastId} />
       ) : (
         <>
@@ -157,9 +160,9 @@ function GetNumber({ onDone }: { onDone: () => void }) {
   return (
     <View style={{ gap: 12, maxWidth: 640 }}>
       <View style={[ui.card, { gap: 10 }]}>
-        <Text style={ui.label}>YOUR TEXTING NUMBER</Text>
+        <Text style={ui.label}>YOUR ACQ. DESK NUMBER</Text>
         <Text style={ui.body}>
-          Get a local number for your deals. Text sellers, title and your other contacts from it right here, and Envoy reads every reply and drafts your answer. You edit it and tap send. You only text people who agreed to it, and a STOP reply opts them out on the spot.
+          Get a local number for your deals. Call and text sellers, title and your other contacts from it right here: calls are recorded and summarized on the deal, your assistant answers the calls you miss, and Envoy drafts every text reply for you to edit and send. You only text people who agreed to it, and a STOP reply opts them out on the spot.
         </Text>
         <Text style={ui.note}>Area code you want</Text>
         <TextInput style={[ui.input, { maxWidth: 160 }]} value={area} onChangeText={(t) => setArea(t.replace(/\D/g, "").slice(0, 3))} keyboardType="number-pad" placeholder="313" placeholderTextColor={C.muted} accessibilityLabel="Area code" />
