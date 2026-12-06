@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Acq. Desk · Your AI acquisitions team</title>
-<meta name="description" content="Acq. Desk runs the acquisition side of your real estate business. AI agents find off-market deals in your markets, price them from county sales, set your max offer and keep sellers and buyers moving. Built for wholesalers and investors." />
+<title>Acq. Desk | Agentic Real Estate Software for Investors and Wholesalers</title>
+<meta name="description" content="Acq. Desk is agentic real estate software for investors and wholesalers. Eight AI agents find off-market deals, price them from county sales, set your max offer and keep sellers moving. Get your deal with just an address." />
 <meta name="theme-color" content="#366948" />
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/logo-512.png" />
@@ -12,12 +12,12 @@
 <link rel="canonical" href="https://acqdesk.app/" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Acq. Desk" />
-<meta property="og:title" content="Acq. Desk · Your AI acquisitions team" />
+<meta property="og:title" content="Acq. Desk | Agentic Real Estate Software for Investors and Wholesalers" />
 <meta property="og:description" content="AI agents that run your acquisitions: find, price and work off-market deals. Built for wholesalers and investors." />
 <meta property="og:url" content="https://acqdesk.app/" />
 <meta property="og:image" content="https://acqdesk.app/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Acq. Desk · Your AI acquisitions team" />
+<meta name="twitter:title" content="Acq. Desk | Agentic Real Estate Software for Investors and Wholesalers" />
 <meta name="twitter:description" content="AI agents that run your acquisitions: find, price and work off-market deals. Built for wholesalers and investors." />
 <meta name="twitter:image" content="https://acqdesk.app/og.png" />
 <script src="/config.js"></script>
@@ -316,6 +316,38 @@
   /* signed-in visitors on the homepage */
   html:not(.signed-in) .signed-in-only { display: none !important; }
   html.signed-in .signed-out { display: none !important; }
+
+  /* Dec 6 homepage (Cluely-style: badge, hero, feature rows, pricing, FAQ, closing call to action) */
+  .hero-badge { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 26px; padding: 8px 16px 8px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--ink); box-shadow: 0 6px 18px -12px rgba(18,21,19,.35); }
+  .hero-badge i { width: 8px; height: 8px; border-radius: 50%; background: #2F7D4E; box-shadow: 0 0 0 4px rgba(47,125,78,.16); }
+  .hero-badge b { color: var(--green-dk); font-variant-numeric: tabular-nums; }
+  .hero .hero-cta { margin-top: 30px; display: flex; justify-content: center; }
+  .hero .proof { margin-top: 16px; color: var(--muted); font-size: 15px; font-weight: 500; }
+  .hero .proof b { color: var(--green-dk); font-weight: 800; font-variant-numeric: tabular-nums; }
+  .feature { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 56px; align-items: center; margin-top: 72px; }
+  .feature.flip { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); }
+  .feature.flip .feature-copy { order: 2; }
+  .feature-copy .step { font-size: 13px; font-weight: 800; letter-spacing: .14em; color: var(--green); }
+  .feature-copy h3 { margin-top: 10px; font-size: clamp(26px, 2.8vw, 34px); line-height: 1.12; letter-spacing: -0.03em; font-weight: 800; text-wrap: balance; }
+  .feature-copy p { margin-top: 14px; color: var(--muted); font-size: 17px; line-height: 1.6; }
+  .feature .chips { list-style: none; margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; }
+  .feature .chips li { font-size: 13px; font-weight: 700; color: var(--green-dk); background: var(--green-tint); border-radius: 999px; padding: 6px 12px; }
+  .feature-media .demo-frame { box-shadow: 0 30px 60px -36px rgba(18,21,19,.35); }
+  .feature-media.phones { height: 624px; }
+  .feature-media.phones .phone { left: 50%; transform: translateX(-50%) rotate(2deg); top: 10px; }
+  #how .demo-note { margin-top: 40px; }
+  .strip .wrap { grid-template-columns: repeat(3, 1fr); max-width: 1000px; }
+  @media (max-width: 960px) {
+    .feature { grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 56px; }
+    .feature.flip { grid-template-columns: minmax(0, 1fr); }
+    .feature.flip .feature-copy { order: 0; }
+    .feature-media.phones { height: auto; }
+    .feature-media.phones .phone { position: relative; left: auto; top: auto; transform: none; margin: 0 auto; }
+  }
+  @media (max-width: 560px) {
+    .hero-badge { font-size: 13px; }
+    .strip .wrap { grid-template-columns: 1fr; }
+  }
   /* launch switch */
   .is-live .pre-only { display: none !important; }
   html:not(.is-live) .live-only { display: none !important; }
@@ -355,6 +387,16 @@
   .founder-side .founder-fine { font-size: 15px; margin-top: 10px; }
   .prices { margin-top: 48px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
   .price { min-width: 0; }
+  .prices.two { max-width: 860px; }
+  html.show-later .prices.two { max-width: 1180px; }
+  @media (min-width: 701px) {
+    .prices.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    html.show-later .prices.two { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  .price .trial { font-size: 14px; font-weight: 700; color: var(--green-dk); background: var(--green-tint); border-radius: 999px; padding: 6px 12px; align-self: flex-start; margin-top: auto; }
+  .trial-note { margin-top: 18px; text-align: center; color: var(--muted); font-size: 15px; }
+  #pricing .compare-scroll { max-width: 860px; }
+  html.show-later #pricing .compare-scroll { max-width: 1180px; }
   .price.later-plan { display: none; }
   html.show-later .price.later-plan { display: flex; }
   html.show-later .prices { grid-template-columns: repeat(3, 1fr); }
@@ -427,11 +469,10 @@
     <div class="links" id="site-nav">
       <a class="text" href="#how">How it works</a>
       <a class="text" href="#pricing">Pricing</a>
-      <a class="text" href="#agents">Agents</a>
       <a class="text" href="#faq">FAQ</a>
       <a class="text" href="/blog">Blog</a>
       <a class="text signed-out" href="/app">Log in</a><a class="text signed-in-only" href="/app">My desk</a>
-      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
+      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Get my seat</a>
     </div>
   </div>
 </nav>
@@ -439,24 +480,18 @@
 <header class="hero">
   <div class="wrap">
     <div class="hero-copy">
-      <div class="countdown pre-only" aria-label="Time until launch on January 1, 2027">
-        <div class="cd-label">Launching January 1, 2027</div>
-        <div class="cd-row" data-launch="2027-01-01T00:00:00-06:00">
-          <div class="cd-box"><b data-u="d">--</b><span>days</span></div>
-          <div class="cd-box"><b data-u="h">--</b><span>hours</span></div>
-          <div class="cd-box"><b data-u="m">--</b><span>min</span></div>
-          <div class="cd-box"><b data-u="s">--</b><span>sec</span></div>
-        </div>
-      </div>
+      <a class="hero-badge" href="#pricing"><i></i><span class="pre-only">Launching January 1, 2027 · <b data-cd>&nbsp;</b></span><span class="live-only">Now open · Founder pricing for the first 100</span></a>
       <h1>Meet Acq. Desk<span class="soft">Get your deal with just an address</span></h1>
-      <p class="lede"><b style="color:var(--ink)">Your AI acquisitions team.</b> Eight agents find off-market houses in your markets, price them from real county sales, set your max offer and keep sellers and buyers moving, around the clock. Built for wholesalers and investors.</p>
-      <form class="wl-form wl-hero pre-only" novalidate>
+      <p class="lede">Agentic real estate software for investors and wholesalers. Eight AI agents find off-market houses, price them from real county sales, set your max offer and keep sellers moving.</p>
+      <div class="pre-only hero-cta">
+      <form class="wl-form wl-hero" novalidate>
         <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
-        <button class="pill dark big" type="submit">Join the waitlist</button>
+        <button class="pill glow big" type="submit">Join the waitlist</button>
         <p class="wl-msg" role="status" aria-live="polite"></p>
       </form>
-      <p class="fine live-only"><b>Founder pricing is $100 a month</b> for the first 100 monthly subscribers, locked for life while you stay subscribed. Use Open my desk at the top to create your account or sign in.</p>
-      <p class="fine pre-only"><b>Founder pricing is $100 a month</b> for the first 100 monthly subscribers, locked for life while you stay subscribed. Waitlist members can subscribe January 1. Public signup opens January 2. No spam.</p>
+      </div>
+      <div class="live-only hero-cta"><a class="pill glow big" href="/app">Get my seat</a></div>
+      <p class="proof"><b data-seats>—</b> of 100 Founder seats left · $100 a month for life · 7 days free</p>
     </div>
 
     <figure class="hero-screen">
@@ -472,40 +507,64 @@
   </div>
 </header>
 
-<section class="block demo" id="demo">
+<section class="block" id="how">
   <div class="wrap center">
-    <h2>See it in action</h2>
-    <p class="sub">The real app, recorded on sample data. Type a Detroit address, then watch Acq. Desk work your pipeline.</p>
+    <h2>How it works</h2>
+    <p class="sub">Type an address, or let the agents bring you the deals. You make the calls that matter.</p>
   </div>
-  <div class="wrap demo-grid">
-    <figure class="demo-card">
-      <div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-analyze-v2.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze-v2.webm" type="video/webm" /><source src="/video/demo-analyze-v2.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-analyze-v2.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-analyze-v2.webm" type="video/webm" /><source src="/video/phone-analyze-v2.mp4" type="video/mp4" /></video></div></div>
-      <figcaption><b>Type an address</b><span>Acq. Desk pulls the county sales, then shows what the house is worth and what to offer.</span></figcaption>
-    </figure>
-    <figure class="demo-card">
-      <div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-command-center-v2.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-command-center-v2.webm" type="video/webm" /><source src="/video/demo-command-center-v2.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-command-center-v2.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-command-center-v2.webm" type="video/webm" /><source src="/video/phone-command-center-v2.mp4" type="video/mp4" /></video></div></div>
-      <figcaption><b>Run it from the command center</b><span>Follow leads from found to priced to pipeline, with all eight agents working in one view.</span></figcaption>
-    </figure>
+  <div class="wrap feature">
+    <div class="feature-copy">
+      <span class="step">01</span>
+      <h3>Type an address. Get the deal.</h3>
+      <p>Acq. Desk pulls the county's sales for that block, then shows what the house is worth fixed up, what investors paid as-is, your max offer with every step, and who bought closest.</p>
+    </div>
+    <div class="feature-media"><div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-analyze-v2.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze-v2.webm" type="video/webm" /><source src="/video/demo-analyze-v2.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-analyze-v2.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-analyze-v2.webm" type="video/webm" /><source src="/video/phone-analyze-v2.mp4" type="video/mp4" /></video></div></div></div>
+  </div>
+  <div class="wrap feature flip">
+    <div class="feature-copy">
+      <span class="step">02</span>
+      <h3>Eight agents work your pipeline</h3>
+      <p>Scout finds off-market owners in your ZIPs every day. Analyst prices them, Offer sets your max offer, Matchmaker shows who bought nearby, and Envoy, Logger, Auditor and Closer keep every deal moving to closing.</p>
+      <ul class="chips"><li>Scout</li><li>Analyst</li><li>Offer</li><li>Matchmaker</li><li>Envoy</li><li>Logger</li><li>Auditor</li><li>Closer</li></ul>
+    </div>
+    <div class="feature-media"><div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-command-center-v2.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-command-center-v2.webm" type="video/webm" /><source src="/video/demo-command-center-v2.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-command-center-v2.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-command-center-v2.webm" type="video/webm" /><source src="/video/phone-command-center-v2.mp4" type="video/mp4" /></video></div></div></div>
+  </div>
+  <div class="wrap feature">
+    <div class="feature-copy">
+      <span class="step">03</span>
+      <h3>Drafted for you, sent by you</h3>
+      <p>Envoy drafts every text and follow-up, and you send it from your own phone. Nothing is sent, signed or spent until you say yes.</p>
+    </div>
+    <div class="feature-media phones" aria-hidden="true">
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="sbar"><span>9:41</span><span>● ● ●</span></div>
+        <div class="appbar">Seller · Sample St</div>
+        <div class="bubble in">Is this the person interested in my house on Sample St?</div>
+        <div class="bubble out">Yes. I buy houses as-is in Detroit and can close on your timeline. Is now a good time for a quick call?</div>
+        <div class="bubble in">Sure, after 5 works.</div>
+        <div class="draft"><div class="m-label">ENVOY'S DRAFT · EDIT, THEN SEND</div><div style="margin-top:4px;font-size:11.5px">Great, I'll call you at 5:15 today. Talk soon.</div></div>
+        <div class="m-btn">SEND</div>
+        <div class="caption" style="bottom:14px">Sample conversation</div>
+      </div></div>
+    </div>
   </div>
   <p class="demo-note wrap">Every address, buyer and sale in these clips is sample data.</p>
 </section>
 
+<div class="strip">
+  <div class="wrap">
+    <div class="fact"><b>12 months</b><span>of county sales behind every value</span></div>
+    <div class="fact"><b>8 agents</b><span>sourcing, pricing, offers, follow-up and closing</span></div>
+    <div class="fact"><b>0 sends</b><span>without your yes</span></div>
+  </div>
+</div>
+
 <section class="block" id="pricing">
   <div class="wrap center">
     <h2>Simple pricing</h2>
-    <p class="sub">Waitlist members can create an account now and subscribe January 1, 2027. Public signup and subscriptions open January 2. Cancel anytime. Prices are before tax.</p>
+    <p class="sub">Two plans, both with 7 days free. Cancel anytime. Prices are before tax.</p>
   </div>
-  <div class="wrap prices">
-    <article class="price">
-      <h3>Explore</h3>
-      <p class="amt">Free</p>
-      <p>3 Detroit address analyses a day and 3 saved deals. Dated county sales are always shown. No agents.</p>
-    </article>
-    <article class="price">
-      <h3>Home</h3>
-      <p class="amt">$10<span> / month</span></p>
-      <p>For first-time homebuyers. 25 analyses a day, a daily scan of 2 ZIPs, a morning brief and closing checklists. No investor offer tools.</p>
-    </article>
+  <div class="wrap prices two">
     <article class="price later-plan">
       <h3>Starter</h3>
       <p class="amt">$49<span> / month</span></p>
@@ -515,177 +574,57 @@
       <span class="badge">FIRST 100</span>
       <h3>Desk</h3>
       <p class="amt">$149<span> / month</span></p>
-      <p>The full eight-agent desk. The first 100 monthly subscribers. Your price stays $100 a month for life while the subscription stays active. Monthly only.</p>
-      <p class="seats"><b data-seats>—</b> of 100 seats left</p>
-    </article>
-    <article class="price later-plan">
-      <h3>Desk Pro</h3>
-      <p class="amt">$300<span> / month</span></p>
-      <p>Higher limits, priority runs, CSV export and 3 seats. Opens later in January.</p>
+      <p>The full eight-agent desk. The first 100 monthly subscribers pay $100 a month instead, for life while the subscription stays active. Monthly only.</p>
+      <p class="seats"><b data-seats>—</b> of 100 Founder seats left</p>
+      <p class="trial">7 days free, then billed monthly</p>
     </article>
     <article class="price">
-      <h3>Custom</h3>
-      <p class="amt">from $6,000<span> / year</span></p>
-      <p>Custom markets and custom business solutions. We scope the work with you, then bill the year through Stripe.</p>
-      <form class="cp-form" novalidate>
-        <input type="email" name="email" placeholder="Work email" autocomplete="email" required aria-label="Work email" />
-        <input type="text" name="name" placeholder="Your name" autocomplete="name" aria-label="Your name" />
-        <input type="text" name="market" placeholder="Markets or what you need" aria-label="Markets or what you need" />
-        <button class="pill dark" type="submit">Talk to us</button>
-        <p class="cp-msg" role="status" aria-live="polite"></p>
-      </form>
-      <p class="fine"><a href="mailto:hello@acqdesk.app">or email hello@acqdesk.app</a></p>
+      <h3>Desk Pro</h3>
+      <p class="amt">$300<span> / month</span></p>
+      <p>Everything in Desk, plus priority agent runs, CSV export and 3 seats for your team.</p>
+      <p class="trial">7 days free, then billed monthly</p>
     </article>
   </div>
-  <div class="wrap compare-scroll">
-    <table class="compare">
-      <thead>
-        <tr>
-          <th></th>
-          <th>Explore</th>
-          <th>Home</th>
-          <th class="later-plan">Starter</th>
-          <th>Desk</th>
-          <th class="later-plan">Desk Pro</th>
-          <th>Custom</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr><td class="feat">Price</td><td>Free</td><td>$10/mo</td><td class="later-plan">$49/mo</td><td>$149/mo, or $100/mo for the first 100</td><td class="later-plan">$300/mo</td><td>from $6,000/yr</td></tr>
-        <tr><td class="feat">Analyses</td><td>3 a day</td><td>25 a day</td><td class="later-plan">50 a day</td><td>The full desk</td><td class="later-plan">Higher limits</td><td>Scoped with you</td></tr>
-        <tr><td class="feat">Saved deals</td><td>3</td><td>Unlimited</td><td class="later-plan">25</td><td>Unlimited</td><td class="later-plan">Unlimited</td><td>Unlimited</td></tr>
-        <tr><td class="feat">Daily ZIP scan</td><td>—</td><td>2 ZIPs</td><td class="later-plan">5 ZIPs</td><td>Your markets</td><td class="later-plan">Your markets</td><td>Your markets</td></tr>
-        <tr><td class="feat">Agents</td><td>—</td><td>Scan, morning brief, closing checklists</td><td class="later-plan">Full desk</td><td>All eight</td><td class="later-plan">All eight, priority runs</td><td>All eight, priority runs</td></tr>
-        <tr><td class="feat">Offer tools</td><td>—</td><td>—</td><td class="later-plan">Yes</td><td>Yes</td><td class="later-plan">Yes</td><td>Yes</td></tr>
-        <tr><td class="feat">County evidence</td><td>Always shown</td><td>Always shown</td><td class="later-plan">Always shown</td><td>Always shown</td><td class="later-plan">Always shown</td><td>Always shown</td></tr>
-        <tr><td class="feat">Seats</td><td>1</td><td>1</td><td class="later-plan">1</td><td>1</td><td class="later-plan">3</td><td>Custom</td></tr>
-      </tbody>
-    </table>
-    <p class="compare-hint">Swipe sideways to compare plans.</p>
-  </div>
+  <p class="wrap trial-note">Both plans start with a 7-day free trial. Your card is taken at checkout and charged on day 8 unless you cancel. One free trial per account.</p>
   <script>if (window.ACQ && window.ACQ.showLaterPlans) document.documentElement.classList.add("show-later");</script>
-</section>
-
-<div class="strip">
-  <div class="wrap">
-    <div class="fact"><b>12 months</b><span>of county sales behind every value</span></div>
-    <div class="fact"><b>24/7</b><span>your agents scan, price and follow up while you sleep</span></div>
-    <div class="fact"><b>8 agents</b><span>sourcing, pricing, offers, follow-up and closing</span></div>
-    <div class="fact"><b>0 sends</b><span>without your yes. You approve every text.</span></div>
-  </div>
-</div>
-
-<section class="block" id="how">
-  <div class="wrap center">
-    <h2>Your acquisitions department, in one app</h2>
-    <p class="sub">Everything an acquisitions team does, from finding the house to the signed contract, done by agents that work for you.</p>
-  </div>
-  <div class="wrap include">
-    <div class="inc"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></div>
-      <h3>Off-market deals, found for you</h3><p>Scout scans your ZIPs every day for motivated owners: out-of-state and long-time owners, blight tickets, vacant houses and land bank listings.</p></div>
-    <div class="inc"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M7 15l4-4 3 3 5-6"/></svg></div>
-      <h3>A real value and your max offer</h3><p>Analyst values the best leads from renovated county sales, and Offer turns your buy box and repair prices into the number to offer, with every step shown.</p></div>
-    <div class="inc"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/></svg></div>
-      <h3>Sellers and buyers, drafted for you</h3><p>Texts go from your own phone today. Agents draft every text and follow-up and flag anyone who goes quiet. Nothing goes out until you send it. Business numbers are coming later.</p></div>
-    <div class="inc"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 10h8"/></svg></div>
-      <h3>Every deal tracked to closing</h3><p>Closer and Auditor watch every deal under contract. Missing paperwork, stalled offers, title and closing dates land in your Due today list.</p></div>
-  </div>
-</section>
-
-<section class="block why">
-  <div class="wrap center">
-    <h2>More deals, less legwork</h2>
-    <p class="sub">Wholesaling or buying to flip or hold, Acq. Desk keeps your pipeline full and your numbers honest, so you spend your time on the deals that close.</p>
-  </div>
-  <div class="wrap why-grid">
-    <div class="why-card"><div class="num">1</div><h3>A pipeline that never runs dry</h3><p>Scout works every ZIP in your markets every day, so new off-market owners keep coming without more cold calling or driving for dollars.</p></div>
-    <div class="why-card"><div class="num">2</div><h3>Numbers you can check</h3><p>Every value and every comp traces back to a real, dated county sale. No black-box estimates.</p></div>
-    <div class="why-card"><div class="num">3</div><h3>You stay in control</h3><p>The agents do the legwork, but nothing is sent, signed or spent until you say yes. Your leads and buyer list stay yours.</p></div>
-  </div>
-</section>
-
-<section class="block new">
-  <div class="wrap">
-    <div>
-      <span class="badge">NEW</span>
-      <h2>Sellers and buyers, drafted around the clock</h2>
-      <p class="sub" style="margin-left:0">Text owners and buyers from your own phone. Envoy drafts the next message. You send it.</p>
-      <ul>
-        <li>Texts go from your phone. A business number isn't offered yet. Business numbers are coming later.</li>
-        <li>Paste the reply you got into the conversation. If they said STOP, it's recorded, and you won't be nudged to text them again.</li>
-        <li>Envoy drafts a reply and flags anyone who goes quiet. Edit it, then send it from your phone.</li>
-      </ul>
-    </div>
-    <div class="phones" aria-hidden="true">
-      <div class="phone"><div class="notch"></div><div class="screen">
-        <div class="sbar"><span>9:41</span><span>● ● ●</span></div>
-        <div class="appbar">Cash buyer 1</div>
-        <div class="bubble in">Got anything on the east side under 60?</div>
-        <div class="bubble out">New deal near you: 1185 Sample St. Fixed-up value $338k–$411k from 23 renovated sales. Investors paid about $130k as-is.</div>
-        <div class="bubble in">What's your best number on it?</div>
-        <div class="draft"><div class="m-label">ENVOY'S DRAFT · EDIT, THEN SEND</div><div style="margin-top:4px;font-size:11.5px">Max offer on Sample St is $115,000. What's your best number? Nothing goes out until you send it from your phone.</div></div>
-        <div class="m-btn">SEND</div>
-        <div class="caption" style="bottom:14px">Sample conversation</div>
-      </div></div>
-    </div>
-  </div>
-</section>
-
-<section class="block" id="agents">
-  <div class="wrap center">
-    <h2>Eight agents running your acquisitions</h2>
-    <p class="sub">Each has one job, and they work your markets day and night. You make the calls that matter.</p>
-  </div>
-  <div class="wrap agents">
-    <div class="agent"><div class="tag">FIND</div><h3>Scout</h3><p>Scans your ZIPs every day for motivated, off-market owners.</p></div>
-    <div class="agent"><div class="tag">VALUE</div><h3>Analyst</h3><p>Values the best leads from renovated county sales, and re-checks your deals as new sales land.</p></div>
-    <div class="agent"><div class="tag">OFFER</div><h3>Offer</h3><p>Sets your max offer from the value, repairs and your margin, and flags the leads worth an offer.</p></div>
-    <div class="agent"><div class="tag">MATCH</div><h3>Matchmaker</h3><p>Finds the cash buyers near every house, so you know your exit before you commit.</p></div>
-    <div class="agent"><div class="tag">TALK</div><h3>Envoy</h3><p>Drafts every text and follow-up to owners and buyers, and waits for your yes.</p></div>
-    <div class="agent"><div class="tag">TRACK</div><h3>Logger</h3><p>Keeps the record of everything and writes your morning brief.</p></div>
-    <div class="agent"><div class="tag">CHECK</div><h3>Auditor</h3><p>Catches bad numbers and missed steps before they cost you.</p></div>
-    <div class="agent"><div class="tag">CLOSE</div><h3>Closer</h3><p>Tracks every deal under contract, from paperwork to closing day.</p></div>
-  </div>
-</section>
-
-<section class="cta" id="waitlist">
-  <img src="/logo-512.png" alt="" />
-  <h2>Lock in Founder pricing</h2>
-  <p>Waitlist members can create an account now and subscribe on January 1, 2027, starting in Detroit. Public signup opens January 2. The first 100 monthly subscribers keep $100 a month for life.</p>
-  <form class="wl-form wl-full pre-only" novalidate>
-    <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
-    <select name="role" aria-label="I'm a">
-      <option value="">I'm a…</option>
-      <option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option>
-    </select>
-    <input type="text" name="market" placeholder="Your market (city or ZIP)" autocomplete="address-level2" aria-label="Your market" />
-    <button class="pill light big" type="submit">Join the waitlist</button>
-    <p class="wl-msg" role="status" aria-live="polite"></p>
-  </form>
 </section>
 
 <section class="block" id="faq">
   <div class="wrap center">
-    <h2>Frequently asked questions</h2>
-    <p class="sub">The short answers. Ask us anything else once you're inside.</p>
+    <h2>Questions</h2>
   </div>
   <div class="wrap faq">
     <details><summary>Is it for wholesalers or investors?</summary><p>Both. Wholesalers use it to find off-market sellers, price the house and set a max offer that leaves room for their fee, then see which cash buyers bought closest. Investors use it to find and buy deals for themselves.</p></details>
     <details><summary>Which markets does Acq. Desk cover?</summary><p>Detroit, Michigan, today, because its county sales and deed records are public and current. More markets are being added; tell us yours when you sign up.</p></details>
     <details><summary>Where do the numbers come from?</summary><p>From the City of Detroit's public property sales and parcel records for the last 12 months. Every value links to the dated sales behind it, so you can check it yourself.</p></details>
     <details><summary>Does Acq. Desk text people on its own?</summary><p>No. Envoy drafts messages, and you send them from your own phone. Nothing is sent, signed or spent until you say yes. Text only people who agreed to hear from you. When you paste a reply that says STOP, Acq. Desk records it. A business texting number is not available yet. Business numbers are coming later.</p></details>
-    <details><summary>Who owns my leads and buyer list?</summary><p>You do. Your leads, deals and buyer contacts are private to your account, and nobody else on Acq. Desk can see them.</p></details>
-    <details><summary>Is there a phone app?</summary><p>Acq. Desk works in any browser on your phone or computer today. Native iPhone and Android apps are on the way.</p></details>
     <details><summary>When can I start using it?</summary><p>Waitlist members can create an account now with the email they joined with, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then, a new account has to be on the waitlist or invited. If you already have an account, log in.</p></details>
-    <details><summary>What does it cost?</summary><p>Explore is free: 3 Detroit analyses a day and 3 saved deals, with the county sales always shown. Home is $10 a month for first-time homebuyers. Desk is $149 a month for the full eight-agent desk. The first 100 monthly subscribers keep Founder pricing: $100 a month for life while the subscription stays active. Founder is monthly only. Custom markets start from $6,000 a year: use Talk to us on this page or email hello@acqdesk.app. Stripe adds tax at checkout. Cancel anytime from Manage billing; the plan runs through the end of the period you already paid.</p></details>
+    <details><summary>What does it cost?</summary><p>Desk is $149 a month for the full eight-agent desk. The first 100 monthly subscribers keep Founder pricing: $100 a month for life while the subscription stays active. Founder is monthly only. Desk Pro is $300 a month and adds priority agent runs, CSV export and 3 seats. Both start with a 7-day free trial: your card is taken at checkout and charged on day 8 unless you cancel, and each account gets one trial. Stripe adds tax at checkout. Cancel anytime from Manage billing; the plan runs through the end of the period you already paid.</p></details>
   </div>
+</section>
+
+<section class="cta" id="waitlist">
+  <img src="/logo-512.png" alt="" />
+  <h2>Get your deal with just an address</h2>
+  <p class="pre-only">Join the waitlist to subscribe January 1, a day before everyone else. The first 100 monthly subscribers keep $100 a month for life.</p>
+  <p class="live-only">Every plan starts with 7 days free. The first 100 monthly subscribers keep $100 a month for life.</p>
+  <form class="wl-form wl-full pre-only" novalidate>
+    <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
+    <select name="role" aria-label="I'm a">
+      <option value="">I'm a…</option>
+      <option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option>
+    </select>
+    <button class="pill light big" type="submit">Join the waitlist</button>
+    <p class="wl-msg" role="status" aria-live="polite"></p>
+  </form>
+  <a class="pill light big live-only" href="/app">Get my seat</a>
 </section>
 
 <footer>
   <div class="wrap">
     <a class="brand" href="/"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b></span></a>
     <div class="links">
-      <a href="#pricing">Pricing</a><a href="#how">How it works</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a><a class="signed-out" href="/app">Log in</a><a class="signed-in-only" href="/app">My desk</a>
+      <a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a><a class="signed-out" href="/app">Log in</a><a class="signed-in-only" href="/app">My desk</a>
     </div>
     <div class="foot-r">
       <div class="social" role="group" aria-label="Acq. Desk on social media">
@@ -701,20 +640,16 @@
 
 
 <script>
+  // Launch countdown in the hero badge (days and hours; the page doesn't tick every second).
   (function () {
-    var row = document.querySelector(".cd-row"); if (!row) return;
-    var end = new Date(row.getAttribute("data-launch")).getTime();
-    var el = function (u) { return row.querySelector('[data-u="' + u + '"]'); };
-    var pad = function (n) { return n < 10 ? "0" + n : String(n); };
+    var el = document.querySelector("[data-cd]"); if (!el) return;
+    var end = new Date("2027-01-01T00:00:00-06:00").getTime();
     function tick() {
       var ms = end - Date.now();
-      if (ms <= 0) { document.querySelector(".cd-label").textContent = "We're live"; row.style.display = "none"; return; }
-      var s = Math.floor(ms / 1000);
-      el("d").textContent = Math.floor(s / 86400);
-      el("h").textContent = pad(Math.floor(s % 86400 / 3600));
-      el("m").textContent = pad(Math.floor(s % 3600 / 60));
-      el("s").textContent = pad(s % 60);
-      setTimeout(tick, 1000 - (Date.now() % 1000));
+      if (ms <= 0) { el.textContent = "today"; return; }
+      var h = Math.floor(ms / 3600000), d = Math.floor(h / 24);
+      el.textContent = d > 0 ? d + (d === 1 ? " day " : " days ") + (h % 24) + (h % 24 === 1 ? " hr" : " hrs") : h + (h === 1 ? " hour" : " hours");
+      setTimeout(tick, 60000);
     }
     tick();
   })();

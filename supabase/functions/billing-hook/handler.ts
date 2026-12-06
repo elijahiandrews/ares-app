@@ -53,10 +53,16 @@ async function syncSubscription(sub: Sub, eventType: string) {
       current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
       cancel_at_period_end: !!sub.cancel_at_period_end,
       updated_at: new Date().toISOString(),
+      // active (not trialing) means a real invoice was paid; never set it back to false here
+      ...(sub.status === "active" ? { paid: true } : {}),
     },
     { upsert: "stripe_subscription_id", returning: false },
   );
-  if (seatChange(eventType, sub.status) === "lapse") await rpc("lapse_founder_seat", { p_subscription: sub.id });
+  // A trial that ends before anything was paid gives its Founder seat back; after a payment the seat lapses for good.
+  const [row] = await select<{ paid: boolean }>(`subscriptions?stripe_subscription_id=${eq(sub.id)}&select=paid`).catch(() => []);
+  const change = seatChange(eventType, sub.status, row?.paid ?? false);
+  if (change === "lapse") await rpc("lapse_founder_seat", { p_subscription: sub.id });
+  if (change === "release") await rpc("reopen_founder_seat", { p_subscription: sub.id });
   await rpc("refresh_billing_status", { p_user: userId });
   const plan = planFromLookupKey(key);
   if (plan && isLiveStatus(sub.status)) {
@@ -87,9 +93,15 @@ async function apply(ev: Event) {
     case "customer.subscription.deleted":
       await syncSubscription(obj as unknown as Sub, ev.type);
       return;
+    case "invoice.paid": {
+      // Marks the subscription paid once real money is collected (the $0 trial invoice doesn't count).
+      const inv = obj as { id?: string; amount_paid?: number; subscription?: string | null; parent?: { subscription_details?: { subscription?: string | null } } };
+      const subId = inv.subscription ?? inv.parent?.subscription_details?.subscription ?? null;
+      if (subId && (inv.amount_paid ?? 0) > 0) await rpc("mark_subscription_paid", { p_subscription: subId });
+      return;
+    }
     case "invoice.payment_failed":
-    case "invoice.paid":
-      // Status changes arrive as customer.subscription.updated; these are logged only.
+      // Status changes arrive as customer.subscription.updated; this is logged only.
       console.log("billing-hook:", ev.type, (obj as { id?: string }).id);
       return;
     default:

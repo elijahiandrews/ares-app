@@ -28,8 +28,11 @@ export const PRICES: Record<LookupKey, number> = {
   custom_annual: 600000,
 };
 
-/** Prices Checkout can sell today. Starter and Desk Pro wait. Custom is requested, not checked out. */
-export const CHECKOUT_KEYS = ["founder_monthly", "standard_monthly", "home_monthly"] as const;
+/** Prices Checkout can sell (Dec 6): Desk (Founder or standard) and Desk Pro. Home and Custom are off the page; Starter waits. */
+export const CHECKOUT_KEYS = ["founder_monthly", "standard_monthly", "desk_pro_monthly"] as const;
+
+/** One free trial per account: only when the account has never had a subscription. */
+export const trialDaysFor = (hadSubscription: boolean, days = 7): number | null => (hadSubscription ? null : days);
 
 export const FOUNDER_SEATS = 100;
 /** How long a Founder seat is held while the user is on the Stripe Checkout page. Stripe's minimum session life is 30 minutes. */
@@ -119,14 +122,16 @@ export type SeatChange = "take" | "release" | "lapse" | "keep";
  * What a Stripe event means for a Founder seat.
  * - checkout completed -> take the held seat
  * - checkout expired -> release the hold (someone else can buy it)
- * - subscription ended (canceled / unpaid) -> lapse for good; lapsed seats are never resold
+ * - subscription ended (canceled / unpaid) after a real payment -> lapse for good; lapsed seats are never resold
+ * - subscription ended before anything was paid (a free trial cancelled or not converted) -> release, so the
+ *   seat goes back to the 100 (Dec 6: trials take a card; a cancelled trial must not burn a Founder seat)
  * - anything else (renewals, past_due, cancel-at-period-end) -> keep
  */
-export function seatChange(event: string, subscriptionStatus?: string | null): SeatChange {
+export function seatChange(event: string, subscriptionStatus?: string | null, paid = true): SeatChange {
   if (event === "checkout.session.completed") return "take";
   if (event === "checkout.session.expired") return "release";
-  if (event === "customer.subscription.deleted") return "lapse";
-  if (event === "customer.subscription.updated" && isEndedStatus(subscriptionStatus)) return "lapse";
+  const ended = event === "customer.subscription.deleted" || (event === "customer.subscription.updated" && isEndedStatus(subscriptionStatus));
+  if (ended) return paid ? "lapse" : "release";
   return "keep";
 }
 

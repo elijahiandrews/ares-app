@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHECKOUT_KEYS, PRICES, agentsAllowed, checkoutGate, earnedHeadStart, isFounderKey, lookupKey, seatChange, signupAllowed } from "../src/billing";
+import { CHECKOUT_KEYS, PRICES, trialDaysFor, agentsAllowed, checkoutGate, earnedHeadStart, isFounderKey, lookupKey, seatChange, signupAllowed } from "../src/billing";
 
 const gate = { waitlistOpenAt: "2027-01-01T06:00:00Z", publicOpenAt: "2027-01-02T06:00:00Z" };
 const at = (iso: string) => new Date(iso);
@@ -36,7 +36,9 @@ describe("prices", () => {
     expect(PRICES.starter_monthly).toBe(4900);
     expect(PRICES.desk_pro_monthly).toBe(30000);
     expect(PRICES.custom_annual).toBe(600000);
-    expect(CHECKOUT_KEYS).toEqual(["founder_monthly", "standard_monthly", "home_monthly"]);
+    expect(CHECKOUT_KEYS).toEqual(["founder_monthly", "standard_monthly", "desk_pro_monthly"]);
+    expect(trialDaysFor(false)).toBe(7);
+    expect(trialDaysFor(true)).toBeNull();
     expect("founder_annual" in PRICES).toBe(false);
     expect("standard_annual" in PRICES).toBe(false);
   });
@@ -100,6 +102,12 @@ describe("founder seats", () => {
     expect(seatChange("checkout.session.expired")).toBe("release");
     expect(seatChange("customer.subscription.deleted", "canceled")).toBe("lapse");
     expect(seatChange("customer.subscription.updated", "unpaid")).toBe("lapse");
+  });
+  it("gives the seat back when a free trial ends without a payment", () => {
+    expect(seatChange("customer.subscription.deleted", "canceled", false)).toBe("release");
+    expect(seatChange("customer.subscription.updated", "incomplete_expired", false)).toBe("release");
+    expect(seatChange("customer.subscription.updated", "trialing", false)).toBe("keep");
+    expect(seatChange("customer.subscription.deleted", "canceled", true)).toBe("lapse");
   });
   it("keeps the seat through failed cards and plan switches", () => {
     expect(seatChange("customer.subscription.updated", "past_due")).toBe("keep");

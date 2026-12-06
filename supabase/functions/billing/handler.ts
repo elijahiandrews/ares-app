@@ -5,7 +5,7 @@
 //   {"action":"checkout","interval":"monthly"}   -> { url } of a Stripe Checkout page (Founder while seats last). Annual is refused.
 //   {"action":"portal"}                          -> { url } of the Stripe billing portal
 //   {"action":"health"} + x-cron-key header      -> which secrets are set, key mode, prices and portals found (no values)
-import { PRICES, SEAT_HOLD_MINUTES, checkoutGate, earnedHeadStart, isLiveStatus, lookupKey, type Gate, type Tier } from "../../../packages/engine/src/billing";
+import { PRICES, SEAT_HOLD_MINUTES, checkoutGate, earnedHeadStart, isLiveStatus, lookupKey, trialDaysFor, type Gate, type Tier } from "../../../packages/engine/src/billing";
 import { PLAN_LOOKUP_KEYS } from "../../../packages/engine/src/plans";
 import { userIdFrom } from "../_shared/auth";
 import { env, eq, insert, rpc, select, update } from "../_shared/db";
@@ -94,9 +94,10 @@ async function status(userId: string) {
 }
 
 async function checkout(userId: string, interval: string | undefined, plan: string | undefined) {
-  // Desk (standard_monthly), Founder and Home are monthly. Custom is sales-led. Starter and Desk Pro wait.
-  if (interval === "annual" || plan === "custom") return json({ error: "Custom markets start at $6,000 a year. Email hello@acqdesk.app." }, 400);
-  if (plan === "starter" || plan === "desk_pro") return json({ error: "That plan isn't open yet." }, 400);
+  // Dec 6: Desk (Founder or standard_monthly) and Desk Pro, monthly, each with a 7-day free trial (card at
+  // checkout, one trial per account). Home and Custom are off the page; Starter waits.
+  if (interval === "annual") return json({ error: "Plans are monthly." }, 400);
+  if (plan === "home" || plan === "custom" || plan === "starter") return json({ error: "That plan isn't offered. Pick Desk or Desk Pro." }, 400);
   const [g, a, email] = await Promise.all([gate(), account(userId), userEmail(userId)]);
   if (isLiveStatus(a?.status)) return json({ error: "You're already subscribed. Manage your plan in Billing.", subscribed: true }, 409);
   const wl = await onWaitlist(email, g);
@@ -109,11 +110,13 @@ async function checkout(userId: string, interval: string | undefined, plan: stri
     return json({ error, gate: open }, 403);
   }
 
-  // Home is its own price. Desk keeps the Founder seat when one is free, otherwise standard_monthly.
-  const home = plan === "home";
-  const seat = home || (await lapsedFounder(userId)) ? null : await rpc<number | null>("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
+  // Desk Pro is its own price (no Founder seat). Desk keeps the Founder seat when one is free, otherwise standard_monthly.
+  const pro = plan === "desk_pro";
+  const seat = pro || (await lapsedFounder(userId)) ? null : await rpc<number | null>("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
   const tier: Tier = seat ? "founder" : "standard";
-  const key = home ? PLAN_LOOKUP_KEYS.home : lookupKey(tier);
+  const key = pro ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(tier);
+  const hadSubscription = (await select<{ stripe_subscription_id: string }>(`subscriptions?user_id=${eq(userId)}&select=stripe_subscription_id&limit=1`)).length > 0;
+  const trialDays = trialDaysFor(hadSubscription);
   const prices = await pricesByLookupKey([key]);
   const price = prices[key];
   const releaseHold = () => (seat ? update("founder_seats", `seat_no=eq.${seat}&user_id=${eq(userId)}&status=eq.held`, { status: "open", user_id: null, held_until: null, checkout_session_id: null }) : Promise.resolve());
@@ -135,14 +138,16 @@ async function checkout(userId: string, interval: string | undefined, plan: stri
       cancel_url: `${site()}/app?billing=cancel`,
       expires_at: Math.floor(Date.now() / 1000) + (SEAT_HOLD_MINUTES + 1) * 60,
       metadata: meta,
-      subscription_data: { metadata: meta },
+      // the 7-day free trial: Stripe takes the card now and charges on day 8 unless they cancel
+      subscription_data: trialDays ? { metadata: meta, trial_period_days: trialDays } : { metadata: meta },
+      payment_method_collection: "always",
       // Managed Payments: Stripe is the merchant of record and handles sales tax. The product needs a
       // digital tax code (txcd_10103001, SaaS for business use). Set STRIPE_MANAGED_PAYMENTS=off to opt out.
       managed_payments: { enabled: env("STRIPE_MANAGED_PAYMENTS") === "off" ? "false" : "true" },
       allow_promotion_codes: "false",
     });
     if (seat) await rpc("attach_founder_session", { p_seat: seat, p_user: userId, p_session: session.id });
-    return json({ url: session.url, tier, interval: "monthly", seat });
+    return json({ url: session.url, tier, interval: "monthly", seat, plan: pro ? "desk_pro" : "desk", trialDays });
   } catch (e) {
     await releaseHold().catch(() => null);
     throw e;

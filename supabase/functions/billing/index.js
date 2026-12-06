@@ -17,6 +17,7 @@ var PRICES = {
   desk_pro_monthly: 3e4,
   custom_annual: 6e5
 };
+var trialDaysFor = (hadSubscription, days = 7) => hadSubscription ? null : days;
 var SEAT_HOLD_MINUTES = 30;
 var lookupKey = (tier) => tier === "founder" ? "founder_monthly" : "standard_monthly";
 var t = (iso) => iso ? Date.parse(iso) : NaN;
@@ -216,8 +217,8 @@ async function status(userId) {
   };
 }
 async function checkout(userId, interval, plan) {
-  if (interval === "annual" || plan === "custom") return json({ error: "Custom markets start at $6,000 a year. Email hello@acqdesk.app." }, 400);
-  if (plan === "starter" || plan === "desk_pro") return json({ error: "That plan isn't open yet." }, 400);
+  if (interval === "annual") return json({ error: "Plans are monthly." }, 400);
+  if (plan === "home" || plan === "custom" || plan === "starter") return json({ error: "That plan isn't offered. Pick Desk or Desk Pro." }, 400);
   const [g, a, email] = await Promise.all([gate(), account(userId), userEmail(userId)]);
   if (isLiveStatus(a?.status)) return json({ error: "You're already subscribed. Manage your plan in Billing.", subscribed: true }, 409);
   const wl = await onWaitlist(email, g);
@@ -226,10 +227,12 @@ async function checkout(userId, interval, plan) {
     const error = open.reason === "waitlist_only" ? "Founder early access is open to the waitlist right now. Everyone else can subscribe Jan 2. Joined the waitlist with another email? Sign up with that email." : "Subscriptions open January 1, 2027. Join the waitlist to get a 24-hour head start.";
     return json({ error, gate: open }, 403);
   }
-  const home = plan === "home";
-  const seat = home || await lapsedFounder(userId) ? null : await rpc("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
+  const pro = plan === "desk_pro";
+  const seat = pro || await lapsedFounder(userId) ? null : await rpc("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
   const tier = seat ? "founder" : "standard";
-  const key = home ? PLAN_LOOKUP_KEYS.home : lookupKey(tier);
+  const key = pro ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(tier);
+  const hadSubscription = (await select(`subscriptions?user_id=${eq(userId)}&select=stripe_subscription_id&limit=1`)).length > 0;
+  const trialDays = trialDaysFor(hadSubscription);
   const prices = await pricesByLookupKey([key]);
   const price = prices[key];
   const releaseHold = () => seat ? update("founder_seats", `seat_no=eq.${seat}&user_id=${eq(userId)}&status=eq.held`, { status: "open", user_id: null, held_until: null, checkout_session_id: null }) : Promise.resolve();
@@ -251,14 +254,16 @@ async function checkout(userId, interval, plan) {
       cancel_url: `${site()}/app?billing=cancel`,
       expires_at: Math.floor(Date.now() / 1e3) + (SEAT_HOLD_MINUTES + 1) * 60,
       metadata: meta,
-      subscription_data: { metadata: meta },
+      // the 7-day free trial: Stripe takes the card now and charges on day 8 unless they cancel
+      subscription_data: trialDays ? { metadata: meta, trial_period_days: trialDays } : { metadata: meta },
+      payment_method_collection: "always",
       // Managed Payments: Stripe is the merchant of record and handles sales tax. The product needs a
       // digital tax code (txcd_10103001, SaaS for business use). Set STRIPE_MANAGED_PAYMENTS=off to opt out.
       managed_payments: { enabled: env("STRIPE_MANAGED_PAYMENTS") === "off" ? "false" : "true" },
       allow_promotion_codes: "false"
     });
     if (seat) await rpc("attach_founder_session", { p_seat: seat, p_user: userId, p_session: session.id });
-    return json({ url: session.url, tier, interval: "monthly", seat });
+    return json({ url: session.url, tier, interval: "monthly", seat, plan: pro ? "desk_pro" : "desk", trialDays });
   } catch (e) {
     await releaseHold().catch(() => null);
     throw e;

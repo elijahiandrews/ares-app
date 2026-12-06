@@ -156,7 +156,7 @@ def build():
       <tr><th>Available</th><td>On the web, with iPhone and Android apps coming</td></tr>
       <tr><th>Markets</th><td>Detroit, Michigan, with more markets coming</td></tr>
       <tr><th>Data</th><td>Public county property sales, deeds and parcel records</td></tr>
-      <tr><th>Price</th><td>Explore is free. Home is $10/month for first-time homebuyers. Desk is $149/month. Founder is $100/month for the first 100 monthly subscribers, locked for life while active. Custom markets from $6,000/year.</td></tr>
+      <tr><th>Price</th><td>Desk is $149/month. Founder is $100/month for the first 100 monthly subscribers, locked for life while active. Desk Pro is $300/month. Both start with a 7-day free trial.</td></tr>
     </table>
 
     <h2>Boilerplate</h2>
