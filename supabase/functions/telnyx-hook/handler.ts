@@ -1,4 +1,4 @@
-// Telnyx calls this for every text to or from an Acq. Desk AI number (one webhook on the messaging profile).
+// Telnyx calls this for every text to or from an Acq. Desk number (one webhook on the messaging profile).
 // Accepted if Telnyx's Ed25519 signature checks out, or the secret ?k= token in the URL matches (backup).
 // Answers fast: Envoy's draft is written after the response. If a text can't be saved it answers 500,
 // so Telnyx retries (retries are de-duplicated by the Telnyx message id).

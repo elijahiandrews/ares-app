@@ -5,4 +5,6 @@ window.ACQ = {
   xPixelId: "",
   // Starter ($49) and Desk Pro ($300) stay off the Jan 1 page until this is true.
   showLaterPlans: false,
+  // When the main button becomes "Open my desk" (sign up or sign in at /app) instead of the waitlist.
+  liveAt: "2027-01-01T00:00:00-06:00",
 };

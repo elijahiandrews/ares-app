@@ -62,7 +62,7 @@ export default function Leads() {
     setBusy(true);
     setMsg(null);
     const slow = setTimeout(() => setMsg("Detroit's county records are slow right now. Scout is still working…"), 10000);
-    const r = await runScout().catch(() => ({ found: 0, error: "Couldn't reach Acq. Desk AI. Check your connection and try again.", countyAsOf: null }));
+    const r = await runScout().catch(() => ({ found: 0, error: "Couldn't reach Acq. Desk. Check your connection and try again.", countyAsOf: null }));
     clearTimeout(slow);
     setBusy(false);
     const asOf = r.countyAsOf ? ` County records were slow, so some of this is from ${shortDate(r.countyAsOf)}.` : "";

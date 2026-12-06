@@ -165,11 +165,11 @@ var sendSms = (key, from, to, text) => call(key, "POST", "/sms", { from_number: 
 
 // supabase/functions/_shared/envoy.ts
 var money2 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
-var SYSTEM = `You are Envoy, the messaging agent inside Acq. Desk AI, an AI acquisitions team for real estate investors and first-time homebuyers.
+var SYSTEM = `You are Envoy, the messaging agent inside Acq. Desk, an AI acquisitions team for real estate investors and first-time homebuyers.
 You draft ONE text message reply for the user to review, edit and send from their own texting number.
 Rules:
 - Plain, friendly, short: under 300 characters, no emoji, no hashtags, no links unless a deal link is given.
-- Write as the user, in first person. Never say you are an AI or mention Acq. Desk AI.
+- Write as the user, in first person. Never say you are an AI or mention Acq. Desk.
 - Only use the facts given. Never invent prices, dates, addresses, square footage, condition or promises.
 - No pressure tactics, no guarantees, no legal, tax or financial advice.
 - If they ask something the facts don't answer, say you'll check and get back to them.
@@ -566,7 +566,7 @@ async function readiness(l) {
   const a = await campaignAssignment(l.from_number).catch(() => null);
   const st = String(a?.status ?? "").toUpperCase();
   if (!a || a.error) return { canSend: false, note: "Your number isn't attached to the approved texting campaign yet. Carriers may block texts until it is." };
-  if (/FAIL|REJECT/.test(st)) return { canSend: false, note: "Carrier approval for your number failed. Acq. Desk AI support has to fix it before texts can go out." };
+  if (/FAIL|REJECT/.test(st)) return { canSend: false, note: "Carrier approval for your number failed. Acq. Desk support has to fix it before texts can go out." };
   if (st && !/ASSIGNED|ACTIVE|SUCCESS|COMPLETE/.test(st)) return { canSend: false, note: "Your number is being approved by the carriers (usually a few hours). Texts may be blocked until then." };
   return { canSend: true, note: null };
 }
@@ -647,7 +647,7 @@ async function handle(req) {
       const taken = await select(`sms_lines?from_number=${eq(phone)}&select=user_id`);
       if (taken.length && taken[0].user_id !== userId) return json({ error: "That number is already in use." }, 409);
       const n = await ownedNumber(phone);
-      if (!n) return json({ error: "That number isn't in Acq. Desk AI's Telnyx account." }, 404);
+      if (!n) return json({ error: "That number isn't in Acq. Desk's Telnyx account." }, 404);
       await remove("sms_lines", `user_id=${eq(userId)}`);
       await insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: phone, provider_number_id: n.id }, { returning: false });
       if (env("TELNYX_CAMPAIGN_ID")) await assignCampaign(phone).catch(() => null);

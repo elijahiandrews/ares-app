@@ -36,7 +36,7 @@ import {
 } from "../messages";
 
 /**
- * MESSAGES, run by ENVOY. Two-way texting from the user's own Acq. Desk AI number (Telnyx) or their Dialpad.
+ * MESSAGES, run by ENVOY. Two-way texting from the user's own Acq. Desk number (Telnyx) or their Dialpad.
  * Envoy drafts every reply; nothing goes out until the user taps send. Text blasts to buyers are for wholesaler mode
  * only (investors and homebuyers have none, per the Agent Re-point Spec), and only to buyers who agreed to texts.
  */
@@ -132,7 +132,7 @@ function PhoneTexting() {
   );
 }
 
-/** First run: Acq. Desk AI gives the user a local texting number in one tap. Dialpad users can connect theirs instead. */
+/** First run: Acq. Desk gives the user a local texting number in one tap. Dialpad users can connect theirs instead. */
 function GetNumber({ onDone }: { onDone: () => void }) {
   const nav = useNav();
   const fromProfile = (nav.profile.phone ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "").slice(0, 3);
@@ -167,20 +167,20 @@ function GetNumber({ onDone }: { onDone: () => void }) {
         <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go("new")} disabled={busy} accessibilityRole="button">
           {busy && more === "none" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>GET MY NUMBER</Text>}
         </Pressable>
-        <Text style={ui.note}>Included with Acq. Desk AI. If that area code is sold out, you get another US number.</Text>
+        <Text style={ui.note}>Included with Acq. Desk. If that area code is sold out, you get another US number.</Text>
       </View>
       <View style={ui.row}>
         <Pressable onPress={() => setMore(more === "dialpad" ? "none" : "dialpad")} accessibilityRole="button">
           <Text style={[ui.note, { textDecorationLine: "underline" }]}>I already use Dialpad</Text>
         </Pressable>
         <Pressable onPress={() => setMore(more === "claim" ? "none" : "claim")} accessibilityRole="button">
-          <Text style={[ui.note, { textDecorationLine: "underline" }]}>I have an Acq. Desk AI number already</Text>
+          <Text style={[ui.note, { textDecorationLine: "underline" }]}>I have an Acq. Desk number already</Text>
         </Pressable>
       </View>
       {more === "dialpad" && <Connect onDone={onDone} />}
       {more === "claim" && (
         <View style={[ui.card, { gap: 10 }]}>
-          <TextInput style={ui.input} value={claim} onChangeText={setClaim} keyboardType="phone-pad" placeholder="The number, like (313) 555-0100" placeholderTextColor={C.muted} accessibilityLabel="Your Acq. Desk AI number" />
+          <TextInput style={ui.input} value={claim} onChangeText={setClaim} keyboardType="phone-pad" placeholder="The number, like (313) 555-0100" placeholderTextColor={C.muted} accessibilityLabel="Your Acq. Desk number" />
           <Pressable style={[ui.button, (!claim || busy) && { opacity: 0.6 }]} onPress={() => go("claim")} disabled={!claim || busy} accessibilityRole="button">
             <Text style={ui.buttonText}>USE THIS NUMBER</Text>
           </Pressable>
