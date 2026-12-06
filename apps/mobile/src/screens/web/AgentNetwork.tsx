@@ -515,10 +515,6 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           }, 18, HOT);
           X.restore();
           X.restore();
-          if (!cur) {
-            txt("ACQ. DESK CORE", n.x, n.y + 150, { sz: 22, w: 700, c: GOLD, al: "center", ls: 5, a: sc });
-            txt("WAITING FOR YOUR FIRST DEAL", n.x, n.y + 176, { f: "STM", sz: 16, c: SOFT(0.62), al: "center", ls: 2, a: sc });
-          }
           return;
         }
         if (n.k === "ag") {
@@ -582,38 +578,28 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         txt(left ? "SOURCE" : "OUTPUT", bx + (left ? w : 0), n.y - h / 2 - 11, { f: "STM", sz: 12, c: RED, al: left ? "right" : "left", ls: 2, a: sc });
       });
 
-      // callout: the real event, typed out
-      if (cur && act) {
-        const n = N[act];
-        const a = ease(ramp(pt, 0, 0.45)) * (1 - ramp(pt, SHOW - 0.4, SHOW));
-        if (a > 0) {
-          const w = 400, h = 176, cx = 960 - w / 2, cy = 588;
-          X.save();
-          X.globalAlpha = a;
-          X.strokeStyle = HOT;
-          X.lineWidth = 1.2;
-          X.setLineDash([3, 4]);
-          X.beginPath();
-          X.moveTo(n.x, n.y);
-          X.lineTo(n.x < 960 ? cx : cx + w, n.y < 588 ? cy : cy + h);
-          X.stroke();
-          X.setLineDash([]);
-          frame(cx, cy, w, h, { fill: "rgba(255,255,255,0.97)", stroke: GOLD });
-          txt(`${N[act].l} // ${cur.kind.toUpperCase()}`, cx + 22, cy + 28, { sz: 21, w: 700, c: HOT, ls: 3 });
-          X.fillStyle = GOLD;
-          X.fillRect(cx + 22, cy + 46, w - 44, 1);
-          const lines = [...wrap(cur.body ?? "", 34, 3), `${cur.address ?? ""} · ${hhmm(new Date(cur.created_at))}`];
-          lines.forEach((ln, j) => {
-            const ta = ramp(pt, 0.4 + j * 0.45, 0.4 + j * 0.45 + 0.35);
-            if (ta <= 0) return;
-            txt(ln.slice(0, Math.ceil(ln.length * ta)) + (ta < 1 ? "█" : ""), cx + 22, cy + 68 + j * 25, { f: "STM", sz: 16, c: j === lines.length - 1 ? HOT : INK });
-          });
-          X.fillStyle = DIM;
-          X.fillRect(cx + 22, cy + h - 14, w - 44, 3);
-          X.fillStyle = HOT;
-          X.fillRect(cx + 22, cy + h - 14, (w - 44) * ramp(pt, 0, SHOW), 3);
-          X.restore();
-        }
+      // ZIP spread, compact, between the core and Auditor/Logger (it swapped places with the event card, Elijah Dec 5)
+      {
+        const w = 400, h = 128, x = 960 - w / 2, y = 636;
+        X.save();
+        X.globalAlpha = on;
+        frame(x, y, w, h, { cut: 10 });
+        txt(`${st.zips[0] ?? ""} SPREAD`.trim(), x + 20, y + 24, { sz: 18, w: 700, c: GOLD, ls: 4 });
+        txt("COUNTY SALES", x + w - 20, y + 25, { f: "STM", sz: 11, c: SOFT(0.5), al: "right", ls: 1 });
+        X.fillStyle = DIM;
+        X.fillRect(x + 20, y + 40, w - 40, 1);
+        const grow = ease(ramp(t, 1, 3));
+        const topV = Math.max(st.fixedUp ?? 0, st.asIs ?? 0, 1);
+        ([["AS-IS", st.asIs, SOFT(0.72)], ["FIXED UP", st.fixedUp, HOT]] as [string, number | null, string][]).forEach(([l, v, c], j) => {
+          const by = y + 64 + j * 36;
+          txt(l, x + 20, by, { f: "STM", sz: 13, c: SOFT(0.66), ls: 1 });
+          X.fillStyle = FAINT;
+          X.fillRect(x + 110, by - 5, w - 240, 10);
+          X.fillStyle = c;
+          X.fillRect(x + 110, by - 5, (((w - 240) * (v ?? 0)) / topV) * grow, 10);
+          txt(money(v == null ? null : Math.round(v * grow)), x + w - 20, by + 1, { sz: 22, w: 700, c, al: "right" });
+        });
+        X.restore();
       }
 
       X.restore(); // end of the centered network
@@ -727,21 +713,46 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           X.fillStyle = GOLD;
           X.fillRect(x + 22, ty + 18, ((w - 150) * val) / max || 0, 3);
         });
+        // the agents' latest action, typed out (it swapped places with the ZIP spread, Elijah Dec 5)
         const y2 = y + 350;
-        frame(x, y2, w, 210);
-        txt(`${st.zips[0] ?? ""} SPREAD`.trim(), x + 22, y2 + 30, { sz: 20, w: 700, c: GOLD, ls: 4 });
-        X.fillStyle = DIM;
-        X.fillRect(x + 22, y2 + 48, w - 44, 1);
-        const grow = ease(ramp(t, 1, 3));
-        const top = Math.max(st.fixedUp ?? 0, st.asIs ?? 0, 1);
-        ([["AS-IS (INVESTOR BUYS)", st.asIs, SOFT(0.72)], ["FIXED UP", st.fixedUp, HOT]] as [string, number | null, string][]).forEach(([l, v, c], j) => {
-          const by = y2 + 84 + j * 56;
-          txt(l, x + 22, by, { f: "STM", sz: 14, c: SOFT(0.66), ls: 1 });
-          X.fillStyle = c;
-          X.fillRect(x + 22, by + 16, (((w - 140) * (v ?? 0)) / top) * grow, 14);
-          txt(money(v == null ? null : Math.round(v * grow)), x + w - 22, by + 22, { sz: 26, w: 700, c, al: "right" });
-        });
-        txt("FROM YOUR LATEST DEAL'S COUNTY SALES", x + 22, y2 + 192, { f: "STM", sz: 12, c: SOFT(0.5), ls: 1 });
+        {
+          const cx = x, cy = y2, cw = w, ch = 210;
+          const a = cur && act ? ease(ramp(pt, 0, 0.45)) * (1 - ramp(pt, SHOW - 0.4, SHOW)) : 0;
+          frame(cx, cy, cw, ch, { fill: "rgba(255,255,255,0.97)", stroke: a > 0 ? GOLD : DIM });
+          if (cur && act && a > 0) {
+            const n = N[act];
+            X.save();
+            X.globalAlpha = a * on;
+            // a dashed lead from the working agent to this card
+            X.strokeStyle = HOT;
+            X.lineWidth = 1.2;
+            X.setLineDash([3, 4]);
+            X.beginPath();
+            X.moveTo(n.x + dx, n.y);
+            X.lineTo(cx, cy + ch / 2);
+            X.stroke();
+            X.setLineDash([]);
+            txt(`${N[act].l} // ${cur.kind.toUpperCase()}`, cx + 22, cy + 30, { sz: 20, w: 700, c: HOT, ls: 3 });
+            X.fillStyle = GOLD;
+            X.fillRect(cx + 22, cy + 48, cw - 44, 1);
+            const lines = [...wrap(cur.body ?? "", 30, 4), `${cur.address ?? ""} · ${hhmm(new Date(cur.created_at))}`];
+            lines.forEach((ln, j) => {
+              const ta = ramp(pt, 0.4 + j * 0.45, 0.4 + j * 0.45 + 0.35);
+              if (ta <= 0) return;
+              txt(ln.slice(0, Math.ceil(ln.length * ta)) + (ta < 1 ? "█" : ""), cx + 22, cy + 72 + j * 24, { f: "STM", sz: 15, c: j === lines.length - 1 ? HOT : INK });
+            });
+            X.fillStyle = DIM;
+            X.fillRect(cx + 22, cy + ch - 14, cw - 44, 3);
+            X.fillStyle = HOT;
+            X.fillRect(cx + 22, cy + ch - 14, (cw - 44) * ramp(pt, 0, SHOW), 3);
+            X.restore();
+          } else {
+            txt("AGENT FEED", cx + 22, cy + 30, { sz: 20, w: 700, c: GOLD, ls: 4 });
+            X.fillStyle = DIM;
+            X.fillRect(cx + 22, cy + 48, cw - 44, 1);
+            txt("WAITING FOR THE NEXT ACTION", cx + 22, cy + 84, { f: "STM", sz: 14, c: SOFT(0.55), ls: 1 });
+          }
+        }
         const y3 = y2 + 230;
         frame(x, y3, w, 200);
         txt("AGENT LOAD · 7 DAYS", x + 22, y3 + 30, { sz: 20, w: 700, c: GOLD, ls: 3 });
