@@ -55,3 +55,28 @@ describe("isUserAction", () => {
     expect(isUserAction({ kind: "price", body: "Valued" })).toBe(false);
   });
 });
+
+import { dayKey, workStreak } from "../src/focus";
+
+describe("workStreak", () => {
+  const today = new Date(2026, 11, 5, 21, 0); // Dec 5, 9 PM local
+  const keys = (...ds: number[]) => new Set(ds.map((d) => dayKey(new Date(2026, 11, d))));
+
+  it("counts days in a row ending today", () => {
+    expect(workStreak(keys(3, 4, 5), today)).toEqual({ days: 3, today: true });
+  });
+  it("stays alive until midnight when today isn't worked yet", () => {
+    expect(workStreak(keys(2, 3, 4), today)).toEqual({ days: 3, today: false });
+  });
+  it("a missed day starts over", () => {
+    expect(workStreak(keys(1, 2, 4, 5), today)).toEqual({ days: 2, today: true });
+    expect(workStreak(keys(1, 2, 3), today)).toEqual({ days: 0, today: false });
+  });
+  it("crosses month ends", () => {
+    const d = new Set([dayKey(new Date(2026, 10, 30)), dayKey(new Date(2026, 11, 1))]);
+    expect(workStreak(d, new Date(2026, 11, 1, 8))).toEqual({ days: 2, today: true });
+  });
+  it("pads day keys", () => {
+    expect(dayKey(new Date(2027, 0, 3))).toBe("2027-01-03");
+  });
+});

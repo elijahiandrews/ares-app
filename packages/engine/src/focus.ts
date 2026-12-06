@@ -50,3 +50,26 @@ export function isUserAction(e: { kind: string; body?: string | null; done_at?: 
   if (e.kind === "stage") return /^Moved to /.test(body) && !/^Moved to (Lead|Analyzing)$/.test(body);
   return false;
 }
+
+/** A local calendar day as "YYYY-MM-DD", for streaks. */
+export function dayKey(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/**
+ * Days in a row the user worked at least one deal. The streak stays alive through today
+ * until midnight: it counts back from today if they worked today, else from yesterday.
+ * Missing a day starts over; there's no penalty beyond that.
+ */
+export function workStreak(days: ReadonlySet<string>, today: Date): { days: number; today: boolean } {
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const workedToday = days.has(dayKey(d));
+  if (!workedToday) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (days.has(dayKey(d))) {
+    n++;
+    d.setDate(d.getDate() - 1);
+  }
+  return { days: n, today: workedToday };
+}

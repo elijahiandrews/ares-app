@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { isUserAction, pickFocus } from "@ares/engine";
+import { dayKey, isUserAction, pickFocus, workStreak } from "@ares/engine";
 import { useNav } from "../nav";
 import { supabase } from "../supabase";
 import { useVisiblePoll } from "../freshness";
@@ -10,22 +10,42 @@ import { C, ui } from "../theme";
 
 const N = 3;
 
-/** Deal ids the user worked on today (calls, texts, approvals, stage moves, follow-ups done). */
-async function workedToday(): Promise<Set<string>> {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const since = start.toISOString();
+const STREAK_DAYS = 45;
+
+/**
+ * What the user did (not the agents) over the last few weeks: the deals they worked today, and
+ * every day they worked any deal (for the streak). Only the kinds a person creates are fetched.
+ */
+async function myWork(): Promise<{ today: Set<string>; days: Set<string> }> {
+  const since = new Date();
+  since.setHours(0, 0, 0, 0);
+  const startToday = since.getTime();
+  since.setDate(since.getDate() - STREAK_DAYS);
+  const iso = since.toISOString();
   const { data } = await supabase
     .from("deal_events")
-    .select("deal_id,kind,body,done_at")
-    .or(`created_at.gte.${since},done_at.gte.${since}`)
+    .select("deal_id,kind,body,done_at,created_at")
+    // one or() with the date inside each branch: a follow-up counts on the day it was done
+    .or(
+      [
+        `and(kind.in.(call,text),created_at.gte.${iso})`,
+        `and(kind.eq.offer,body.like."Max offer approved*",created_at.gte.${iso})`,
+        `and(kind.eq.offer,body.like."Offer range approved*",created_at.gte.${iso})`,
+        `and(kind.eq.stage,body.like."Moved to*",created_at.gte.${iso})`,
+        `and(kind.eq.followup,done_at.gte.${iso})`,
+      ].join(","),
+    )
     .not("deal_id", "is", null)
-    .limit(1000);
-  const ids = new Set<string>();
-  for (const e of (data ?? []) as { deal_id: string; kind: string; body: string | null; done_at: string | null }[]) {
-    if (isUserAction(e)) ids.add(e.deal_id);
+    .limit(2000);
+  const today = new Set<string>();
+  const days = new Set<string>();
+  for (const e of (data ?? []) as { deal_id: string; kind: string; body: string | null; done_at: string | null; created_at: string }[]) {
+    if (!isUserAction(e)) continue;
+    const at = new Date(e.kind === "followup" && e.done_at ? e.done_at : e.created_at);
+    days.add(dayKey(at));
+    if (at.getTime() >= startToday) today.add(e.deal_id);
   }
-  return ids;
+  return { today, days };
 }
 
 /**
@@ -35,10 +55,15 @@ async function workedToday(): Promise<Set<string>> {
 export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
   const nav = useNav();
   const [worked, setWorked] = useState<Set<string> | null>(null);
+  const [days, setDays] = useState<Set<string>>(new Set());
   const mode = modeOf(nav.profile);
   const pct = nav.profile.buyer_percent_of_arv;
 
-  const load = useCallback(async () => setWorked(await workedToday().catch(() => new Set<string>())), []);
+  const load = useCallback(async () => {
+    const w = await myWork().catch(() => ({ today: new Set<string>(), days: new Set<string>() }));
+    setWorked(w.today);
+    setDays(w.days);
+  }, []);
   useEffect(() => {
     load();
   }, [load, nav.version, deals]); // the deal list reloads after each action, so progress follows it
@@ -54,6 +79,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
   if (!deals || !worked || picks.length === 0) return null;
   const total = picks.length;
   const all = done >= total;
+  const streak = workStreak(days, new Date());
 
   return (
     <View style={[ui.card, { gap: 12, borderColor: C.gold, borderWidth: 1 }]}>
@@ -102,6 +128,17 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
         );
       })}
 
+      {streak.days >= 2 && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 6, backgroundColor: streak.today ? C.tint : C.sunk }}>
+          <Feather name="zap" size={14} color={streak.today ? C.green : C.gold} />
+          <Text style={{ color: C.ink, fontSize: 13, fontWeight: "600", flex: 1 }}>
+            {streak.today
+              ? `${streak.days}-day streak. You've worked a deal every day since ${since(streak.days)}.`
+              : `${streak.days}-day streak. Work one deal today to keep it going.`}
+          </Text>
+        </View>
+      )}
+
       <Text style={[ui.note, { fontSize: 12 }]}>
         {all
           ? "That's everything on today's list. Tomorrow's picks come from your newest deals."
@@ -109,4 +146,11 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
       </Text>
     </View>
   );
+}
+
+/** "Tuesday" for a streak that started this week, else "Dec 1". */
+function since(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - (n - 1));
+  return n <= 7 ? d.toLocaleDateString("en-US", { weekday: "long" }) : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
