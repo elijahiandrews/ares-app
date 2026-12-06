@@ -3,6 +3,15 @@
 -- people who agreed to calls. Recorded with a notice, transcribed, summarized into the deal. Additive only; safe to re-run.
 -- Rules in packages/engine/src/voice.ts (tested); functions `voice` (the app) and `telnyx-voice` (Telnyx webhooks).
 
+-- 0001_init made a placeholder `calls` table (direction, other_party, recording_url, text transcript) that nothing
+-- ever wrote. Replace it only while it still has that old shape and no rows; otherwise leave it alone.
+do $$ begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'calls' and column_name = 'other_party')
+     and not exists (select 1 from public.calls) then
+    drop table public.calls;
+  end if;
+end $$;
+
 create table if not exists public.calls (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users on delete cascade,
