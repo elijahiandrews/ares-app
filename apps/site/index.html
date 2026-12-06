@@ -92,7 +92,7 @@
 
   /* phones */
   .phones { position: relative; height: 600px; }
-  .phone { position: absolute; width: 270px; height: 560px; border-radius: 44px; background: #101211; padding: 10px; box-shadow: 0 40px 80px -30px rgba(18,21,19,0.45), 0 10px 30px -10px rgba(18,21,19,0.25); }
+  .phone { position: absolute; width: 270px; height: 584px; border-radius: 44px; background: #101211; padding: 10px; box-shadow: 0 40px 80px -30px rgba(18,21,19,0.45), 0 10px 30px -10px rgba(18,21,19,0.25); }
   .phone .screen { width: 100%; height: 100%; border-radius: 35px; background: var(--paper); overflow: hidden; position: relative; font-size: 13px; }
   .phone .notch { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); width: 84px; height: 24px; background: #101211; border-radius: 14px; z-index: 2; }
   /* hero desktop screen */
@@ -101,8 +101,8 @@
   .hero-bar { display: flex; align-items: center; gap: 7px; height: 28px; margin: 0 4px 10px; }
   .hero-bar i { width: 9px; height: 9px; border-radius: 50%; background: #3c423e; display: block; }
   .hero-bar span { margin-left: 6px; flex: 1; min-width: 0; background: #242825; color: #b7beb8; border-radius: 7px; font-size: 12px; font-weight: 600; line-height: 24px; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hero-stage { position: relative; aspect-ratio: 960 / 658; border-radius: 10px; overflow: hidden; background: var(--paper); }
-  .hero-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hero-stage { position: relative; aspect-ratio: 1280 / 784; border-radius: 10px; overflow: hidden; background: var(--paper); }
+  .hero-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
   .hero-screen figcaption { margin-top: 12px; text-align: center; font-size: 13px; color: var(--muted); }
   .sbar { height: 44px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 22px 6px; font-weight: 700; font-size: 11px; }
   .appbar { display: flex; align-items: center; gap: 7px; padding: 8px 16px; font-weight: 800; font-size: 14px; }
@@ -133,10 +133,10 @@
   /* demo videos */
   .phone .screen video { width: 100%; height: 100%; object-fit: cover; display: block; background: var(--paper); }
   .demo { padding-top: 24px; }
-  .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 40px; }
+  .demo-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; margin-top: 40px; max-width: 1088px; }
   .demo-card { margin: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 14px 22px; box-shadow: 0 30px 60px -36px rgba(18,21,19,0.35); }
-  .demo-frame { position: relative; aspect-ratio: 960 / 658; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid var(--line); }
-  .demo-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .demo-frame { position: relative; aspect-ratio: 1280 / 784; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid var(--line); }
+  .demo-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
   .demo-card figcaption { padding: 18px 8px 0; }
   .demo-card figcaption b { display: block; font-size: 20px; letter-spacing: -0.01em; font-weight: 800; }
   .demo-card figcaption span { display: block; margin-top: 4px; color: var(--muted); font-size: 16px; line-height: 1.5; }
@@ -177,7 +177,7 @@
   .new ul { margin-top: 22px; list-style: none; display: grid; gap: 12px; }
   .new li { display: flex; gap: 12px; font-size: 18px; line-height: 1.5; }
   .new li::before { content: ""; flex: none; margin-top: 7px; width: 10px; height: 10px; border-radius: 3px; background: var(--green); }
-  .new .phones { height: 600px; }
+  .new .phones { height: 624px; }
   .new .phone { left: 50%; transform: translateX(-50%) rotate(2deg); top: 10px; }
 
   /* agents */
@@ -217,7 +217,7 @@
 
   @media (max-width: 960px) {
     .hero .wrap, .new .wrap { grid-template-columns: 1fr; }
-    .new .phones { height: 560px; max-width: 520px; margin: 0 auto; width: 100%; }
+    .new .phones { height: 624px; max-width: 520px; margin: 0 auto; width: 100%; }
     .hero-screen { max-width: 760px; margin: 4px auto 0; }
     .strip .wrap { grid-template-columns: 1fr 1fr; }
     .why-grid { grid-template-columns: 1fr; }
@@ -247,9 +247,9 @@
   }
   @media (max-width: 700px) {
     .demo-grid, .include, .prices, html.show-later .prices { grid-template-columns: 1fr; }
-    .new .phones { height: auto; max-width: 280px; }
+    .new .phones { height: auto; max-width: 290px; }
     .new .phones .caption { position: static; display: block; margin-top: 14px; }
-    .phone { position: relative; width: 240px; height: 500px; left: auto; right: auto; top: auto; margin: 0 auto; transform: none; }
+    .phone { position: relative; width: 270px; height: 584px; left: auto; right: auto; top: auto; margin: 0 auto; transform: none; }
     .hero-screen { max-width: none; }
     .new .phone { position: relative; left: auto; top: auto; transform: none; }
     h1 { font-size: clamp(32px, 8.6vw, 40px); }
@@ -297,6 +297,17 @@
   .wl-done input, .wl-done select, .wl-done button { display: none; }
 
 
+
+  /* phone-sized clips: on small screens the app is shown the way it looks on a phone */
+  .v-phone { display: none; }
+  .vphone { width: min(292px, 76vw); margin: 0 auto; aspect-ratio: 390 / 844; box-sizing: content-box; padding: 10px; border-radius: 46px; background: #101211; box-shadow: 0 34px 70px -30px rgba(18,21,19,0.45), 0 10px 26px -12px rgba(18,21,19,0.25); }
+  .vphone-screen { width: 100%; height: 100%; border-radius: 36px; overflow: hidden; background: var(--paper); }
+  .vphone video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  @media (max-width: 560px) {
+    .v-desk { display: none; }
+    .v-phone { display: block; }
+    .demo-card { padding: 22px 10px 18px; }
+  }
   /* launch switch */
   .is-live .pre-only { display: none !important; }
   html:not(.is-live) .live-only { display: none !important; }
@@ -339,7 +350,7 @@
   .price.later-plan { display: none; }
   html.show-later .price.later-plan { display: flex; }
   html.show-later .prices { grid-template-columns: repeat(3, 1fr); }
-  .compare-scroll { margin-top: 28px; overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+  .compare-scroll { margin-top: 28px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .compare th:first-child, .compare td.feat { position: sticky; left: 0; background: var(--card); z-index: 1; }
   .compare-hint { display: none; margin: 10px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
   .compare { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 28px; overflow: hidden; }
@@ -441,13 +452,14 @@
     </div>
 
     <figure class="hero-screen">
-      <div class="hero-frame">
+      <div class="hero-frame v-desk">
         <div class="hero-bar" aria-hidden="true"><i></i><i></i><i></i><span>acqdesk.app</span></div>
         <div class="hero-stage">
-          <video class="demo-vid" muted loop playsinline autoplay preload="metadata" poster="/video/demo-analyze.jpg" width="960" height="658" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze.webm" type="video/webm" /><source src="/video/demo-analyze.mp4" type="video/mp4" /></video>
+          <video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-analyze.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze.webm" type="video/webm" /><source src="/video/demo-analyze.mp4" type="video/mp4" /></video>
         </div>
       </div>
-      <figcaption>Real app footage, Detroit</figcaption>
+      <div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-analyze.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-analyze.webm" type="video/webm" /><source src="/video/phone-analyze.mp4" type="video/mp4" /></video></div></div>
+      <figcaption>The real app, running on sample data</figcaption>
     </figure>
   </div>
 </header>
@@ -455,19 +467,19 @@
 <section class="block demo" id="demo">
   <div class="wrap center">
     <h2>See it in action</h2>
-    <p class="sub">Real footage from the app. Type a Detroit address, then watch Acq. Desk work your pipeline.</p>
+    <p class="sub">The real app, recorded on sample data. Type a Detroit address, then watch Acq. Desk work your pipeline.</p>
   </div>
   <div class="wrap demo-grid">
     <figure class="demo-card">
-      <div class="demo-frame"><video class="demo-vid" muted loop playsinline preload="none" poster="/video/demo-analyze.jpg" width="960" height="658" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze.webm" type="video/webm" /><source src="/video/demo-analyze.mp4" type="video/mp4" /></video></div>
+      <div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-analyze.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze.webm" type="video/webm" /><source src="/video/demo-analyze.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-analyze.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-analyze.webm" type="video/webm" /><source src="/video/phone-analyze.mp4" type="video/mp4" /></video></div></div>
       <figcaption><b>Type an address</b><span>Acq. Desk pulls the county sales, then shows what the house is worth and what to offer.</span></figcaption>
     </figure>
     <figure class="demo-card">
-      <div class="demo-frame"><video class="demo-vid" muted loop playsinline preload="none" poster="/video/demo-command-center.jpg" width="960" height="658" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-command-center.webm" type="video/webm" /><source src="/video/demo-command-center.mp4" type="video/mp4" /></video></div>
+      <div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-command-center.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-command-center.webm" type="video/webm" /><source src="/video/demo-command-center.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-command-center.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-command-center.webm" type="video/webm" /><source src="/video/phone-command-center.mp4" type="video/mp4" /></video></div></div>
       <figcaption><b>Run it from the command center</b><span>Follow leads from found to priced to pipeline, with all eight agents working in one view.</span></figcaption>
     </figure>
   </div>
-  <p class="demo-note wrap">Street addresses and private details are blurred in these clips.</p>
+  <p class="demo-note wrap">Every address, buyer and sale in these clips is sample data.</p>
 </section>
 
 <section class="block" id="pricing">
@@ -601,9 +613,9 @@
         <div class="sbar"><span>9:41</span><span>● ● ●</span></div>
         <div class="appbar">Cash buyer 1</div>
         <div class="bubble in">Got anything on the east side under 60?</div>
-        <div class="bubble out">New deal near you: 1185 Seward. Fixed-up value $338k–$411k from 23 renovated sales. Investors paid about $130k as-is.</div>
+        <div class="bubble out">New deal near you: 1185 Sample St. Fixed-up value $338k–$411k from 23 renovated sales. Investors paid about $130k as-is.</div>
         <div class="bubble in">What's your best number on it?</div>
-        <div class="draft"><div class="m-label">ENVOY'S DRAFT · EDIT, THEN SEND</div><div style="margin-top:4px;font-size:11.5px">Max offer on Seward is $115,000. What's your best number? Nothing goes out until you send it from your phone.</div></div>
+        <div class="draft"><div class="m-label">ENVOY'S DRAFT · EDIT, THEN SEND</div><div style="margin-top:4px;font-size:11.5px">Max offer on Sample St is $115,000. What's your best number? Nothing goes out until you send it from your phone.</div></div>
         <div class="m-btn">SEND</div>
         <div class="caption" style="bottom:14px">Sample conversation</div>
       </div></div>

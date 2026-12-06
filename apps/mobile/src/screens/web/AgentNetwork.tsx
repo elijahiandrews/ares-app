@@ -29,7 +29,7 @@ export interface NetStats {
 
 const W = 1920, H = 1080;
 // light palette: off-white paper, dollar green for flow and activity, metallic silver for structure, dark red accents
-const GOLD = "#366948", HOT = "#24503A", DIM = "rgba(138,144,151,0.55)", FAINT = "rgba(138,144,151,0.18)", INK = "#1B1F1D", BG = "#ECEBE6", RED = "#8B1A1F", GREEN = "#2F7D4E";
+const GOLD = "#366948", HOT = "#24503A", DIM = "rgba(138,144,151,0.55)", FAINT = "rgba(138,144,151,0.18)", INK = "#1B1F1D", BG = "#F8F8FF", RED = "#8B1A1F", GREEN = "#2F7D4E";
 const SOFT = (a: number) => `rgba(27,31,29,${a})`; // secondary text
 const BRIGHT = "#0E3A24"; // strongest emphasis
 const cl = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -175,7 +175,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
     {
       const g = hexL.getContext("2d")!;
       const r = 26, hw = Math.sqrt(3) * r;
-      g.strokeStyle = "rgba(138,144,151,0.16)";
+      g.strokeStyle = "rgba(138,144,151,0.11)"; // light lattice so the panel reads ghost white
       g.lineWidth = 1;
       for (let row = -1; row < H / (r * 1.5) + 1; row++)
         for (let col = -1; col < (W * 2) / hw + 1; col++) {
@@ -339,7 +339,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.drawImage(hexL, Math.sin(t * 0.1) * 6, 0);
       X.globalAlpha = 1;
       X.save();
-      X.globalAlpha = 0.05 * on;
+      X.globalAlpha = 0.03 * on;
       X.fillStyle = "#8A9097";
       for (let k = 0; k < 5; k++) {
         const sx = ((t * 14 + k * 420) % (VW + 380)) - 300;
@@ -515,10 +515,6 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           }, 18, HOT);
           X.restore();
           X.restore();
-          if (!cur) {
-            txt("ACQ. DESK CORE", n.x, n.y + 150, { sz: 22, w: 700, c: GOLD, al: "center", ls: 5, a: sc });
-            txt("WAITING FOR YOUR FIRST DEAL", n.x, n.y + 176, { f: "STM", sz: 16, c: SOFT(0.62), al: "center", ls: 2, a: sc });
-          }
           return;
         }
         if (n.k === "ag") {
@@ -582,38 +578,28 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
         txt(left ? "SOURCE" : "OUTPUT", bx + (left ? w : 0), n.y - h / 2 - 11, { f: "STM", sz: 12, c: RED, al: left ? "right" : "left", ls: 2, a: sc });
       });
 
-      // callout: the real event, typed out
-      if (cur && act) {
-        const n = N[act];
-        const a = ease(ramp(pt, 0, 0.45)) * (1 - ramp(pt, SHOW - 0.4, SHOW));
-        if (a > 0) {
-          const w = 400, h = 176, cx = 960 - w / 2, cy = 588;
-          X.save();
-          X.globalAlpha = a;
-          X.strokeStyle = HOT;
-          X.lineWidth = 1.2;
-          X.setLineDash([3, 4]);
-          X.beginPath();
-          X.moveTo(n.x, n.y);
-          X.lineTo(n.x < 960 ? cx : cx + w, n.y < 588 ? cy : cy + h);
-          X.stroke();
-          X.setLineDash([]);
-          frame(cx, cy, w, h, { fill: "rgba(255,255,255,0.97)", stroke: GOLD });
-          txt(`${N[act].l} // ${cur.kind.toUpperCase()}`, cx + 22, cy + 28, { sz: 21, w: 700, c: HOT, ls: 3 });
-          X.fillStyle = GOLD;
-          X.fillRect(cx + 22, cy + 46, w - 44, 1);
-          const lines = [...wrap(cur.body ?? "", 34, 3), `${cur.address ?? ""} · ${hhmm(new Date(cur.created_at))}`];
-          lines.forEach((ln, j) => {
-            const ta = ramp(pt, 0.4 + j * 0.45, 0.4 + j * 0.45 + 0.35);
-            if (ta <= 0) return;
-            txt(ln.slice(0, Math.ceil(ln.length * ta)) + (ta < 1 ? "█" : ""), cx + 22, cy + 68 + j * 25, { f: "STM", sz: 16, c: j === lines.length - 1 ? HOT : INK });
-          });
-          X.fillStyle = DIM;
-          X.fillRect(cx + 22, cy + h - 14, w - 44, 3);
-          X.fillStyle = HOT;
-          X.fillRect(cx + 22, cy + h - 14, (w - 44) * ramp(pt, 0, SHOW), 3);
-          X.restore();
-        }
+      // ZIP spread, compact, between the core and Auditor/Logger (it swapped places with the event card, Elijah Dec 5)
+      {
+        const w = 400, h = 128, x = 960 - w / 2, y = 636;
+        X.save();
+        X.globalAlpha = on;
+        frame(x, y, w, h, { cut: 10 });
+        txt(`${st.zips[0] ?? ""} SPREAD`.trim(), x + 20, y + 24, { sz: 18, w: 700, c: GOLD, ls: 4 });
+        txt("COUNTY SALES", x + w - 20, y + 25, { f: "STM", sz: 11, c: SOFT(0.5), al: "right", ls: 1 });
+        X.fillStyle = DIM;
+        X.fillRect(x + 20, y + 40, w - 40, 1);
+        const grow = ease(ramp(t, 1, 3));
+        const topV = Math.max(st.fixedUp ?? 0, st.asIs ?? 0, 1);
+        ([["AS-IS", st.asIs, SOFT(0.72)], ["FIXED UP", st.fixedUp, HOT]] as [string, number | null, string][]).forEach(([l, v, c], j) => {
+          const by = y + 64 + j * 36;
+          txt(l, x + 20, by, { f: "STM", sz: 13, c: SOFT(0.66), ls: 1 });
+          X.fillStyle = FAINT;
+          X.fillRect(x + 110, by - 5, w - 240, 10);
+          X.fillStyle = c;
+          X.fillRect(x + 110, by - 5, (((w - 240) * (v ?? 0)) / topV) * grow, 10);
+          txt(money(v == null ? null : Math.round(v * grow)), x + w - 20, by + 1, { sz: 22, w: 700, c, al: "right" });
+        });
+        X.restore();
       }
 
       X.restore(); // end of the centered network
@@ -661,8 +647,25 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       const nameW = X.measureText("ACQ. DESK").width;
       X.restore();
       txt("ACQ. DESK", 76, 33, { sz: 34, w: 700, c: INK, ls: 5 });
-      txt("YOUR AI ACQUISITIONS TEAM", 76 + nameW + 22, 34, { sz: 21, w: 700, c: INK, ls: 4 });
-      txt(`DEAL DESK  //  DETROIT, MI  //  ${st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS"}`, VW - 360, 34, { sz: 22, w: 700, c: INK, al: "right", ls: 4 });
+      // The tagline and the location share one line: never let them touch. Long ZIP lists
+      // shorten to "ZIP 48202 +2", then the "DEAL DESK //" prefix goes, then the tagline.
+      const measure = (s: string, sz: number, ls: number) => {
+        X.save();
+        X.font = `700 ${sz}px Rajdhani, sans-serif`;
+        (X as unknown as { letterSpacing: string }).letterSpacing = `${ls}px`;
+        const w = X.measureText(s).width;
+        X.restore();
+        return w;
+      };
+      const tagX = 76 + nameW + 22, tag = "YOUR AI ACQUISITIONS TEAM";
+      const tagEnd = tagX + measure(tag, 21, 4);
+      const zipsAll = st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS";
+      const zipsShort = st.zips.length ? "ZIP " + st.zips[0] + (st.zips.length > 1 ? ` +${st.zips.length - 1}` : "") : "SET YOUR ZIPS";
+      const locRight = VW - 360, gap = 44;
+      const locs = [`DEAL DESK  //  DETROIT, MI  //  ${zipsAll}`, `DEAL DESK  //  DETROIT, MI  //  ${zipsShort}`, `DETROIT, MI  //  ${zipsShort}`];
+      const loc = locs.find((l) => locRight - measure(l, 22, 4) >= tagEnd + gap);
+      if (loc) txt(tag, tagX, 34, { sz: 21, w: 700, c: INK, ls: 4 });
+      txt(loc ?? locs[1], locRight, 34, { sz: 22, w: 700, c: INK, al: "right", ls: 4 });
       const blink = Math.floor(t * 2) % 2;
       X.fillStyle = blink ? GREEN : "rgba(47,125,78,0.3)";
       X.beginPath();
@@ -688,12 +691,23 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
             txt(l, x + 22, y + 80 + j * 38, { f: "STM", sz: 15, c: j === 4 ? HOT : SOFT(0.78) }),
           );
         }
-        rows.forEach((e, j) => {
-          const ty = y + 80 + j * 50;
+        // each row: time and the agent's full name, then up to two lines of what it did, with a hairline between rows
+        rows.slice(0, 10).forEach((e, j) => {
+          const ty = y + 78 + j * 68;
           const fresh = cur?.id === e.id;
+          if (fresh) {
+            X.fillStyle = "rgba(47,125,78,0.07)";
+            X.fillRect(x + 12, ty - 14, w - 24, 62);
+            X.fillStyle = GREEN;
+            X.fillRect(x + 12, ty - 14, 2, 62);
+          }
           txt(hhmm(new Date(e.created_at)), x + 22, ty, { f: "STM", sz: 14, c: SOFT(0.5) });
-          txt(N[agentOf(e)].l.slice(0, 5), x + 82, ty, { f: "STM", sz: 14, c: GOLD });
-          wrap((e.body ?? "").toUpperCase(), 22, 2).forEach((ln, k) => txt(ln, x + 148, ty + k * 18, { f: "STM", sz: 14, c: fresh ? BRIGHT : SOFT(0.78) }));
+          txt(N[agentOf(e)].l, x + 82, ty, { sz: 15, w: 700, c: GOLD, ls: 2 });
+          wrap((e.body ?? "").toUpperCase(), 30, 2).forEach((ln, k) => txt(ln, x + 82, ty + 20 + k * 18, { f: "STM", sz: 13, c: fresh ? BRIGHT : SOFT(0.78) }));
+          if (j < Math.min(rows.length, 10) - 1) {
+            X.fillStyle = FAINT;
+            X.fillRect(x + 22, ty + 54, w - 44, 1);
+          }
         });
         if (Math.floor(t * 2) % 2) {
           X.fillStyle = HOT;
@@ -727,21 +741,36 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           X.fillStyle = GOLD;
           X.fillRect(x + 22, ty + 18, ((w - 150) * val) / max || 0, 3);
         });
+        // the agents' latest action, typed out (it swapped places with the ZIP spread, Elijah Dec 5)
         const y2 = y + 350;
-        frame(x, y2, w, 210);
-        txt(`${st.zips[0] ?? ""} SPREAD`.trim(), x + 22, y2 + 30, { sz: 20, w: 700, c: GOLD, ls: 4 });
-        X.fillStyle = DIM;
-        X.fillRect(x + 22, y2 + 48, w - 44, 1);
-        const grow = ease(ramp(t, 1, 3));
-        const top = Math.max(st.fixedUp ?? 0, st.asIs ?? 0, 1);
-        ([["AS-IS (INVESTOR BUYS)", st.asIs, SOFT(0.72)], ["FIXED UP", st.fixedUp, HOT]] as [string, number | null, string][]).forEach(([l, v, c], j) => {
-          const by = y2 + 84 + j * 56;
-          txt(l, x + 22, by, { f: "STM", sz: 14, c: SOFT(0.66), ls: 1 });
-          X.fillStyle = c;
-          X.fillRect(x + 22, by + 16, (((w - 140) * (v ?? 0)) / top) * grow, 14);
-          txt(money(v == null ? null : Math.round(v * grow)), x + w - 22, by + 22, { sz: 26, w: 700, c, al: "right" });
-        });
-        txt("FROM YOUR LATEST DEAL'S COUNTY SALES", x + 22, y2 + 192, { f: "STM", sz: 12, c: SOFT(0.5), ls: 1 });
+        {
+          const cx = x, cy = y2, cw = w, ch = 210;
+          const a = cur && act ? ease(ramp(pt, 0, 0.45)) * (1 - ramp(pt, SHOW - 0.4, SHOW)) : 0;
+          frame(cx, cy, cw, ch, { fill: "rgba(255,255,255,0.97)", stroke: a > 0 ? GOLD : DIM });
+          if (cur && act && a > 0) {
+            X.save();
+            X.globalAlpha = a * on;
+            txt(`${N[act].l} // ${cur.kind.toUpperCase()}`, cx + 22, cy + 30, { sz: 20, w: 700, c: HOT, ls: 3 });
+            X.fillStyle = GOLD;
+            X.fillRect(cx + 22, cy + 48, cw - 44, 1);
+            const lines = [...wrap(cur.body ?? "", 30, 4), `${cur.address ?? ""} · ${hhmm(new Date(cur.created_at))}`];
+            lines.forEach((ln, j) => {
+              const ta = ramp(pt, 0.4 + j * 0.45, 0.4 + j * 0.45 + 0.35);
+              if (ta <= 0) return;
+              txt(ln.slice(0, Math.ceil(ln.length * ta)) + (ta < 1 ? "█" : ""), cx + 22, cy + 72 + j * 24, { f: "STM", sz: 15, c: j === lines.length - 1 ? HOT : INK });
+            });
+            X.fillStyle = DIM;
+            X.fillRect(cx + 22, cy + ch - 14, cw - 44, 3);
+            X.fillStyle = HOT;
+            X.fillRect(cx + 22, cy + ch - 14, (cw - 44) * ramp(pt, 0, SHOW), 3);
+            X.restore();
+          } else {
+            txt("AGENT FEED", cx + 22, cy + 30, { sz: 20, w: 700, c: GOLD, ls: 4 });
+            X.fillStyle = DIM;
+            X.fillRect(cx + 22, cy + 48, cw - 44, 1);
+            txt("WAITING FOR THE NEXT ACTION", cx + 22, cy + 84, { f: "STM", sz: 14, c: SOFT(0.55), ls: 1 });
+          }
+        }
         const y3 = y2 + 230;
         frame(x, y3, w, 200);
         txt("AGENT LOAD · 7 DAYS", x + 22, y3 + 30, { sz: 20, w: 700, c: GOLD, ls: 3 });
@@ -819,13 +848,13 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       }
       // scanlines + vignette
       X.save();
-      X.globalAlpha = 0.025;
+      X.globalAlpha = 0.012;
       X.fillStyle = "#000";
       for (let yy = 0; yy < H; yy += 3) X.fillRect(0, yy, VW, 1);
       X.restore();
       const vg = X.createRadialGradient(VW / 2, H / 2, H * 0.35, VW / 2, H / 2, Math.max(H, VW / 2));
       vg.addColorStop(0, "rgba(0,0,0,0)");
-      vg.addColorStop(1, "rgba(138,144,151,0.22)");
+      vg.addColorStop(1, "rgba(138,144,151,0.07)"); // faint edge only: ghost white stays the background
       X.fillStyle = vg;
       X.fillRect(0, 0, VW, H);
 

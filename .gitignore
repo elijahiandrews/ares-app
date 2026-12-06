@@ -177,3 +177,7 @@ android/
 .env.*
 !.env.example
 supabase/.temp/
+tools/demo-videos/out/
+tools/demo-videos/frames-*
+tools/demo-videos/seq-*
+tools/demo-videos/fonts/
