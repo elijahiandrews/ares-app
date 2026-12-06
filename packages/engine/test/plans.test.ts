@@ -23,13 +23,15 @@ describe("effective plan", () => {
 });
 
 describe("plan decisions", () => {
-  it("gives an account with no subscription nothing: the trial is the free part (Dec 6)", () => {
-    expect(ENTITLEMENTS.explore.analysesPerDay).toBe(0);
-    expect(ENTITLEMENTS.explore.savedDeals).toBe(0);
-    expect(ENTITLEMENTS.explore.visible).toBe(false);
-    const d = planDecision({ mode: "enforce", plan: "explore", action: "analysis", used: 0 });
+  it("keeps Explore free: 3 analyses a day, 3 saved deals, no agents (Elijah, Dec 6)", () => {
+    expect(ENTITLEMENTS.explore.analysesPerDay).toBe(3);
+    expect(ENTITLEMENTS.explore.savedDeals).toBe(3);
+    expect(ENTITLEMENTS.explore.visible).toBe(true);
+    expect(planDecision({ mode: "enforce", plan: "explore", action: "analysis", used: 2 }).allow).toBe(true);
+    const d = planDecision({ mode: "enforce", plan: "explore", action: "analysis", used: 3 });
     expect(d.allow).toBe(false);
-    expect(d.reason).toBe("Start your 7-day free trial to analyze addresses.");
+    expect(d.reason).toBe("You've used today's 3 free analyses. Start your 7-day free trial for unlimited.");
+    expect(planDecision({ mode: "enforce", plan: "explore", action: "saved_deal", used: 3 }).reason).toBe("Explore saves 3 deals. Start your 7-day free trial to save more.");
     expect(planDecision({ mode: "enforce", plan: "explore", action: "agents" }).allow).toBe(false);
     expect(planDecision({ mode: "enforce", plan: "desk", action: "analysis", used: 500 }).allow).toBe(true);
   });
@@ -50,9 +52,9 @@ describe("plan decisions", () => {
     expect(planDecision({ mode: "off", plan: "explore", action: "analysis", used: 99 }).allow).toBe(true);
     expect(planDecision({ mode: "off", plan: "explore", action: "analysis", used: 99 }).shadow).toBe(false);
   });
-  it("shows Desk and Desk Pro; Starter waits for the later-plans flag; Home and Custom are off the page", () => {
-    expect(plansOnPage(false)).toEqual(["desk", "desk_pro"]);
-    expect(plansOnPage(true)).toEqual(["starter", "desk", "desk_pro"]);
+  it("shows Explore, Desk and Desk Pro; Starter waits for the later-plans flag; Home and Custom are off the page", () => {
+    expect(plansOnPage(false)).toEqual(["explore", "desk", "desk_pro"]);
+    expect(plansOnPage(true)).toEqual(["explore", "starter", "desk", "desk_pro"]);
     expect(ENTITLEMENTS.starter.visible).toBe(false);
     expect(ENTITLEMENTS.desk_pro.visible).toBe(true);
     expect(ENTITLEMENTS.home.visible).toBe(false);

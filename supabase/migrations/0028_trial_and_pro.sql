@@ -30,12 +30,13 @@ revoke all on function public.reopen_founder_seat(text) from public, anon, authe
 grant execute on function public.mark_subscription_paid(text) to service_role;
 grant execute on function public.reopen_founder_seat(text) to service_role;
 
--- The ladder on the page: Desk and Desk Pro. Explore is only the no-subscription state and includes nothing.
-update public.plan_entitlements set analyses_per_day = 0, saved_deals = 0, zip_scans = 0, visible = false where plan = 'explore';
+-- The ladder on the page: Explore free, Desk and Desk Pro. Explore stays free (Elijah, Dec 6, 2:05 AM):
+-- 3 analyses a day, 3 saved deals, no agents. (Edited before this migration was applied; live already has 3/3.)
+update public.plan_entitlements set analyses_per_day = 3, saved_deals = 3, zip_scans = 0, visible = true where plan = 'explore';
 update public.plan_entitlements set visible = false where plan in ('home', 'custom');
 update public.plan_entitlements set visible = true where plan = 'desk_pro';
 
--- Limit messages: an account with no subscription is pointed at the free trial (same wording as engine planDecision).
+-- Limit messages: Explore is pointed at the free trial when it hits its free limits (same wording as engine planDecision).
 create or replace function public.plan_gate(p_user uuid, p_action text, p_used integer default 0)
 returns jsonb
 language plpgsql
@@ -66,9 +67,9 @@ begin
   elsif p_action = 'mao' and not e.mao_tools then
     reason := case when plan = 'explore' then 'Start your 7-day free trial to use the offer tools.' else 'Offer tools are on the Desk plans.' end;
   elsif p_action = 'analysis' and e.analyses_per_day is not null and p_used >= e.analyses_per_day then
-    reason := case when plan = 'explore' then 'Start your 7-day free trial to analyze addresses.' else 'You''ve used today''s analyses on this plan.' end;
+    reason := case when plan = 'explore' then 'You''ve used today''s 3 free analyses. Start your 7-day free trial for unlimited.' else 'You''ve used today''s analyses on this plan.' end;
   elsif p_action = 'saved_deal' and e.saved_deals is not null and p_used >= e.saved_deals then
-    reason := case when plan = 'explore' then 'Start your 7-day free trial to save deals.' else 'You''ve saved the deals included in this plan.' end;
+    reason := case when plan = 'explore' then 'Explore saves 3 deals. Start your 7-day free trial to save more.' else 'You''ve saved the deals included in this plan.' end;
   elsif p_action = 'zip_scan' and e.zip_scans is not null and p_used >= e.zip_scans then
     reason := 'Today''s ZIP scans on this plan are used.';
   end if;

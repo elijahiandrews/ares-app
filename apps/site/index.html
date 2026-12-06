@@ -355,6 +355,14 @@
   .proof-note { margin: 12px auto 0; padding: 0 24px; text-align: center; color: var(--muted); font-size: 14px; }
   .hero { padding-bottom: 32px; }
   #how { padding-top: 32px; }
+  /* Dec 6 pricing: Explore free + Desk + Desk Pro, Custom line, comparison table */
+  .prices.three { max-width: 1180px; }
+  @media (min-width: 701px) { .prices.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } html.show-later .prices.three { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .custom-line { margin-top: 22px; text-align: center; color: var(--muted); font-size: 16px; }
+  .custom-line a { color: var(--green); font-weight: 700; }
+  #pricing .compare-scroll { max-width: 1180px; margin-top: 36px; }
+  .compare td { font-size: 15px; }
+  @media (max-width: 560px) { .compare td.feat { white-space: normal; min-width: 150px; } .compare th, .compare td { padding: 12px 10px; font-size: 14px; } }
   /* launch switch */
   .is-live .pre-only { display: none !important; }
   html:not(.is-live) .live-only { display: none !important; }
@@ -584,10 +592,16 @@
 
 <section class="block" id="pricing">
   <div class="wrap center">
-    <h2>Simple pricing</h2>
-    <p class="sub">Two plans, both with 7 days free. Cancel anytime. Prices are before tax.</p>
+    <h2>Start for free</h2>
+    <p class="sub">Explore is free, with no card. Desk and Desk Pro start with 7 days free. Cancel anytime. Prices are before tax.</p>
   </div>
-  <div class="wrap prices two">
+  <div class="wrap prices three">
+    <article class="price">
+      <h3>Explore</h3>
+      <p class="amt">$0<span> / forever</span></p>
+      <p>Try it on real houses. 3 address analyses a day and 3 saved deals, with values from county sales. No agents.</p>
+      <p class="trial">No card needed</p>
+    </article>
     <article class="price later-plan">
       <h3>Starter</h3>
       <p class="amt">$49<span> / month</span></p>
@@ -608,7 +622,27 @@
       <p class="trial">7 days free, then billed monthly</p>
     </article>
   </div>
-  <p class="wrap trial-note">Both plans start with a 7-day free trial. Your card is taken at checkout and charged on day 8 unless you cancel. One free trial per account.</p>
+  <p class="wrap custom-line">Running a bigger team or several markets? Custom plans start at $6,000 a year. <a href="/contact">Talk to us</a></p>
+  <div class="wrap compare-scroll">
+    <table class="compare">
+      <tr><th>Compare plans</th><th>Explore</th><th>Desk</th><th>Desk Pro</th></tr>
+      <tr><td class="feat">Price</td><td>$0</td><td>$149 a month ($100 for the first 100)</td><td>$300 a month</td></tr>
+      <tr><td class="feat">Free trial</td><td>Free, no card</td><td>7 days</td><td>7 days</td></tr>
+      <tr><td class="feat">Address analyses</td><td>3 a day</td><td>Unlimited</td><td>Unlimited</td></tr>
+      <tr><td class="feat">Saved deals</td><td>3</td><td>Unlimited</td><td>Unlimited</td></tr>
+      <tr><td class="feat">Values from dated county sales</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><td class="feat">Eight agents working your pipeline</td><td>—</td><td>✓</td><td>✓</td></tr>
+      <tr><td class="feat">Daily scan of your ZIPs for off-market owners</td><td>—</td><td>Every ZIP you add</td><td>Every ZIP you add</td></tr>
+      <tr><td class="feat">Max offer tools and approval</td><td>—</td><td>✓</td><td>✓</td></tr>
+      <tr><td class="feat">Drafted texts and follow-ups</td><td>—</td><td>✓</td><td>✓</td></tr>
+      <tr><td class="feat">Morning brief and closing checklists</td><td>—</td><td>✓</td><td>✓</td></tr>
+      <tr><td class="feat">Priority agent runs</td><td>—</td><td>—</td><td>✓</td></tr>
+      <tr><td class="feat">CSV export</td><td>—</td><td>—</td><td>✓</td></tr>
+      <tr><td class="feat">Seats</td><td>1</td><td>1</td><td>3</td></tr>
+    </table>
+  </div>
+  <p class="wrap compare-hint">Swipe the table to see every plan.</p>
+  <p class="wrap trial-note">Desk and Desk Pro start with a 7-day free trial. Your card is taken at checkout and charged on day 8 unless you cancel. One free trial per account.</p>
   <script>if (window.ACQ && window.ACQ.showLaterPlans) document.documentElement.classList.add("show-later");</script>
 </section>
 
@@ -622,7 +656,7 @@
     <details><summary>Where do the numbers come from?</summary><p>From the City of Detroit's public property sales and parcel records for the last 12 months. Every value links to the dated sales behind it, so you can check it yourself.</p></details>
     <details><summary>Does Acq. Desk text people on its own?</summary><p>No. Envoy drafts messages, and you send them from your own phone. Nothing is sent, signed or spent until you say yes. Text only people who agreed to hear from you. When you paste a reply that says STOP, Acq. Desk records it. A business texting number is not available yet. Business numbers are coming later.</p></details>
     <details><summary>When can I start using it?</summary><p>Waitlist members can create an account now with the email they joined with, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then, a new account has to be on the waitlist or invited. If you already have an account, log in.</p></details>
-    <details><summary>What does it cost?</summary><p>Desk is $149 a month for the full eight-agent desk. The first 100 monthly subscribers keep Founder pricing: $100 a month for life while the subscription stays active. Founder is monthly only. Desk Pro is $300 a month and adds priority agent runs, CSV export and 3 seats. Both start with a 7-day free trial: your card is taken at checkout and charged on day 8 unless you cancel, and each account gets one trial. Stripe adds tax at checkout. Cancel anytime from Manage billing; the plan runs through the end of the period you already paid.</p></details>
+    <details><summary>What does it cost?</summary><p>Explore is free: 3 address analyses a day and 3 saved deals, no card. Desk is $149 a month for the full eight-agent desk. The first 100 monthly subscribers keep Founder pricing: $100 a month for life while the subscription stays active. Founder is monthly only. Desk Pro is $300 a month and adds priority agent runs, CSV export and 3 seats. Desk and Desk Pro start with a 7-day free trial: your card is taken at checkout and charged on day 8 unless you cancel, and each account gets one trial. Stripe adds tax at checkout. Cancel anytime from Manage billing; the plan runs through the end of the period you already paid.</p></details>
   </div>
 </section>
 
@@ -630,7 +664,7 @@
   <img src="/logo-512.png" alt="" />
   <h2>Get your deal with just an address</h2>
   <p class="pre-only">Join the waitlist to subscribe January 1, a day before everyone else.</p>
-  <p class="live-only">Every plan starts with 7 days free.</p>
+  <p class="live-only">Start free with Explore, or try Desk free for 7 days.</p>
   <form class="wl-form wl-full pre-only" novalidate>
     <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
     <select name="role" aria-label="I'm a">
