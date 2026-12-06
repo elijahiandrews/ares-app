@@ -10,7 +10,6 @@ import { userIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 import { fromCron } from "../_shared/cron";
 import { env, eq, hasAccess, insert, NO_ACCESS, rpc, select, update } from "../_shared/db";
-import { runCommand } from "../_shared/commands";
 import { makeDraft } from "../_shared/drafts";
 
 const CORS = {
@@ -625,17 +624,6 @@ export async function handle(req: Request): Promise<Response> {
       }
       await update("profiles", `id=${eq(p.id)}`, { agents_ran_at: new Date().toISOString() });
       return json(await runOne(p, deadline));
-    }
-    if (b.action === "command") {
-      // Talk to your agents (the command center's Talk panel). Signed-in users only, their own account only.
-      const userId = userIdFrom(req);
-      if (!userId) return json({ error: "Sign in again to talk to your agents." }, 401);
-      const text = String((b as { text?: string }).text ?? "").trim();
-      if (!text) return json({ error: "Say what you want your agents to do." }, 400);
-      const minuteAgo = new Date(Date.now() - 60_000).toISOString();
-      const recent = await select<{ id: string }>(`agent_commands?user_id=${eq(userId)}&created_at=gt.${minuteAgo}&select=id&limit=21`);
-      if (recent.length >= 20) return json({ error: "That's a lot of orders in a minute. Give it a moment." }, 429);
-      return json(await runCommand(userId, "app", text));
     }
     return json({ error: "Unknown action." }, 400);
   } catch (e) {

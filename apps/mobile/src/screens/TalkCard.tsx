@@ -41,7 +41,7 @@ export default function TalkCard() {
     setBusy(true);
     setErr(null);
     try {
-      const { data, error } = await supabase.functions.invoke<{ reply?: string; error?: string }>("agents", { body: { action: "command", text: t } });
+      const { data, error } = await supabase.functions.invoke<{ reply?: string; error?: string }>("desk-command", { body: { text: t } });
       if (error || data?.error) setErr(data?.error ?? "Your agents didn't answer. Try again in a moment.");
       else setText("");
       await load();
