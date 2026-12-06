@@ -647,8 +647,25 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       const nameW = X.measureText("ACQ. DESK").width;
       X.restore();
       txt("ACQ. DESK", 76, 33, { sz: 34, w: 700, c: INK, ls: 5 });
-      txt("YOUR AI ACQUISITIONS TEAM", 76 + nameW + 22, 34, { sz: 21, w: 700, c: INK, ls: 4 });
-      txt(`DEAL DESK  //  DETROIT, MI  //  ${st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS"}`, VW - 360, 34, { sz: 22, w: 700, c: INK, al: "right", ls: 4 });
+      // The tagline and the location share one line: never let them touch. Long ZIP lists
+      // shorten to "ZIP 48202 +2", then the "DEAL DESK //" prefix goes, then the tagline.
+      const measure = (s: string, sz: number, ls: number) => {
+        X.save();
+        X.font = `700 ${sz}px Rajdhani, sans-serif`;
+        (X as unknown as { letterSpacing: string }).letterSpacing = `${ls}px`;
+        const w = X.measureText(s).width;
+        X.restore();
+        return w;
+      };
+      const tagX = 76 + nameW + 22, tag = "YOUR AI ACQUISITIONS TEAM";
+      const tagEnd = tagX + measure(tag, 21, 4);
+      const zipsAll = st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS";
+      const zipsShort = st.zips.length ? "ZIP " + st.zips[0] + (st.zips.length > 1 ? ` +${st.zips.length - 1}` : "") : "SET YOUR ZIPS";
+      const locRight = VW - 360, gap = 44;
+      const locs = [`DEAL DESK  //  DETROIT, MI  //  ${zipsAll}`, `DEAL DESK  //  DETROIT, MI  //  ${zipsShort}`, `DETROIT, MI  //  ${zipsShort}`];
+      const loc = locs.find((l) => locRight - measure(l, 22, 4) >= tagEnd + gap);
+      if (loc) txt(tag, tagX, 34, { sz: 21, w: 700, c: INK, ls: 4 });
+      txt(loc ?? locs[1], locRight, 34, { sz: 22, w: 700, c: INK, al: "right", ls: 4 });
       const blink = Math.floor(t * 2) % 2;
       X.fillStyle = blink ? GREEN : "rgba(47,125,78,0.3)";
       X.beginPath();

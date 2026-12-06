@@ -164,7 +164,7 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
 
         {/* HUD */}
         <View style={{ position: "absolute", top: 18, left: 22, right: narrow ? 22 : undefined, gap: 4, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
-          <Text style={{ color: locked ? C.green : C.red, fontSize: 13, letterSpacing: 4, fontWeight: "900" }}>ACQDESK · {locked ? "TARGET LOCKED" : "SEARCHING"}</Text>
+          <Text style={{ color: locked ? C.green : C.red, fontSize: 13, letterSpacing: 4, fontWeight: "900" }}>ACQ. DESK · {locked ? "TARGET LOCKED" : "SEARCHING"}</Text>
           <Text style={{ color: C.ink, fontSize: narrow ? 15 : 18, letterSpacing: narrow ? 2 : 3, fontWeight: "700" }}>{locked ? address ?? "" : `${LINES[line]}…`}</Text>
         </View>
         {!narrow && <View style={{ position: "absolute", top: 18, right: 22, alignItems: "flex-end", gap: 4, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
