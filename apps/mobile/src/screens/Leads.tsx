@@ -1,3 +1,4 @@
+import ExportCsv from "./ExportCsv";
 import { cityLine } from "../format";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
@@ -76,7 +77,10 @@ export default function Leads() {
     <View style={{ gap: 14 }}>
       <View style={ui.between}>
         <Text style={ui.h1}>Leads</Text>
-        <Text style={ui.agent}>SCOUT</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <ExportCsv kind="leads" />
+          <Text style={ui.agent}>SCOUT</Text>
+        </View>
       </View>
       <Text style={ui.note}>
         Scout reads Detroit's county records for your ZIPs ({nav.profile.markets.join(", ") || "set them in Settings"}): owners who live elsewhere, long-time owners, tax and blight trouble, vacant

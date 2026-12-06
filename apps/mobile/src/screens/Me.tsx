@@ -5,6 +5,7 @@ import { setScreenshotMode, useScreenshotMode } from "../privacy";
 import { useNav } from "../nav";
 import { signOutHere, supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
+import TeamCard from "./TeamCard";
 
 const num = (s: string) => {
   const d = s.replace(/[^\d.]/g, "");
@@ -81,6 +82,8 @@ export default function Me() {
           <Text style={[ui.note, { color: C.gold }]}>See your plan, Founder seats and billing →</Text>
         </View>
       </Pressable>
+
+      <TeamCard />
 
       <View style={ui.card}>
         <Text style={ui.label}>YOUR LOCAL REPAIR PRICES ($ PER SQ FT)</Text>

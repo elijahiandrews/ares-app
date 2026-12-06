@@ -27,7 +27,8 @@ async function bytesOf(f: PickedFile): Promise<ArrayBuffer> {
 }
 
 async function upload(deal: DealRow, f: PickedFile, label: string) {
-  const path = `${await uid()}/${deal.id}/${label}-${Date.now()}.${ext(f)}`;
+  // files live under the account's folder (the owner's, for a Desk Pro teammate)
+  const path = `${(deal as DealRow & { user_id?: string }).user_id ?? (await uid())}/${deal.id}/${label}-${Date.now()}.${ext(f)}`;
   const { error } = await supabase.storage.from("deal-files").upload(path, await bytesOf(f), {
     contentType: f.mimeType ?? (ext(f) === "pdf" ? "application/pdf" : "image/jpeg"),
   });

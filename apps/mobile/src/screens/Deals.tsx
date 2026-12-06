@@ -1,3 +1,4 @@
+import ExportCsv from "./ExportCsv";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useNav } from "../nav";
@@ -31,7 +32,10 @@ export default function Deals() {
 
   return (
     <View style={{ gap: 14 }}>
-      <Text style={ui.h1}>Deals</Text>
+      <View style={ui.between}>
+        <Text style={ui.h1}>Deals</Text>
+        <ExportCsv kind="deals" />
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {filters.map((f) => {
           const n = (deals ?? []).filter((d) => (f.key === "active" ? d.stage !== "closed" && d.stage !== "dead" : f.key === "all" ? true : stageKey(d.stage, mode) === f.key)).length;

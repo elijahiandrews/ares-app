@@ -80,7 +80,7 @@ export function plansMode(value: string | null | undefined): PlansMode {
 
 /** Comped accounts keep the full desk. A paid plan with no live subscription falls back to Explore. Custom is sales-led and does not require a card. */
 export function effectivePlan(input: { plan: Plan; comped?: boolean; subscribed?: boolean }): Plan {
-  if (input.comped) return "desk";
+  if (input.comped) return "desk_pro"; // internal accounts get every feature (Dec 6)
   if (input.plan === "explore" || input.plan === "custom") return input.plan;
   if (!input.subscribed) return "explore";
   return input.plan;

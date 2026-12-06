@@ -101,12 +101,15 @@ function Main() {
     if (profileRef.current?.id === session.user.id) return; // same person signed back in: keep everything
     setProfile(undefined);
     let tries = 0;
+    // A Desk Pro teammate works in the owner's account (workspace_id, migration 0030); everyone else in their own.
+    const workspace = () =>
+      supabase.rpc("workspace_id").then(
+        ({ data }) => (typeof data === "string" && data ? data : session.user.id),
+        () => session.user.id,
+      );
     const load = () =>
-      supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", session.user.id)
-        .maybeSingle()
+      workspace()
+        .then((id) => supabase.from("profiles").select("*").eq("id", id).maybeSingle())
         .then(({ data, error }) => {
           if (error) {
             // a bad connection must never look like a new account: keep trying instead of showing onboarding

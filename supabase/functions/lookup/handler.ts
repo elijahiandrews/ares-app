@@ -2,7 +2,7 @@
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
 import { answer, boxFromProfile, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type NetworkBuyer } from "../../../packages/engine/src/index";
 import { fetchDetroitSales, findDetroitParcel, normalizeAddress, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
-import { userIdFrom } from "../_shared/auth";
+import { workspaceIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 import { fromCron } from "../_shared/cron";
 import { rpc } from "../_shared/db";
@@ -32,7 +32,7 @@ async function callerBox(req: Request, level: Level): Promise<{ userId: string |
   const fallback = { userId: null, box: { ...DEFAULT_BOX, rehabPerSqft: DEFAULT_RATES[level], rehabLevel: level }, network: [] };
   if (!auth || !url || !anon) return fallback;
   try {
-    const userId = userIdFrom(req);
+    const userId = await workspaceIdFrom(req);
     if (!userId) return fallback;
     const h = { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5000) };
     const [r, n] = await Promise.all([
@@ -109,7 +109,7 @@ const BOX_FIELDS = "strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_m
 async function buyBox(req: Request, action: "box_preview" | "box_rescore", draft: Partial<BuyBoxProfile> | undefined): Promise<Response> {
   const auth = req.headers.get("Authorization") ?? "";
   const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
-  const userId = userIdFrom(req);
+  const userId = await workspaceIdFrom(req);
   if (!userId || !url || !anon) return json({ error: "Sign in again to use your buy box." }, 401);
   const h = { Authorization: auth, apikey: anon };
   const get = async <T>(path: string, extra: Record<string, string> = {}) => {
@@ -190,7 +190,7 @@ export async function handle(req: Request): Promise<Response> {
   if (!address.trim()) return json({ error: "Type an address first." }, 400);
 
   // The gateway's verify_jwt accepts the public anon key. Only a real account may spend a county lookup.
-  const userId = userIdFrom(req);
+  const userId = await workspaceIdFrom(req);
   if (!userId) return json({ error: "Sign in to analyze an address." }, 401);
   try {
     const gate = await rpc<{ allow?: boolean; reason?: string | null }>("take_analysis", { p_user: userId });

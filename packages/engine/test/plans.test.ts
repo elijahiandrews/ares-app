@@ -15,7 +15,7 @@ describe("plan lookup keys", () => {
 
 describe("effective plan", () => {
   it("gives comped accounts the desk and drops a lapsed paid plan to explore", () => {
-    expect(effectivePlan({ plan: "explore", comped: true, subscribed: false })).toBe("desk");
+    expect(effectivePlan({ plan: "explore", comped: true, subscribed: false })).toBe("desk_pro");
     expect(effectivePlan({ plan: "home", subscribed: false })).toBe("explore");
     expect(effectivePlan({ plan: "home", subscribed: true })).toBe("home");
     expect(effectivePlan({ plan: "custom", subscribed: false })).toBe("custom");

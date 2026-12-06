@@ -50,19 +50,6 @@ function signedInUserId(claims) {
   return sub;
 }
 
-// supabase/functions/_shared/auth.ts
-function userIdFrom(req) {
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const part = token.split(".")[1];
-  if (!part) return null;
-  try {
-    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
-    return signedInUserId(JSON.parse(json2));
-  } catch {
-    return null;
-  }
-}
-
 // supabase/functions/_shared/db.ts
 var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var base = () => `${env("SUPABASE_URL")}/rest/v1`;
@@ -94,6 +81,19 @@ async function rpc(fn, args) {
   return text ? JSON.parse(text) : null;
 }
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
+// supabase/functions/_shared/auth.ts
+function userIdFrom(req) {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token.split(".")[1];
+  if (!part) return null;
+  try {
+    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    return signedInUserId(JSON.parse(json2));
+  } catch {
+    return null;
+  }
+}
 
 // supabase/functions/_shared/stripe.ts
 var StripeError = class extends Error {
@@ -343,6 +343,11 @@ async function handle(req) {
   }
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in again to manage billing." }, 401);
+  const owner = await rpc("workspace_of", { p_user: userId }).catch(() => userId);
+  if (owner && owner !== userId) {
+    if (b.action === "status") return json({ teammate: true, error: "Billing is managed by the account owner." });
+    return json({ error: "Billing is managed by the account owner." }, 403);
+  }
   try {
     if (b.action === "status") return json(await status(userId));
     if (b.action === "checkout") return await checkout(userId, b.interval === "annual" ? "annual" : "monthly", b.plan);

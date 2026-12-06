@@ -244,6 +244,12 @@ export async function handle(req: Request): Promise<Response> {
   }
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in again to manage billing." }, 401);
+  // A Desk Pro teammate works in the owner's account; only the owner manages billing (migration 0030).
+  const owner = await rpc<string | null>("workspace_of", { p_user: userId }).catch(() => userId);
+  if (owner && owner !== userId) {
+    if (b.action === "status") return json({ teammate: true, error: "Billing is managed by the account owner." });
+    return json({ error: "Billing is managed by the account owner." }, 403);
+  }
   try {
     if (b.action === "status") return json(await status(userId));
     if (b.action === "checkout") return await checkout(userId, b.interval === "annual" ? "annual" : "monthly", b.plan);

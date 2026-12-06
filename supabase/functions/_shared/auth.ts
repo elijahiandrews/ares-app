@@ -1,4 +1,5 @@
 import { signedInUserId } from "../../../packages/engine/src/access";
+import { rpc } from "./db";
 
 /**
  * The signed-in user's id from their token. The function gateway (verify_jwt) has already checked
@@ -13,5 +14,19 @@ export function userIdFrom(req: Request): string | null {
     return signedInUserId(JSON.parse(json) as { sub?: string; role?: string });
   } catch {
     return null;
+  }
+}
+
+/**
+ * The account the signed-in user works in (migration 0030): the Desk Pro owner's id for a teammate,
+ * otherwise the user's own id. Use it for everything except billing, which stays with the login.
+ */
+export async function workspaceIdFrom(req: Request): Promise<string | null> {
+  const uid = userIdFrom(req);
+  if (!uid) return null;
+  try {
+    return (await rpc<string | null>("workspace_of", { p_user: uid })) ?? uid;
+  } catch {
+    return uid; // before 0030 is applied (or the database is slow), act as before
   }
 }
