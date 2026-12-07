@@ -5,6 +5,8 @@ import { C, ui } from "../theme";
 import { ago, listDeals, modeOf, money, stagesFor, stageKey, stageLabel, upside, upsideLabel, upsideShort, type DealRow, type Mode } from "../data";
 import Table, { Cell } from "./web/Table";
 import PipelineBoard from "./web/PipelineBoard";
+import ExportButton from "./ExportButton";
+import { exportDealsCsv } from "../exportCsv";
 
 /** Every deal, filtered by stage. Tap one to work it. */
 export default function Deals() {
@@ -32,6 +34,7 @@ export default function Deals() {
   return (
     <View style={{ gap: 14 }}>
       <Text style={ui.h1}>Deals</Text>
+      <ExportButton what="deals" run={exportDealsCsv} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {filters.map((f) => {
           const n = (deals ?? []).filter((d) => (f.key === "active" ? d.stage !== "closed" && d.stage !== "dead" : f.key === "all" ? true : stageKey(d.stage, mode) === f.key)).length;
