@@ -13,6 +13,9 @@ on:
         required: false
         default: ""
 
+permissions:
+  contents: write   # to publish the filtered files to the data-florida branch
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -29,3 +32,13 @@ jobs:
           name: florida-dor
           path: out/
           retention-days: 14
+      - name: Publish the filtered files to the data-florida branch (private repo; loaded into the database from there)
+        run: |
+          cd out
+          git init -q
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -q -b data-florida
+          git add .
+          git commit -q -m "Florida DOR filtered files, run ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data-florida
