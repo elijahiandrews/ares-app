@@ -277,9 +277,13 @@ export default function BuyBox() {
         <View style={{ flex: 1, gap: 14, alignSelf: "stretch" }}>
           {preview}
           {msg && <Text style={[ui.note, { color: msg.startsWith("Saved.") ? C.green : C.red }]}>{msg}</Text>}
-          <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE BUY BOX</Text>}
-          </Pressable>
+          {p.team?.role === "member" ? (
+            <Text style={ui.note}>This is {p.team.owner_email ?? "the account owner"}'s buy box. Only the owner changes it.</Text>
+          ) : (
+            <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
+              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE BUY BOX</Text>}
+            </Pressable>
+          )}
           <Text style={[ui.note, { fontSize: 12 }]}>Deals already in your pipeline stay put. Leads that fit after a change join it on your agents' next check-in.</Text>
         </View>
       </View>

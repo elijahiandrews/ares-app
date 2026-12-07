@@ -5,6 +5,7 @@ import { setScreenshotMode, useScreenshotMode } from "../privacy";
 import { useNav } from "../nav";
 import { signOutHere, supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
+import TeamCard from "./TeamCard";
 
 const num = (s: string) => {
   const d = s.replace(/[^\d.]/g, "");
@@ -30,6 +31,8 @@ export default function Me() {
     linkedPhone().then(setPhone).catch(() => setPhone(null));
   }, []);
   const [msg, setMsg] = useState<string | null>(null);
+  // a teammate works inside the owner's desk: the owner keeps the buy box, settings and billing
+  const member = p.team?.role === "member";
 
   async function save() {
     setBusy(true);
@@ -65,6 +68,9 @@ export default function Me() {
       )}
       <Text style={ui.h1}>Settings</Text>
 
+      {member && <TeamCard />}
+
+      {!member && (<>
       <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "buybox" })} accessibilityRole="button">
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={ui.label}>YOUR BUY BOX</Text>
@@ -82,6 +88,8 @@ export default function Me() {
         </View>
       </Pressable>
 
+      <TeamCard />
+
       <View style={ui.card}>
         <Text style={ui.label}>YOUR LOCAL REPAIR PRICES ($ PER SQ FT)</Text>
         <Text style={ui.note}>From your contractors' quotes. Every repair estimate uses these; houses built before 1950 add 15%.</Text>
@@ -91,6 +99,7 @@ export default function Me() {
           {field("Heavy", "heavy", { kb: "number-pad" })}
         </View>
       </View>
+      </>)}
 
       <View style={ui.card}>
         <Text style={ui.label}>PHONE LINK</Text>
@@ -115,6 +124,7 @@ export default function Me() {
         <Text style={{ color: hide ? C.green : C.muted, fontWeight: "800" }}>{hide ? "ON" : "OFF"}</Text>
       </Pressable>
 
+      {!member && (<>
       <View style={ui.card}>
         <Text style={ui.label}>ACCOUNT</Text>
         {hide ? (
@@ -132,6 +142,7 @@ export default function Me() {
       <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
       </Pressable>
+      </>)}
       <Pressable
         style={ui.ghost}
         onPress={() => (Platform.OS === "web" ? (window.location.href = "/?home") : Linking.openURL("https://acqdesk.app/?home"))}

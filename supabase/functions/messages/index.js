@@ -7,6 +7,54 @@ function signedInUserId(claims) {
   return sub;
 }
 
+// supabase/functions/_shared/db.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function insert(table, rows, opts = {}) {
+  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
+  if (opts.upsert) prefer.push("resolution=merge-duplicates");
+  const q = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
+  const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
+  return opts.returning === false ? [] : await r.json();
+}
+async function update(table, filter, patch) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
+}
+async function remove(table, filter) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
+}
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
+var useQuota = (userId, what) => rpc("use_quota", { uid: userId, what });
+var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
+var eq = (v) => `eq.${encodeURIComponent(v)}`;
+function e164(raw) {
+  if (!raw) return null;
+  const t = raw.trim();
+  const d = t.replace(/\D/g, "");
+  if (t.startsWith("+") && d.length >= 10 && d.length <= 15) return `+${d}`;
+  if (d.length === 10) return `+1${d}`;
+  if (d.length === 11 && d.startsWith("1")) return `+${d}`;
+  return null;
+}
+
 // supabase/functions/_shared/auth.ts
 function userIdFrom(req) {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -17,6 +65,17 @@ function userIdFrom(req) {
     return signedInUserId(JSON.parse(json2));
   } catch {
     return null;
+  }
+}
+async function deskIdFrom(req) {
+  const userId = userIdFrom(req);
+  if (!userId) return null;
+  try {
+    const owner = await rpc("desk_owner_of", { p_user: userId });
+    return { userId, deskId: owner || userId };
+  } catch (e) {
+    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
+    return { userId, deskId: userId };
   }
 }
 
@@ -80,54 +139,6 @@ var samePhone = (a, b) => {
   const d = (s) => (s ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
   return !!a && !!b && d(a).length >= 10 && d(a) === d(b);
 };
-
-// supabase/functions/_shared/db.ts
-var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
-var base = () => `${env("SUPABASE_URL")}/rest/v1`;
-var headers = (extra = {}) => {
-  const key = env("SUPABASE_SERVICE_ROLE_KEY");
-  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
-};
-async function select(path) {
-  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
-  return await r.json();
-}
-async function insert(table, rows, opts = {}) {
-  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
-  if (opts.upsert) prefer.push("resolution=merge-duplicates");
-  const q = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
-  const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
-  return opts.returning === false ? [] : await r.json();
-}
-async function update(table, filter, patch) {
-  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
-}
-async function remove(table, filter) {
-  const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
-}
-async function rpc(fn, args) {
-  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  const text = await r.text();
-  return text ? JSON.parse(text) : null;
-}
-var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
-var useQuota = (userId, what) => rpc("use_quota", { uid: userId, what });
-var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
-var eq = (v) => `eq.${encodeURIComponent(v)}`;
-function e164(raw) {
-  if (!raw) return null;
-  const t = raw.trim();
-  const d = t.replace(/\D/g, "");
-  if (t.startsWith("+") && d.length >= 10 && d.length <= 15) return `+${d}`;
-  if (d.length === 10) return `+1${d}`;
-  if (d.length === 11 && d.startsWith("1")) return `+${d}`;
-  return null;
-}
 
 // supabase/functions/_shared/dialpad.ts
 var API = "https://dialpad.com/api/v2";
@@ -583,7 +594,7 @@ async function handle(req) {
   try {
     if (action === "work") {
       if (await cronOk(req)) return json(await work(null));
-      const uid = userIdFrom(req);
+      const uid = (await deskIdFrom(req))?.deskId;
       return uid ? json(await work(uid, 20)) : json({ error: "Not allowed." }, 403);
     }
     if (action === "health") {
@@ -615,8 +626,12 @@ async function handle(req) {
       }
       return json(out);
     }
-    const userId = userIdFrom(req);
-    if (!userId) return json({ error: "Sign in again to use Messages." }, 401);
+    const who = await deskIdFrom(req);
+    if (!who) return json({ error: "Sign in again to use Messages." }, 401);
+    const userId = who.deskId;
+    if (who.deskId !== who.userId && ["get_number", "claim_number", "connect", "disconnect"].includes(action)) {
+      return json({ error: "Only the account owner sets up the texting line." }, 403);
+    }
     if (action === "status") {
       const l = await line(userId);
       const mode = await textingMode(l);

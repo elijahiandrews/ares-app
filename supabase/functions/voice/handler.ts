@@ -7,7 +7,7 @@
 //   recording       a fresh link to a call's recording
 //   settings        ring my phone / the assistant answers / my phone number
 //   call_ok, dnc    the user confirms someone agreed to calls / asked not to be called
-import { userIdFrom } from "../_shared/auth";
+import { deskIdFrom } from "../_shared/auth";
 import { assistantCallBlock, userCallBlock, type CallPurpose } from "../../../packages/engine/src/voice";
 import { e164, env, eq, hasAccess, NO_ACCESS, select, update, useQuota } from "../_shared/db";
 import { getCall, startAssistantCall, startBridge, userPhone, voiceLine, type CallRow } from "../_shared/calls";
@@ -73,8 +73,14 @@ export async function handle(req: Request): Promise<Response> {
       return json(await setupVoice(`${env("SUPABASE_URL")}/functions/v1/telnyx-voice?k=${token}`));
     }
 
-    const userId = userIdFrom(req);
-    if (!userId) return json({ error: "Sign in again to make calls." }, 401);
+    const who = await deskIdFrom(req);
+    if (!who) return json({ error: "Sign in again to make calls." }, 401);
+    // calls ring the owner's own phone from the owner's number, so teammates read calls but don't place them
+    if (who.deskId !== who.userId) {
+      if (action === "status") return json({ ready: false, teammate: true, note: "Calls ring the account owner's phone, so the owner places them." });
+      return json({ error: "Calls ring the account owner's phone, so only the owner can place them." }, 403);
+    }
+    const userId = who.userId;
 
     if (action === "status") {
       const l = await voiceLine(userId);
