@@ -61,9 +61,9 @@ describe("developers", () => {
     row({ grantee: "MICHIGAN FIRST CREDIT UNION" }),
     row({ grantee: "RIVER LOTS LLC" }),
   ]);
-  it("ranks nearby, recent, same-kind buyers first and leaves out lenders and the owner", () => {
+  it("ranks nearby, recent, same-kind buyers first and leaves out lenders, the owner and buyers only far away", () => {
     const devs = rankDevelopers(parcel(), deals, today);
-    expect(devs.map((d) => d.name)).toEqual(["BUILDER ONE LLC", "FAR AWAY LLC"]);
+    expect(devs.map((d) => d.name)).toEqual(["BUILDER ONE LLC"]); // FAR AWAY LLC bought ~11 mi off
     expect(devs[0].why).toMatch(/^Bought 10 A \(under 0\.1 mi away\) for \$3,000,000 on 2026-06-01 · 2 purchases/);
     expect(devs[0].spent).toBe(8_000_000);
   });
@@ -97,6 +97,15 @@ describe("signals, holdings and relationships", () => {
     expect(landSignals({ ...me, acres: 2.5 }, [next], devs, today)).toEqual(["vacant_land", "long_held", "out_of_state", "assemblage", "dense_zoning", "big_site", "developers_nearby"]);
     const built = parcel({ improved: true, propertyClass: "COMMERCIAL-IMPROVED", use: "OFFICE", assessed: 1_000_000, landValue: 1_200_000, lastSaleDate: "2024-01-01", ownerState: "MI", zoning: "M4" });
     expect(landSignals(built, [], [], today)).toEqual(["underbuilt"]);
+  });
+
+  it("judges out-of-state and long-held by the parcel's own market", () => {
+    const chicago = parcel({ market: "cook", marketState: "IL", ownerState: "IL", lastSaleDate: null, marketValue: 3e6 });
+    expect(landSignals(chicago, [], [], today)).not.toContain("out_of_state");
+    expect(landSignals(chicago, [], [], today)).not.toContain("long_held"); // no date on file isn't "held 15 years" outside Detroit
+    expect(landSignals({ ...chicago, ownerState: "NY" }, [], [], today)).toContain("out_of_state");
+    expect(landSignals(parcel({ lastSaleDate: null }), [], [], today)).toContain("long_held"); // Detroit: no sale on record
+    expect(countyMarketValue(chicago)).toEqual({ value: 3_000_000, source: "county market value" });
   });
 
   it("maps owner, care-of, mailing, LARA lookup, holdings and nearby developers", () => {
