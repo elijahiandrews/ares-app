@@ -11,7 +11,7 @@ const today = new Date("2026-12-07T12:00:00Z");
 const parcel = (over: Partial<LandParcel> = {}): LandParcel => ({
   parcelId: "02000370.001", address: "1 TEST", zip: "48226", owner: "RIVER LOTS LLC", careOf: "C/O JANE DOE", mailing: "100 MAIN ST, CHICAGO, IL, 60601",
   ownerState: "IL", propertyClass: "COMMERCIAL-VACANT", use: "PARKING LOT-PAVED", zoning: "B5", improved: false, acres: 1, assessed: 1_100_000,
-  landValue: 1_500_000, lastSaleDate: "2005-03-01", lastSalePrice: null, floodZone: null, historicDistrict: null, nez: null, relatedParcelId: null,
+  landValue: 1_500_000, taxable: true, lastSaleDate: "2005-03-01", lastSalePrice: null, floodZone: null, historicDistrict: null, nez: null, relatedParcelId: null,
   lat: 42.33, lng: -83.05, ...over,
 });
 
@@ -32,8 +32,9 @@ describe("parcel rows", () => {
   it("reads the county's fields, including care-of and the mailing address", () => {
     const p = toLandParcel({ parcel_id: "X", address: "5 B", zip_code: "48216", taxpayer_1: "402310 HOLDINGS LLC", taxpayer_2: "C/O SAM", taxpayer_address: "9 C",
       taxpayer_city: "DETROIT", taxpayer_state: "MI", is_improved: 0, total_acreage: 3.196, amt_assessed_value: 1804800, amt_land_value: 3453493,
-      sale_date: "2024-06-21", amt_sale_price: 1, property_class_description: "COMMERCIAL-VACANT", zoning_district: "B4" });
-    expect(p).toMatchObject({ owner: "402310 HOLDINGS LLC", careOf: "C/O SAM", mailing: "9 C, DETROIT, MI", improved: false, acres: 3.196, lastSaleDate: "2024-06-21", lastSalePrice: null });
+      sale_date: "2024-06-21", amt_sale_price: 1, property_class_description: "COMMERCIAL-VACANT", zoning_district: "B4", tax_status_description: "TAXABLE" });
+    expect(toLandParcel({ parcel_id: "Y", amt_assessed_value: 0, amt_land_value: 9e7, tax_status_description: "TAXABLE" }).taxable).toBe(false);
+    expect(p).toMatchObject({ taxable: true, owner: "402310 HOLDINGS LLC", careOf: "C/O SAM", mailing: "9 C, DETROIT, MI", improved: false, acres: 3.196, lastSaleDate: "2024-06-21", lastSalePrice: null });
   });
 });
 
@@ -130,7 +131,8 @@ describe("land leads", () => {
     const small2 = parcel({ parcelId: "S2", owner: "TWO LOTS LLC", assessed: 500_000, landValue: 0, lat: 42.331, lng: -83.051 });
     const lone = parcel({ parcelId: "L", owner: "LONE LLC", assessed: 400_000, landValue: 0 });
     const dte = parcel({ parcelId: "D", owner: "DTE ELECTRIC COMPANY", assessed: 5_000_000 });
-    const leads = buildLandLeads([parcel(), small1, small2, lone, dte], [], 2_000_000, today);
+    const exempt = parcel({ parcelId: "E", owner: "EXEMPT SITE LLC", assessed: 0, landValue: 90_000_000, taxable: false });
+    const leads = buildLandLeads([parcel(), small1, small2, lone, dte, exempt], [], 2_000_000, today);
     expect(leads.map((l) => l.site.parcels.map((p) => p.parcelId).join("+")).sort()).toEqual(["02000370.001", "S1+S2"]);
     const two = leads.find((l) => l.site.parcels.length === 2)!.site;
     expect(two).toMatchObject({ main: { parcelId: "S1" }, acres: 2, value: 2_200_000 });
@@ -147,7 +149,7 @@ describe("land leads", () => {
 
 describe("county queries", () => {
   it("asks for parcels worth a quarter of the target, without houses, and $1M+ deeds since a date", () => {
-    expect(decodeURIComponent(landParcelsQueryUrl(2_000_000)).replace(/\+/g, " ")).toContain("amt_assessed_value>=250000 OR amt_land_value>=500000");
+    expect(decodeURIComponent(landParcelsQueryUrl(2_000_000)).replace(/\+/g, " ")).toContain("amt_assessed_value>=250000 OR amt_land_value>=500000) AND tax_status_description='TAXABLE' AND amt_assessed_value>0");
     expect(decodeURIComponent(bigSalesQueryUrl("2023-12-07")).replace(/\+/g, " ")).toContain("amt_sale_price>=1000000 AND sale_date>=DATE '2023-12-07'");
   });
 });
