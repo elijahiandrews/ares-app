@@ -4,7 +4,8 @@ Florida statewide property data, free from the Florida Department of Revenue (ch
 
 Downloads every county's tax roll (NAL: owner, mailing address, values, year built, size, use) and sale file
 (SDF: recorded sales with price, month, qualification code), keeps only what Acq. Desk needs, and writes:
-  out/fl_parcels.csv.gz  parcels worth >= MIN_JV, or built since NEW_BUILD_YEAR and worth >= NEW_BUILD_MIN_JV
+  out/fl_parcels.csv.gz  parcels worth >= MIN_JV, or built since NEW_BUILD_YEAR and worth >= NEW_BUILD_MIN_JV,
+                         plus every parcel in a kept sale (its owner on the roll is the latest buyer)
   out/fl_sales.csv.gz    sales >= MIN_SALE since SALE_SINCE_YEAR (any parcel)
   out/summary.json       per-county counts, file dates and the header of each file type
 
@@ -123,6 +124,7 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     only = [c.strip().lower() for c in a.counties.split(",") if c.strip()]
+    sale_parcels: set[tuple[str, str]] = set()  # (county_no, parcel_id) of every kept sale: their owners are the buyers
     summary = {"source": "Florida Department of Revenue, Property Tax Oversight, Tax Roll Data Files",
                "filters": {"min_just_value": MIN_JV, "new_build_year": NEW_BUILD_YEAR, "new_build_min_just_value": NEW_BUILD_MIN_JV,
                            "min_sale": MIN_SALE, "sales_since_year": SALE_SINCE_YEAR},
@@ -148,9 +150,12 @@ def main():
                 total = kept = 0
                 for row in rows:
                     total += 1
-                    if keep(row):
+                    key = (g(row, "CO_NO"), g(row, "PARCEL_ID"))
+                    if keep(row) or (kind == "NAL" and key in sale_parcels):
                         kept += 1
                         w.writerow(shape(row))
+                        if kind == "SDF":
+                            sale_parcels.add(key)
                 county = name.split(" Final")[0].split(" Preliminary")[0]
                 summary["counties"].setdefault(county, {})[kind] = {
                     "file": name, "modified": f["TimeLastModified"], "rows": total, "kept": kept}
