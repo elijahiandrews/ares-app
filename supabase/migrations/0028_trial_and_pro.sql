@@ -1,4 +1,7 @@
--- Dec 6 pricing (Elijah): no free plan, no Home or Custom on the page, Desk Pro shown, and a 7-day free
+-- NOT APPLIED (checked Dec 7). Its trial pieces (subscriptions.paid, mark_subscription_paid, reopen_founder_seat)
+-- went live as 0031_trial_billing.sql. The Explore / Home / Custom visibility and plan_gate lines below wait on
+-- Elijah's pricing decision (on hold since he closed PR #38, Dec 6). Don't apply this file as is.
+-- Dec 6 pricing (Elijah): no free plan, no Home or Custom on the page, Desk Pro shown, and a 30-day free (7 days until Dec 7)
 -- trial (card at checkout, one per account) on Desk and Desk Pro. Safe to re-run.
 
 -- A subscription counts as paid once an invoice with money on it is paid. A Founder seat whose
@@ -62,13 +65,13 @@ begin
   if e.plan is null then
     reason := 'Unknown plan';
   elsif p_action = 'agents' and not e.agents and not e.scout and not e.morning_brief and not e.closing_checklists then
-    reason := case when plan = 'explore' then 'Start your 7-day free trial to turn on the agents.' else 'The agents are on the Desk plans.' end;
+    reason := case when plan = 'explore' then 'Start your 30-day free trial to turn on the agents.' else 'The agents are on the Desk plans.' end;
   elsif p_action = 'mao' and not e.mao_tools then
-    reason := case when plan = 'explore' then 'Start your 7-day free trial to use the offer tools.' else 'Offer tools are on the Desk plans.' end;
+    reason := case when plan = 'explore' then 'Start your 30-day free trial to use the offer tools.' else 'Offer tools are on the Desk plans.' end;
   elsif p_action = 'analysis' and e.analyses_per_day is not null and p_used >= e.analyses_per_day then
-    reason := case when plan = 'explore' then 'Start your 7-day free trial to analyze addresses.' else 'You''ve used today''s analyses on this plan.' end;
+    reason := case when plan = 'explore' then 'Start your 30-day free trial to analyze addresses.' else 'You''ve used today''s analyses on this plan.' end;
   elsif p_action = 'saved_deal' and e.saved_deals is not null and p_used >= e.saved_deals then
-    reason := case when plan = 'explore' then 'Start your 7-day free trial to save deals.' else 'You''ve saved the deals included in this plan.' end;
+    reason := case when plan = 'explore' then 'Start your 30-day free trial to save deals.' else 'You''ve saved the deals included in this plan.' end;
   elsif p_action = 'zip_scan' and e.zip_scans is not null and p_used >= e.zip_scans then
     reason := 'Today''s ZIP scans on this plan are used.';
   end if;

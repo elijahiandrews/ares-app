@@ -1,6 +1,6 @@
 // Pricing ladder approved Dec 3. Stripe prices are created later; these lookup keys are the contract.
 // Founder is not its own plan: founder_monthly is Desk, monthly only, while the subscription stays active.
-// Dec 6 (Elijah): no free plan and no Home or Custom on the page. Desk and Desk Pro start with a 7-day free
+// Dec 6 (Elijah): no free plan and no Home or Custom on the page. Desk and Desk Pro start with a 30-day free (was 7 until Dec 7)
 // trial (card at checkout). Explore remains only as the no-subscription state: nothing included.
 
 export type Plan = "explore" | "home" | "starter" | "desk" | "desk_pro" | "custom";
@@ -99,20 +99,20 @@ export function planDecision(input: {
   const used = input.used ?? 0;
   let reason: string | null = null;
   const none = input.plan === "explore";
-  if (input.action === "agents" && !e.agents && !e.scout && !e.morningBrief && !e.closingChecklists) reason = none ? "Start your 7-day free trial to turn on the agents." : "The agents are on the Desk plans.";
-  if (input.action === "mao" && !e.maoTools) reason = none ? "Start your 7-day free trial to use the offer tools." : "Offer tools are on the Desk plans.";
-  if (input.action === "analysis" && e.analysesPerDay != null && used >= e.analysesPerDay) reason = none ? "Start your 7-day free trial to analyze addresses." : "You've used today's analyses on this plan.";
-  if (input.action === "saved_deal" && e.savedDeals != null && used >= e.savedDeals) reason = none ? "Start your 7-day free trial to save deals." : "You've saved the deals included in this plan.";
+  if (input.action === "agents" && !e.agents && !e.scout && !e.morningBrief && !e.closingChecklists) reason = none ? "Start your 30-day free trial to turn on the agents." : "The agents are on the Desk plans.";
+  if (input.action === "mao" && !e.maoTools) reason = none ? "Start your 30-day free trial to use the offer tools." : "Offer tools are on the Desk plans.";
+  if (input.action === "analysis" && e.analysesPerDay != null && used >= e.analysesPerDay) reason = none ? "Start your 30-day free trial to analyze addresses." : "You've used today's analyses on this plan.";
+  if (input.action === "saved_deal" && e.savedDeals != null && used >= e.savedDeals) reason = none ? "Start your 30-day free trial to save deals." : "You've saved the deals included in this plan.";
   if (input.action === "zip_scan" && e.zipScans != null && used >= e.zipScans) reason = "Today's ZIP scans on this plan are used.";
   if (!reason || input.mode === "off") return { allow: true, shadow: false, reason };
   if (input.mode === "shadow") return { allow: true, shadow: true, reason };
   return { allow: false, shadow: false, reason };
 }
 
-/** The page (Dec 6): Desk and Desk Pro, each with a 7-day free trial. Starter stays hidden until showLater is on. */
+/** The page (Dec 6): Desk and Desk Pro, each with a 30-day free trial (matched to REsimpli, Dec 7). Starter stays hidden until showLater is on. */
 export function plansOnPage(showLater: boolean): Plan[] {
   return showLater ? ["starter", "desk", "desk_pro"] : ["desk", "desk_pro"];
 }
 
 /** Every paid plan starts with this many free days. A card is taken at checkout; one trial per account. */
-export const TRIAL_DAYS = 7;
+export const TRIAL_DAYS = 30;
