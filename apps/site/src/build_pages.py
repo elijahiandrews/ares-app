@@ -97,7 +97,7 @@ ACQ = {
     "What it is": "An AI acquisitions team: eight agents that find off-market owners, value houses from county sales, set your max offer and draft every follow-up for you to approve",
     "Monthly price": "Desk $149/month (the first 100 monthly subscribers pay $100/month for life while active); Desk Pro $300/month",
     "Annual billing": "Monthly only at launch",
-    "Free trial": "7 days on both plans; card at checkout, one trial per account",
+    "Free trial": "30 days on both plans; card at checkout, one trial per account",
     "Users": "Desk: 1; Desk Pro: 3 seats",
     "Markets": "Detroit, Michigan today; more markets coming",
     "Where the numbers come from": "Public county sales, deeds and parcel records; every value links to the dated sales behind it",
@@ -130,8 +130,9 @@ COMPARE = [
         "slug": "batchleads",
         "name": "BatchLeads",
         "source": "https://batchleads.io/pricing",
+        "also": ("Ownership", "https://www.propstream.com/news/propstream-announces-acquisition-of-batch-leads-and-batch-dialer-enhancing-its-ai-powered-real-estate-data-and-lead-generation-solutions", "PropStream news, July 7, 2025"),
         "description": "Acq. Desk and BatchLeads side by side: prices, trials, users, leads and features, from each company's public pricing page.",
-        "intro": "BatchLeads is a property search and lead platform with owner contact data, lead scoring (BatchRank AI), direct mail and click-to-dial. Acq. Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
+        "intro": "BatchLeads is a property search and lead platform with owner contact data, lead scoring (BatchRank AI), direct mail and click-to-dial. Since July 2025 it has been owned by PropStream, a Stewart company. Acq. Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
         "fits": "BatchLeads covers properties across the country, includes owner phone numbers and emails, and offers direct mail, click-to-dial and integrations such as Zapier. If you run high-volume outreach across many markets, it's built for that.",
         "rows": {
             "What it is": "Property search and leads with owner contact data, lead scoring, direct mail and click-to-dial",
@@ -147,6 +148,13 @@ COMPARE = [
         },
     },
 ]
+
+
+def also_src(c):
+    if not c.get("also"):
+        return ""
+    label, url, text = c["also"]
+    return f' {html.escape(label)}: <a href="{url}" rel="nofollow noopener" target="_blank">{html.escape(text)}</a>.'
 
 
 def compare_body(c):
@@ -169,7 +177,7 @@ def compare_body(c):
     <h2>Where Acq. Desk fits</h2>
     <p>If you work one market and want the legwork done for you: owners found every day, every house valued from dated county sales, your max offer set from your own buy box, and every text drafted for you to approve. Acq. Desk covers Detroit today, with more markets coming.</p>
     <h2>Sources</h2>
-    <p>{html.escape(c['name'])}: <a href="{c['source']}" rel="nofollow noopener" target="_blank">{html.escape(c['source'].replace('https://', ''))}</a>, checked {nice_date(CHECKED)}. Acq. Desk: <a href="/?home#pricing">acqdesk.app pricing</a>. {html.escape(c['name'])} is a trademark of its owner; Acq. Desk is not affiliated with it.</p>
+    <p>{html.escape(c['name'])}: <a href="{c['source']}" rel="nofollow noopener" target="_blank">{html.escape(c['source'].replace('https://', ''))}</a>, checked {nice_date(CHECKED)}.{also_src(c)} Acq. Desk: <a href="/?home#pricing">acqdesk.app pricing</a>. {html.escape(c['name'])} is a trademark of its owner; Acq. Desk is not affiliated with it.</p>
     {CTA}
   </article>
 </main>"""
@@ -243,7 +251,7 @@ def build():
       <tr><th>Available</th><td>On the web, with iPhone and Android apps coming</td></tr>
       <tr><th>Markets</th><td>Detroit, Michigan, with more markets coming</td></tr>
       <tr><th>Data</th><td>Public county property sales, deeds and parcel records</td></tr>
-      <tr><th>Price</th><td>Desk is $149/month. Founder is $100/month for the first 100 monthly subscribers, locked for life while active. Desk Pro is $300/month. Both start with a 7-day free trial.</td></tr>
+      <tr><th>Price</th><td>Desk is $149/month. Founder is $100/month for the first 100 monthly subscribers, locked for life while active. Desk Pro is $300/month. Both start with a 30-day free trial.</td></tr>
     </table>
 
     <h2>Boilerplate</h2>

@@ -32,7 +32,7 @@ export const PRICES: Record<LookupKey, number> = {
 export const CHECKOUT_KEYS = ["founder_monthly", "standard_monthly", "desk_pro_monthly"] as const;
 
 /** One free trial per account: only when the account has never had a subscription. */
-export const trialDaysFor = (hadSubscription: boolean, days = 7): number | null => (hadSubscription ? null : days);
+export const trialDaysFor = (hadSubscription: boolean, days = 30): number | null => (hadSubscription ? null : days);
 
 export const FOUNDER_SEATS = 100;
 /** How long a Founder seat is held while the user is on the Stripe Checkout page. Stripe's minimum session life is 30 minutes. */

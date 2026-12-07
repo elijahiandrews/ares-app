@@ -17,7 +17,7 @@ var PRICES = {
   desk_pro_monthly: 3e4,
   custom_annual: 6e5
 };
-var trialDaysFor = (hadSubscription, days = 7) => hadSubscription ? null : days;
+var trialDaysFor = (hadSubscription, days = 30) => hadSubscription ? null : days;
 var SEAT_HOLD_MINUTES = 30;
 var lookupKey = (tier) => tier === "founder" ? "founder_monthly" : "standard_monthly";
 var t = (iso) => iso ? Date.parse(iso) : NaN;
@@ -254,7 +254,7 @@ async function checkout(userId, interval, plan) {
       cancel_url: `${site()}/app?billing=cancel`,
       expires_at: Math.floor(Date.now() / 1e3) + (SEAT_HOLD_MINUTES + 1) * 60,
       metadata: meta,
-      // the 7-day free trial: Stripe takes the card now and charges on day 8 unless they cancel
+      // the 30-day free trial: Stripe takes the card now and charges on day 31 unless they cancel
       subscription_data: trialDays ? { metadata: meta, trial_period_days: trialDays } : { metadata: meta },
       payment_method_collection: "always",
       // Managed Payments: Stripe is the merchant of record and handles sales tax. The product needs a
