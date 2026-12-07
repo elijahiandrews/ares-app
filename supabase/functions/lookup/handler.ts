@@ -2,7 +2,7 @@
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
 import { answer, boxFromProfile, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type NetworkBuyer } from "../../../packages/engine/src/index";
 import { fetchDetroitSales, findDetroitParcel, normalizeAddress, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
-import { userIdFrom } from "../_shared/auth";
+import { deskIdFrom, userIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 import { fromCron } from "../_shared/cron";
 import { rpc } from "../_shared/db";
@@ -32,8 +32,9 @@ async function callerBox(req: Request, level: Level): Promise<{ userId: string |
   const fallback = { userId: null, box: { ...DEFAULT_BOX, rehabPerSqft: DEFAULT_RATES[level], rehabLevel: level }, network: [] };
   if (!auth || !url || !anon) return fallback;
   try {
-    const userId = userIdFrom(req);
-    if (!userId) return fallback;
+    const who = await deskIdFrom(req);
+    if (!who) return fallback;
+    const userId = who.deskId; // a teammate prices with the desk owner's buy box and buyers
     const h = { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5000) };
     const [r, n] = await Promise.all([
       fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy`, h),
@@ -109,8 +110,10 @@ const BOX_FIELDS = "strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_m
 async function buyBox(req: Request, action: "box_preview" | "box_rescore", draft: Partial<BuyBoxProfile> | undefined): Promise<Response> {
   const auth = req.headers.get("Authorization") ?? "";
   const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
-  const userId = userIdFrom(req);
-  if (!userId || !url || !anon) return json({ error: "Sign in again to use your buy box." }, 401);
+  const who = await deskIdFrom(req);
+  if (!who || !url || !anon) return json({ error: "Sign in again to use your buy box." }, 401);
+  if (action === "box_rescore" && who.deskId !== who.userId) return json({ error: "Only the account owner changes the buy box." }, 403);
+  const userId = who.deskId;
   const h = { Authorization: auth, apikey: anon };
   const get = async <T>(path: string, extra: Record<string, string> = {}) => {
     const r = await fetch(`${url}/rest/v1/${path}`, { headers: { ...h, ...extra }, signal: AbortSignal.timeout(15000) });
@@ -193,7 +196,8 @@ export async function handle(req: Request): Promise<Response> {
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in to analyze an address." }, 401);
   try {
-    const gate = await rpc<{ allow?: boolean; reason?: string | null }>("take_analysis", { p_user: userId });
+    const desk = (await deskIdFrom(req))?.deskId ?? userId; // analyses count against the desk's plan
+    const gate = await rpc<{ allow?: boolean; reason?: string | null }>("take_analysis", { p_user: desk });
     if (gate && gate.allow === false) {
       return json({ error: gate.reason || "You've used today's analyses on this plan.", code: "plan_cap" }, 429);
     }

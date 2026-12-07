@@ -631,6 +631,45 @@ async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl 
   return buildLeads([...parcels, ...more], { blight: blightSet, vacant: vacantSet, landBank: lbMap }, today);
 }
 
+// supabase/functions/_shared/db.ts
+var env = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function insert(table, rows, opts = {}) {
+  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
+  if (opts.upsert) prefer.push("resolution=merge-duplicates");
+  const q2 = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
+  const r = await fetch(`${base()}/${table}${q2}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
+  return opts.returning === false ? [] : await r.json();
+}
+async function update(table, filter, patch) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
+}
+async function remove(table, filter) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
+}
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
+var useQuota = (userId, what) => rpc("use_quota", { uid: userId, what });
+var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
+var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
 // supabase/functions/_shared/auth.ts
 function userIdFrom(req) {
   const token2 = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -643,9 +682,20 @@ function userIdFrom(req) {
     return null;
   }
 }
+async function deskIdFrom(req) {
+  const userId = userIdFrom(req);
+  if (!userId) return null;
+  try {
+    const owner = await rpc("desk_owner_of", { p_user: userId });
+    return { userId, deskId: owner || userId };
+  } catch (e) {
+    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
+    return { userId, deskId: userId };
+  }
+}
 
 // supabase/functions/_shared/countyCache.ts
-var env = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
+var env2 = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
 var HOUR = 36e5;
 function freshFor(url) {
   if (/sale_date|sales/i.test(url)) return 6 * HOUR;
@@ -653,7 +703,7 @@ function freshFor(url) {
 }
 var keyOf = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
 function countyFetch(timeoutMs = 9e3) {
-  const url = env("SUPABASE_URL"), key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
   let down = false;
   let oldest = null;
@@ -713,49 +763,10 @@ function countyFetch(timeoutMs = 9e3) {
   return f;
 }
 
-// supabase/functions/_shared/db.ts
-var env2 = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
-var base = () => `${env2("SUPABASE_URL")}/rest/v1`;
-var headers = (extra = {}) => {
-  const key = env2("SUPABASE_SERVICE_ROLE_KEY");
-  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
-};
-async function select(path) {
-  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
-  return await r.json();
-}
-async function insert(table, rows, opts = {}) {
-  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
-  if (opts.upsert) prefer.push("resolution=merge-duplicates");
-  const q2 = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
-  const r = await fetch(`${base()}/${table}${q2}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
-  return opts.returning === false ? [] : await r.json();
-}
-async function update(table, filter, patch) {
-  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
-}
-async function remove(table, filter) {
-  const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
-}
-async function rpc(fn, args) {
-  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  const text = await r.text();
-  return text ? JSON.parse(text) : null;
-}
-var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
-var useQuota = (userId, what) => rpc("use_quota", { uid: userId, what });
-var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
-var eq = (v) => `eq.${encodeURIComponent(v)}`;
-
 // supabase/functions/_shared/cron.ts
 var token = null;
 async function fromCron(req) {
-  if ((req.headers.get("Authorization") ?? "") === `Bearer ${env2("SUPABASE_SERVICE_ROLE_KEY")}`) return true;
+  if ((req.headers.get("Authorization") ?? "") === `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`) return true;
   const got = req.headers.get("x-cron-key") ?? "";
   if (!got) return false;
   if (!token) token = (await select("app_config?key=eq.cron_token&select=value"))[0]?.value ?? null;
@@ -783,7 +794,7 @@ async function draftReply(history, who, facts, contactName, sender, allowAi = as
   const last = [...history].reverse().find((h) => h.direction === "in")?.body ?? "";
   if (keyword(last) === "help") return { text: helpReply(sender ?? null), ai: false };
   const safe = who === "buyer" ? facts : { address: facts.address, shareLink: null, askingPrice: null };
-  const key = env2("ANTHROPIC_API_KEY");
+  const key = env("ANTHROPIC_API_KEY");
   if (!key) return { text: fallbackReply(last, who, safe), ai: false };
   if (!await allowAi().catch(() => false)) return { text: fallbackReply(last, who, safe), ai: false };
   const lines = [
@@ -798,7 +809,7 @@ async function draftReply(history, who, facts, contactName, sender, allowAi = as
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
-        model: env2("ENVOY_MODEL") || "claude-haiku-5-5",
+        model: env("ENVOY_MODEL") || "claude-haiku-5-5",
         max_tokens: 200,
         system: SYSTEM,
         messages: [{ role: "user", content: `Facts:
@@ -823,7 +834,7 @@ Draft my next text.` }]
 }
 
 // supabase/functions/_shared/drafts.ts
-var site = () => env2("SITE_URL") || "https://acqdesk.app";
+var site = () => env("SITE_URL") || "https://acqdesk.app";
 async function counterpart(t) {
   if (t.contact_id) return "buyer";
   if (t.deal_id && t.phone) {
@@ -984,10 +995,10 @@ async function valueParcels(deadline) {
 }
 var toShared = (r) => r.low_arv != null && r.high_arv != null && r.sqft ? { address: r.address, zip: r.zip, sqft: r.sqft, yearBuilt: r.year_built, lowArv: r.low_arv, highArv: r.high_arv, comps: r.comps ?? 0, buyersNearby: r.buyers_nearby ?? 0, topBuyer: r.top_buyer } : null;
 async function insertNewLeads(rows) {
-  const key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
   const out = [];
   for (let i = 0; i < rows.length; i += 500) {
-    const r = await fetch(`${env2("SUPABASE_URL")}/rest/v1/leads?on_conflict=user_id,parcel_id&select=market`, {
+    const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/leads?on_conflict=user_id,parcel_id&select=market`, {
       method: "POST",
       headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=representation" },
       body: JSON.stringify(rows.slice(i, i + 500)),
@@ -1324,11 +1335,11 @@ async function handle(req) {
     if (b.action === "tick") {
       if (!await fromCron(req)) return json({ error: "Not allowed." }, 403);
       const users = await rpc("agents_due", { n: USERS_PER_TICK });
-      const key = env2("SUPABASE_SERVICE_ROLE_KEY");
+      const key = env("SUPABASE_SERVICE_ROLE_KEY");
       const results = await Promise.allSettled(
         users.map(async (u) => {
           await update("profiles", `id=${eq(u.id)}`, { agents_ran_at: (/* @__PURE__ */ new Date()).toISOString() });
-          const r = await fetch(`${env2("SUPABASE_URL")}/functions/v1/agents`, {
+          const r = await fetch(`${env("SUPABASE_URL")}/functions/v1/agents`, {
             method: "POST",
             headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
             body: JSON.stringify({ action: "user", id: u.id }),
@@ -1344,15 +1355,16 @@ async function handle(req) {
       return json(await valueParcels(deadline));
     }
     if (b.action === "user") {
-      if ((req.headers.get("Authorization") ?? "") !== `Bearer ${env2("SUPABASE_SERVICE_ROLE_KEY")}`) return json({ error: "Not allowed." }, 403);
+      if ((req.headers.get("Authorization") ?? "") !== `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`) return json({ error: "Not allowed." }, 403);
       const [p] = await select(`profiles?id=${eq(String(b.id ?? ""))}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "No such account." }, 404);
       if (!await hasAccess(p.id)) return json({ skipped: "no access" });
       return json(await runOne(p, deadline));
     }
     if (b.action === "run") {
-      const userId = userIdFrom(req);
-      if (!userId) return json({ error: "Sign in again to run your agents." }, 401);
+      const who = await deskIdFrom(req);
+      if (!who) return json({ error: "Sign in again to run your agents." }, 401);
+      const userId = who.deskId;
       const [p] = await select(`profiles?id=${eq(userId)}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "Finish setting up your account first." }, 400);
       if (!await hasAccess(p.id)) return json({ error: NO_ACCESS });

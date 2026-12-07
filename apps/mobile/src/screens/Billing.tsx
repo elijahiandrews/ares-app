@@ -86,6 +86,12 @@ export default function Billing() {
       )}
       <Text style={ui.h1}>Plan & billing</Text>
 
+      {nav.profile.team?.role === "member" && (
+        <View style={ui.card}>
+          <Text style={ui.body}>You're on {nav.profile.team.owner_email ?? "the account owner"}'s desk. The owner's plan covers you, and the owner handles billing.</Text>
+        </View>
+      )}
+
       {back && (
         <View style={[ui.card, { borderColor: back === "success" ? C.green : C.line, backgroundColor: C.tint }]}>
           <Text style={ui.body}>

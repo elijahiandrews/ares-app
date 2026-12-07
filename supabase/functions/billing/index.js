@@ -50,19 +50,6 @@ function signedInUserId(claims) {
   return sub;
 }
 
-// supabase/functions/_shared/auth.ts
-function userIdFrom(req) {
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const part = token.split(".")[1];
-  if (!part) return null;
-  try {
-    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
-    return signedInUserId(JSON.parse(json2));
-  } catch {
-    return null;
-  }
-}
-
 // supabase/functions/_shared/db.ts
 var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var base = () => `${env("SUPABASE_URL")}/rest/v1`;
@@ -94,6 +81,19 @@ async function rpc(fn, args) {
   return text ? JSON.parse(text) : null;
 }
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
+// supabase/functions/_shared/auth.ts
+function userIdFrom(req) {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token.split(".")[1];
+  if (!part) return null;
+  try {
+    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    return signedInUserId(JSON.parse(json2));
+  } catch {
+    return null;
+  }
+}
 
 // supabase/functions/_shared/stripe.ts
 var StripeError = class extends Error {

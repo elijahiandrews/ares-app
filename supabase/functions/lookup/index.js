@@ -399,6 +399,25 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   return toSales(rows, floorArea);
 }
 
+// supabase/functions/_shared/db.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+
 // supabase/functions/_shared/auth.ts
 function userIdFrom(req) {
   const token2 = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -411,9 +430,20 @@ function userIdFrom(req) {
     return null;
   }
 }
+async function deskIdFrom(req) {
+  const userId = userIdFrom(req);
+  if (!userId) return null;
+  try {
+    const owner = await rpc("desk_owner_of", { p_user: userId });
+    return { userId, deskId: owner || userId };
+  } catch (e) {
+    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
+    return { userId, deskId: userId };
+  }
+}
 
 // supabase/functions/_shared/countyCache.ts
-var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var HOUR = 36e5;
 function freshFor(url) {
   if (/sale_date|sales/i.test(url)) return 6 * HOUR;
@@ -421,7 +451,7 @@ function freshFor(url) {
 }
 var keyOf = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
 function countyFetch(timeoutMs = 9e3) {
-  const url = env("SUPABASE_URL"), key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
   let down = false;
   let oldest = null;
@@ -481,29 +511,10 @@ function countyFetch(timeoutMs = 9e3) {
   return f;
 }
 
-// supabase/functions/_shared/db.ts
-var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
-var base = () => `${env2("SUPABASE_URL")}/rest/v1`;
-var headers = (extra = {}) => {
-  const key = env2("SUPABASE_SERVICE_ROLE_KEY");
-  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
-};
-async function select(path) {
-  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
-  return await r.json();
-}
-async function rpc(fn, args) {
-  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  const text = await r.text();
-  return text ? JSON.parse(text) : null;
-}
-
 // supabase/functions/_shared/cron.ts
 var token = null;
 async function fromCron(req) {
-  if ((req.headers.get("Authorization") ?? "") === `Bearer ${env2("SUPABASE_SERVICE_ROLE_KEY")}`) return true;
+  if ((req.headers.get("Authorization") ?? "") === `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`) return true;
   const got = req.headers.get("x-cron-key") ?? "";
   if (!got) return false;
   if (!token) token = (await select("app_config?key=eq.cron_token&select=value"))[0]?.value ?? null;
@@ -529,8 +540,9 @@ async function callerBox(req, level) {
   const fallback = { userId: null, box: { ...DEFAULT_BOX, rehabPerSqft: DEFAULT_RATES[level], rehabLevel: level }, network: [] };
   if (!auth || !url || !anon) return fallback;
   try {
-    const userId = userIdFrom(req);
-    if (!userId) return fallback;
+    const who = await deskIdFrom(req);
+    if (!who) return fallback;
+    const userId = who.deskId;
     const h = { headers: { Authorization: auth, apikey: anon }, signal: AbortSignal.timeout(5e3) };
     const [r, n] = await Promise.all([
       fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy`, h),
@@ -590,8 +602,10 @@ var BOX_FIELDS = "strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max
 async function buyBox(req, action, draft) {
   const auth = req.headers.get("Authorization") ?? "";
   const url = env3("SUPABASE_URL"), anon = env3("SUPABASE_ANON_KEY");
-  const userId = userIdFrom(req);
-  if (!userId || !url || !anon) return json({ error: "Sign in again to use your buy box." }, 401);
+  const who = await deskIdFrom(req);
+  if (!who || !url || !anon) return json({ error: "Sign in again to use your buy box." }, 401);
+  if (action === "box_rescore" && who.deskId !== who.userId) return json({ error: "Only the account owner changes the buy box." }, 403);
+  const userId = who.deskId;
   const h = { Authorization: auth, apikey: anon };
   const get = async (path, extra = {}) => {
     const r = await fetch(`${url}/rest/v1/${path}`, { headers: { ...h, ...extra }, signal: AbortSignal.timeout(15e3) });
@@ -665,7 +679,8 @@ async function handle(req) {
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in to analyze an address." }, 401);
   try {
-    const gate = await rpc("take_analysis", { p_user: userId });
+    const desk = (await deskIdFrom(req))?.deskId ?? userId;
+    const gate = await rpc("take_analysis", { p_user: desk });
     if (gate && gate.allow === false) {
       return json({ error: gate.reason || "You've used today's analyses on this plan.", code: "plan_cap" }, 429);
     }

@@ -1,7 +1,7 @@
 // Messages: give the user an Acq. Desk texting number (Telnyx) or connect their Dialpad, approve blasts,
 // send approved texts, and ask Envoy for a draft.
 // Signed-in users only (the gateway verifies the JWT). The send worker also runs here every minute.
-import { userIdFrom } from "../_shared/auth";
+import { deskIdFrom } from "../_shared/auth";
 import { MAX_TEXT, STOP_LINE, hasOptOut, keyword, withOptOut } from "../../../packages/engine/src/sms";
 import { e164, env, eq, hasAccess, insert, NO_ACCESS, remove, rpc, select, update } from "../_shared/db";
 import { DialpadError, checkKey, createWebhook, deleteSubscription, deleteWebhook, subscribeSms } from "../_shared/dialpad";
@@ -77,7 +77,7 @@ export async function handle(req: Request): Promise<Response> {
     // everyone's queue only for the scheduled job (cron key); a signed-in user nudges just their own
     if (action === "work") {
       if (await cronOk(req)) return json(await work(null));
-      const uid = userIdFrom(req);
+      const uid = (await deskIdFrom(req))?.deskId;
       return uid ? json(await work(uid, 20)) : json({ error: "Not allowed." }, 403);
     }
     if (action === "health") {
@@ -114,8 +114,13 @@ export async function handle(req: Request): Promise<Response> {
       return json(out);
     }
 
-    const userId = userIdFrom(req);
-    if (!userId) return json({ error: "Sign in again to use Messages." }, 401);
+    const who = await deskIdFrom(req);
+    if (!who) return json({ error: "Sign in again to use Messages." }, 401);
+    const userId = who.deskId; // a teammate works the desk's conversations
+    // the texting line and its provider belong to the account owner
+    if (who.deskId !== who.userId && ["get_number", "claim_number", "connect", "disconnect"].includes(action)) {
+      return json({ error: "Only the account owner sets up the texting line." }, 403);
+    }
 
     // The Messages screen: the user's line, and whether carriers will take texts from it yet.
     if (action === "status") {

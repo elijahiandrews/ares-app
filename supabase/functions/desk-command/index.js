@@ -7,6 +7,39 @@ function signedInUserId(claims) {
   return sub;
 }
 
+// supabase/functions/_shared/db.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function insert(table, rows, opts = {}) {
+  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
+  if (opts.upsert) prefer.push("resolution=merge-duplicates");
+  const q = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
+  const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
+  return opts.returning === false ? [] : await r.json();
+}
+async function update(table, filter, patch) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
+}
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
+var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
 // supabase/functions/_shared/auth.ts
 function userIdFrom(req) {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -17,6 +50,17 @@ function userIdFrom(req) {
     return signedInUserId(JSON.parse(json2));
   } catch {
     return null;
+  }
+}
+async function deskIdFrom(req) {
+  const userId = userIdFrom(req);
+  if (!userId) return null;
+  try {
+    const owner = await rpc("desk_owner_of", { p_user: userId });
+    return { userId, deskId: owner || userId };
+  } catch (e) {
+    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
+    return { userId, deskId: userId };
   }
 }
 
@@ -121,39 +165,6 @@ function pickFocus(deals, workedToday, n = 3) {
   const fill = open.filter((d) => !workedToday.has(d.id) && FOCUS_STAGES.includes(d.stage) && (d.upside ?? 0) > 0).sort(byValue).slice(0, n - worked.length);
   return { picks: [...worked, ...fill], worked: worked.length };
 }
-
-// supabase/functions/_shared/db.ts
-var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
-var base = () => `${env("SUPABASE_URL")}/rest/v1`;
-var headers = (extra = {}) => {
-  const key = env("SUPABASE_SERVICE_ROLE_KEY");
-  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
-};
-async function select(path) {
-  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
-  return await r.json();
-}
-async function insert(table, rows, opts = {}) {
-  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
-  if (opts.upsert) prefer.push("resolution=merge-duplicates");
-  const q = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
-  const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
-  return opts.returning === false ? [] : await r.json();
-}
-async function update(table, filter, patch) {
-  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
-}
-async function rpc(fn, args) {
-  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  const text = await r.text();
-  return text ? JSON.parse(text) : null;
-}
-var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
-var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
 // supabase/functions/_shared/inbound.ts
 function later(p) {
@@ -353,8 +364,9 @@ var json = (body, status = 200) => new Response(JSON.stringify(body), { status, 
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Send a POST." }, 405);
-  const userId = userIdFrom(req);
-  if (!userId) return json({ error: "Sign in again to talk to your agents." }, 401);
+  const who = await deskIdFrom(req);
+  if (!who) return json({ error: "Sign in again to talk to your agents." }, 401);
+  const userId = who.deskId;
   let b = {};
   try {
     b = await req.json();

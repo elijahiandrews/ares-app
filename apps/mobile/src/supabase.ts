@@ -50,6 +50,30 @@ export interface Profile {
   sqft_max: number | null;
   year_built_min: number | null;
   off_market: boolean;
+  /** Desk Pro seats (2026-12-07): set in the app, not a database column. A teammate works inside the owner's desk. */
+  team?: Team;
+}
+
+export interface TeamMember {
+  id: string;
+  email: string;
+  status: "invited" | "active";
+  invited_at: string;
+  joined_at: string | null;
+}
+export interface Team {
+  role: "owner" | "member";
+  owner_id: string;
+  owner_email: string | null;
+  seats: number;
+  members: TeamMember[];
+}
+
+/** Join the desk that invited this email (if any) and say which desk this person works in. Before migration 0032: null. */
+export async function joinTeam(): Promise<Team | null> {
+  const { data, error } = await supabase.rpc("join_team");
+  if (error) return null;
+  return (data as Team | null) ?? null;
 }
 
 /** True only while the user is signing themselves out on purpose (the Sign out button). */

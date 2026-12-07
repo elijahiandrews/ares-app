@@ -151,6 +151,22 @@ function signedInUserId(claims) {
   return sub;
 }
 
+// supabase/functions/_shared/db.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
+var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
+
 // supabase/functions/_shared/auth.ts
 function userIdFrom(req) {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -163,9 +179,20 @@ function userIdFrom(req) {
     return null;
   }
 }
+async function deskIdFrom(req) {
+  const userId = userIdFrom(req);
+  if (!userId) return null;
+  try {
+    const owner = await rpc("desk_owner_of", { p_user: userId });
+    return { userId, deskId: owner || userId };
+  } catch (e) {
+    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
+    return { userId, deskId: userId };
+  }
+}
 
 // supabase/functions/_shared/countyCache.ts
-var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var HOUR = 36e5;
 function freshFor(url) {
   if (/sale_date|sales/i.test(url)) return 6 * HOUR;
@@ -173,7 +200,7 @@ function freshFor(url) {
 }
 var keyOf = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
 function countyFetch(timeoutMs = 9e3) {
-  const url = env("SUPABASE_URL"), key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
   let down = false;
   let oldest = null;
@@ -233,22 +260,6 @@ function countyFetch(timeoutMs = 9e3) {
   return f;
 }
 
-// supabase/functions/_shared/db.ts
-var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
-var base = () => `${env2("SUPABASE_URL")}/rest/v1`;
-var headers = (extra = {}) => {
-  const key = env2("SUPABASE_SERVICE_ROLE_KEY");
-  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
-};
-async function rpc(fn, args) {
-  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  const text = await r.text();
-  return text ? JSON.parse(text) : null;
-}
-var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
-var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
-
 // supabase/functions/scout/handler.ts
 var CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -263,8 +274,9 @@ async function handle(req) {
   const url = env3("SUPABASE_URL"), anon = env3("SUPABASE_ANON_KEY");
   const h = { Authorization: auth, apikey: anon };
   try {
-    const userId = userIdFrom(req);
-    if (!userId) return json({ error: "Sign in again to run Scout." }, 401);
+    const who = await deskIdFrom(req);
+    if (!who) return json({ error: "Sign in again to run Scout." }, 401);
+    const userId = who.deskId;
     if (!await hasAccess(userId)) return json({ error: NO_ACCESS }, 402);
     const p = await fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=markets`, { headers: h, signal: AbortSignal.timeout(5e3) });
     const zips = p.ok ? (await p.json())[0]?.markets ?? [] : [];

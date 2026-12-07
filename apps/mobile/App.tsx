@@ -4,7 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import type { Session } from "@supabase/supabase-js";
-import { isLeaving, signOutHere, supabase, type Profile } from "./src/supabase";
+import { isLeaving, joinTeam, signOutHere, supabase, type Profile } from "./src/supabase";
 import Reauth from "./src/screens/Reauth";
 import Guard from "./src/screens/Guard";
 import { C, ui } from "./src/theme";
@@ -82,6 +82,7 @@ function Main() {
   const [reauth, setReauth] = useState<{ email: string } | null>(null);
   const profileRef = useRef<Profile | null | undefined>(undefined);
   profileRef.current = profile;
+  const signedInRef = useRef<string | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -101,25 +102,24 @@ function Main() {
       setProfile(session === null ? null : undefined);
       return;
     }
-    if (profileRef.current?.id === session.user.id) return; // same person signed back in: keep everything
+    if (profileRef.current && signedInRef.current === session.user.id) return; // same person signed back in: keep everything
+    signedInRef.current = session.user.id;
     setProfile(undefined);
     let tries = 0;
-    const load = () =>
-      supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", session.user.id)
-        .maybeSingle()
-        .then(({ data, error }) => {
-          if (error) {
-            // a bad connection must never look like a new account: keep trying instead of showing onboarding
-            setLoadError("Reconnecting…");
-            if (tries++ < 20) setTimeout(load, 1500 * Math.min(tries, 5));
-            return;
-          }
-          setLoadError(null);
-          setProfile((data as Profile | null) ?? null);
-        });
+    const load = async () => {
+      // a teammate (Desk Pro seats) works inside the owner's desk: load the owner's profile
+      const team = await joinTeam();
+      const id = team?.role === "member" ? team.owner_id : session.user.id;
+      const { data, error } = await supabase.from("profiles").select("*").eq("id", id).maybeSingle();
+      if (error) {
+        // a bad connection must never look like a new account: keep trying instead of showing onboarding
+        setLoadError("Reconnecting…");
+        if (tries++ < 20) setTimeout(load, 1500 * Math.min(tries, 5));
+        return;
+      }
+      setLoadError(null);
+      setProfile(data ? ({ ...(data as Profile), team: team ?? undefined } as Profile) : null);
+    };
     load();
   }, [session?.user.id]);
 
