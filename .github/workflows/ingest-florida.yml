@@ -5,7 +5,7 @@ name: Florida county data
 on:
   push:
     branches: [data-ingest-fl]
-    paths: [tools/ingest/florida_dor.py, .github/workflows/ingest-florida.yml]
+    paths: [tools/ingest/florida_dor.py, tools/ingest/load_florida.ts, .github/workflows/ingest-florida.yml]
   workflow_dispatch:
     inputs:
       counties:
@@ -27,6 +27,17 @@ jobs:
           python-version: "3.12"
       - name: Download and filter the tax rolls
         run: python3 tools/ingest/florida_dor.py --out out --counties "${{ github.event.inputs.counties }}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Load into the database (only when the Supabase secrets are set)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          npm ci --no-audit --no-fund
+          npx esbuild tools/ingest/load_florida.ts --bundle --platform=node --format=esm --target=node22 --outfile=out-load.mjs
+          NODE_OPTIONS=--max-old-space-size=6000 node out-load.mjs out "$(python3 -c "import json;print(json.load(open('out/summary.json'))['counties']['Dade 23']['NAL']['modified'][:10])")"
       - uses: actions/upload-artifact@v4
         with:
           name: florida-dor
