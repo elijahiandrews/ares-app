@@ -34,6 +34,14 @@ export interface LandParcel {
   landValue: number;
   /** County tax status; exempt parcels carry no assessed value and an unreliable land value. */
   taxable: boolean;
+  /** Markets outside Detroit: the county's own market value and how it was worked out (overrides the Michigan rule). */
+  marketValue?: number;
+  marketValueSource?: string;
+  /** Which market the parcel came from, e.g. "detroit", "cook", "florida:23". */
+  market?: string;
+  /** The market's state; an owner mailing elsewhere is out of state. Default "MI" (Detroit). */
+  marketState?: string;
+  yearBuilt?: number | null;
   /** Last recorded sale on the parcel file (ISO date) and its price. */
   lastSaleDate: string | null;
   lastSalePrice: number | null;
@@ -58,6 +66,8 @@ export interface LandDeal {
   lat: number | null;
   lng: number | null;
   miles?: number | null;
+  /** ZIP, for markets without coordinates (nearness falls back to the same ZIP). */
+  zip?: string;
 }
 
 export interface Developer {
@@ -125,7 +135,8 @@ const $ = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
  * County market value: the larger of 2 x assessed value (Michigan assesses at half of true cash value)
  * and the county's land value (already a true-cash figure).
  */
-export function countyMarketValue(p: Pick<LandParcel, "assessed" | "landValue">): { value: number; source: string } {
+export function countyMarketValue(p: Pick<LandParcel, "assessed" | "landValue" | "marketValue" | "marketValueSource">): { value: number; source: string } {
+  if (p.marketValue != null && p.marketValue > 0) return { value: round(p.marketValue), source: p.marketValueSource ?? "county market value" };
   const fromAssessed = Math.max(0, p.assessed) * 2;
   const land = Math.max(0, p.landValue);
   return land > fromAssessed
@@ -218,7 +229,8 @@ const isVacantClass = (c: string) => /VACANT/i.test(c);
 
 /**
  * Developers most likely to buy this property, from recorded $1M+ purchases.
- * A buyer's score is their best single deal plus 1 per other deal, so one purchase next door beats several across town.
+ * A buyer's score is their best single deal plus 1 per other deal (at most 3), so one purchase next door beats several
+ * across town. Buyers with no purchase within 5 miles are left out when distances are known.
  * Deal points: 1, plus within 1 mile (6) or 3 miles (1); same kind of property, vacant or built (2);
  * price within 0.5x-2x of this property's value (2); in the last 12 months (2).
  */
@@ -236,18 +248,26 @@ export function rankDevelopers(subject: LandParcel, deals: LandDeal[], today = n
   for (const [name, list] of byBuyer) {
     const points = list.map((d) => {
       let n = 1;
-      if (d.miles != null && d.miles <= 1) n += 6;
+      const sameZip = d.miles == null && !!d.zip && d.zip === subject.zip;
+      if ((d.miles != null && d.miles <= 1) || sameZip) n += 6;
       else if (d.miles != null && d.miles <= 3) n += 1;
       if (isVacantClass(d.propertyClass) === isVacantClass(subject.propertyClass)) n += 2;
       if (value > 0 && d.price >= value * 0.5 && d.price <= value * 2) n += 2;
       if (new Date(d.date) >= yearAgo) n += 2;
       return n;
     });
-    const score = Math.max(...points) + (list.length - 1);
+    const score = Math.max(...points) + Math.min(3, list.length - 1);
+    const anyKnown = list.some((d) => d.miles != null);
+    if (anyKnown && !list.some((d) => d.miles != null && d.miles <= 5)) continue; // buys only far away: not this site's buyer
     const withMiles = list.filter((d) => d.miles != null).sort((a, b) => (a.miles! - b.miles!));
     const nearest = withMiles[0] ?? list[0] ?? null;
     const spent = list.reduce((a, d) => a + d.price, 0);
-    const where = nearest?.miles != null ? ` (${nearest.miles < 0.1 ? "under 0.1 mi" : `${nearest.miles.toFixed(1)} mi`} away)` : "";
+    const where =
+      nearest?.miles != null
+        ? ` (${nearest.miles < 0.1 ? "under 0.1 mi" : `${nearest.miles.toFixed(1)} mi`} away)`
+        : nearest?.zip && nearest.zip === subject.zip
+          ? ` (same ZIP ${nearest.zip})`
+          : "";
     const what = nearest ? `${nearest.addresses[0] ?? "a property"}${nearest.parcels.length > 1 ? ` + ${nearest.parcels.length - 1} parcels` : ""}` : "";
     out.push({
       name,
@@ -279,8 +299,10 @@ export function landSignals(p: LandParcel, holdings: LandParcel[], developers: D
   else if (value > 0 && p.landValue >= value * 0.5) out.push("underbuilt");
   const cutoff = new Date(today);
   cutoff.setFullYear(cutoff.getFullYear() - 15);
-  if (!p.lastSaleDate || new Date(p.lastSaleDate) < cutoff) out.push("long_held");
-  if (p.ownerState && p.ownerState !== "MI") out.push("out_of_state");
+  // Detroit's file leaves the date empty when no sale is on record; other markets may just not carry it
+  const noDateMeansOld = !p.market || p.market === "detroit";
+  if (p.lastSaleDate ? new Date(p.lastSaleDate) < cutoff : noDateMeansOld) out.push("long_held");
+  if (p.ownerState && p.ownerState !== (p.marketState ?? "MI")) out.push("out_of_state");
   const near = holdings.filter((h) => {
     const m = milesTo(p, h);
     return m == null ? h.zip === p.zip : m <= 0.5;
@@ -288,7 +310,8 @@ export function landSignals(p: LandParcel, holdings: LandParcel[], developers: D
   if (near.length > 0) out.push("assemblage");
   if (p.zoning && DENSE.test(p.zoning)) out.push("dense_zoning");
   if (p.acres >= 2) out.push("big_site");
-  if (developers.some((d) => d.nearest?.miles != null && d.nearest.miles <= 1)) out.push("developers_nearby");
+  if (developers.some((d) => (d.nearest?.miles != null && d.nearest.miles <= 1) || (d.nearest?.miles == null && !!d.nearest?.zip && d.nearest.zip === p.zip)))
+    out.push("developers_nearby");
   return out;
 }
 
@@ -353,7 +376,7 @@ export function relationshipMap(p: LandParcel, holdings: LandParcel[], developer
   if (isBusiness(p.owner))
     out.push({ role: "registered_agent", name: p.owner, detail: "Look up the officers and resident agent (the people who can sign)", lookup: LARA_SEARCH });
   if (p.careOf) out.push({ role: "care_of", name: p.careOf, detail: "Second name on the tax bill, often the decision maker or their manager" });
-  if (p.mailing) out.push({ role: "mailing", name: p.mailing, detail: p.ownerState && p.ownerState !== "MI" ? "Tax bill mails out of state" : "Where the tax bill goes" });
+  if (p.mailing) out.push({ role: "mailing", name: p.mailing, detail: p.ownerState && p.ownerState !== (p.marketState ?? "MI") ? "Tax bill mails out of state" : "Where the tax bill goes" });
   if (holdings.length) {
     const acres = holdings.reduce((a, h) => a + h.acres, 0);
     const value = holdings.reduce((a, h) => a + countyMarketValue(h).value, 0);
@@ -400,7 +423,10 @@ export function sitesOf(ownerParcels: LandParcel[]): LandSite[] {
       owner: valued[0].p.owner,
       acres: Math.round(group.reduce((a, p) => a + p.acres, 0) * 1000) / 1000,
       value,
-      valueSource: group.length > 1 ? `county value of ${group.length} parcels (2 x assessed, or land value when higher)` : valued[0].v.source,
+      valueSource:
+        group.length > 1
+          ? `county value of ${group.length} parcels (${valued[0].p.marketValue != null ? "each from its county assessment" : "2 x assessed, or land value when higher"})`
+          : valued[0].v.source,
     });
   }
   return sites;
