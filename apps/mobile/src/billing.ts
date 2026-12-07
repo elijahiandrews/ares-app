@@ -20,8 +20,8 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (data && (data as { error?: string }).error) throw new Error((data as { error?: string }).error);
   if (error) {
     // the function answers 4xx with a JSON { error } body; show that sentence, not a generic one
-    const ctx = (error as { context?: Response }).context;
-    const msg = ctx ? await ctx.json().then((j: { error?: string }) => j.error).catch(() => null) : null;
+    const ctx = (error as { context?: unknown }).context;
+    const msg = ctx instanceof Response ? await ctx.json().then((j: { error?: string }) => j.error).catch(() => null) : null;
     throw new Error(msg ?? "Billing isn't reachable right now. Try again in a minute.");
   }
   return data as T;
