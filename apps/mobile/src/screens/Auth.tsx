@@ -146,8 +146,10 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
           if (clearMsg) throw new Error(clearMsg);
           // A missing function (not deployed yet) must not block signup. A real rejection already threw via clearMsg.
           if (clearErr) {
-            const ctx = (clearErr as { context?: Response }).context;
-            const body = ctx ? await ctx.json().then((j: { error?: string }) => j.error).catch(() => null) : null;
+            const ctx = (clearErr as { context?: unknown }).context;
+            // A network or CORS failure gives an Error here, not a Response: say so plainly instead of crashing on .json().
+            if (!(ctx instanceof Response)) throw new Error("Couldn't reach the server. Check your connection and try again.");
+            const body = await ctx.json().then((j: { error?: string }) => j.error).catch(() => null);
             if (body) throw new Error(body);
           }
         }
