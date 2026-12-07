@@ -25,7 +25,7 @@ const q = (url: string, params: Record<string, string>) => `${url}?${new URLSear
 export function landParcelsQueryUrl(minValue = 2_000_000, shareOfMin = 0.25): string {
   const minAssessed = Math.floor((minValue * shareOfMin) / 2); // assessed = 50% of market in Michigan
   return q(DETROIT.parcels, {
-    where: `(amt_assessed_value>=${minAssessed} OR amt_land_value>=${minAssessed * 2}) AND property_class_description NOT IN ('RESIDENTIAL-IMPROVED','RESIDENTIAL CONDOMINIUMS')`,
+    where: `(amt_assessed_value>=${minAssessed} OR amt_land_value>=${minAssessed * 2}) AND tax_status_description='TAXABLE' AND amt_assessed_value>0 AND property_class_description NOT IN ('RESIDENTIAL-IMPROVED','RESIDENTIAL CONDOMINIUMS')`,
     outFields: LAND_PARCEL_FIELDS,
     returnGeometry: "true",
     outSR: "4326",

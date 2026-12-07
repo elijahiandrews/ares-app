@@ -32,6 +32,8 @@ export interface LandParcel {
   acres: number;
   assessed: number;
   landValue: number;
+  /** County tax status; exempt parcels carry no assessed value and an unreliable land value. */
+  taxable: boolean;
   /** Last recorded sale on the parcel file (ISO date) and its price. */
   lastSaleDate: string | null;
   lastSalePrice: number | null;
@@ -152,6 +154,7 @@ export function toLandParcel(r: Record<string, unknown>, location?: { lat: numbe
     acres: n("total_acreage"),
     assessed: n("amt_assessed_value"),
     landValue: n("amt_land_value"),
+    taxable: (s("tax_status_description") ?? "TAXABLE").toUpperCase() === "TAXABLE" && n("amt_assessed_value") > 0,
     lastSaleDate: date,
     lastSalePrice: n("amt_sale_price") > 1 ? n("amt_sale_price") : null,
     floodZone: s("fema_flood_zone"),
@@ -419,7 +422,7 @@ export interface LandLead {
 export function buildLandLeads(parcels: LandParcel[], deals: LandDeal[], minValue = LAND_MIN_VALUE_DEFAULT, today = new Date()): LandLead[] {
   const byOwner = new Map<string, LandParcel[]>();
   for (const p of parcels) {
-    if (!p.owner || isAnchorOwner(p.owner) || isOffLimitsUse(p.use)) continue;
+    if (!p.owner || !p.taxable || isAnchorOwner(p.owner) || isOffLimitsUse(p.use)) continue;
     const k = normalizeBuyer(p.owner);
     byOwner.set(k, [...(byOwner.get(k) ?? []), p]);
   }
