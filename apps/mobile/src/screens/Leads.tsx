@@ -6,6 +6,8 @@ import { C, ui } from "../theme";
 import { ago, listLeadsPage, money, runScout, setLeadStatus, shortDate, type Lead, type LeadFilter } from "../data";
 import Table, { Cell } from "./web/Table";
 import { mask, useScreenshotMode } from "../privacy";
+import ExportButton from "./ExportButton";
+import { exportLeadsCsv } from "../exportCsv";
 
 const SIGNAL_LABEL: Record<string, string> = {
   out_of_state: "Out-of-state owner",
@@ -109,6 +111,7 @@ export default function Leads() {
           Showing {shown.length.toLocaleString()} of {total.toLocaleString()} leads, best first.
         </Text>
       )}
+      {leads && shown.length > 0 && <ExportButton what="leads" run={() => exportLeadsCsv(SIGNAL_LABEL)} />}
       {leads && shown.length === 0 && <Text style={ui.note}>No leads yet. Tap RUN SCOUT NOW.</Text>}
 
       {nav.wide && leads && shown.length > 0 && (
