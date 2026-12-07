@@ -1,0 +1,31 @@
+name: Florida county data
+
+# Builds the filtered Florida statewide files (owners, values, new builds, $1M+ sales) from the free
+# Department of Revenue tax rolls. Output is a workflow artifact; loading into the database is a separate step.
+on:
+  push:
+    branches: [data-ingest-fl]
+    paths: [tools/ingest/florida_dor.py, .github/workflows/ingest-florida.yml]
+  workflow_dispatch:
+    inputs:
+      counties:
+        description: "Limit to these counties (comma list, e.g. Dade,Broward). Empty = all."
+        required: false
+        default: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download and filter the tax rolls
+        run: python3 tools/ingest/florida_dor.py --out out --counties "${{ github.event.inputs.counties }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: florida-dor
+          path: out/
+          retention-days: 14
