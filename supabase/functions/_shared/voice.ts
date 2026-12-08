@@ -1,10 +1,10 @@
-// Telnyx Voice API (Call Control), on Acq. Desk's own Telnyx account. Docs: https://developers.telnyx.com/api-reference/call-commands
-// One Call Control application ("Acq. Desk Voice") sends every call event to the `telnyx-voice` function.
+// Telnyx Voice API (Call Control), on Acq.Desk's own Telnyx account. Docs: https://developers.telnyx.com/api-reference/call-commands
+// One Call Control application ("Acq.Desk Voice") sends every call event to the `telnyx-voice` function.
 import { env, insert, select } from "./db";
 import { TelnyxError } from "./telnyx";
 
 const API = "https://api.telnyx.com/v2";
-export const APP_NAME = "Acq. Desk Voice";
+export const APP_NAME = "Acq. Desk Voice"; // Telnyx object name: setup finds the existing profile and app by it, so it keeps the old spelling.
 
 type ApiErrors = { errors?: { code?: string | number; title?: string; detail?: string }[] };
 
@@ -79,7 +79,7 @@ export async function recordingUrl(recordingId: string): Promise<string | null> 
 /**
  * Server-only setup (cron key): find or create the outbound voice profile and the Call Control application,
  * point its webhooks at `telnyx-voice` (with the ?k= token as a backup to the signature), save the application id,
- * and put every Acq. Desk number on it. Safe to run again.
+ * and put every Acq.Desk number on it. Safe to run again.
  */
 export async function setupVoice(hookUrl: string) {
   const out: Record<string, unknown> = {};
@@ -106,7 +106,7 @@ export async function setupVoice(hookUrl: string) {
   return out;
 }
 
-/** Put one Acq. Desk number on the voice application, and mark the line voice-ready. */
+/** Put one Acq.Desk number on the voice application, and mark the line voice-ready. */
 export async function attachNumber(phone: string): Promise<boolean> {
   const app = await connectionId();
   if (!app) return false;

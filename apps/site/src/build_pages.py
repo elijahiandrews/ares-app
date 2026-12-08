@@ -47,7 +47,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <meta property="og:type" content="{og_type}" />
-<meta property="og:site_name" content="Acq. Desk" />
+<meta property="og:site_name" content="Acq.Desk" />
 <meta property="og:title" content="{t}" />
 <meta property="og:description" content="{d}" />
 <meta property="og:url" content="{url}" />
@@ -67,12 +67,12 @@ def page(path, title, description, body, ld=None, og_type="website"):
 </head>
 <body>
 <nav><div class="wrap">
-  <a class="brand" href="/?home" aria-label="Acq. Desk home"><img src="/logo-512.png" alt="" /><span>Acq. <b>Desk</b></span></a>
+  <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b></span></a>
   <div class="navlinks"><a class="t" href="/blog">Blog</a><a class="t" href="/press">Press</a><a class="pill" href="/#waitlist">Join the waitlist</a></div>
 </div></nav>
 {body}
 <footer><div class="wrap">
-  <span>© 2026 Acq. Desk</span>
+  <span>© 2026 Acq.Desk</span>
   <span class="links"><a href="/?home">Home</a><a href="/compare/propstream">vs. PropStream</a><a href="/compare/batchleads">vs. BatchLeads</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
 </div></footer>
 <script src="/topbar.js" defer></script>
@@ -84,7 +84,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 
 CTA = """<div class="cta-box">
   <h2 style="margin:0;color:#fff">Get your deal with just an address</h2>
-  <p>Acq. Desk is your AI acquisitions team: agents that find off-market houses, price them from county sales, set your max offer and keep sellers and buyers moving. Waitlist members can subscribe January 1, 2027. Public signup opens January 2.</p>
+  <p>Acq.Desk is your AI acquisitions team: agents that find off-market houses, price them from county sales, set your max offer and keep sellers and buyers moving. Waitlist members can subscribe January 1, 2027. Public signup opens January 2.</p>
   <a class="btn" href="/#waitlist">Join the waitlist</a>
 </div>"""
 
@@ -110,8 +110,8 @@ COMPARE = [
         "slug": "propstream",
         "name": "PropStream",
         "source": "https://www.propstream.com/pricing",
-        "description": "Acq. Desk and PropStream side by side: prices, trials, users, data and features, from each company's public pricing page.",
-        "intro": "PropStream is a nationwide property data and lead list tool, with comps, MLS records and marketing tools. Acq. Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
+        "description": "Acq.Desk and PropStream side by side: prices, trials, users, data and features, from each company's public pricing page.",
+        "intro": "PropStream is a nationwide property data and lead list tool, with comps, MLS records and marketing tools. Acq.Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
         "fits": "PropStream covers the whole country today, with 160+ million public records, 20 lead lists, MLS records, built-in marketing campaigns and skip tracing. If you need data in many markets right now, it's built for that.",
         "rows": {
             "What it is": "Property data and lead lists with comps, MLS records and marketing tools",
@@ -131,8 +131,8 @@ COMPARE = [
         "name": "BatchLeads",
         "source": "https://batchleads.io/pricing",
         "also": ("Ownership", "https://www.propstream.com/news/propstream-announces-acquisition-of-batch-leads-and-batch-dialer-enhancing-its-ai-powered-real-estate-data-and-lead-generation-solutions", "PropStream news, July 7, 2025"),
-        "description": "Acq. Desk and BatchLeads side by side: prices, trials, users, leads and features, from each company's public pricing page.",
-        "intro": "BatchLeads is a property search and lead platform with owner contact data, lead scoring (BatchRank AI), direct mail and click-to-dial. Since July 2025 it has been owned by PropStream, a Stewart company. Acq. Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
+        "description": "Acq.Desk and BatchLeads side by side: prices, trials, users, leads and features, from each company's public pricing page.",
+        "intro": "BatchLeads is a property search and lead platform with owner contact data, lead scoring (BatchRank AI), direct mail and click-to-dial. Since July 2025 it has been owned by PropStream, a Stewart company. Acq.Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
         "fits": "BatchLeads covers properties across the country, includes owner phone numbers and emails, and offers direct mail, click-to-dial and integrations such as Zapier. If you run high-volume outreach across many markets, it's built for that.",
         "rows": {
             "What it is": "Property search and leads with owner contact data, lead scoring, direct mail and click-to-dial",
@@ -163,21 +163,21 @@ def compare_body(c):
     )
     return f"""<main class="wrap">
   <article class="doc" style="margin-top:40px">
-    <h1>Acq. Desk vs. {html.escape(c['name'])}</h1>
+    <h1>Acq.Desk vs. {html.escape(c['name'])}</h1>
     <p class="date">Checked {nice_date(CHECKED)}. Prices are before tax and can change; check each site for the latest.</p>
     <p class="lede">{html.escape(c['intro'])}</p>
     <div style="overflow-x:auto;margin-top:24px">
     <table>
-      <tr><th></th><th>Acq. Desk</th><th>{html.escape(c['name'])}</th></tr>
+      <tr><th></th><th>Acq.Desk</th><th>{html.escape(c['name'])}</th></tr>
 {rows}
     </table>
     </div>
     <h2>Where {html.escape(c['name'])} fits</h2>
     <p>{html.escape(c['fits'])}</p>
-    <h2>Where Acq. Desk fits</h2>
-    <p>If you work one market and want the legwork done for you: owners found every day, every house valued from dated county sales, your max offer set from your own buy box, and every text drafted for you to approve. Acq. Desk covers Detroit today, with more markets coming.</p>
+    <h2>Where Acq.Desk fits</h2>
+    <p>If you work one market and want the legwork done for you: owners found every day, every house valued from dated county sales, your max offer set from your own buy box, and every text drafted for you to approve. Acq.Desk covers Detroit today, with more markets coming.</p>
     <h2>Sources</h2>
-    <p>{html.escape(c['name'])}: <a href="{c['source']}" rel="nofollow noopener" target="_blank">{html.escape(c['source'].replace('https://', ''))}</a>, checked {nice_date(CHECKED)}.{also_src(c)} Acq. Desk: <a href="/?home#pricing">acqdesk.app pricing</a>. {html.escape(c['name'])} is a trademark of its owner; Acq. Desk is not affiliated with it.</p>
+    <p>{html.escape(c['name'])}: <a href="{c['source']}" rel="nofollow noopener" target="_blank">{html.escape(c['source'].replace('https://', ''))}</a>, checked {nice_date(CHECKED)}.{also_src(c)} Acq.Desk: <a href="/?home#pricing">acqdesk.app pricing</a>. {html.escape(c['name'])} is a trademark of its owner; Acq.Desk is not affiliated with it.</p>
     {CTA}
   </article>
 </main>"""
@@ -200,8 +200,8 @@ def build():
             "description": p["description"],
             "datePublished": p["date"],
             "dateModified": p["date"],
-            "author": {"@type": "Organization", "name": "Acq. Desk"},
-            "publisher": {"@type": "Organization", "name": "Acq. Desk", "logo": {"@type": "ImageObject", "url": f"{BASE}/logo-512.png"}},
+            "author": {"@type": "Organization", "name": "Acq.Desk"},
+            "publisher": {"@type": "Organization", "name": "Acq.Desk", "logo": {"@type": "ImageObject", "url": f"{BASE}/logo-512.png"}},
             "mainEntityOfPage": f"{BASE}{path}",
             "image": f"{BASE}/og.png",
         }
@@ -209,12 +209,12 @@ def build():
   <div class="crumbs"><a href="/blog">Blog</a> · {html.escape(p['tag'])}</div>
   <article class="doc">
     <h1>{html.escape(p['title'])}</h1>
-    <p class="meta">{nice_date(p['date'])} · {p['minutes']} min read · Acq. Desk Team</p>
+    <p class="meta">{nice_date(p['date'])} · {p['minutes']} min read · Acq.Desk Team</p>
     {p['body']}
     {CTA}
   </article>
 </main>"""
-        (SITE / "blog" / f"{p['slug']}.html").write_text(page(path, f"{p['title']} · Acq. Desk", p["description"], body, ld, "article"))
+        (SITE / "blog" / f"{p['slug']}.html").write_text(page(path, f"{p['title']} · Acq.Desk", p["description"], body, ld, "article"))
         written.append((path, p["date"]))
 
     cards = "\n".join(
@@ -223,29 +223,29 @@ def build():
     )
     body = f"""<main class="wrap">
   <div style="margin-top:40px">
-    <h1>The Acq. Desk Blog</h1>
+    <h1>The Acq.Desk Blog</h1>
     <p class="lede">Plain-English guides for real estate investors and wholesalers: valuing houses from county records, making offers that work, and finding the buyers who close.</p>
   </div>
   <div class="posts">
 {cards}
   </div>
 </main>"""
-    ld = {"@context": "https://schema.org", "@type": "Blog", "name": "The Acq. Desk Blog", "url": f"{BASE}/blog"}
-    (SITE / "blog" / "index.html").write_text(page("/blog", "Blog · Acq. Desk", "Guides for real estate investors and wholesalers on ARV, max offers, cash buyers and AI deal analysis.", body, ld))
+    ld = {"@context": "https://schema.org", "@type": "Blog", "name": "The Acq.Desk Blog", "url": f"{BASE}/blog"}
+    (SITE / "blog" / "index.html").write_text(page("/blog", "Blog · Acq.Desk", "Guides for real estate investors and wholesalers on ARV, max offers, cash buyers and AI deal analysis.", body, ld))
     written.append(("/blog", posts[0]["date"]))
 
     press_body = """<main class="wrap">
   <article class="doc" style="margin-top:40px">
     <h1>Press</h1>
-    <p class="lede">Everything you need to write about Acq. Desk.</p>
+    <p class="lede">Everything you need to write about Acq.Desk.</p>
 
-    <h2>About Acq. Desk</h2>
-    <p>Acq. Desk runs the acquisition side of a real estate investing business. A team of eight AI agents works each user's markets around the clock: finding off-market owners in public county records, valuing houses from recent renovated sales, setting a maximum offer from the user's own buy box, lining up the cash buyers active nearby, drafting every text to sellers and buyers, and tracking each deal to closing. Wholesalers use it to find and price more off-market deals, and investors use it to find and buy deals for themselves.</p>
+    <h2>About Acq.Desk</h2>
+    <p>Acq.Desk runs the acquisition side of a real estate investing business. A team of eight AI agents works each user's markets around the clock: finding off-market owners in public county records, valuing houses from recent renovated sales, setting a maximum offer from the user's own buy box, lining up the cash buyers active nearby, drafting every text to sellers and buyers, and tracking each deal to closing. Wholesalers use it to find and price more off-market deals, and investors use it to find and buy deals for themselves.</p>
     <p>Every number links back to the dated public record behind it, and nothing is sent, signed or spent until the user approves it.</p>
 
     <h2>Fast facts</h2>
     <table>
-      <tr><th>Product</th><td>Acq. Desk, an AI acquisitions team for real estate investors and wholesalers</td></tr>
+      <tr><th>Product</th><td>Acq.Desk, an AI acquisitions team for real estate investors and wholesalers</td></tr>
       <tr><th>Website</th><td><a href="/?home">acqdesk.app</a></td></tr>
       <tr><th>Launch</th><td>January 1, 2027 (waitlist open now)</td></tr>
       <tr><th>Available</th><td>On the web, with iPhone and Android apps coming</td></tr>
@@ -255,28 +255,28 @@ def build():
     </table>
 
     <h2>Boilerplate</h2>
-    <p><i>Acq. Desk is an AI acquisitions team for real estate investors and wholesalers. Its agents find off-market deals in public county records, price them from recent sales, set a maximum offer and keep sellers and buyers moving, for wholesalers and investors alike. Learn more at acqdesk.app.</i></p>
+    <p><i>Acq.Desk is an AI acquisitions team for real estate investors and wholesalers. Its agents find off-market deals in public county records, price them from recent sales, set a maximum offer and keep sellers and buyers moving, for wholesalers and investors alike. Learn more at acqdesk.app.</i></p>
 
     <h2>Logo and images</h2>
     <p>Please use the logo as provided: don't stretch, recolor or add effects. The mark is a green circle (#366948) with a cream roof (#F4F3EE) and a silver door (#CACDD2).</p>
     <div class="kit">
-      <a href="/logo-512.png" download="acqdesk-logo.png"><img src="/logo-512.png" alt="Acq. Desk logo mark" />Logo mark (PNG)</a>
-      <a href="/apple-touch-icon.png" download="acqdesk-app-icon.png"><img src="/apple-touch-icon.png" alt="Acq. Desk app icon" />App icon (PNG)</a>
-      <a href="/og.png" download="acqdesk-banner.png"><img src="/og.png" alt="Acq. Desk banner" />Banner (PNG)</a>
+      <a href="/logo-512.png" download="acqdesk-logo.png"><img src="/logo-512.png" alt="Acq.Desk logo mark" />Logo mark (PNG)</a>
+      <a href="/apple-touch-icon.png" download="acqdesk-app-icon.png"><img src="/apple-touch-icon.png" alt="Acq.Desk app icon" />App icon (PNG)</a>
+      <a href="/og.png" download="acqdesk-banner.png"><img src="/og.png" alt="Acq.Desk banner" />Banner (PNG)</a>
     </div>
 
     <h2>Press contact</h2>
     <p>For interviews, demos or more information, email <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
   </article>
 </main>"""
-    ld = {"@context": "https://schema.org", "@type": "Organization", "name": "Acq. Desk", "url": BASE, "logo": f"{BASE}/logo-512.png", "email": "hello@acqdesk.app"}
-    (SITE / "press.html").write_text(page("/press", "Press · Acq. Desk", "Acq. Desk press kit: company facts, boilerplate, logos and contact.", press_body, ld))
+    ld = {"@context": "https://schema.org", "@type": "Organization", "name": "Acq.Desk", "url": BASE, "logo": f"{BASE}/logo-512.png", "email": "hello@acqdesk.app"}
+    (SITE / "press.html").write_text(page("/press", "Press · Acq.Desk", "Acq.Desk press kit: company facts, boilerplate, logos and contact.", press_body, ld))
     written.append(("/press", "2026-11-28"))
 
     for c in COMPARE:
         path = f"/compare/{c['slug']}"
         (SITE / "compare").mkdir(exist_ok=True)
-        (SITE / "compare" / f"{c['slug']}.html").write_text(page(path, f"Acq. Desk vs. {c['name']} · Acq. Desk", c["description"], compare_body(c)))
+        (SITE / "compare" / f"{c['slug']}.html").write_text(page(path, f"Acq.Desk vs. {c['name']} · Acq.Desk", c["description"], compare_body(c)))
         written.append((path, CHECKED))
 
     urls = [("/", "2026-12-02"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written

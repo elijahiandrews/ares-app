@@ -1,4 +1,4 @@
-// Calls through the user's Acq. Desk number (server: the `voice` function; events: `telnyx-voice`).
+// Calls through the user's Acq.Desk number (server: the `voice` function; events: `telnyx-voice`).
 import { supabase } from "./supabase";
 import { freshSession } from "./data";
 import { timeoutSignal } from "./format";

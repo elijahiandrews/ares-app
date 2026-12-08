@@ -56,7 +56,7 @@ function Welcome({ onContinue, onSignIn }: { onContinue: () => void; onSignIn: (
   return (
     <>
       <View style={{ marginTop: 12 }}><Wordmark size={36} /></View>
-      <Text style={[ui.h1, { marginTop: 28, fontSize: 32 }]}>Welcome to Acq. Desk</Text>
+      <Text style={[ui.h1, { marginTop: 28, fontSize: 32 }]}>Welcome to Acq.Desk</Text>
       <Text style={[ui.body, { color: C.muted, fontSize: 17, lineHeight: 25 }]}>Your AI acquisitions team: type an address, get the deal.</Text>
       <Pressable style={({ pressed }) => [ui.button, { marginTop: 18 }, pressed && { opacity: 0.8 }]} onPress={onContinue} accessibilityRole="button">
         <Text style={ui.buttonText}>CONTINUE</Text>

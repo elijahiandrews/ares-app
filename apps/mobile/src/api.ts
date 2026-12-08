@@ -75,7 +75,7 @@ async function callLookup(address: string, rehabLevel: string): Promise<LiveAnsw
 }
 
 /**
- * Price an address. If the county is down or slow, AcqDesk tries once more, then falls back to
+ * Price an address. If the county is down or slow, Acq.Desk tries once more, then falls back to
  * the last numbers saved for that address, marked with when they were pulled (`countyAsOf`).
  */
 export async function lookup(address: string, rehabLevel: "light" | "medium" | "heavy" = "medium"): Promise<LiveAnswer> {
