@@ -1,4 +1,4 @@
-// Voice: calls through the user's Acq. Desk number. Signed-in users only (the gateway verifies the JWT),
+// Voice: calls through the user's Acq.Desk number. Signed-in users only (the gateway verifies the JWT),
 // except `setup` and the detailed `health`, which need the server-only cron key.
 //   status          the line's call setup and any live call
 //   call            click-to-call: rings the user's phone, then the other person (recorded, transcribed, summarized)
@@ -47,7 +47,7 @@ async function doNotCall(t: ThreadV): Promise<boolean> {
   return !!c?.do_not_contact;
 }
 
-const NOT_READY = "Calling through your Acq. Desk number isn't switched on yet. Call from your phone for now.";
+const NOT_READY = "Calling through your Acq.Desk number isn't switched on yet. Call from your phone for now.";
 const live = (c: CallRow) => ["ringing_you", "ringing_them", "in_progress", "assistant"].includes(c.status);
 
 export async function handle(req: Request): Promise<Response> {
@@ -94,7 +94,7 @@ export async function handle(req: Request): Promise<Response> {
       const current = (await select<CallRow>(`calls?user_id=${eq(userId)}&status=in.(ringing_you,ringing_them,in_progress,assistant)&created_at=gt.${new Date(Date.now() - 2 * 3600_000).toISOString()}&select=id,kind,status,phone,name,deal_id&order=created_at.desc&limit=1`))[0] ?? null;
       return json({
         ready,
-        note: ready ? null : !l ? "Get your Acq. Desk number in Messages first." : l.provider !== "telnyx" ? "Calls go through an Acq. Desk number. Your line is Dialpad, so call from Dialpad or your phone." : NOT_READY,
+        note: ready ? null : !l ? "Get your Acq.Desk number in Messages first." : l.provider !== "telnyx" ? "Calls go through an Acq.Desk number. Your line is Dialpad, so call from Dialpad or your phone." : NOT_READY,
         line: l ? { from_number: l.from_number, ring_me: l.ring_me, ai_answer: l.ai_answer, my_phone: mine } : null,
         live: current,
       });
@@ -102,14 +102,14 @@ export async function handle(req: Request): Promise<Response> {
 
     if (action === "settings") {
       const l = await voiceLine(userId);
-      if (!l) return json({ error: "Get your Acq. Desk number in Messages first." }, 400);
+      if (!l) return json({ error: "Get your Acq.Desk number in Messages first." }, 400);
       const patch: Record<string, unknown> = {};
       if (typeof b.ringMe === "boolean") patch.ring_me = b.ringMe;
       if (typeof b.aiAnswer === "boolean") patch.ai_answer = b.aiAnswer;
       if (b.myPhone !== undefined) {
         const p = b.myPhone ? e164(String(b.myPhone)) : null;
         if (b.myPhone && !p) return json({ error: "That phone number doesn't look right." }, 400);
-        if (p && p === l.from_number) return json({ error: "Use your own cell phone, not your Acq. Desk number." }, 400);
+        if (p && p === l.from_number) return json({ error: "Use your own cell phone, not your Acq.Desk number." }, 400);
         patch.forward_to = p;
       }
       if (Object.keys(patch).length) await update("sms_lines", `user_id=${eq(userId)}`, patch);
@@ -122,7 +122,7 @@ export async function handle(req: Request): Promise<Response> {
       if (!l || l.provider !== "telnyx" || !l.voice_ready || !(await connectionId())) return json({ error: NOT_READY, notReady: true }, 409);
       const t = await person(userId, b);
       if (!t) return json({ error: "That phone number doesn't look right." }, 400);
-      if (t.phone === l.from_number) return json({ error: "That's your own Acq. Desk number." }, 400);
+      if (t.phone === l.from_number) return json({ error: "That's your own Acq.Desk number." }, 400);
       const dnc = await doNotCall(t);
       const dealId = uuid(b.dealId) ?? t.deal_id ?? null;
       const name = one(b.name) ?? t.name;
@@ -133,7 +133,7 @@ export async function handle(req: Request): Promise<Response> {
         const why = userCallBlock({ doNotCall: dnc });
         if (why && !b.override) return json({ error: why, canOverride: true, threadId: t.id }, 400);
         const mine = await userPhone(l);
-        if (!mine) return json({ error: "Add your cell phone number in Settings → Calls so Acq. Desk can ring you first.", needsPhone: true }, 400);
+        if (!mine) return json({ error: "Add your cell phone number in Settings → Calls so Acq.Desk can ring you first.", needsPhone: true }, 400);
         if (!(await useQuota(userId, "calls_out"))) return json({ error: "You've hit today's call limit. It resets at midnight." }, 429);
         const callId = await startBridge(l, mine, t.phone, name, dealId, t.id);
         return json({ ok: true, callId, threadId: t.id, note: `Calling your phone now. Answer and press 1 to connect to ${name ?? "them"}.` });

@@ -4,7 +4,7 @@
 export type Keyword = "stop" | "start" | "help" | null;
 
 /** Shown before a text goes out. There is no Do Not Call scrub in this build. */
-export const DNC_WARNING = "Check your Do Not Call list before you text. Acq. Desk does not scrub numbers against it.";
+export const DNC_WARNING = "Check your Do Not Call list before you text. Acq.Desk does not scrub numbers against it.";
 
 /** Compare two strings without stopping at the first difference. */
 export function constantTimeEqual(a: string, b: string): boolean {

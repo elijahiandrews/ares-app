@@ -253,7 +253,7 @@
       + '<div class="wlm-card">'
       + '<button class="wlm-x" type="button" aria-label="Close">&times;</button>'
       + '<img src="/logo-512.png" alt="" />'
-      + '<div class="wlm-brand">Acq. <b>Desk</b></div>'
+      + '<div class="wlm-brand">Acq.<b>Desk</b></div>'
       + '<div class="wlm-eyebrow">Opens January 1, 2027</div>'
       + '<h2 id="wlm-title">Lock in $100 a month for life</h2>'
       + '<p class="sub">The first 100 monthly subscribers keep Founder pricing for as long as they stay subscribed, and every plan starts with 30 days free. Waitlist members get in January 1, a day before everyone else.</p>'

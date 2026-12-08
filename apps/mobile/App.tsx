@@ -266,7 +266,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
             <Pressable
               onPress={() => { if (typeof window !== "undefined") window.location.href = "/?home"; }}
               accessibilityRole="link"
-              accessibilityLabel="Acq. Desk homepage"
+              accessibilityLabel="Acq.Desk homepage"
               style={{ paddingHorizontal: 16, marginBottom: 18 }}
             >
               <Wordmark size={24} />

@@ -7,7 +7,7 @@ import { nicePhone } from "../format";
 import { callLength, callStatusText, hangupCall, isLive, listCalls, recordingLink, saveVoiceSettings, setDoNotCall, voiceStatus, watchCalls, type Call, type VoiceStatus } from "../voice";
 
 /**
- * CALLS: every call through the user's Acq. Desk number. Calls they placed (rang their phone, then the other person),
+ * CALLS: every call through the user's Acq.Desk number. Calls they placed (rang their phone, then the other person),
  * calls that came in (rang their phone; the assistant answered if they didn't), and assistant call-backs.
  * Each one has its summary, transcript and recording; the summary is also on the deal.
  */
@@ -44,7 +44,7 @@ export default function Calls({ noLine }: { noLine?: ReactNode }) {
       {s && !s.line && noLine}
       {s && <CallSettings s={s} onSaved={load} />}
       {calls === null && <ActivityIndicator color={C.gold} />}
-      {calls?.length === 0 && <Text style={ui.note}>No calls yet. Tap Call on a deal or a contact, or give people your Acq. Desk number.</Text>}
+      {calls?.length === 0 && <Text style={ui.note}>No calls yet. Tap Call on a deal or a contact, or give people your Acq.Desk number.</Text>}
       {calls?.map((c) => (
         <CallCard key={c.id} c={c} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} />
       ))}
@@ -56,7 +56,7 @@ function CallSettings({ s, onSaved }: { s: VoiceStatus; onSaved: () => void }) {
   const [phone, setPhone] = useState(s.line?.my_phone ? nicePhone(s.line.my_phone) : "");
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  if (!s.line) return <Text style={ui.note}>Get an Acq. Desk number to call through the app: we ring your phone, connect you, record the call and put the summary on the deal. When you miss a call, your assistant answers.</Text>;
+  if (!s.line) return <Text style={ui.note}>Get an Acq.Desk number to call through the app: we ring your phone, connect you, record the call and put the summary on the deal. When you miss a call, your assistant answers.</Text>;
   const save = async (p: Parameters<typeof saveVoiceSettings>[0]) => {
     setErr(null);
     try {
