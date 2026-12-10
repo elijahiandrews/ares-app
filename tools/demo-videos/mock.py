@@ -10,7 +10,7 @@ SESSION = {"access_token": JWT, "refresh_token": "r", "expires_at": EXP, "expire
 NOW = dt.datetime.now(dt.timezone.utc)
 iso = lambda t: t.isoformat().replace("+00:00", "Z")
 PROFILE = {"id": UID, "full_name": "Sample Investor", "email": "sample@acqdesk.app", "phone": None, "call_listening": False, "home_state": "MI",
-  "markets": ["48202", "48206", "48221"], "strategy": "flip", "price_min": 20000, "price_max": 150000, "min_fee": 10000, "buyer_percent_of_arv": 0.7,
+  "markets": ["12345", "12346", "12347"], "strategy": "flip", "price_min": 20000, "price_max": 150000, "min_fee": 10000, "buyer_percent_of_arv": 0.7,
   "onboarded_at": "2026-11-01T00:00:00Z", "rehab_light": 25, "rehab_medium": 40, "rehab_heavy": 60, "mode": "investor", "max_budget": None,
   "sqft_min": None, "sqft_max": None, "year_built_min": None, "off_market": False, "comped": True, "agents_ran_at": iso(NOW - dt.timedelta(minutes=6))}
 ANSWER = json.load(open(__import__("os").path.join(__import__("os").path.dirname(__file__), "answer.json")))
@@ -23,7 +23,7 @@ for i, st in enumerate(STAGES):
     sq = 1200 + random.randint(0, 800); lo = round(sq * random.uniform(140, 175), -3); hi = lo + round(lo * 0.12, -3); rehab = round(sq * 40 * 1.15, -2)
     mo = max(0, round(lo * 0.7 - rehab - 10000, -2))
     addr = "1450 SAMPLE AVE" if i == 0 else f"{random.randint(2, 98) * 100 + random.randint(1, 60)} {STREETS[i % 8]}"
-    d = {"id": str(uuid.UUID(int=1000 + i)), "address": addr, "zip": ["48202", "48206", "48221"][i % 3], "stage": st,
+    d = {"id": str(uuid.UUID(int=1000 + i)), "address": addr, "zip": ["12345", "12346", "12347"][i % 3], "stage": st,
          "lat": 42.36 + random.uniform(0, 0.06), "lng": -83.13 + random.uniform(0, 0.08), "sqft": sq, "year_built": random.randint(1915, 1955),
          "arv_low": lo, "arv_high": hi, "rehab": rehab, "rehab_level": "medium", "max_offer": mo, "offer_price": mo - 6000 if st in ("offer_sent",) else None,
          "contract_price": mo - 4000 if st in ("under_contract", "at_title", "closed") else None, "assignment_price": None, "assigned_buyer": None, "buyer_price": None,
@@ -38,14 +38,14 @@ def ev(agent, kind, body, mins, deal=None):
 def k(n): return f"${round(n/1000)}k"
 def money(n): return f"${n:,.0f}"
 BASE = [ev("logger", "brief", "Morning brief: 6 deals need a step today, 3 offers out", 190),
-        ev("scout", "scan", "Scanned 48202, 48206, 48221: 38 new leads", 182)]
+        ev("scout", "scan", "Scanned 12345, 12346, 12347: 38 new leads", 182)]
 for j, d in enumerate(DEALS[3:9]):
     m = 170 - j * 22
     BASE += [ev("pricer", "price", f"Valued {d['address']}: fixed-up {k(d['arv_low'])}–{k(d['arv_high'])} from {random.randint(9,26)} renovated county sales, repairs about {k(d['rehab'])}, max offer {money(d['max_offer'])}", m, d),
              ev("offer", "offer", f"{d['address']} fits your buy box: offer up to {money(d['max_offer'])}", m - 2, d)]
 BASE.sort(key=lambda e: e["created_at"], reverse=True)
 d0 = DEALS[0]
-LIVE = [ev("scout", "scan", "Scanned 48202, 48206, 48221: 12 new leads", 0),
+LIVE = [ev("scout", "scan", "Scanned 12345, 12346, 12347: 12 new leads", 0),
         ev("pricer", "price", f"Valued {d0['address']}: fixed-up {k(d0['arv_low'])}–{k(d0['arv_high'])} from {len(ANSWER['valuation']['renovatedComps'])} renovated county sales, repairs about {k(ANSWER['offer']['rehab'])}, max offer {money(d0['max_offer'])}", 0, d0),
         ev("offer", "offer", f"{d0['address']} fits your buy box: offer up to {money(d0['max_offer'])}", 0, d0),
         ev("matchmaker", "match", f"{len(ANSWER['buyers'])} cash buyers bought near {d0['address']}, led by {ANSWER['buyers'][0]['name']}", 0, d0),

@@ -57,8 +57,18 @@ export function nicePhone(p: string | null | undefined): string {
   return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p;
 }
 
-/** "Detroit, MI 48202" */
-export const cityLine = (zip?: string | null) => `Detroit, MI${zip ? ` ${zip}` : ""}`;
+/** Detroit ZIPs (48201-48243, 48288) read "Detroit, MI 48202"; other ZIPs read "ZIP 12345" until their county's place names are loaded. */
+export const cityLine = (zip?: string | null) => {
+  if (!zip) return "";
+  const n = Number(zip.slice(0, 5));
+  return (n >= 48201 && n <= 48243) || n === 48288 ? `Detroit, MI ${zip}` : `ZIP ${zip}`;
+};
+
+/** The address with its place, for links and subjects: "1450 Main St, Detroit, MI 48202" or "1450 Main St 33139". */
+export const fullAddress = (address: string, zip?: string | null) => {
+  const c = cityLine(zip);
+  return c.startsWith("ZIP ") ? `${address} ${c.slice(4)}` : c ? `${address}, ${c}` : address;
+};
 
 /** "$83,900" for placeholders and hints. */
 export const dollars = (n: number | null | undefined) => (n == null ? "" : "$" + Math.round(n).toLocaleString("en-US"));

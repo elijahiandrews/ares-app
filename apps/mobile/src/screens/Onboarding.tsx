@@ -182,7 +182,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
       {step === "markets" && (
         <>
           <Text style={ui.h1}>Where do you buy?</Text>
-          <Text style={ui.note}>ZIP codes, separated by commas. The beta covers Detroit.</Text>
+          <Text style={ui.note}>ZIP codes, separated by commas.</Text>
           <TextInput style={ui.input} value={a.markets} onChangeText={(v) => set({ markets: v })} placeholder="48202, 48207" placeholderTextColor={C.muted} keyboardType="numbers-and-punctuation" accessibilityLabel="ZIP codes" />
         </>
       )}

@@ -41,7 +41,7 @@ async def main(name):
             await pg.wait_for_timeout(4000)
         elif name == "analyze":
             await pg.mouse.move(640, 500); await pg.wait_for_timeout(1500)
-            box = pg.get_by_placeholder("Analyze a Detroit address").first
+            box = pg.get_by_placeholder("Analyze an address").first
             bb = await box.bounding_box(); await pg.mouse.move(bb["x"] + 90, bb["y"] + bb["height"]/2, steps=20); await pg.wait_for_timeout(250)
             await box.click(); await pg.wait_for_timeout(300)
             await pg.keyboard.type("1450 Sample Ave", delay=85); await pg.wait_for_timeout(450)

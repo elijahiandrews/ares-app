@@ -7,7 +7,7 @@ import { track } from "./pixel";
 
 /**
  * The three answers come from the A.R.E.S. `lookup` function in Supabase,
- * which reads live City of Detroit county sales and the signed-in user's buy box.
+ * which reads live county sales and the signed-in user's buy box.
  */
 export type LiveAnswer = DealAnswer & {
   source?: string;
@@ -20,7 +20,7 @@ export type LiveAnswer = DealAnswer & {
 /** The county's servers are down or slow and there's nothing saved for this address. */
 export class CountyDown extends Error {
   constructor() {
-    super("Detroit's county records aren't answering right now.");
+    super("The county's records aren't answering right now.");
   }
 }
 

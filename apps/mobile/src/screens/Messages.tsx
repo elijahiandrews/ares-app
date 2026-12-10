@@ -160,7 +160,7 @@ function GetNumber({ onDone }: { onDone: () => void }) {
   return (
     <View style={{ gap: 12, maxWidth: 640 }}>
       <View style={[ui.card, { gap: 10 }]}>
-        <Text style={ui.label}>YOUR ACQ. DESK NUMBER</Text>
+        <Text style={ui.label}>YOUR ACQ.DESK NUMBER</Text>
         <Text style={ui.body}>
           Get a local number for your deals. Call and text sellers, title and your other contacts from it right here: calls are recorded and summarized on the deal, your assistant answers the calls you miss, and Envoy drafts every text reply for you to edit and send. You only text people who agreed to it, and a STOP reply opts them out on the spot.
         </Text>

@@ -369,7 +369,7 @@ export async function runScout(): Promise<{ found: number; error?: string; count
   await freshSession();
   const { data, error } = await supabase.functions.invoke<{ found: number; error?: string; countyAsOf?: string | null }>("scout", { body: {}, signal: timeoutSignal(60000) });
   if (error) {
-    let msg = "Detroit's county records aren't answering right now. Your saved leads are still here. Try Scout again in a few minutes.";
+    let msg = "The county's records aren't answering right now. Your saved leads are still here. Try Scout again in a few minutes.";
     try {
       const b = await (error as { context?: Response }).context?.json();
       if (b?.error) msg = b.error;

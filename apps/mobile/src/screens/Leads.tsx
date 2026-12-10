@@ -63,7 +63,7 @@ export default function Leads() {
   async function scout() {
     setBusy(true);
     setMsg(null);
-    const slow = setTimeout(() => setMsg("Detroit's county records are slow right now. Scout is still working…"), 10000);
+    const slow = setTimeout(() => setMsg("The county's records are slow right now. Scout is still working…"), 10000);
     const r = await runScout().catch(() => ({ found: 0, error: "Couldn't reach Acq.Desk. Check your connection and try again.", countyAsOf: null }));
     clearTimeout(slow);
     setBusy(false);
@@ -81,7 +81,7 @@ export default function Leads() {
         <Text style={ui.agent}>SCOUT</Text>
       </View>
       <Text style={ui.note}>
-        Scout reads Detroit's county records for your ZIPs ({nav.profile.markets.join(", ") || "set them in Settings"}): owners who live elsewhere, long-time owners, tax and blight trouble, vacant
+        Scout reads the county records for your ZIPs ({nav.profile.markets.join(", ") || "set them in Settings"}): owners who live elsewhere, long-time owners, tax and blight trouble, vacant
         registrations, and land bank houses listed for sale. It scans every day on its own, and Analyst values the best leads as they come in.
       </Text>
       <Pressable style={[ui.button, busy && { opacity: 0.7 }]} onPress={scout} disabled={busy} accessibilityRole="button">

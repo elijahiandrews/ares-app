@@ -1,4 +1,4 @@
-import { cityLine, dollars, niceDate, nicePhone } from "../format";
+import { cityLine, dollars, fullAddress, niceDate, nicePhone } from "../format";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -291,7 +291,7 @@ export function NextAction({
               channel: title.email ? "email" : "text",
               toName: title.name,
               toAddress: (title.email ?? title.phone)!,
-              subject: `Accepted offer: ${deal.address}, Detroit`,
+              subject: `Accepted offer: ${fullAddress(deal.address, deal.zip)}`,
               body: paperwork(deal, "title", title.name),
               dealId: deal.id,
               agent: "closer",
@@ -642,7 +642,7 @@ function Parties({ deal, parties, reload }: { deal: DealRow; parties: Party[]; r
       channel: p.email ? "email" : "text",
       toName: p.name,
       toAddress: (p.email ?? p.phone)!,
-      subject: `${deal.address}, Detroit: documents`,
+      subject: `${fullAddress(deal.address, deal.zip)}: documents`,
       body,
       dealId: deal.id,
       agent: "closer",

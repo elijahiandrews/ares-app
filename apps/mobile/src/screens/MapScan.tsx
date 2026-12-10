@@ -98,7 +98,7 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
         <View style={[s.corner, { bottom: 0, right: 0, borderBottomWidth: 2, borderRightWidth: 2 }]} />
       </View>
       <View style={s.hud}>
-        <Text style={s.hudTop}>ACQ. DESK · {locked ? "TARGET LOCKED" : "SEARCHING"}</Text>
+        <Text style={s.hudTop}>ACQ.DESK · {locked ? "TARGET LOCKED" : "SEARCHING"}</Text>
         <Text style={s.hudLine}>{locked ? address ?? "" : `${LINES[line]}…`}</Text>
       </View>
     </Animated.View>
