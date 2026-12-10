@@ -1,0 +1,1148 @@
+{
+ "source": "Florida Department of Revenue, Property Tax Oversight, Tax Roll Data Files",
+ "filters": {
+  "min_just_value": 1500000,
+  "new_build_year": 2023,
+  "new_build_min_just_value": 750000,
+  "min_sale": 1000000,
+  "sales_since_year": 2024
+ },
+ "counties": {
+  "Alachua 11": {
+   "SDF": {
+    "file": "Alachua 11 Final SDF 2026.zip",
+    "modified": "2026-10-16T18:25:14Z",
+    "rows": 20987,
+    "kept": 1522
+   },
+   "NAL": {
+    "file": "Alachua 11 Final NAL 2026.zip",
+    "modified": "2026-10-16T18:23:59Z",
+    "rows": 109374,
+    "kept": 3256
+   }
+  },
+  "Baker 12": {
+   "SDF": {
+    "file": "Baker 12 Final SDF 2026.zip",
+    "modified": "2026-11-02T14:41:21Z",
+    "rows": 2496,
+    "kept": 100
+   },
+   "NAL": {
+    "file": "Baker 12 Final NAL 2026.zip",
+    "modified": "2026-11-02T14:39:40Z",
+    "rows": 13180,
+    "kept": 170
+   }
+  },
+  "Bay 13": {
+   "SDF": {
+    "file": "Bay 13 Final SDF 2026.zip",
+    "modified": "2026-10-16T18:25:21Z",
+    "rows": 27940,
+    "kept": 2575
+   },
+   "NAL": {
+    "file": "Bay 13 Final NAL 2026.zip",
+    "modified": "2026-10-16T18:24:04Z",
+    "rows": 131336,
+    "kept": 4779
+   }
+  },
+  "Bradford 14": {
+   "SDF": {
+    "file": "Bradford 14 Final SDF 2026.zip",
+    "modified": "2026-10-22T20:15:37Z",
+    "rows": 3948,
+    "kept": 33
+   },
+   "NAL": {
+    "file": "Bradford 14 Final NAL 2026.zip",
+    "modified": "2026-10-22T20:14:52Z",
+    "rows": 15892,
+    "kept": 123
+   }
+  },
+  "Brevard 15": {
+   "SDF": {
+    "file": "Brevard 15 Final SDF 2026.zip",
+    "modified": "2026-10-08T17:45:30Z",
+    "rows": 69704,
+    "kept": 4271
+   },
+   "NAL": {
+    "file": "Brevard 15 Final NAL 2026.zip",
+    "modified": "2026-10-08T17:35:52Z",
+    "rows": 351104,
+    "kept": 8672
+   }
+  },
+  "Broward 16": {
+   "SDF": {
+    "file": "Broward 16 Final SDF 2026.zip",
+    "modified": "2026-10-26T18:00:47Z",
+    "rows": 118950,
+    "kept": 10661
+   },
+   "NAL": {
+    "file": "Broward 16 Final NAL 2026.zip",
+    "modified": "2026-10-26T18:01:21Z",
+    "rows": 754509,
+    "kept": 43311
+   }
+  },
+  "Calhoun 17": {
+   "SDF": {
+    "file": "Calhoun 17 Final SDF 2026.zip",
+    "modified": "2026-10-09T13:30:37Z",
+    "rows": 1848,
+    "kept": 15
+   },
+   "NAL": {
+    "file": "Calhoun 17 Final NAL 2026.zip",
+    "modified": "2026-10-09T13:31:09Z",
+    "rows": 13373,
+    "kept": 40
+   }
+  },
+  "Charlotte 18": {
+   "SDF": {
+    "file": "Charlotte 18 Final SDF 2026.zip",
+    "modified": "2026-10-14T20:16:28Z",
+    "rows": 47237,
+    "kept": 2740
+   },
+   "NAL": {
+    "file": "Charlotte 18 Final NAL 2026.zip",
+    "modified": "2026-10-14T20:16:00Z",
+    "rows": 222511,
+    "kept": 4567
+   }
+  },
+  "Citrus 19": {
+   "SDF": {
+    "file": "Citrus 19 Final SDF 2026.zip",
+    "modified": "2026-09-23T17:29:17Z",
+    "rows": 31584,
+    "kept": 704
+   },
+   "NAL": {
+    "file": "Citrus 19 Final NAL 2026.zip",
+    "modified": "2026-09-23T17:29:31Z",
+    "rows": 147815,
+    "kept": 1380
+   }
+  },
+  "Clay 20": {
+   "SDF": {
+    "file": "Clay 20 Final SDF 2026.zip",
+    "modified": "2026-10-06T21:35:37Z",
+    "rows": 22784,
+    "kept": 3828
+   },
+   "NAL": {
+    "file": "Clay 20 Final NAL 2026.zip",
+    "modified": "2026-10-06T21:36:10Z",
+    "rows": 106382,
+    "kept": 4454
+   }
+  },
+  "Collier 21": {
+   "SDF": {
+    "file": "Collier 21 Final SDF 2026.zip",
+    "modified": "2026-10-16T18:25:24Z",
+    "rows": 58191,
+    "kept": 7519
+   },
+   "NAL": {
+    "file": "Collier 21 Final NAL 2026.zip",
+    "modified": "2026-10-16T18:24:09Z",
+    "rows": 297748,
+    "kept": 33660
+   }
+  },
+  "Columbia 22": {
+   "SDF": {
+    "file": "Columbia 22 Final SDF 2026.zip",
+    "modified": "2026-10-23T22:08:46Z",
+    "rows": 6052,
+    "kept": 97
+   },
+   "NAL": {
+    "file": "Columbia 22 Final NAL 2026.zip",
+    "modified": "2026-10-23T22:09:11Z",
+    "rows": 37674,
+    "kept": 346
+   }
+  },
+  "Dade 23": {
+   "SDF": {
+    "file": "Dade 23 Final SDF 2026.zip",
+    "modified": "2026-10-28T13:43:12Z",
+    "rows": 125117,
+    "kept": 17051
+   },
+   "NAL": {
+    "file": "Dade 23 Final NAL 2026.zip",
+    "modified": "2026-10-28T13:42:48Z",
+    "rows": 939447,
+    "kept": 84100
+   }
+  },
+  "DeSoto 24": {
+   "SDF": {
+    "file": "DeSoto 24 Final SDF 2026.zip",
+    "modified": "2026-12-07T19:47:01Z",
+    "rows": 2882,
+    "kept": 116
+   },
+   "NAL": {
+    "file": "DeSoto 24 Final NAL 2026.zip",
+    "modified": "2026-12-07T19:47:13Z",
+    "rows": 20219,
+    "kept": 673
+   }
+  },
+  "Dixie 25": {
+   "SDF": {
+    "file": "Dixie 25 Final SDF 2026.zip",
+    "modified": "2026-10-16T18:25:28Z",
+    "rows": 3280,
+    "kept": 31
+   },
+   "NAL": {
+    "file": "Dixie 25 Final NAL 2026.zip",
+    "modified": "2026-10-16T18:24:12Z",
+    "rows": 16520,
+    "kept": 67
+   }
+  },
+  "Duval 26": {
+   "SDF": {
+    "file": "Duval 26 Final SDF 2026.zip",
+    "modified": "2026-09-29T13:50:50Z",
+    "rows": 75878,
+    "kept": 5304
+   },
+   "NAL": {
+    "file": "Duval 26 Final NAL 2026.zip",
+    "modified": "2026-09-29T13:51:22Z",
+    "rows": 404069,
+    "kept": 14873
+   }
+  },
+  "Escambia 27": {
+   "SDF": {
+    "file": "Escambia 27 Final SDF 2026.zip",
+    "modified": "2026-11-04T17:43:10Z",
+    "rows": 36346,
+    "kept": 1672
+   },
+   "NAL": {
+    "file": "Escambia 27 Final NAL 2026.zip",
+    "modified": "2026-11-04T17:44:01Z",
+    "rows": 171602,
+    "kept": 3395
+   }
+  },
+  "Flagler 28": {
+   "SDF": {
+    "file": "Flagler 28 Final SDF 2026.zip",
+    "modified": "2026-11-12T17:48:43Z",
+    "rows": 18824,
+    "kept": 1527
+   },
+   "NAL": {
+    "file": "Flagler 28 Final NAL 2026.zip",
+    "modified": "2026-11-12T14:23:10Z",
+    "rows": 89139,
+    "kept": 2657
+   }
+  },
+  "Franklin 29": {
+   "SDF": {
+    "file": "Franklin 29 Final SDF 2026.zip",
+    "modified": "2026-10-08T17:45:44Z",
+    "rows": 3049,
+    "kept": 155
+   },
+   "NAL": {
+    "file": "Franklin 29 Final NAL 2026.zip",
+    "modified": "2026-10-08T17:36:06Z",
+    "rows": 18564,
+    "kept": 729
+   }
+  },
+  "Gadsden 30": {
+   "SDF": {
+    "file": "Gadsden 30 Final SDF 2026.zip",
+    "modified": "2026-11-03T17:20:02Z",
+    "rows": 3570,
+    "kept": 52
+   },
+   "NAL": {
+    "file": "Gadsden 30 Final NAL 2026.zip",
+    "modified": "2026-11-03T17:19:20Z",
+    "rows": 27932,
+    "kept": 329
+   }
+  },
+  "Gilchrist 31": {
+   "SDF": {
+    "file": "Gilchrist 31 Final SDF 2026.zip",
+    "modified": "2026-10-02T18:33:44Z",
+    "rows": 2441,
+    "kept": 30
+   },
+   "NAL": {
+    "file": "Gilchrist 31 Final NAL 2026.zip",
+    "modified": "2026-10-02T18:35:10Z",
+    "rows": 14776,
+    "kept": 196
+   }
+  },
+  "Glades 32": {
+   "SDF": {
+    "file": "Glades 32 Final SDF 2026.zip",
+    "modified": "2026-10-16T18:25:31Z",
+    "rows": 1916,
+    "kept": 51
+   },
+   "NAL": {
+    "file": "Glades 32 Final NAL 2026.zip",
+    "modified": "2026-10-16T18:24:14Z",
+    "rows": 11642,
+    "kept": 1084
+   }
+  },
+  "Gulf 33": {
+   "SDF": {
+    "file": "Gulf 33 Final SDF 2026.zip",
+    "modified": "2026-10-20T18:39:31Z",
+    "rows": 4241,
+    "kept": 503
+   },
+   "NAL": {
+    "file": "Gulf 33 Final NAL 2026.zip",
+    "modified": "2026-10-20T18:39:15Z",
+    "rows": 20351,
+    "kept": 1369
+   }
+  },
+  "Hamilton 34": {
+   "SDF": {
+    "file": "Hamilton 34 Final SDF 2026.zip",
+    "modified": "2026-11-16T15:05:36Z",
+    "rows": 2178,
+    "kept": 41
+   },
+   "NAL": {
+    "file": "Hamilton 34 Final NAL 2026.zip",
+    "modified": "2026-11-16T15:05:43Z",
+    "rows": 13211,
+    "kept": 191
+   }
+  },
+  "Hardee 35": {
+   "SDF": {
+    "file": "Hardee 35 Final SDF 2026.zip",
+    "modified": "2026-10-16T18:25:35Z",
+    "rows": 2481,
+    "kept": 210
+   },
+   "NAL": {
+    "file": "Hardee 35 Final NAL 2026.zip",
+    "modified": "2026-10-16T18:24:16Z",
+    "rows": 15341,
+    "kept": 861
+   }
+  },
+  "Hendry 36": {
+   "SDF": {
+    "file": "Hendry 36 Final SDF 2026.zip",
+    "modified": "2026-10-12T14:25:31Z",
+    "rows": 6395,
+    "kept": 304
+   },
+   "NAL": {
+    "file": "Hendry 36 Final NAL 2026.zip",
+    "modified": "2026-10-12T14:25:12Z",
+    "rows": 35795,
+    "kept": 1429
+   }
+  },
+  "Hernando 37": {
+   "SDF": {
+    "file": "Hernando 37 Final SDF 2026.zip",
+    "modified": "2026-09-30T14:26:39Z",
+    "rows": 24324,
+    "kept": 1767
+   },
+   "NAL": {
+    "file": "Hernando 37 Final NAL 2026.zip",
+    "modified": "2026-09-30T14:26:24Z",
+    "rows": 121161,
+    "kept": 2728
+   }
+  },
+  "Highlands 38": {
+   "SDF": {
+    "file": "Highlands 38 Final SDF 2026.zip",
+    "modified": "2026-10-07T15:19:43Z",
+    "rows": 22801,
+    "kept": 813
+   },
+   "NAL": {
+    "file": "Highlands 38 Final NAL 2026.zip",
+    "modified": "2026-10-07T15:20:14Z",
+    "rows": 112764,
+    "kept": 1641
+   }
+  },
+  "Hillsborough 39": {
+   "SDF": {
+    "file": "Hillsborough 39 Final SDF 2026.zip",
+    "modified": "2026-10-16T18:25:39Z",
+    "rows": 89451,
+    "kept": 9074
+   },
+   "NAL": {
+    "file": "Hillsborough 39 Final NAL 2026.zip",
+    "modified": "2026-10-16T18:24:25Z",
+    "rows": 528132,
+    "kept": 23727
+   }
+  },
+  "Holmes 40": {
+   "SDF": {
+    "file": "Holmes 40 Final SDF 2026.zip",
+    "modified": "2026-11-04T17:43:24Z",
+    "rows": 2578,
+    "kept": 70
+   },
+   "NAL": {
+    "file": "Holmes 40 Final NAL 2026.zip",
+    "modified": "2026-11-04T17:44:16Z",
+    "rows": 14735,
+    "kept": 139
+   }
+  },
+  "Indian River 41": {
+   "SDF": {
+    "file": "Indian River 41 Final SDF 2026.zip",
+    "modified": "2026-10-05T19:23:00Z",
+    "rows": 18206,
+    "kept": 1248
+   },
+   "NAL": {
+    "file": "Indian River 41 Final NAL 2026.zip",
+    "modified": "2026-10-05T19:24:08Z",
+    "rows": 95583,
+    "kept": 6404
+   }
+  },
+  "Jackson 42": {
+   "SDF": {
+    "file": "Jackson 42 Final SDF 2026.zip",
+    "modified": "2026-10-22T20:15:42Z",
+    "rows": 7093,
+    "kept": 123
+   },
+   "NAL": {
+    "file": "Jackson 42 Final NAL 2026.zip",
+    "modified": "2026-11-05T17:57:27Z",
+    "rows": 40421,
+    "kept": 259
+   }
+  },
+  "Jefferson 43": {
+   "SDF": {
+    "file": "Jefferson 43 Final SDF 2026.zip",
+    "modified": "2026-11-02T14:41:33Z",
+    "rows": 1782,
+    "kept": 46
+   },
+   "NAL": {
+    "file": "Jefferson 43 Final NAL 2026.zip",
+    "modified": "2026-11-02T14:39:52Z",
+    "rows": 12344,
+    "kept": 182
+   }
+  },
+  "Lafayette 44": {
+   "SDF": {
+    "file": "Lafayette 44 Final SDF 2026.zip",
+    "modified": "2026-10-15T15:28:09Z",
+    "rows": 1662,
+    "kept": 19
+   },
+   "NAL": {
+    "file": "Lafayette 44 Final NAL 2026.zip",
+    "modified": "2026-10-15T15:28:52Z",
+    "rows": 7497,
+    "kept": 30
+   }
+  },
+  "Lake 45": {
+   "SDF": {
+    "file": "Lake 45 Final SDF 2026.zip",
+    "modified": "2026-10-14T12:35:28Z",
+    "rows": 45433,
+    "kept": 6828
+   },
+   "NAL": {
+    "file": "Lake 45 Final NAL 2026.zip",
+    "modified": "2026-10-14T12:36:34Z",
+    "rows": 215805,
+    "kept": 8927
+   }
+  },
+  "Lee 46": {
+   "SDF": {
+    "file": "Lee 46 Final SDF 2026.zip",
+    "modified": "2026-10-13T12:26:48Z",
+    "rows": 113546,
+    "kept": 6936
+   },
+   "NAL": {
+    "file": "Lee 46 Final NAL 2026.zip",
+    "modified": "2026-10-13T12:26:27Z",
+    "rows": 563025,
+    "kept": 20470
+   }
+  },
+  "Leon 47": {
+   "SDF": {
+    "file": "Leon 47 Final SDF 2026.zip",
+    "modified": "2026-10-14T12:35:35Z",
+    "rows": 21353,
+    "kept": 1382
+   },
+   "NAL": {
+    "file": "Leon 47 Final NAL 2026.zip",
+    "modified": "2026-10-14T12:36:44Z",
+    "rows": 111823,
+    "kept": 3144
+   }
+  },
+  "Levy 48": {
+   "SDF": {
+    "file": "Levy 48 Final SDF 2026.zip",
+    "modified": "2026-10-22T20:15:48Z",
+    "rows": 9332,
+    "kept": 287
+   },
+   "NAL": {
+    "file": "Levy 48 Final NAL 2026.zip",
+    "modified": "2026-10-22T20:15:01Z",
+    "rows": 47386,
+    "kept": 684
+   }
+  },
+  "Liberty 49": {
+   "SDF": {
+    "file": "Liberty 49 Final SDF 2026.zip",
+    "modified": "2026-11-16T19:45:37Z",
+    "rows": 723,
+    "kept": 20
+   },
+   "NAL": {
+    "file": "Liberty 49 Final NAL 2026.zip",
+    "modified": "2026-11-16T19:45:56Z",
+    "rows": 6075,
+    "kept": 41
+   }
+  },
+  "Madison 50": {
+   "SDF": {
+    "file": "Madison 50 Final SDF 2026.zip",
+    "modified": "2026-11-09T15:26:09Z",
+    "rows": 2724,
+    "kept": 147
+   },
+   "NAL": {
+    "file": "Madison 50 Final NAL 2026.zip",
+    "modified": "2026-11-09T15:25:19Z",
+    "rows": 16497,
+    "kept": 199
+   }
+  },
+  "Manatee 51": {
+   "SDF": {
+    "file": "Manatee 51 Final SDF 2026.zip",
+    "modified": "2026-10-14T18:04:48Z",
+    "rows": 52636,
+    "kept": 8595
+   },
+   "NAL": {
+    "file": "Manatee 51 Final NAL 2026.zip",
+    "modified": "2026-10-14T18:05:49Z",
+    "rows": 240202,
+    "kept": 15561
+   }
+  },
+  "Marion 52": {
+   "SDF": {
+    "file": "Marion 52 Final SDF 2026.zip",
+    "modified": "2026-10-22T20:20:42Z",
+    "rows": 76873,
+    "kept": 2900
+   },
+   "NAL": {
+    "file": "Marion 52 Final NAL 2026.zip",
+    "modified": "2026-10-22T20:20:11Z",
+    "rows": 286195,
+    "kept": 6073
+   }
+  },
+  "Martin 53": {
+   "SDF": {
+    "file": "Martin 53 Final SDF 2026.zip",
+    "modified": "2026-10-08T18:46:16Z",
+    "rows": 19826,
+    "kept": 1994
+   },
+   "NAL": {
+    "file": "Martin 53 Final NAL 2026.zip",
+    "modified": "2026-10-08T18:46:48Z",
+    "rows": 98240,
+    "kept": 7785
+   }
+  },
+  "Monroe 54": {
+   "SDF": {
+    "file": "Monroe 54 Final SDF 2026.zip",
+    "modified": "2026-11-02T16:52:54Z",
+    "rows": 10135,
+    "kept": 2378
+   },
+   "NAL": {
+    "file": "Monroe 54 Final NAL 2026.zip",
+    "modified": "2026-11-02T16:53:28Z",
+    "rows": 89164,
+    "kept": 12717
+   }
+  },
+  "Nassau 55": {
+   "SDF": {
+    "file": "Nassau 55 Final SDF 2026.zip",
+    "modified": "2026-10-27T18:53:51Z",
+    "rows": 11568,
+    "kept": 1217
+   },
+   "NAL": {
+    "file": "Nassau 55 Final NAL 2026.zip",
+    "modified": "2026-10-27T18:52:58Z",
+    "rows": 60305,
+    "kept": 4072
+   }
+  },
+  "Okaloosa 56": {
+   "SDF": {
+    "file": "Okaloosa 56 Final SDF 2026.zip",
+    "modified": "2026-10-06T21:39:41Z",
+    "rows": 20417,
+    "kept": 1859
+   },
+   "NAL": {
+    "file": "Okaloosa 56 Final NAL 2026.zip",
+    "modified": "2026-10-06T21:40:02Z",
+    "rows": 114105,
+    "kept": 4288
+   }
+  },
+  "Okeechobee 57": {
+   "SDF": {
+    "file": "Okeechobee 57 Final SDF 2026.zip",
+    "modified": "2026-10-20T13:14:39Z",
+    "rows": 6938,
+    "kept": 211
+   },
+   "NAL": {
+    "file": "Okeechobee 57 Final NAL 2026.zip",
+    "modified": "2026-10-20T13:14:56Z",
+    "rows": 31417,
+    "kept": 1200
+   }
+  },
+  "Orange 58": {
+   "SDF": {
+    "file": "Orange 58 Final SDF 2026.zip",
+    "modified": "2026-10-02T18:33:46Z",
+    "rows": 73659,
+    "kept": 7577
+   },
+   "NAL": {
+    "file": "Orange 58 Final NAL 2026.zip",
+    "modified": "2026-10-02T18:35:17Z",
+    "rows": 494750,
+    "kept": 24740
+   }
+  },
+  "Osceola 59": {
+   "SDF": {
+    "file": "Osceola 59 Final SDF 2026.zip",
+    "modified": "2026-10-09T14:24:52Z",
+    "rows": 38756,
+    "kept": 5161
+   },
+   "NAL": {
+    "file": "Osceola 59 Final NAL 2026.zip",
+    "modified": "2026-10-09T14:24:06Z",
+    "rows": 215895,
+    "kept": 8418
+   }
+  },
+  "Palm Beach 60": {
+   "SDF": {
+    "file": "Palm Beach 60 Final SDF 2026.zip",
+    "modified": "2026-10-08T17:46:04Z",
+    "rows": 110606,
+    "kept": 15095
+   },
+   "NAL": {
+    "file": "Palm Beach 60 Final NAL 2026.zip",
+    "modified": "2026-10-08T17:36:27Z",
+    "rows": 657468,
+    "kept": 63360
+   }
+  },
+  "Pasco 61": {
+   "SDF": {
+    "file": "Pasco 61 Final SDF 2026.zip",
+    "modified": "2026-10-09T14:49:20Z",
+    "rows": 77125,
+    "kept": 13657
+   },
+   "NAL": {
+    "file": "Pasco 61 Final NAL 2026.zip",
+    "modified": "2026-10-09T14:48:48Z",
+    "rows": 339666,
+    "kept": 14499
+   }
+  },
+  "Pinellas 62": {
+   "SDF": {
+    "file": "Pinellas 62 Final SDF 2026.zip",
+    "modified": "2026-10-09T19:03:05Z",
+    "rows": 77071,
+    "kept": 5099
+   },
+   "NAL": {
+    "file": "Pinellas 62 Final NAL 2026.zip",
+    "modified": "2026-10-09T19:02:26Z",
+    "rows": 433745,
+    "kept": 19015
+   }
+  },
+  "Polk 63": {
+   "SDF": {
+    "file": "Polk 63 Final SDF 2026.zip",
+    "modified": "2026-10-14T14:50:21Z",
+    "rows": 89361,
+    "kept": 9529
+   },
+   "NAL": {
+    "file": "Polk 63 Final NAL 2026.zip",
+    "modified": "2026-10-14T14:50:50Z",
+    "rows": 436919,
+    "kept": 11986
+   }
+  },
+  "Putnam 64": {
+   "SDF": {
+    "file": "Putnam 64 Final SDF 2026.zip",
+    "modified": "2026-12-03T19:26:35Z",
+    "rows": 21102,
+    "kept": 229
+   },
+   "NAL": {
+    "file": "Putnam 64 Final NAL 2026.zip",
+    "modified": "2026-12-03T19:25:21Z",
+    "rows": 98150,
+    "kept": 628
+   }
+  },
+  "Saint Johns 65": {
+   "SDF": {
+    "file": "Saint Johns 65 Final SDF 2026.zip",
+    "modified": "2026-10-08T17:46:20Z",
+    "rows": 35731,
+    "kept": 4822
+   },
+   "NAL": {
+    "file": "Saint Johns 65 Final NAL 2026.zip",
+    "modified": "2026-10-08T17:36:45Z",
+    "rows": 168410,
+    "kept": 10965
+   }
+  },
+  "Saint Lucie 66": {
+   "SDF": {
+    "file": "Saint Lucie 66 Final SDF 2026.zip",
+    "modified": "2026-10-06T20:27:33Z",
+    "rows": 36826,
+    "kept": 2643
+   },
+   "NAL": {
+    "file": "Saint Lucie 66 Final NAL 2026.zip",
+    "modified": "2026-10-27T18:53:17Z",
+    "rows": 192432,
+    "kept": 5167
+   }
+  },
+  "Santa Rosa 67": {
+   "SDF": {
+    "file": "Santa Rosa 67 Final SDF 2026.zip",
+    "modified": "2026-10-26T23:55:12Z",
+    "rows": 23269,
+    "kept": 1776
+   },
+   "NAL": {
+    "file": "Santa Rosa 67 Final NAL 2026.zip",
+    "modified": "2026-10-26T23:55:43Z",
+    "rows": 123267,
+    "kept": 3028
+   }
+  },
+  "Sarasota 68": {
+   "SDF": {
+    "file": "Sarasota 68 Final SDF 2026.zip",
+    "modified": "2026-10-02T20:54:39Z",
+    "rows": 59563,
+    "kept": 6030
+   },
+   "NAL": {
+    "file": "Sarasota 68 Final NAL 2026.zip",
+    "modified": "2026-10-02T20:54:58Z",
+    "rows": 307173,
+    "kept": 18499
+   }
+  },
+  "Seminole 69": {
+   "SDF": {
+    "file": "Seminole 69 Final SDF 2026.zip",
+    "modified": "2026-10-14T12:35:52Z",
+    "rows": 27507,
+    "kept": 1162
+   },
+   "NAL": {
+    "file": "Seminole 69 Final NAL 2026.zip",
+    "modified": "2026-10-14T12:37:05Z",
+    "rows": 179757,
+    "kept": 4965
+   }
+  },
+  "Sumter 70": {
+   "SDF": {
+    "file": "Sumter 70 Final SDF 2026.zip",
+    "modified": "2026-10-05T22:23:07Z",
+    "rows": 28710,
+    "kept": 1442
+   },
+   "NAL": {
+    "file": "Sumter 70 Final NAL 2026.zip",
+    "modified": "2026-10-05T22:23:24Z",
+    "rows": 105829,
+    "kept": 2446
+   }
+  },
+  "Suwannee 71": {
+   "SDF": {
+    "file": "Suwannee 71 Final SDF 2026.zip",
+    "modified": "2026-10-19T17:44:40Z",
+    "rows": 6515,
+    "kept": 100
+   },
+   "NAL": {
+    "file": "Suwannee 71 Final NAL 2026.zip",
+    "modified": "2026-10-19T17:49:45Z",
+    "rows": 39040,
+    "kept": 193
+   }
+  },
+  "Taylor 72": {
+   "SDF": {
+    "file": "Taylor 72 Final SDF 2026.zip",
+    "modified": "2026-11-09T15:26:09Z",
+    "rows": 3040,
+    "kept": 23
+   },
+   "NAL": {
+    "file": "Taylor 72 Final NAL 2026.zip",
+    "modified": "2026-11-09T15:25:19Z",
+    "rows": 19729,
+    "kept": 124
+   }
+  },
+  "Union 73": {
+   "SDF": {
+    "file": "Union 73 Final SDF 2026.zip",
+    "modified": "2026-10-15T00:11:40Z",
+    "rows": 1569,
+    "kept": 142
+   },
+   "NAL": {
+    "file": "Union 73 Final NAL 2026.zip",
+    "modified": "2026-10-15T00:12:33Z",
+    "rows": 7157,
+    "kept": 135
+   }
+  },
+  "Volusia 74": {
+   "SDF": {
+    "file": "Volusia 74 Final SDF 2026.zip",
+    "modified": "2026-10-08T17:46:37Z",
+    "rows": 57115,
+    "kept": 3513
+   },
+   "NAL": {
+    "file": "Volusia 74 Final NAL 2026.zip",
+    "modified": "2026-10-08T17:37:03Z",
+    "rows": 312278,
+    "kept": 7648
+   }
+  },
+  "Wakulla 75": {
+   "SDF": {
+    "file": "Wakulla 75 Final SDF 2026.zip",
+    "modified": "2026-10-30T00:05:42Z",
+    "rows": 5451,
+    "kept": 465
+   },
+   "NAL": {
+    "file": "Wakulla 75 Final NAL 2026.zip",
+    "modified": "2026-10-30T00:06:16Z",
+    "rows": 26780,
+    "kept": 558
+   }
+  },
+  "Walton 76": {
+   "SDF": {
+    "file": "Walton 76 Final SDF 2026.zip",
+    "modified": "2026-10-05T19:23:06Z",
+    "rows": 20395,
+    "kept": 4305
+   },
+   "NAL": {
+    "file": "Walton 76 Final NAL 2026.zip",
+    "modified": "2026-10-05T19:24:17Z",
+    "rows": 94943,
+    "kept": 12693
+   }
+  },
+  "Washington 77": {
+   "SDF": {
+    "file": "Washington 77 Final SDF 2026.zip",
+    "modified": "2026-11-02T14:41:46Z",
+    "rows": 5645,
+    "kept": 38
+   },
+   "NAL": {
+    "file": "Washington 77 Final NAL 2026.zip",
+    "modified": "2026-11-02T14:40:04Z",
+    "rows": 46533,
+    "kept": 72
+   }
+  }
+ },
+ "headers": {
+  "SDF": [
+   "CO_NO",
+   "PARCEL_ID",
+   "ASMNT_YR",
+   "ATV_STRT",
+   "GRP_NO",
+   "DOR_UC",
+   "NBRHD_CD",
+   "MKT_AR",
+   "CENSUS_BK",
+   "SALE_ID_CD",
+   "SAL_CHG_CD",
+   "VI_CD",
+   "OR_BOOK",
+   "OR_PAGE",
+   "CLERK_NO",
+   "QUAL_CD",
+   "SALE_YR",
+   "SALE_MO",
+   "SALE_PRC",
+   "MULTI_PAR_SAL",
+   "RS_ID",
+   "MP_ID",
+   "STATE_PARCEL_ID"
+  ],
+  "NAL": [
+   "CO_NO",
+   "PARCEL_ID",
+   "FILE_T",
+   "ASMNT_YR",
+   "BAS_STRT",
+   "ATV_STRT",
+   "GRP_NO",
+   "DOR_UC",
+   "PA_UC",
+   "SPASS_CD",
+   "JV",
+   "JV_CHNG",
+   "JV_CHNG_CD",
+   "AV_SD",
+   "AV_NSD",
+   "TV_SD",
+   "TV_NSD",
+   "JV_HMSTD",
+   "AV_HMSTD",
+   "JV_NON_HMSTD_RESD",
+   "AV_NON_HMSTD_RESD",
+   "JV_RESD_NON_RESD",
+   "AV_RESD_NON_RESD",
+   "JV_CLASS_USE",
+   "AV_CLASS_USE",
+   "JV_H2O_RECHRGE",
+   "AV_H2O_RECHRGE",
+   "JV_CONSRV_LND",
+   "AV_CONSRV_LND",
+   "JV_HIST_COM_PROP",
+   "AV_HIST_COM_PROP",
+   "JV_HIST_SIGNF",
+   "AV_HIST_SIGNF",
+   "JV_WRKNG_WTRFNT",
+   "AV_WRKNG_WTRFNT",
+   "NCONST_VAL",
+   "DEL_VAL",
+   "PAR_SPLT",
+   "DISTR_CD",
+   "DISTR_YR",
+   "LND_VAL",
+   "LND_UNTS_CD",
+   "NO_LND_UNTS",
+   "LND_SQFOOT",
+   "DT_LAST_INSPT",
+   "IMP_QUAL",
+   "CONST_CLASS",
+   "EFF_YR_BLT",
+   "ACT_YR_BLT",
+   "TOT_LVG_AREA",
+   "NO_BULDNG",
+   "NO_RES_UNTS",
+   "SPEC_FEAT_VAL",
+   "MULTI_PAR_SAL1",
+   "QUAL_CD1",
+   "VI_CD1",
+   "SALE_PRC1",
+   "SALE_YR1",
+   "SALE_MO1",
+   "OR_BOOK1",
+   "OR_PAGE1",
+   "CLERK_NO1",
+   "SAL_CHNG_CD1",
+   "MULTI_PAR_SAL2",
+   "QUAL_CD2",
+   "VI_CD2",
+   "SALE_PRC2",
+   "SALE_YR2",
+   "SALE_MO2",
+   "OR_BOOK2",
+   "OR_PAGE2",
+   "CLERK_NO2",
+   "SAL_CHNG_CD2",
+   "OWN_NAME",
+   "OWN_ADDR1",
+   "OWN_ADDR2",
+   "OWN_CITY",
+   "OWN_STATE",
+   "OWN_ZIPCD",
+   "OWN_STATE_DOM",
+   "FIDU_NAME",
+   "FIDU_ADDR1",
+   "FIDU_ADDR2",
+   "FIDU_CITY",
+   "FIDU_STATE",
+   "FIDU_ZIPCD",
+   "FIDU_CD",
+   "S_LEGAL",
+   "APP_STAT",
+   "CO_APP_STAT",
+   "MKT_AR",
+   "NBRHD_CD",
+   "PUBLIC_LND",
+   "TAX_AUTH_CD",
+   "TWN",
+   "RNG",
+   "SEC",
+   "CENSUS_BK",
+   "PHY_ADDR1",
+   "PHY_ADDR2",
+   "PHY_CITY",
+   "PHY_ZIPCD",
+   "ALT_KEY",
+   "ASS_TRNSFR_FG",
+   "PREV_HMSTD_OWN",
+   "ASS_DIF_TRNS",
+   "CONO_PRV_HM",
+   "PARCEL_ID_PRV_HMSTD",
+   "YR_VAL_TRNSF",
+   "EXMPT_01",
+   "EXMPT_02",
+   "EXMPT_03",
+   "EXMPT_04",
+   "EXMPT_05",
+   "EXMPT_06",
+   "EXMPT_07",
+   "EXMPT_08",
+   "EXMPT_09",
+   "EXMPT_10",
+   "EXMPT_11",
+   "EXMPT_12",
+   "EXMPT_13",
+   "EXMPT_14",
+   "EXMPT_15",
+   "EXMPT_16",
+   "EXMPT_17",
+   "EXMPT_18",
+   "EXMPT_19",
+   "EXMPT_20",
+   "EXMPT_21",
+   "EXMPT_22",
+   "EXMPT_23",
+   "EXMPT_24",
+   "EXMPT_25",
+   "EXMPT_26",
+   "EXMPT_27",
+   "EXMPT_28",
+   "EXMPT_29",
+   "EXMPT_30",
+   "EXMPT_31",
+   "EXMPT_32",
+   "EXMPT_33",
+   "EXMPT_34",
+   "EXMPT_35",
+   "EXMPT_36",
+   "EXMPT_37",
+   "EXMPT_38",
+   "EXMPT_39",
+   "EXMPT_40",
+   "EXMPT_41",
+   "EXMPT_42",
+   "EXMPT_43",
+   "EXMPT_44",
+   "EXMPT_45",
+   "EXMPT_46",
+   "EXMPT_47",
+   "EXMPT_48",
+   "EXMPT_80",
+   "EXMPT_81",
+   "EXMPT_82",
+   "SEQ_NO",
+   "RS_ID",
+   "MP_ID",
+   "STATE_PAR_ID",
+   "SPC_CIR_CD",
+   "SPC_CIR_YR",
+   "SPC_CIR_TXT"
+  ]
+ },
+ "SDF_folder": "2026F",
+ "NAL_folder": "2026F"
+}
