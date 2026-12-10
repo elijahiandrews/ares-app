@@ -5,7 +5,7 @@ name: Florida county data
 on:
   push:
     branches: [data-ingest-fl]
-    paths: [tools/ingest/florida_dor.py, tools/ingest/load_florida.ts, .github/workflows/ingest-florida.yml]
+    paths: [tools/ingest/florida_dor.py, tools/ingest/load_florida.ts, packages/engine/src/**, .github/workflows/ingest-florida.yml]
   workflow_dispatch:
     inputs:
       counties:
