@@ -125,6 +125,22 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
     }
   }
 
+  /** Email a password-reset link. The link signs them in on /app, where they set a new password. */
+  async function forgot() {
+    setMsg(null);
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setMsg({ kind: "error", text: "Type your email above, then tap Forgot password." });
+    setBusy(true);
+    const redirectTo = Platform.OS === "web" ? `${window.location.origin}/app` : "https://acqdesk.app/app";
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+    setBusy(false);
+    if (error && /rate|security purposes|too many/i.test(error.message)) {
+      return setMsg({ kind: "error", text: "A reset email was just sent. Wait a minute, then try again." });
+    }
+    if (error) return setMsg({ kind: "error", text: "Couldn't send the reset email. Check your connection and try again." });
+    // same answer whether or not the email has an account, so the form can't be used to look up who has one
+    setMsg({ kind: "info", text: "If that email has an account, a reset link is on its way. Open it on this device to set a new password." });
+  }
+
   async function submit() {
     setMsg(null);
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setMsg({ kind: "error", text: "Enter a valid email." });
@@ -242,6 +258,11 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
       <Pressable style={({ pressed }) => [ui.button, pressed && { opacity: 0.8 }]} onPress={submit} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{mode === "signup" ? "CREATE ACCOUNT" : "SIGN IN"}</Text>}
       </Pressable>
+      {mode === "signin" && (
+        <Pressable onPress={forgot} disabled={busy} style={{ alignItems: "center", padding: 6 }} accessibilityRole="button">
+          <Text style={[ui.note, { color: C.gold, fontWeight: "700" }]}>Forgot password?</Text>
+        </Pressable>
+      )}
       {mode === "signup" && Platform.OS === "web" && (
         <Text style={[ui.note, { textAlign: "center" }]}>
           By creating an account you agree to the{" "}
