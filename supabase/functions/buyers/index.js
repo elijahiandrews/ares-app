@@ -1,0 +1,493 @@
+// packages/engine/src/valuation.ts
+var BUSINESS = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES|ESTATES?)\b/i;
+var isBusiness = (name) => BUSINESS.test(name);
+
+// packages/engine/src/buyers.ts
+var normalizeBuyer = (name) => name.toUpperCase().replace(/[.,]/g, "").replace(/\bL L C\b/g, "LLC").replace(/\s+/g, " ").trim();
+
+// packages/engine/src/buyerEngine.ts
+var NOT_INVESTORS = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL NATIONAL|BANK|MORTGAGE|CREDIT UNION|CHURCH|MINISTR|DTE|AUTHORITY|TREASURER|HABITAT FOR HUMANITY)\b/i;
+var DAY = 864e5;
+var daysBetween = (a, b) => (new Date(b).getTime() - new Date(a).getTime()) / DAY;
+function buyerKind(name) {
+  const n = name.toUpperCase();
+  if (/\bTRUST\b/.test(n)) return "trust";
+  if (/\b(LLC|L L C)\b/.test(n)) return "llc";
+  if (isBusiness(n)) return "corp";
+  return "person";
+}
+function isActiveBuyer(kind, buys12m) {
+  return kind === "person" ? buys12m >= 3 : buys12m >= 2;
+}
+function tierFor(price) {
+  if (price >= 1e6) return "luxury";
+  if (price >= 5e5) return "upper";
+  if (price >= 1e5) return "mid";
+  return "entry";
+}
+var quantile = (sorted, q) => {
+  if (!sorted.length) return 0;
+  const i = (sorted.length - 1) * q;
+  const lo = Math.floor(i), hi = Math.ceil(i);
+  return Math.round(sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo));
+};
+function inferBuyBox(purchases, today = /* @__PURE__ */ new Date()) {
+  const todayIso = today.toISOString().slice(0, 10);
+  const priced = purchases.filter((p) => (p.parcels ?? 1) === 1);
+  const prices = (priced.length ? priced : purchases).map((p) => p.price).sort((a, b) => a - b);
+  const byZip = /* @__PURE__ */ new Map();
+  for (const p of purchases) byZip.set(p.zip, (byZip.get(p.zip) ?? 0) + 1);
+  const ranked = [...byZip].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const zips = [];
+  let covered = 0;
+  for (const [z, n] of ranked) {
+    zips.push(z);
+    covered += n;
+    if (covered >= purchases.length * 0.8) break;
+  }
+  const known = purchases.filter((p) => p.condition !== "unknown");
+  const asIsShare = known.length ? known.filter((p) => p.condition === "as-is").length / known.length : 0;
+  const condition = known.length === 0 ? "mixed" : asIsShare >= 0.7 ? "as-is" : asIsShare <= 0.3 ? "renovated" : "mixed";
+  const flipped = purchases.some((p) => p.resoldAt && daysBetween(p.saleDate, p.resoldAt) <= 366);
+  const aged = purchases.filter((p) => daysBetween(p.saleDate, todayIso) > 366);
+  const strategy = flipped ? "flip" : aged.length > 0 && aged.every((p) => !p.resoldAt) ? "hold" : "unknown";
+  const buys12m = purchases.filter((p) => daysBetween(p.saleDate, todayIso) <= 366).length;
+  const lastBuy = purchases.map((p) => p.saleDate).sort().at(-1) ?? "";
+  const medianPrice = quantile(prices, 0.5);
+  return {
+    zips,
+    priceLow: quantile(prices, 0.1),
+    priceHigh: quantile(prices, 0.9),
+    medianPrice,
+    tier: tierFor(medianPrice),
+    asIsShare: Math.round(asIsShare * 100) / 100,
+    condition,
+    strategy,
+    perQuarter: Math.round(buys12m / 4 * 10) / 10,
+    lastBuy,
+    buys12m
+  };
+}
+var short = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 1)}M` : n >= 1e3 ? `$${Math.round(n / 1e3)}k` : `$${n}`;
+var monthYear = (iso) => iso ? (/* @__PURE__ */ new Date(`${iso}T12:00:00Z`)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }) : "";
+function buyBoxCard(box) {
+  const perYear = Math.round(box.perQuarter * 4);
+  const pace = perYear >= 1 ? `Buys about ${perYear} a year` : "Bought";
+  const where = box.zips.length <= 3 ? `in ${box.zips.join(", ")}` : `in ${box.zips.slice(0, 3).join(", ")} and ${box.zips.length - 3} more ZIPs`;
+  const range = box.priceLow === box.priceHigh ? short(box.priceLow) : `${short(box.priceLow)}-${short(box.priceHigh)}`;
+  const cond = box.condition === "mixed" ? "as-is and fixed up" : box.condition === "as-is" ? "as-is" : "fixed up";
+  const strat = box.strategy === "flip" ? ", flips" : box.strategy === "hold" ? ", holds" : "";
+  return `${pace} ${where}, ${range}, ${cond}${strat}. Last buy ${monthYear(box.lastBuy)}.`;
+}
+function buildBuyerProfiles(sales, today = /* @__PURE__ */ new Date()) {
+  const usable = sales.filter((s) => s.armsLength && s.price > 1e3 && s.buyer && !NOT_INVESTORS.test(s.buyer));
+  const byAddress = /* @__PURE__ */ new Map();
+  for (const s of sales) {
+    const k = `${s.address.toUpperCase()}|${s.zip}`;
+    byAddress.set(k, [...byAddress.get(k) ?? [], s]);
+  }
+  const resaleOf = (s) => {
+    const key = normalizeBuyer(s.buyer);
+    return (byAddress.get(`${s.address.toUpperCase()}|${s.zip}`) ?? []).filter((o) => o.saleDate > s.saleDate && normalizeBuyer(o.seller) === key && o.price > 1e3).sort((a, b) => a.saleDate.localeCompare(b.saleDate))[0];
+  };
+  const bundleSize = /* @__PURE__ */ new Map();
+  const bundleKey = (s) => `${normalizeBuyer(s.buyer)}|${s.saleDate}|${s.price}`;
+  for (const s of usable) bundleSize.set(bundleKey(s), (bundleSize.get(bundleKey(s)) ?? 0) + 1);
+  const seenBundle = /* @__PURE__ */ new Set();
+  const groups = /* @__PURE__ */ new Map();
+  for (const s of usable) {
+    const key = normalizeBuyer(s.buyer);
+    const bk = bundleKey(s);
+    const parcels = bundleSize.get(bk) ?? 1;
+    if (parcels > 1) {
+      if (seenBundle.has(bk)) continue;
+      seenBundle.add(bk);
+    }
+    const resale = parcels > 1 ? void 0 : resaleOf(s);
+    const g = groups.get(key) ?? { name: s.buyer.trim(), buys: [] };
+    g.buys.push({
+      address: s.address,
+      zip: s.zip,
+      saleDate: s.saleDate,
+      price: s.price,
+      sqft: s.sqft,
+      condition: s.condition,
+      resoldAt: resale?.saleDate ?? null,
+      resoldPrice: resale?.price ?? null,
+      parcels
+    });
+    groups.set(key, g);
+  }
+  const out = [];
+  for (const [key, g] of groups) {
+    const kind = buyerKind(g.name);
+    const box = inferBuyBox(g.buys, today);
+    out.push({
+      name: g.name,
+      key,
+      kind,
+      purchases: g.buys.sort((a, b) => b.saleDate.localeCompare(a.saleDate)),
+      buysTotal: g.buys.length,
+      buys12m: box.buys12m,
+      active: isActiveBuyer(kind, box.buys12m),
+      box,
+      card: buyBoxCard(box)
+    });
+  }
+  return out.sort((a, b) => b.buys12m - a.buys12m || a.key.localeCompare(b.key));
+}
+function buyerFit(box, target, today = /* @__PURE__ */ new Date()) {
+  const why = [];
+  let score = 0;
+  const shared = target.zips.length ? box.zips.filter((z) => target.zips.includes(z)) : box.zips;
+  if (target.zips.length === 0) score += 20;
+  else if (shared.length) {
+    score += 40;
+    why.push(`buys in ${shared.slice(0, 3).join(", ")}`);
+  }
+  const lo = target.priceMin ?? 0, hi = target.priceMax ?? Number.POSITIVE_INFINITY;
+  if (box.priceHigh >= lo && box.priceLow <= hi) {
+    score += 30;
+    why.push(`pays ${short(box.priceLow)}-${short(box.priceHigh)}`);
+  }
+  const days = box.lastBuy ? daysBetween(box.lastBuy, today.toISOString().slice(0, 10)) : 9999;
+  if (days <= 90) {
+    score += 20;
+    why.push("bought in the last 3 months");
+  } else if (days <= 180) {
+    score += 10;
+    why.push("bought in the last 6 months");
+  }
+  score += Math.min(10, Math.round(box.perQuarter * 2.5));
+  return { score: Math.min(100, score), why };
+}
+function traceLinks(name, state = "MI") {
+  const links = [{ label: "Web search", url: `https://www.google.com/search?q=${encodeURIComponent(`"${name.trim()}" real estate`)}` }];
+  if (state === "MI") links.unshift({ label: "Michigan business registry", url: "https://www.michigan.gov/corpentitysearch" });
+  if (state === "IL") links.unshift({ label: "Illinois business registry", url: "https://apps.ilsos.gov/businessentitysearch/" });
+  return links;
+}
+
+// packages/engine/src/sources/detroit.ts
+var DETROIT = {
+  sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
+  parcels: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query"
+};
+var ARMS_LENGTH = /^(03|19)-/;
+var BUSINESS2 = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES)\b/i;
+var isBusiness2 = (name) => BUSINESS2.test(name);
+function classify(buyer, seller) {
+  if (isBusiness2(buyer)) return "as-is";
+  if (isBusiness2(seller)) return "renovated";
+  return "unknown";
+}
+var isoDate = (v) => new Date(v).toISOString().slice(0, 10);
+function toSales(rows, floorArea = {}) {
+  const seen = /* @__PURE__ */ new Set();
+  return rows.filter((r) => /RESIDENTIAL/i.test(r.property_class_description ?? "RESIDENTIAL")).filter((r) => !/CONDO/i.test(r.property_class_description ?? "")).filter((r) => !/\bUNIT\b|#/i.test(r.address ?? "")).filter((r) => {
+    const key = `${r.address}|${r.amt_sale_price}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map((r) => ({
+    address: r.address,
+    zip: String(r.zip_code),
+    saleDate: isoDate(r.sale_date),
+    price: Number(r.amt_sale_price) || 0,
+    sqft: floorArea[r.parcel_id] ?? null,
+    buyer: r.grantee ?? "",
+    seller: r.grantor ?? "",
+    armsLength: ARMS_LENGTH.test(r.term_of_sale ?? ""),
+    condition: classify(r.grantee ?? "", r.grantor ?? ""),
+    lat: typeof r.latitude === "number" ? r.latitude : null,
+    lng: typeof r.longitude === "number" ? r.longitude : null
+  }));
+}
+
+// packages/engine/src/access.ts
+function signedInUserId(claims) {
+  if (!claims) return null;
+  if (claims.role !== "authenticated") return null;
+  const sub = (claims.sub ?? "").trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub)) return null;
+  return sub;
+}
+
+// supabase/functions/_shared/db.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function insert(table, rows, opts = {}) {
+  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
+  if (opts.upsert) prefer.push("resolution=merge-duplicates");
+  const q = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
+  const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
+  return opts.returning === false ? [] : await r.json();
+}
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
+// supabase/functions/_shared/auth.ts
+function userIdFrom(req) {
+  const token2 = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token2.split(".")[1];
+  if (!part) return null;
+  try {
+    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    return signedInUserId(JSON.parse(json2));
+  } catch {
+    return null;
+  }
+}
+async function deskIdFrom(req) {
+  const userId = userIdFrom(req);
+  if (!userId) return null;
+  try {
+    const owner = await rpc("desk_owner_of", { p_user: userId });
+    return { userId, deskId: owner || userId };
+  } catch (e) {
+    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
+    return { userId, deskId: userId };
+  }
+}
+
+// supabase/functions/_shared/countyCache.ts
+var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var HOUR = 36e5;
+function freshFor(url) {
+  if (/sale_date|sales/i.test(url)) return 6 * HOUR;
+  return 30 * 24 * HOUR;
+}
+var keyOf = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
+function countyFetch(timeoutMs = 9e3) {
+  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
+  let down = false;
+  let oldest = null;
+  async function read(k) {
+    if (!db) return null;
+    try {
+      const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
+      return r.ok ? (await r.json())[0] ?? null : null;
+    } catch {
+      return null;
+    }
+  }
+  async function save(k, body) {
+    if (!db) return;
+    try {
+      await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
+        method: "POST",
+        headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }),
+        signal: AbortSignal.timeout(4e3)
+      });
+    } catch {
+    }
+  }
+  const answer = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  const f = async (input) => {
+    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const k = keyOf(target);
+    const saved = await read(k);
+    if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer(saved.body);
+    const useSaved = () => {
+      if (!saved) return null;
+      if (!oldest || saved.fetched_at < oldest) oldest = saved.fetched_at;
+      return answer(saved.body);
+    };
+    if (down) {
+      const s = useSaved();
+      if (s) return s;
+      throw new Error("county unavailable");
+    }
+    try {
+      const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const body = await r.json();
+      if (body && body.error) throw new Error("service error");
+      await save(k, body);
+      return answer(body);
+    } catch (e) {
+      down = true;
+      const s = useSaved();
+      if (s) return s;
+      throw e;
+    }
+  };
+  f.staleSince = () => oldest;
+  f.countyDown = () => down;
+  return f;
+}
+
+// supabase/functions/_shared/cron.ts
+var token = null;
+async function fromCron(req) {
+  if ((req.headers.get("Authorization") ?? "") === `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`) return true;
+  const got = req.headers.get("x-cron-key") ?? "";
+  if (!got) return false;
+  if (!token) token = (await select("app_config?key=eq.cron_token&select=value"))[0]?.value ?? null;
+  if (!token || got.length !== token.length) return false;
+  let diff = 0;
+  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ token.charCodeAt(i);
+  return diff === 0;
+}
+
+// supabase/functions/buyers/handler.ts
+var CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+var FIELDS = "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude";
+var PAGE = 2e3;
+async function zipSales(zip, sinceIso, f) {
+  const rows = [];
+  for (let offset = 0; offset < 2e4; ) {
+    const p = new URLSearchParams({
+      where: `sale_date>=DATE '${sinceIso}' AND zip_code='${zip.replace(/\D/g, "")}'`,
+      outFields: FIELDS,
+      returnGeometry: "false",
+      orderByFields: "sale_date",
+      resultRecordCount: String(PAGE),
+      resultOffset: String(offset),
+      f: "json"
+    });
+    const r = await f(`${DETROIT.sales}?${p}`);
+    if (!r.ok) throw new Error(`county ${r.status}`);
+    const body = await r.json();
+    const page = (body.features ?? []).map((x) => x.attributes);
+    rows.push(...page);
+    if (page.length === 0 || !body.exceededTransferLimit) break;
+    offset += page.length;
+  }
+  return toSales(rows);
+}
+function row(p) {
+  const b = p.box;
+  return {
+    market: "detroit",
+    key: p.key,
+    name: p.name,
+    kind: p.kind,
+    active: p.active,
+    buys_total: p.buysTotal,
+    buys_12m: p.buys12m,
+    last_buy_at: b.lastBuy || null,
+    zips: b.zips,
+    price_low: b.priceLow,
+    price_high: b.priceHigh,
+    median_price: b.medianPrice,
+    tier: b.tier,
+    strategy: b.strategy,
+    condition: b.condition,
+    per_quarter: b.perQuarter,
+    card: p.card,
+    purchases: p.purchases.slice(0, 25),
+    scanned_at: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+async function scan() {
+  const started = Date.now();
+  const profiles = await select("profiles?select=markets");
+  const zips = [...new Set(profiles.flatMap((p) => p.markets ?? []).filter((z) => /^482\d{2}$/.test(z)))].sort();
+  const since = /* @__PURE__ */ new Date();
+  since.setFullYear(since.getFullYear() - 2);
+  const sinceIso = since.toISOString().slice(0, 10);
+  const f = countyFetch(2e4);
+  const sales = [];
+  const failed = [];
+  for (const zip of zips) {
+    if (Date.now() - started > 11e4) {
+      failed.push(zip);
+      continue;
+    }
+    try {
+      sales.push(...await zipSales(zip, sinceIso, f));
+    } catch {
+      failed.push(zip);
+    }
+  }
+  const found = buildBuyerProfiles(sales);
+  const keep = found.filter((p) => p.active || p.buysTotal >= 2);
+  for (let i = 0; i < keep.length; i += 200) {
+    await insert("buyers", keep.slice(i, i + 200).map(row), { upsert: "market,key", returning: false });
+  }
+  return { zips: zips.length, sales: sales.length, buyers: keep.length, active: keep.filter((p) => p.active).length, failedZips: failed };
+}
+async function list(deskId, body) {
+  const me = (await select(
+    `profiles?id=${eq(deskId)}&select=markets,price_min,price_max,mode,home_state`
+  ))[0];
+  if (!me) return { buyers: [], note: "Finish setting up your markets first." };
+  const zips = (body.zips?.length ? body.zips : me.markets ?? []).filter((z) => /^\d{5}$/.test(z));
+  if (!zips.length) return { buyers: [], note: "Add ZIP codes to your markets to find buyers there." };
+  const tier = body.tier && ["entry", "mid", "upper", "luxury"].includes(body.tier) ? `&tier=eq.${body.tier}` : "";
+  const rows = await select(
+    `buyers?market=eq.detroit&active=is.true&zips=ov.{${zips.join(",")}}${tier}&select=key,name,kind,buys_12m,buys_total,last_buy_at,zips,price_low,price_high,median_price,tier,strategy,condition,per_quarter,card,purchases,scanned_at&order=last_buy_at.desc&limit=300`
+  );
+  const target = { zips, priceMin: me.price_min, priceMax: me.price_max };
+  const ranked = rows.map((r) => {
+    const fit = buyerFit(
+      { zips: r.zips, priceLow: r.price_low, priceHigh: r.price_high, medianPrice: r.median_price, tier: r.tier, asIsShare: 0, condition: r.condition, strategy: r.strategy, perQuarter: Number(r.per_quarter), lastBuy: r.last_buy_at ?? "", buys12m: r.buys_12m },
+      target
+    );
+    return {
+      key: r.key,
+      name: r.name,
+      kind: r.kind,
+      tier: r.tier,
+      card: r.card,
+      fit: fit.score,
+      why: fit.why,
+      buys12m: r.buys_12m,
+      purchases: (r.purchases ?? []).slice(0, 5),
+      research: traceLinks(r.name, me.home_state ?? "MI"),
+      asOf: r.scanned_at
+    };
+  }).sort((a, b) => b.fit - a.fit || b.buys12m - a.buys12m).slice(0, 50);
+  return { buyers: ranked, mode: me.mode, source: "County deed records, last 24 months" };
+}
+async function handle(req) {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "Send a POST." }, 405);
+  let b = {};
+  try {
+    b = await req.json();
+  } catch {
+    return json({ error: "Send JSON." }, 400);
+  }
+  try {
+    if (b.action === "scan") {
+      if (!await fromCron(req)) return json({ error: "Not allowed." }, 403);
+      return json(await scan());
+    }
+    if (b.action === "list") {
+      const who = await deskIdFrom(req);
+      if (!who) return json({ error: "Sign in again to see buyers." }, 401);
+      return json(await list(who.deskId, b));
+    }
+    return json({ error: "Unknown action." }, 400);
+  } catch (e) {
+    console.error("buyers failed", e instanceof Error ? e.message : String(e));
+    return json({ error: "Buyers didn't load. Try again in a moment." }, 500);
+  }
+}
+
+// supabase/functions/buyers/entry.ts
+globalThis.Deno.serve(handle);
