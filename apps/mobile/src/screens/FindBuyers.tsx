@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, View } from "react-native";
 import { C, ui } from "../theme";
-import { findBuyers, money, saveNetworkContact, type FoundBuyer } from "../data";
+import { findBuyers, money, saveNetworkContact, type FoundBuyer, type FoundBuyers } from "../data";
 import { niceDate } from "../format";
 import { useScreenshotMode } from "../privacy";
 
@@ -21,7 +21,8 @@ const TIERS: [FoundBuyer["tier"] | "all", string][] = [
 export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean; onAdded?: () => void }) {
   const hide = useScreenshotMode();
   const [tier, setTier] = useState<FoundBuyer["tier"] | "all">("all");
-  const [res, setRes] = useState<{ buyers: FoundBuyer[]; note?: string; source?: string } | null>(null);
+  const [market, setMarket] = useState<string | undefined>(undefined);
+  const [res, setRes] = useState<FoundBuyers | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [added, setAdded] = useState<Record<string, boolean>>({});
@@ -29,10 +30,11 @@ export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean;
   useEffect(() => {
     setRes(null);
     setErr(null);
-    findBuyers(tier === "all" ? undefined : tier)
+    findBuyers(tier === "all" ? undefined : tier, market)
       .then(setRes)
       .catch((e) => setErr(e instanceof Error ? e.message : "Buyers didn't load."));
-  }, [tier]);
+  }, [tier, market]);
+  const shown = market ?? res?.market;
 
   async function add(b: FoundBuyer) {
     try {
@@ -58,6 +60,15 @@ export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean;
           ? "Companies and people buying in your markets right now, from county deed records. Add the ones that fit to your buyers, then find their contact with the research links."
           : "Who is buying in your markets right now and what they pay, from county deed records: the buyers your finished houses would sell to."}
       </Text>
+      {res?.markets && res.markets.length > 1 && (
+        <View style={[ui.row, { flexWrap: "wrap" }]}>
+          {res.markets.map((m) => (
+            <Pressable key={m.key} style={[ui.chip, shown === m.key && ui.chipOn]} onPress={() => setMarket(m.key)} accessibilityRole="tab" accessibilityState={{ selected: shown === m.key }}>
+              <Text style={ui.chipText}>{m.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
       <View style={[ui.row, { flexWrap: "wrap" }]}>
         {TIERS.map(([k, l]) => (
           <Pressable key={k} style={[ui.chip, tier === k && ui.chipOn]} onPress={() => setTier(k)} accessibilityRole="tab" accessibilityState={{ selected: tier === k }}>
@@ -68,6 +79,7 @@ export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean;
       {err && <Text style={ui.error}>{err}</Text>}
       {!res && !err && <ActivityIndicator color={C.gold} />}
       {res && res.buyers.length === 0 && <Text style={ui.note}>{res.note ?? "No active buyers found in your markets at this price yet. The list refreshes every night."}</Text>}
+      {res && res.buyers.length > 0 && res.note && <Text style={ui.note}>{res.note}</Text>}
       {res?.buyers.map((b) => (
         <View key={b.key} style={ui.card}>
           <Pressable onPress={() => setOpen(open === b.key ? null : b.key)} accessibilityRole="button">

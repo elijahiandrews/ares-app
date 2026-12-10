@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBuyerProfiles, buyBoxCard, buyerFit, buyerKind, inferBuyBox, isActiveBuyer, tierFor, traceLinks, quarters, type BuyerPurchase } from "../src/buyerEngine";
+import { buildBuyerProfiles, buyBoxCard, buyerFit, buyerKind, inferBuyBox, isActiveBuyer, tierFor, traceLinks, quarters, BUYER_MARKETS, buyerMarketFor, type BuyerPurchase } from "../src/buyerEngine";
 import type { Sale } from "../src/types";
 
 // Invented names and streets only.
@@ -174,5 +174,34 @@ describe("buyer scan quarters", () => {
     expect(q.at(-1)).toEqual({ from: "2026-10-01", to: "2027-01-01", tag: "2026Q4" });
     expect(q).toHaveLength(9);
     for (let i = 1; i < q.length; i++) expect(q[i].from).toBe(q[i - 1].to);
+  });
+});
+
+describe("buyer markets", () => {
+  it("picks the market from an account's ZIPs", () => {
+    expect(buyerMarketFor(["48206", "48204"])).toBe("detroit");
+    expect(buyerMarketFor(["60614"])).toBe("cook");
+    expect(buyerMarketFor(["48009"])).toBeNull();
+    expect(buyerMarketFor([])).toBeNull();
+  });
+  it("lists Detroit and Cook with their sources", () => {
+    expect(BUYER_MARKETS.map((m) => m.key)).toEqual(["detroit", "cook"]);
+    expect(BUYER_MARKETS.every((m) => m.source.length > 0)).toBe(true);
+  });
+});
+
+describe("buyer cleanup", () => {
+  it("leaves out relocation firms and land-trust trustees, and reads CORPORATION and PARTNERSHIP as companies", () => {
+    expect(buyerKind("CARTUS FINANCIAL CORPORATION")).toBe("corp");
+    expect(buyerKind("LPC SCHAUMBURG I LP A DELAWARE LIMITED PARTNERSHIP")).toBe("corp");
+    const sale = (buyer: string, d: string): Sale => ({ address: `${d} OAK ST`, zip: "60614", saleDate: d, price: 1_500_000, sqft: null, buyer, seller: "X", armsLength: true, condition: "unknown" });
+    const found = buildBuyerProfiles([sale("CARTUS FINANCIAL CORPORATION", "2026-03-01"), sale("CARTUS FINANCIAL CORPORATION", "2026-05-01"), sale("NATIONAL RESIDENTIAL NOMINEE SERVICES INC", "2026-04-01"), sale("NATIONAL RESIDENTIAL NOMINEE SERVICES INC", "2026-06-01"), sale("CHICAGO TITLE LAND TRUST COMPANY", "2026-02-01"), sale("CHICAGO TITLE LAND TRUST COMPANY", "2026-07-01")], new Date("2026-12-09T12:00:00Z"));
+    expect(found).toHaveLength(0);
+  });
+  it("never shows a blank ZIP", () => {
+    const p = (zip: string, d: string): BuyerPurchase => ({ address: d, zip, saleDate: d, price: 2_000_000, sqft: null, condition: "unknown", resoldAt: null, resoldPrice: null });
+    const box = inferBuyBox([p("", "2026-01-01"), p("60005", "2026-02-01"), p("60062", "2026-03-01")], new Date("2026-12-09T12:00:00Z"));
+    expect(box.zips).not.toContain("");
+    expect(buyBoxCard(box)).not.toMatch(/in ,/);
   });
 });

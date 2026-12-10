@@ -454,8 +454,17 @@ export interface FoundBuyer {
   asOf: string;
 }
 
-export async function findBuyers(tier?: FoundBuyer["tier"]): Promise<{ buyers: FoundBuyer[]; note?: string; source?: string }> {
-  const { data, error } = await supabase.functions.invoke<{ buyers: FoundBuyer[]; note?: string; source?: string; error?: string }>("buyers", { body: { action: "list", tier } });
+export interface FoundBuyers {
+  buyers: FoundBuyer[];
+  note?: string;
+  source?: string;
+  /** The market shown, and the markets there are buyer lists for. */
+  market?: string;
+  markets?: { key: string; label: string }[];
+}
+
+export async function findBuyers(tier?: FoundBuyer["tier"], market?: string): Promise<FoundBuyers> {
+  const { data, error } = await supabase.functions.invoke<FoundBuyers & { error?: string }>("buyers", { body: { action: "list", tier, market } });
   if (error || !data || data.error) throw new Error(data?.error ?? "Buyers didn't load. Try again in a moment.");
   return data;
 }

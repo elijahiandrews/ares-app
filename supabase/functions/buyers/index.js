@@ -6,14 +6,14 @@ var isBusiness = (name) => BUSINESS.test(name);
 var normalizeBuyer = (name) => name.toUpperCase().replace(/[.,]/g, "").replace(/\bL L C\b/g, "LLC").replace(/\s+/g, " ").trim();
 
 // packages/engine/src/buyerEngine.ts
-var NOT_INVESTORS = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL NATIONAL|BANK|MORTGAGE|CREDIT UNION|CHURCH|MINISTR|DTE|AUTHORITY|TREASURER|HABITAT FOR HUMANITY)\b/i;
+var NOT_INVESTORS = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL NATIONAL|BANK|MORTGAGE|CREDIT UNION|CHURCH|MINISTR|DTE|AUTHORITY|TREASURER|HABITAT FOR HUMANITY|CARTUS|NOMINEE|RELOCATION|SIRVA|LAND TRUST)\b/i;
 var DAY = 864e5;
 var daysBetween = (a, b) => (new Date(b).getTime() - new Date(a).getTime()) / DAY;
 function buyerKind(name) {
   const n = name.toUpperCase();
   if (/\bTRUST\b/.test(n)) return "trust";
   if (/\b(LLC|L L C)\b/.test(n)) return "llc";
-  if (isBusiness(n)) return "corp";
+  if (isBusiness(n) || /\b(CORPORATION|INCORPORATED|PARTNERSHIP|LLP)\b/.test(n)) return "corp";
   return "person";
 }
 function isActiveBuyer(kind, buys12m) {
@@ -36,14 +36,15 @@ function inferBuyBox(purchases, today = /* @__PURE__ */ new Date()) {
   const priced = purchases.filter((p) => (p.parcels ?? 1) === 1);
   const prices = (priced.length ? priced : purchases).map((p) => p.price).sort((a, b) => a - b);
   const byZip = /* @__PURE__ */ new Map();
-  for (const p of purchases) byZip.set(p.zip, (byZip.get(p.zip) ?? 0) + 1);
+  const zipped = purchases.filter((p) => p.zip);
+  for (const p of zipped) byZip.set(p.zip, (byZip.get(p.zip) ?? 0) + 1);
   const ranked = [...byZip].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const zips = [];
   let covered = 0;
   for (const [z, n] of ranked) {
     zips.push(z);
     covered += n;
-    if (covered >= purchases.length * 0.8) break;
+    if (covered >= zipped.length * 0.8) break;
   }
   const known = purchases.filter((p) => p.condition !== "unknown");
   const asIsShare = known.length ? known.filter((p) => p.condition === "as-is").length / known.length : 0;
@@ -61,6 +62,7 @@ function inferBuyBox(purchases, today = /* @__PURE__ */ new Date()) {
     medianPrice,
     tier: tierFor(medianPrice),
     asIsShare: Math.round(asIsShare * 100) / 100,
+    conditionKnown: known.length > 0,
     condition,
     strategy,
     perQuarter: Math.round(buys12m / 4 * 10) / 10,
@@ -73,11 +75,11 @@ var monthYear = (iso) => iso ? (/* @__PURE__ */ new Date(`${iso}T12:00:00Z`)).to
 function buyBoxCard(box) {
   const perYear = Math.round(box.perQuarter * 4);
   const pace = perYear >= 1 ? `Buys about ${perYear} a year` : "Bought";
-  const where = box.zips.length <= 3 ? `in ${box.zips.join(", ")}` : `in ${box.zips.slice(0, 3).join(", ")} and ${box.zips.length - 3} more ZIPs`;
+  const where = !box.zips.length ? "" : box.zips.length <= 3 ? ` in ${box.zips.join(", ")}` : ` in ${box.zips.slice(0, 3).join(", ")} and ${box.zips.length - 3} more ZIPs`;
   const range = box.priceLow === box.priceHigh ? short(box.priceLow) : `${short(box.priceLow)}-${short(box.priceHigh)}`;
-  const cond = box.condition === "mixed" ? "as-is and fixed up" : box.condition === "as-is" ? "as-is" : "fixed up";
+  const cond = box.conditionKnown === false ? "" : box.condition === "mixed" ? ", as-is and fixed up" : box.condition === "as-is" ? ", as-is" : ", fixed up";
   const strat = box.strategy === "flip" ? ", flips" : box.strategy === "hold" ? ", holds" : "";
-  return `${pace} ${where}, ${range}, ${cond}${strat}. Last buy ${monthYear(box.lastBuy)}.`;
+  return `${pace}${where}, ${range}${cond}${strat}. Last buy ${monthYear(box.lastBuy)}.`;
 }
 function buildBuyerProfiles(sales, today = /* @__PURE__ */ new Date()) {
   const usable = sales.filter((s) => s.armsLength && s.price > 1e3 && s.buyer && !NOT_INVESTORS.test(s.buyer));
@@ -181,6 +183,14 @@ function quarters(sinceIso, today = /* @__PURE__ */ new Date()) {
   }
   return out;
 }
+var BUYER_MARKETS = [
+  { key: "detroit", label: "Detroit", state: "MI", zip: /^482\d{2}$/, source: "City of Detroit sales records, last 24 months", minPrice: 0 },
+  { key: "cook", label: "Chicago (Cook County)", state: "IL", zip: /^60[0-8]\d{2}$/, source: "Cook County Assessor sales of $1M+, last 24 months", minPrice: 1e6 }
+];
+function buyerMarketFor(zips) {
+  for (const m of BUYER_MARKETS) if (zips.some((z) => m.zip.test(z))) return m.key;
+  return null;
+}
 
 // packages/engine/src/sources/detroit.ts
 var DETROIT = {
@@ -218,6 +228,38 @@ function toSales(rows, floorArea = {}) {
   }));
 }
 
+// packages/engine/src/sources/cook.ts
+var HOST = "https://datacatalog.cookcountyil.gov/resource";
+var COOK = {
+  values: `${HOST}/uzyt-m557.json`,
+  addresses: `${HOST}/3723-97qp.json`,
+  universe: `${HOST}/nj4t-kc8j.json`,
+  sales: `${HOST}/wvhk-k5uv.json`
+};
+var COOK_HOME_CLASSES = /^(RESIDENTIAL|CONDOMINIUM|MULTIFAMILY)/i;
+function cookBuyerSales(deals) {
+  const out = [];
+  for (const d of deals) {
+    if (!COOK_HOME_CLASSES.test(d.propertyClass)) continue;
+    const places = d.addresses.length ? d.addresses : d.parcels;
+    const base2 = {
+      zip: d.zip ?? "",
+      saleDate: d.date,
+      price: d.price,
+      sqft: null,
+      buyer: d.buyer,
+      seller: d.seller,
+      armsLength: true,
+      condition: "unknown",
+      lat: d.lat,
+      lng: d.lng
+    };
+    if (d.parcels.length >= 3) for (const p of places) out.push({ ...base2, address: p });
+    else out.push({ ...base2, address: places[0] ?? "" });
+  }
+  return out;
+}
+
 // packages/engine/src/access.ts
 function signedInUserId(claims) {
   if (!claims) return null;
@@ -246,6 +288,10 @@ async function insert(table, rows, opts = {}) {
   const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
   return opts.returning === false ? [] : await r.json();
+}
+async function update(table, filter, patch) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
 }
 async function rpc(fn, args) {
   const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
@@ -301,7 +347,7 @@ function countyFetch(timeoutMs = 9e3) {
       return null;
     }
   }
-  async function save(k, body) {
+  async function save2(k, body) {
     if (!db) return;
     try {
       await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
@@ -334,7 +380,7 @@ function countyFetch(timeoutMs = 9e3) {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const body = await r.json();
       if (body && body.error) throw new Error("service error");
-      await save(k, body);
+      await save2(k, body);
       return answer(body);
     } catch (e) {
       down = true;
@@ -396,10 +442,10 @@ async function zipSales(zip, sinceIso, f) {
   }
   return toSales(rows);
 }
-function row(p) {
+function row(p, market, scannedAt) {
   const b = p.box;
   return {
-    market: "detroit",
+    market,
     key: p.key,
     name: p.name,
     kind: p.kind,
@@ -417,7 +463,7 @@ function row(p) {
     per_quarter: b.perQuarter,
     card: p.card,
     purchases: p.purchases.slice(0, 25),
-    scanned_at: (/* @__PURE__ */ new Date()).toISOString()
+    scanned_at: scannedAt
   };
 }
 async function scan(final = false) {
@@ -437,12 +483,30 @@ async function scan(final = false) {
     }
   });
   if (failed.length && !final) return { zips: zips.length, sales: sales.length, saved: false, failedZips: failed };
-  const found = buildBuyerProfiles(sales);
-  const keep = found.filter((p) => p.active || p.buysTotal >= 2);
-  for (let i = 0; i < keep.length; i += 200) {
-    await insert("market_buyers", keep.slice(i, i + 200).map(row), { upsert: "market,key", returning: false });
+  return { zips: zips.length, ...await save("detroit", sales, failed.length === 0), failedZips: failed };
+}
+async function scanCook() {
+  const since = /* @__PURE__ */ new Date();
+  since.setFullYear(since.getFullYear() - 2);
+  const sinceIso = since.toISOString().slice(0, 10);
+  const deals = [];
+  for (let offset = 0; ; offset += 1e3) {
+    const page = await select(
+      `market_deals?market=eq.cook&sale_date=gte.${sinceIso}&select=data,zip&order=deal_key&limit=1000&offset=${offset}`
+    );
+    deals.push(...page.map((r) => ({ ...r.data, zip: r.zip ?? r.data.zip ?? "" })));
+    if (page.length < 1e3) break;
   }
-  return { zips: zips.length, sales: sales.length, saved: true, buyers: keep.length, active: keep.filter((p) => p.active).length, failedZips: failed };
+  return { deals: deals.length, ...await save("cook", cookBuyerSales(deals), true) };
+}
+async function save(market, sales, complete) {
+  const scannedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const keep = buildBuyerProfiles(sales).filter((p) => p.active || p.buysTotal >= 2);
+  for (let i = 0; i < keep.length; i += 200) {
+    await insert("market_buyers", keep.slice(i, i + 200).map((p) => row(p, market, scannedAt)), { upsert: "market,key", returning: false });
+  }
+  if (complete) await update("market_buyers", `market=eq.${market}&active=is.true&scanned_at=lt.${encodeURIComponent(scannedAt)}`, { active: false });
+  return { sales: sales.length, saved: true, buyers: keep.length, active: keep.filter((p) => p.active).length };
 }
 function withDeadline(p, ms) {
   return Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`over ${ms / 1e3}s`)), ms))]);
@@ -452,22 +516,25 @@ async function list(deskId, body) {
     `profiles?id=${eq(deskId)}&select=markets,price_min,price_max,mode,home_state`
   ))[0];
   if (!me) return { buyers: [], note: "Finish setting up your markets first." };
-  const zips = (body.zips?.length ? body.zips : me.markets ?? []).filter((z) => /^\d{5}$/.test(z));
-  if (!zips.length) return { buyers: [], note: "Add ZIP codes to your markets to find buyers there." };
+  const myZips = (body.zips?.length ? body.zips : me.markets ?? []).filter((z) => /^\d{5}$/.test(z));
+  const markets = BUYER_MARKETS.map((m2) => ({ key: m2.key, label: m2.label }));
+  const picked = BUYER_MARKETS.find((x) => x.key === body.market);
+  const mine = BUYER_MARKETS.find((x) => x.key === buyerMarketFor(myZips));
+  const byPrice = [...BUYER_MARKETS].reverse().find((x) => (me.price_min ?? 0) >= x.minPrice) ?? BUYER_MARKETS[0];
+  const m = picked ?? mine ?? byPrice;
+  const zips = myZips.filter((z) => m.zip.test(z));
   const tier = body.tier && ["entry", "mid", "upper", "luxury"].includes(body.tier) ? `&tier=eq.${body.tier}` : "";
+  const inZips = zips.length ? `&zips=ov.{${zips.join(",")}}` : "";
   const rows = await select(
-    `market_buyers?market=eq.detroit&active=is.true&zips=ov.{${zips.join(",")}}${tier}&select=key,name,kind,buys_12m,buys_total,last_buy_at,zips,price_low,price_high,median_price,tier,strategy,condition,per_quarter,card,purchases,scanned_at&order=last_buy_at.desc&limit=300`
+    `market_buyers?market=eq.${m.key}&active=is.true${inZips}${tier}&select=key,name,kind,buys_12m,buys_total,last_buy_at,zips,price_low,price_high,median_price,tier,strategy,condition,per_quarter,card,purchases,scanned_at&order=last_buy_at.desc&limit=300`
   );
+  const base2 = { market: m.key, markets, mode: me.mode, source: m.source };
   if (!rows.length) {
-    const covered = zips.filter((z) => SCANNED.test(z));
-    const outside = zips.filter((z) => !SCANNED.test(z));
-    if (!covered.length) {
-      return {
-        buyers: [],
-        note: `Buyer lists cover City of Detroit ZIPs (482xx) for now, from the city's free sales records. ${outside.join(", ")} ${outside.length === 1 ? "is" : "are"} outside the city, so there's nothing to show there yet. Suburban counties come next.`
-      };
-    }
-    if (body.tier) return { buyers: [], note: "No active buyers in your ZIPs at this price yet. Try All, or check back after tonight's refresh." };
+    return {
+      ...base2,
+      buyers: [],
+      note: body.tier ? "No active buyers here at this price yet. Try All, or check back after tonight's refresh." : `No active buyers found in ${m.label} yet. The list refreshes every night.`
+    };
   }
   const target = { zips, priceMin: me.price_min, priceMax: me.price_max };
   const ranked = rows.map((r) => {
@@ -485,11 +552,15 @@ async function list(deskId, body) {
       why: fit.why,
       buys12m: r.buys_12m,
       purchases: (r.purchases ?? []).slice(0, 5),
-      research: traceLinks(r.name, me.home_state ?? "MI"),
+      research: traceLinks(r.name, m.state),
       asOf: r.scanned_at
     };
   }).sort((a, b) => b.fit - a.fit || b.buys12m - a.buys12m).slice(0, 50);
-  return { buyers: ranked, mode: me.mode, source: "County deed records, last 24 months" };
+  return {
+    ...base2,
+    buyers: ranked,
+    note: zips.length ? void 0 : `Buyer lists cover Detroit and Chicago (Cook County) for now, from free county sales records${myZips.length ? `, and ${myZips.join(", ")} ${myZips.length === 1 ? "is" : "are"} outside them` : ""}. Showing every active buyer in ${m.label}, ranked by your price range.`
+  };
 }
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -503,7 +574,7 @@ async function handle(req) {
   try {
     if (b.action === "scan") {
       if (!await fromCron(req)) return json({ error: "Not allowed." }, 403);
-      return json(await scan(b.final === true));
+      return json(b.market === "cook" ? await scanCook() : await scan(b.final === true));
     }
     if (b.action === "list") {
       const who = await deskIdFrom(req);

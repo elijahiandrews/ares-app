@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { cookClassDescription, cookDeals, cookHighValueUrl, cookLevel, cookParcel, cookSalesUrl } from "../src/sources/cook";
 import { buildLandLeads, rankDevelopers } from "../src/land";
+import { cookBuyerSales } from "../src/sources/cook";
+import { buildBuyerProfiles } from "../src/buyerEngine";
+import type { LandDeal } from "../src/land";
 
 const value = { pin: "17093140110000", year: "2026", class: "590", mailed_tot: "600000", mailed_land: "400000" };
 const address = {
@@ -58,5 +61,51 @@ describe("Cook County source", () => {
     expect(leads[0].site.value).toBe(2_400_000);
     expect(leads[0].signals).toContain("out_of_state");
     expect(leads[0].signals).toContain("developers_nearby");
+  });
+});
+
+describe("Cook deeds for the Buyer Engine", () => {
+  const deal = (buyer: string, date: string, price: number, extra: Partial<LandDeal> = {}): LandDeal => ({
+    date, price, buyer, seller: "SELLER LLC", parcels: ["1"], addresses: [`${date} MAIN ST`], propertyClass: "RESIDENTIAL-IMPROVED",
+    multiParcel: false, lat: null, lng: null, zip: "60614", ...extra,
+  });
+
+  it("turns each deed into one arm's-length sale with unknown condition", () => {
+    const s = cookBuyerSales([deal("LAKE HOLDINGS LLC", "2026-05-01", 2_400_000)]);
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ zip: "60614", price: 2_400_000, armsLength: true, condition: "unknown", buyer: "LAKE HOLDINGS LLC" });
+  });
+
+  it("keeps a condo and its parking space as one sale, and splits a 3+ property portfolio", () => {
+    const condo = deal("A B", "2026-04-01", 1_100_000, { parcels: ["1", "2"], addresses: ["211 N HARBOR DR 2509", "211 N HARBOR DR P-12"], multiParcel: true });
+    const portfolio = deal("BIG FUND LLC", "2026-03-01", 9_000_000, { parcels: ["1", "2", "3"], addresses: ["1 A ST", "2 A ST", "3 A ST"], multiParcel: true });
+    expect(cookBuyerSales([condo])).toHaveLength(1);
+    expect(cookBuyerSales([portfolio])).toHaveLength(3);
+  });
+
+  it("keeps homes and leaves out industrial, commercial and land deeds", () => {
+    const s = cookBuyerSales([
+      deal("A LLC", "2026-01-01", 2_000_000, { propertyClass: "CONDOMINIUM" }),
+      deal("B LLC", "2026-01-01", 2_000_000, { propertyClass: "MULTIFAMILY" }),
+      deal("C LLC", "2026-01-01", 9_000_000, { propertyClass: "INDUSTRIAL-IMPROVED" }),
+      deal("D LLC", "2026-01-01", 3_000_000, { propertyClass: "COMMERCIAL-IMPROVED" }),
+      deal("E LLC", "2026-01-01", 3_000_000, { propertyClass: "VACANT LAND" }),
+    ]);
+    expect(s.map((x) => x.buyer)).toEqual(["A LLC", "B LLC"]);
+  });
+
+  it("profiles repeat $1M+ buyers as luxury, with a portfolio deed counted once and kept out of the price range", () => {
+    const today = new Date("2026-12-09T12:00:00Z");
+    const deals = [
+      deal("LAKE HOLDINGS LLC", "2026-02-01", 1_500_000),
+      deal("LAKE HOLDINGS LLC", "2026-08-01", 2_500_000),
+      deal("LAKE HOLDINGS LLC", "2026-09-01", 12_000_000, { parcels: ["7", "8", "9"], addresses: ["7 B ST", "8 B ST", "9 B ST"], multiParcel: true }),
+    ];
+    const [p] = buildBuyerProfiles(cookBuyerSales(deals), today);
+    expect(p.buysTotal).toBe(3);
+    expect(p.active).toBe(true);
+    expect(p.box.tier).toBe("luxury");
+    expect(p.box.priceHigh).toBeLessThanOrEqual(2_500_000);
+    expect(p.card).not.toMatch(/as-is|fixed up/);
   });
 });

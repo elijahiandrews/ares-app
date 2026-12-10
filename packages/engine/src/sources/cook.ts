@@ -9,6 +9,7 @@
  * relationships and the max offer work unchanged.
  */
 import type { LandDeal, LandParcel } from "../land";
+import type { Sale } from "../types";
 import { normalizeBuyer } from "../buyers";
 
 const HOST = "https://datacatalog.cookcountyil.gov/resource";
@@ -240,4 +241,37 @@ export async function fetchCookLand(
   const parcels = values.map((v) => cookParcel(v, addr.get(v.pin), uni.get(v.pin))).filter((p): p is LandParcel => p !== null);
   const deals = cookDeals(sales, coords).map((d) => ({ ...d, addresses: d.parcels.map((p) => addr.get(p)?.prop_address_full ?? "").filter(Boolean) }));
   return { parcels, deals };
+}
+
+const COOK_HOME_CLASSES = /^(RESIDENTIAL|CONDOMINIUM|MULTIFAMILY)/i;
+
+/**
+ * Cook deeds ($1M+, already collapsed one per deed by `cookDeals`) as sales the Buyer Engine can profile.
+ * The Assessor's deed-type filter already dropped non-market deeds, so every row counts as arm's length.
+ * Condition isn't knowable from a Cook deed, so it stays "unknown". A deed carrying 3+ properties is a
+ * portfolio: it becomes one row per property at the deed's price, which `buildBuyerProfiles` counts as one buy
+ * and keeps out of the price range. One or two parcels (a condo and its parking space) stay one sale.
+ */
+export function cookBuyerSales(deals: LandDeal[]): Sale[] {
+  const out: Sale[] = [];
+  for (const d of deals) {
+    // Homes only: houses, condos and apartment buildings. Industrial, commercial, land and exempt deeds are left out.
+    if (!COOK_HOME_CLASSES.test(d.propertyClass)) continue;
+    const places = d.addresses.length ? d.addresses : d.parcels;
+    const base = {
+      zip: d.zip ?? "",
+      saleDate: d.date,
+      price: d.price,
+      sqft: null,
+      buyer: d.buyer,
+      seller: d.seller,
+      armsLength: true,
+      condition: "unknown" as const,
+      lat: d.lat,
+      lng: d.lng,
+    };
+    if (d.parcels.length >= 3) for (const p of places) out.push({ ...base, address: p });
+    else out.push({ ...base, address: places[0] ?? "" });
+  }
+  return out;
 }
