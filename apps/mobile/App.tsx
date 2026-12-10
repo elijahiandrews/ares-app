@@ -6,6 +6,7 @@ import { Feather } from "@expo/vector-icons";
 import type { Session } from "@supabase/supabase-js";
 import { isLeaving, joinTeam, signOutHere, supabase, type Profile } from "./src/supabase";
 import Reauth from "./src/screens/Reauth";
+import NewPassword from "./src/screens/NewPassword";
 import Guard from "./src/screens/Guard";
 import { C, ui } from "./src/theme";
 import { NavContext, type Nav, type Route, type Tab } from "./src/nav";
@@ -74,19 +75,31 @@ export default function App() {
   return <Main />;
 }
 
+// A password-reset link opened this page: Supabase's link puts type=recovery in the hash; /confirm sends ?reset=1.
+// Read it now, before the auth client consumes the hash.
+const OPENED_FROM_RESET_LINK =
+  Platform.OS === "web" &&
+  typeof window !== "undefined" &&
+  (/[#&]type=recovery\b/.test(window.location.hash) || new URLSearchParams(window.location.search).get("reset") === "1");
+
 function Main() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   // the session ended without the user signing out (another device, server): keep their screen, ask to sign in again
   const [reauth, setReauth] = useState<{ email: string } | null>(null);
+  const [resetting, setResetting] = useState(OPENED_FROM_RESET_LINK);
   const profileRef = useRef<Profile | null | undefined>(undefined);
   profileRef.current = profile;
   const signedInRef = useRef<string | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+    if (OPENED_FROM_RESET_LINK && new URLSearchParams(window.location.search).has("reset")) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    }
+    const { data: sub } = supabase.auth.onAuthStateChange((e, s) => {
+      if (e === "PASSWORD_RECOVERY") setResetting(true);
       if (!s && !isLeaving() && profileRef.current?.onboarded_at) {
         setReauth({ email: profileRef.current.email ?? "" });
         return; // stay on the current screen
@@ -140,6 +153,7 @@ function Main() {
       <StatusBar style="dark" />
       {loadError && <Text style={[ui.note, { padding: 12, color: C.gold }]}>{loadError}</Text>}
       {body}
+      {resetting && session && !reauth && <NewPassword onDone={() => setResetting(false)} />}
       {reauth && (
         <Reauth
           email={reauth.email}

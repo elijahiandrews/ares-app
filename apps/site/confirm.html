@@ -85,7 +85,7 @@
       var r = await client.auth.verifyOtp({ token_hash: tokenHash, type: type });
       if (r.error) throw r.error;
       history.replaceState(null, "", "/confirm");
-      if (type === "recovery") { location.replace("/app"); return; }
+      if (type === "recovery") { location.replace("/app?reset=1"); return; }
       if (window.fbq) fbq("track", "CompleteRegistration");
       show("done");
     } catch (e) {
