@@ -1,15 +1,18 @@
 // Buyer Engine, Phase 1 (project doc "Buyer Engine Spec").
-//  - scan (cron key only): read 24 months of county sales in every ZIP a user works in, find active
-//    cash buyers, infer each one's buy box, and save them to public.market_buyers (shared by every account).
-//  - list (signed in): active buyers in the user's markets, ranked by fit to their own buy box, with
-//    one-tap research links. Investors and wholesalers both see this; it contacts no one.
-import { buildBuyerProfiles, buyerFit, quarters, traceLinks, type BuyerProfile, type FitTarget, type InferredBuyBox } from "../../../packages/engine/src/buyerEngine";
+//  - scan (cron key only): Detroit reads 24 months of city sales in every ZIP a user works in; Cook (market "cook")
+//    reads the $1M+ Cook County deeds already loaded in market_deals. Either way: find active buyers, infer each
+//    one's buy box, save them to public.market_buyers (shared by every account), and retire buyers the scan no longer finds.
+//  - list (signed in): active buyers in one market (the account's own by default, or the one picked), ranked by fit to
+//    the account's buy box, with one-tap research links. Investors and wholesalers both see this; it contacts no one.
+import { BUYER_MARKETS, buildBuyerProfiles, buyerFit, buyerMarketFor, quarters, traceLinks, type BuyerMarketKey, type BuyerProfile, type FitTarget, type InferredBuyBox } from "../../../packages/engine/src/buyerEngine";
 import { toSales } from "../../../packages/engine/src/sources/detroit";
 import { DETROIT } from "../../../packages/engine/src/sources/detroit";
+import { cookBuyerSales } from "../../../packages/engine/src/sources/cook";
+import type { LandDeal } from "../../../packages/engine/src/land";
 import { deskIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 import { fromCron } from "../_shared/cron";
-import { eq, insert, select } from "../_shared/db";
+import { eq, insert, select, update } from "../_shared/db";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -56,10 +59,10 @@ async function zipSales(zip: string, sinceIso: string, f: typeof fetch) {
   return toSales(rows);
 }
 
-function row(p: BuyerProfile) {
+function row(p: BuyerProfile, market: BuyerMarketKey, scannedAt: string) {
   const b: InferredBuyBox = p.box;
   return {
-    market: "detroit",
+    market,
     key: p.key,
     name: p.name,
     kind: p.kind,
@@ -77,7 +80,7 @@ function row(p: BuyerProfile) {
     per_quarter: b.perQuarter,
     card: p.card,
     purchases: p.purchases.slice(0, 25),
-    scanned_at: new Date().toISOString(),
+    scanned_at: scannedAt,
   };
 }
 
@@ -105,12 +108,34 @@ async function scan(final = false) {
   if (failed.length && !final) return { zips: zips.length, sales: sales.length, saved: false, failedZips: failed };
 
   // Buyers are profiled across all ZIPs at once, so one LLC buying in several ZIPs is one buyer.
-  const found = buildBuyerProfiles(sales);
-  const keep = found.filter((p) => p.active || p.buysTotal >= 2);
-  for (let i = 0; i < keep.length; i += 200) {
-    await insert("market_buyers", keep.slice(i, i + 200).map(row), { upsert: "market,key", returning: false });
+  return { zips: zips.length, ...(await save("detroit", sales, failed.length === 0)), failedZips: failed };
+}
+
+/** Cook County: the $1M+ deeds the `markets` function loaded into market_deals (no county call here). */
+async function scanCook() {
+  const since = new Date();
+  since.setFullYear(since.getFullYear() - 2);
+  const sinceIso = since.toISOString().slice(0, 10);
+  const deals: LandDeal[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = await select<{ data: LandDeal; zip: string | null }>(
+      `market_deals?market=eq.cook&sale_date=gte.${sinceIso}&select=data,zip&order=deal_key&limit=1000&offset=${offset}`,
+    );
+    deals.push(...page.map((r) => ({ ...r.data, zip: r.zip ?? r.data.zip ?? "" })));
+    if (page.length < 1000) break;
   }
-  return { zips: zips.length, sales: sales.length, saved: true, buyers: keep.length, active: keep.filter((p) => p.active).length, failedZips: failed };
+  return { deals: deals.length, ...(await save("cook", cookBuyerSales(deals), true)) };
+}
+
+/** Save a market's buyers; after a complete scan, buyers it no longer finds stop showing as active. */
+async function save(market: BuyerMarketKey, sales: ReturnType<typeof toSales>, complete: boolean) {
+  const scannedAt = new Date().toISOString();
+  const keep = buildBuyerProfiles(sales).filter((p) => p.active || p.buysTotal >= 2);
+  for (let i = 0; i < keep.length; i += 200) {
+    await insert("market_buyers", keep.slice(i, i + 200).map((p) => row(p, market, scannedAt)), { upsert: "market,key", returning: false });
+  }
+  if (complete) await update("market_buyers", `market=eq.${market}&active=is.true&scanned_at=lt.${encodeURIComponent(scannedAt)}`, { active: false });
+  return { sales: sales.length, saved: true, buyers: keep.length, active: keep.filter((p) => p.active).length };
 }
 
 function withDeadline<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -137,29 +162,34 @@ interface BuyerRow {
   scanned_at: string;
 }
 
-async function list(deskId: string, body: { tier?: string; zips?: string[] }) {
+async function list(deskId: string, body: { tier?: string; zips?: string[]; market?: string }) {
   const me = (await select<{ markets: string[]; price_min: number | null; price_max: number | null; mode: string; home_state: string | null }>(
     `profiles?id=${eq(deskId)}&select=markets,price_min,price_max,mode,home_state`,
   ))[0];
   if (!me) return { buyers: [], note: "Finish setting up your markets first." };
-  const zips = (body.zips?.length ? body.zips : me.markets ?? []).filter((z) => /^\d{5}$/.test(z));
-  if (!zips.length) return { buyers: [], note: "Add ZIP codes to your markets to find buyers there." };
+  const myZips = (body.zips?.length ? body.zips : me.markets ?? []).filter((z) => /^\d{5}$/.test(z));
+  const markets = BUYER_MARKETS.map((m) => ({ key: m.key, label: m.label }));
 
+  // The market shown: the one picked, else the one the account's ZIPs are in, else the one that fits its price range
+  // (Cook's list is all $1M+ buyers, so an account buying at $1M+ outside our markets starts there).
+  const picked = BUYER_MARKETS.find((x) => x.key === body.market);
+  const mine = BUYER_MARKETS.find((x) => x.key === buyerMarketFor(myZips));
+  const byPrice = [...BUYER_MARKETS].reverse().find((x) => (me.price_min ?? 0) >= x.minPrice) ?? BUYER_MARKETS[0];
+  const m = picked ?? mine ?? byPrice;
+  // ZIP matching only when the account works in this market; otherwise show the whole market, ranked by price fit.
+  const zips = myZips.filter((z) => m.zip.test(z));
   const tier = body.tier && ["entry", "mid", "upper", "luxury"].includes(body.tier) ? `&tier=eq.${body.tier}` : "";
+  const inZips = zips.length ? `&zips=ov.{${zips.join(",")}}` : "";
   const rows = await select<BuyerRow>(
-    `market_buyers?market=eq.detroit&active=is.true&zips=ov.{${zips.join(",")}}${tier}&select=key,name,kind,buys_12m,buys_total,last_buy_at,zips,price_low,price_high,median_price,tier,strategy,condition,per_quarter,card,purchases,scanned_at&order=last_buy_at.desc&limit=300`,
+    `market_buyers?market=eq.${m.key}&active=is.true${inZips}${tier}&select=key,name,kind,buys_12m,buys_total,last_buy_at,zips,price_low,price_high,median_price,tier,strategy,condition,per_quarter,card,purchases,scanned_at&order=last_buy_at.desc&limit=300`,
   );
+  const base = { market: m.key, markets, mode: me.mode, source: m.source };
   if (!rows.length) {
-    // The scan reads the City of Detroit's sales feed (ZIPs 482xx). Say so plainly instead of showing an empty list.
-    const covered = zips.filter((z) => SCANNED.test(z));
-    const outside = zips.filter((z) => !SCANNED.test(z));
-    if (!covered.length) {
-      return {
-        buyers: [],
-        note: `Buyer lists cover City of Detroit ZIPs (482xx) for now, from the city's free sales records. ${outside.join(", ")} ${outside.length === 1 ? "is" : "are"} outside the city, so there's nothing to show there yet. Suburban counties come next.`,
-      };
-    }
-    if (body.tier) return { buyers: [], note: "No active buyers in your ZIPs at this price yet. Try All, or check back after tonight's refresh." };
+    return {
+      ...base,
+      buyers: [],
+      note: body.tier ? "No active buyers here at this price yet. Try All, or check back after tonight's refresh." : `No active buyers found in ${m.label} yet. The list refreshes every night.`,
+    };
   }
   const target: FitTarget = { zips, priceMin: me.price_min, priceMax: me.price_max };
   const ranked = rows
@@ -178,19 +208,25 @@ async function list(deskId: string, body: { tier?: string; zips?: string[] }) {
         why: fit.why,
         buys12m: r.buys_12m,
         purchases: (r.purchases ?? []).slice(0, 5),
-        research: traceLinks(r.name, me.home_state ?? "MI"),
+        research: traceLinks(r.name, m.state),
         asOf: r.scanned_at,
       };
     })
     .sort((a, b) => b.fit - a.fit || b.buys12m - a.buys12m)
     .slice(0, 50);
-  return { buyers: ranked, mode: me.mode, source: "County deed records, last 24 months" };
+  return {
+    ...base,
+    buyers: ranked,
+    note: zips.length
+      ? undefined
+      : `Buyer lists cover Detroit and Chicago (Cook County) for now, from free county sales records${myZips.length ? `, and ${myZips.join(", ")} ${myZips.length === 1 ? "is" : "are"} outside them` : ""}. Showing every active buyer in ${m.label}, ranked by your price range.`,
+  };
 }
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Send a POST." }, 405);
-  let b: { action?: string; tier?: string; zips?: string[]; final?: boolean } = {};
+  let b: { action?: string; tier?: string; zips?: string[]; final?: boolean; market?: string } = {};
   try {
     b = await req.json();
   } catch {
@@ -199,7 +235,7 @@ export async function handle(req: Request): Promise<Response> {
   try {
     if (b.action === "scan") {
       if (!(await fromCron(req))) return json({ error: "Not allowed." }, 403);
-      return json(await scan(b.final === true));
+      return json(b.market === "cook" ? await scanCook() : await scan(b.final === true));
     }
     if (b.action === "list") {
       const who = await deskIdFrom(req);

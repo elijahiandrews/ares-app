@@ -7,7 +7,7 @@ import { isBusiness } from "./valuation";
 
 /** Names that are not private investors: governments, land banks, lenders, utilities, churches. */
 const NOT_INVESTORS =
-  /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL NATIONAL|BANK|MORTGAGE|CREDIT UNION|CHURCH|MINISTR|DTE|AUTHORITY|TREASURER|HABITAT FOR HUMANITY)\b/i;
+  /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL NATIONAL|BANK|MORTGAGE|CREDIT UNION|CHURCH|MINISTR|DTE|AUTHORITY|TREASURER|HABITAT FOR HUMANITY|CARTUS|NOMINEE|RELOCATION|SIRVA|LAND TRUST)\b/i;
 
 export type BuyerKind = "llc" | "corp" | "trust" | "person";
 export type BuyerTier = "entry" | "mid" | "upper" | "luxury";
@@ -37,6 +37,8 @@ export interface InferredBuyBox {
   /** Share of their buys that were as-is (investor-priced), 0..1. */
   asIsShare: number;
   condition: "as-is" | "renovated" | "mixed";
+  /** False when no purchase's condition is known (Cook deeds don't say); the card then says nothing about condition. */
+  conditionKnown?: boolean;
   strategy: BuyerStrategy;
   /** Buys per quarter over the last 12 months. */
   perQuarter: number;
@@ -64,7 +66,7 @@ export function buyerKind(name: string): BuyerKind {
   const n = name.toUpperCase();
   if (/\bTRUST\b/.test(n)) return "trust";
   if (/\b(LLC|L L C)\b/.test(n)) return "llc";
-  if (isBusiness(n)) return "corp";
+  if (isBusiness(n) || /\b(CORPORATION|INCORPORATED|PARTNERSHIP|LLP)\b/.test(n)) return "corp";
   return "person";
 }
 
@@ -95,14 +97,16 @@ export function inferBuyBox(purchases: BuyerPurchase[], today = new Date()): Inf
   const prices = (priced.length ? priced : purchases).map((p) => p.price).sort((a, b) => a - b);
 
   const byZip = new Map<string, number>();
-  for (const p of purchases) byZip.set(p.zip, (byZip.get(p.zip) ?? 0) + 1);
+  // Buys with no recorded ZIP still count toward pace and price, but never show as a ZIP.
+  const zipped = purchases.filter((p) => p.zip);
+  for (const p of zipped) byZip.set(p.zip, (byZip.get(p.zip) ?? 0) + 1);
   const ranked = [...byZip].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const zips: string[] = [];
   let covered = 0;
   for (const [z, n] of ranked) {
     zips.push(z);
     covered += n;
-    if (covered >= purchases.length * 0.8) break;
+    if (covered >= zipped.length * 0.8) break;
   }
 
   const known = purchases.filter((p) => p.condition !== "unknown");
@@ -125,6 +129,7 @@ export function inferBuyBox(purchases: BuyerPurchase[], today = new Date()): Inf
     medianPrice,
     tier: tierFor(medianPrice),
     asIsShare: Math.round(asIsShare * 100) / 100,
+    conditionKnown: known.length > 0,
     condition,
     strategy,
     perQuarter: Math.round((buys12m / 4) * 10) / 10,
@@ -143,11 +148,11 @@ const monthYear = (iso: string) =>
 export function buyBoxCard(box: InferredBuyBox): string {
   const perYear = Math.round(box.perQuarter * 4);
   const pace = perYear >= 1 ? `Buys about ${perYear} a year` : "Bought";
-  const where = box.zips.length <= 3 ? `in ${box.zips.join(", ")}` : `in ${box.zips.slice(0, 3).join(", ")} and ${box.zips.length - 3} more ZIPs`;
+  const where = !box.zips.length ? "" : box.zips.length <= 3 ? ` in ${box.zips.join(", ")}` : ` in ${box.zips.slice(0, 3).join(", ")} and ${box.zips.length - 3} more ZIPs`;
   const range = box.priceLow === box.priceHigh ? short(box.priceLow) : `${short(box.priceLow)}-${short(box.priceHigh)}`;
-  const cond = box.condition === "mixed" ? "as-is and fixed up" : box.condition === "as-is" ? "as-is" : "fixed up";
+  const cond = box.conditionKnown === false ? "" : box.condition === "mixed" ? ", as-is and fixed up" : box.condition === "as-is" ? ", as-is" : ", fixed up";
   const strat = box.strategy === "flip" ? ", flips" : box.strategy === "hold" ? ", holds" : "";
-  return `${pace} ${where}, ${range}, ${cond}${strat}. Last buy ${monthYear(box.lastBuy)}.`;
+  return `${pace}${where}, ${range}${cond}${strat}. Last buy ${monthYear(box.lastBuy)}.`;
 }
 
 /**
@@ -281,4 +286,20 @@ export function quarters(sinceIso: string, today = new Date()) {
     if (++q === 4) { q = 0; y++; }
   }
   return out;
+}
+
+/**
+ * Markets the Buyer Engine has deed records for. `zip` picks the default market for an account from its ZIPs
+ * (Cook's pattern also matches some neighboring Illinois counties; those simply find no Cook buyers).
+ */
+export const BUYER_MARKETS = [
+  { key: "detroit", label: "Detroit", state: "MI", zip: /^482\d{2}$/, source: "City of Detroit sales records, last 24 months", minPrice: 0 },
+  { key: "cook", label: "Chicago (Cook County)", state: "IL", zip: /^60[0-8]\d{2}$/, source: "Cook County Assessor sales of $1M+, last 24 months", minPrice: 1_000_000 },
+] as const;
+export type BuyerMarketKey = (typeof BUYER_MARKETS)[number]["key"];
+
+/** The market an account's ZIPs point to, or null when none of them is in a market we cover. */
+export function buyerMarketFor(zips: string[]): BuyerMarketKey | null {
+  for (const m of BUYER_MARKETS) if (zips.some((z) => m.zip.test(z))) return m.key;
+  return null;
 }
