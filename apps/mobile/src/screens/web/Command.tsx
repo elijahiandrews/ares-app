@@ -6,17 +6,14 @@ import { C, ui } from "../../theme";
 import { sameCalendarMonth } from "@ares/engine";
 import { leadCounts, listDeals, modeOf, money, upside, type DealRow } from "../../data";
 import AgentNetwork from "./AgentNetwork";
-import { TodayBody } from "../phone/Today";
 import { AgentGrid } from "../phone/PhoneCommand";
 import { useAgentFeed } from "../useAgentFeed";
-import WeekCard from "../WeekCard";
 import FocusCard from "../FocusCard";
-import TalkCard from "../TalkCard";
 
 /**
  * WEB HOME: the command center (the live agent network on the user's real deals, unchanged), then Your 3
- * deals today right below it (Elijah, Dec 6), then Talk to your agents, the funnel tiles and the Today list, same order
- * as the phone.
+ * deals today right below it (Elijah, Dec 6), then the funnel tiles and the agent grid. Talk to your agents, Today,
+ * This week, Pipeline and Leads were removed (Elijah, Dec 9).
  */
 export default function Command() {
   const nav = useNav();
@@ -60,7 +57,6 @@ export default function Command() {
       </View>
 
       <FocusCard deals={deals} />
-      <TalkCard />
 
       {deals === null ? (
         <ActivityIndicator color={C.gold} />
@@ -82,35 +78,7 @@ export default function Command() {
             </View>
           ))}
         </View>
-        <View style={{ flexDirection: "row", gap: 18, alignItems: "flex-start" }}>
-          <View style={{ flex: 1.4, gap: 14 }}>
-            <TodayBody showStats={false} focus={false} />
-          </View>
-          <View style={{ flex: 1, gap: 14 }}>
-            <WeekCard />
-            <AgentGrid events={events} />
-            <Pressable style={ui.card} onPress={() => nav.go({ tab: "deals" })}>
-              <View style={ui.between}>
-                <Text style={ui.label}>PIPELINE</Text>
-                <Text style={ui.agent}>CLOSER</Text>
-              </View>
-              <Text style={ui.body}>
-                {active.length} active deal{active.length === 1 ? "" : "s"} · {contracted.length} under contract
-              </Text>
-              <Text style={[ui.note, { color: C.gold }]}>Open the pipeline board →</Text>
-            </Pressable>
-            <Pressable style={ui.card} onPress={() => nav.go({ tab: "leads" })}>
-              <View style={ui.between}>
-                <Text style={ui.label}>LEADS</Text>
-                <Text style={ui.agent}>SCOUT</Text>
-              </View>
-              <Text style={ui.body}>
-                {stats.leads} leads in {(nav.profile.markets ?? []).join(", ")}
-              </Text>
-              <Text style={[ui.note, { color: C.gold }]}>Open Leads →</Text>
-            </Pressable>
-          </View>
-        </View>
+        <AgentGrid events={events} />
         </View>
       )}
 

@@ -8,7 +8,6 @@ import { completeFollowup, dueFollowups, listDeals, modeOf, upside, listNetwork,
 import { useAgentFeed } from "../useAgentFeed";
 import PhoneCommand from "./PhoneCommand";
 import FocusCard from "../FocusCard";
-import TalkCard from "../TalkCard";
 
 type Due = DealEvent & { deals: { address: string } | null };
 
@@ -29,7 +28,7 @@ export default function Today() {
       between={(focusCard) => (
         <View style={{ gap: 16 }}>
           <Text style={[ui.h1, { fontSize: 22 }]}>Command center</Text>
-          <PhoneCommand events={events} stats={stats} afterVisual={<>{focusCard}<TalkCard /></>} />
+          <PhoneCommand events={events} stats={stats} afterVisual={focusCard} />
         </View>
       )}
     />
