@@ -55,6 +55,27 @@ export interface FlSaleRow {
   multi_parcel?: string; or_book?: string; or_page?: string; clerk_no?: string;
 }
 
+const US_STATES: Record<string, string> = {
+  ALABAMA: "AL", ALASKA: "AK", ARIZONA: "AZ", ARKANSAS: "AR", CALIFORNIA: "CA", COLORADO: "CO", CONNECTICUT: "CT", DELAWARE: "DE",
+  "DISTRICT OF COLUMBIA": "DC", FLORIDA: "FL", GEORGIA: "GA", HAWAII: "HI", IDAHO: "ID", ILLINOIS: "IL", INDIANA: "IN", IOWA: "IA",
+  KANSAS: "KS", KENTUCKY: "KY", LOUISIANA: "LA", MAINE: "ME", MARYLAND: "MD", MASSACHUSETTS: "MA", MICHIGAN: "MI", MINNESOTA: "MN",
+  MISSISSIPPI: "MS", MISSOURI: "MO", MONTANA: "MT", NEBRASKA: "NE", NEVADA: "NV", "NEW HAMPSHIRE": "NH", "NEW JERSEY": "NJ",
+  "NEW MEXICO": "NM", "NEW YORK": "NY", "NORTH CAROLINA": "NC", "NORTH DAKOTA": "ND", OHIO: "OH", OKLAHOMA: "OK", OREGON: "OR",
+  PENNSYLVANIA: "PA", "RHODE ISLAND": "RI", "SOUTH CAROLINA": "SC", "SOUTH DAKOTA": "SD", TENNESSEE: "TN", TEXAS: "TX", UTAH: "UT",
+  VERMONT: "VT", VIRGINIA: "VA", WASHINGTON: "WA", "WEST VIRGINIA": "WV", WISCONSIN: "WI", WYOMING: "WY", "PUERTO RICO": "PR",
+};
+
+/**
+ * The owner's mailing state as a 2-letter code. Full state names are converted; anything else filled in
+ * (a province, a country) is a foreign address, returned as "XX" so it counts as out of state. Blank stays unknown.
+ */
+export function flOwnerState(raw: string | undefined): string | null {
+  const s = (raw ?? "").replace(/\s+/g, " ").trim().toUpperCase();
+  if (!s) return null;
+  if (/^[A-Z]{2}$/.test(s)) return s;
+  return US_STATES[s] ?? "XX";
+}
+
 const n = (v: string | undefined) => (v == null || v === "" ? 0 : Number(v) || 0);
 const clean = (s?: string) => (s ?? "").replace(/\s+/g, " ").trim();
 const usd = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
@@ -75,7 +96,7 @@ export function floridaParcel(r: FlParcelRow): LandParcel | null {
     owner: clean(r.owner),
     careOf: null,
     mailing: mailing || null,
-    ownerState: st.length === 2 ? st : null,
+    ownerState: flOwnerState(r.owner_state),
     propertyClass: use.kind,
     use: `Florida use code ${clean(r.use_code)}`,
     zoning: null,

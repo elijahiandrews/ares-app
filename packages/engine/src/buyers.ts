@@ -12,7 +12,9 @@ export const normalizeBuyer = (name: string): string =>
     .replace(/[.,]/g, "")
     .replace(/\bL L C\b/g, "LLC")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    // spaced initials are one name: "D R HORTON" = "DR HORTON"
+    .replace(/\b([A-Z]) (?=[A-Z]\b)/g, "$1");
 
 /** Straight-line miles between two points. */
 export function milesBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {

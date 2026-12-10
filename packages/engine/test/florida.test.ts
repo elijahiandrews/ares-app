@@ -10,6 +10,15 @@ const row = (o: Partial<FlParcelRow> = {}): FlParcelRow => ({
 });
 
 describe("Florida source", () => {
+  it("reads the owner's mailing state: codes, full names, and foreign addresses as out of state", async () => {
+    const { flOwnerState } = await import("../src/sources/florida");
+    expect(flOwnerState("ny")).toBe("NY");
+    expect(flOwnerState("New York")).toBe("NY");
+    expect(flOwnerState("QUEBEC")).toBe("XX");
+    expect(flOwnerState("")).toBeNull();
+    expect(floridaParcel(row({ owner_state: "ONTARIO" }))!.ownerState).toBe("XX");
+  });
+
   it("names counties by their DOR number", () => {
     expect(FL_COUNTIES["23"]).toBe("Miami-Dade");
     expect(FL_COUNTIES["16"]).toBe("Broward");
