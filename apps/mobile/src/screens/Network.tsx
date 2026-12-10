@@ -5,6 +5,7 @@ import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { ago, deleteNetworkContact, isBuyer, listNetwork, modeOf, money, saveNetworkContact, type NetworkContact } from "../data";
 import Table, { Cell } from "./web/Table";
+import FindBuyers from "./FindBuyers";
 
 interface Form {
   id?: string;
@@ -47,6 +48,7 @@ export default function Network() {
   const [q, setQ] = useState("");
   const wholesale = modeOf(nav.profile) === "wholesaler";
   const [only, setOnly] = useState<"all" | "buyers" | "others">("all");
+  const [view, setView] = useState<"mine" | "find">("mine");
 
   const load = useCallback(async () => setList(await listNetwork().catch(() => [])), []);
   useEffect(() => {
@@ -113,6 +115,19 @@ export default function Network() {
           ? "Your cash buyers and what they buy, plus the people on your deals. Deal texts go only to buyers who agreed to your texts; a STOP reply turns texts off on its own."
           : "The people on your deals: sellers, title companies, attorneys, lenders and inspectors. Text only people who said yes; a STOP reply turns texts off on its own."}
       </Text>
+      {!form && paste === null && (
+        <View style={ui.row}>
+          {([["mine", wholesale ? "My buyers & contacts" : "My contacts"], ["find", "Find buyers"]] as const).map(([k, l]) => (
+            <Pressable key={k} style={[ui.chip, view === k && ui.chipOn]} onPress={() => setView(k)} accessibilityRole="tab" accessibilityState={{ selected: view === k }}>
+              <Text style={ui.chipText}>{l.toUpperCase()}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {view === "find" && !form && paste === null ? (
+        <FindBuyers wholesale={wholesale} onAdded={load} />
+      ) : (
+      <>
       {wholesale && !form && paste === null && (
         <View style={ui.row}>
           {([["all", "All"], ["buyers", `Buyers (${buyerCount})`], ["others", "Other contacts"]] as const).map(([k, l]) => (
@@ -246,6 +261,8 @@ export default function Network() {
           </Pressable>
         ))}
       </View>
+      </>
+      )}
     </View>
   );
 }

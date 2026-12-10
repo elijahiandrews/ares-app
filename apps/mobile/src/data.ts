@@ -438,3 +438,24 @@ export const ago = (iso: string) => {
   if (h < 24) return `${h}h ago`;
   return shortDate(iso);
 };
+
+/** Buyer Engine (Phase 1): an active cash buyer found in county deed records, ranked by fit to the user's buy box. */
+export interface FoundBuyer {
+  key: string;
+  name: string;
+  kind: "llc" | "corp" | "trust" | "person";
+  tier: "entry" | "mid" | "upper" | "luxury";
+  card: string;
+  fit: number;
+  why: string[];
+  buys12m: number;
+  purchases: { address: string; zip: string; saleDate: string; price: number; parcels?: number; resoldAt: string | null; resoldPrice: number | null }[];
+  research: { label: string; url: string }[];
+  asOf: string;
+}
+
+export async function findBuyers(tier?: FoundBuyer["tier"]): Promise<{ buyers: FoundBuyer[]; note?: string; source?: string }> {
+  const { data, error } = await supabase.functions.invoke<{ buyers: FoundBuyer[]; note?: string; source?: string; error?: string }>("buyers", { body: { action: "list", tier } });
+  if (error || !data || data.error) throw new Error(data?.error ?? "Buyers didn't load. Try again in a moment.");
+  return data;
+}
