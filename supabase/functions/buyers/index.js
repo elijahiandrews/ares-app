@@ -402,33 +402,32 @@ function row(p) {
     scanned_at: (/* @__PURE__ */ new Date()).toISOString()
   };
 }
-async function scan() {
-  const started = Date.now();
+async function scan(final = false) {
   const profiles = await select("profiles?select=markets");
   const zips = [...new Set(profiles.flatMap((p) => p.markets ?? []).filter((z) => /^482\d{2}$/.test(z)))].sort();
   const since = /* @__PURE__ */ new Date();
   since.setFullYear(since.getFullYear() - 2);
   const sinceIso = since.toISOString().slice(0, 10);
-  const f = countyFetch(2e4);
+  const results = await Promise.allSettled(zips.map((zip) => withDeadline(zipSales(zip, sinceIso, countyFetch(45e3)), 125e3)));
   const sales = [];
   const failed = [];
-  for (const zip of zips) {
-    if (Date.now() - started > 11e4) {
-      failed.push(zip);
-      continue;
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") sales.push(...r.value);
+    else {
+      failed.push(zips[i]);
+      console.error("buyer scan zip failed", zips[i], r.reason instanceof Error ? r.reason.message : String(r.reason));
     }
-    try {
-      sales.push(...await zipSales(zip, sinceIso, f));
-    } catch {
-      failed.push(zip);
-    }
-  }
+  });
+  if (failed.length && !final) return { zips: zips.length, sales: sales.length, saved: false, failedZips: failed };
   const found = buildBuyerProfiles(sales);
   const keep = found.filter((p) => p.active || p.buysTotal >= 2);
   for (let i = 0; i < keep.length; i += 200) {
     await insert("market_buyers", keep.slice(i, i + 200).map(row), { upsert: "market,key", returning: false });
   }
-  return { zips: zips.length, sales: sales.length, buyers: keep.length, active: keep.filter((p) => p.active).length, failedZips: failed };
+  return { zips: zips.length, sales: sales.length, saved: true, buyers: keep.length, active: keep.filter((p) => p.active).length, failedZips: failed };
+}
+function withDeadline(p, ms) {
+  return Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`over ${ms / 1e3}s`)), ms))]);
 }
 async function list(deskId, body) {
   const me = (await select(
@@ -475,7 +474,7 @@ async function handle(req) {
   try {
     if (b.action === "scan") {
       if (!await fromCron(req)) return json({ error: "Not allowed." }, 403);
-      return json(await scan());
+      return json(await scan(b.final === true));
     }
     if (b.action === "list") {
       const who = await deskIdFrom(req);

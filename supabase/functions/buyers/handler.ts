@@ -71,28 +71,28 @@ function row(p: BuyerProfile) {
   };
 }
 
-async function scan() {
-  const started = Date.now();
+async function scan(final = false) {
   const profiles = await select<{ markets: string[] }>("profiles?select=markets");
   const zips = [...new Set(profiles.flatMap((p) => p.markets ?? []).filter((z) => /^482\d{2}$/.test(z)))].sort();
   const since = new Date();
   since.setFullYear(since.getFullYear() - 2); // two years, so resales (flips) show
   const sinceIso = since.toISOString().slice(0, 10);
-  const f = countyFetch(20000);
 
-  const sales = [];
+  // ZIPs run side by side, each with its own fetcher: one slow ZIP must not mark the county down for the rest.
+  // Every page is saved to county_cache as it arrives, so the follow-up run 10 minutes later starts where this one stopped.
+  const results = await Promise.allSettled(zips.map((zip) => withDeadline(zipSales(zip, sinceIso, countyFetch(45_000)), 125_000)));
+  const sales: ReturnType<typeof toSales> = [];
   const failed: string[] = [];
-  for (const zip of zips) {
-    if (Date.now() - started > 110_000) {
-      failed.push(zip); // out of time: the next daily run picks it up
-      continue;
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") sales.push(...r.value);
+    else {
+      failed.push(zips[i]);
+      console.error("buyer scan zip failed", zips[i], r.reason instanceof Error ? r.reason.message : String(r.reason));
     }
-    try {
-      sales.push(...(await zipSales(zip, sinceIso, f)));
-    } catch {
-      failed.push(zip);
-    }
-  }
+  });
+  // A partial scan would shrink buyers' ZIPs and purchase lists, so the first run saves only when every ZIP answered;
+  // the follow-up run (final) saves what it has.
+  if (failed.length && !final) return { zips: zips.length, sales: sales.length, saved: false, failedZips: failed };
 
   // Buyers are profiled across all ZIPs at once, so one LLC buying in several ZIPs is one buyer.
   const found = buildBuyerProfiles(sales);
@@ -100,7 +100,11 @@ async function scan() {
   for (let i = 0; i < keep.length; i += 200) {
     await insert("market_buyers", keep.slice(i, i + 200).map(row), { upsert: "market,key", returning: false });
   }
-  return { zips: zips.length, sales: sales.length, buyers: keep.length, active: keep.filter((p) => p.active).length, failedZips: failed };
+  return { zips: zips.length, sales: sales.length, saved: true, buyers: keep.length, active: keep.filter((p) => p.active).length, failedZips: failed };
+}
+
+function withDeadline<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error(`over ${ms / 1000}s`)), ms))]);
 }
 
 interface BuyerRow {
@@ -164,7 +168,7 @@ async function list(deskId: string, body: { tier?: string; zips?: string[] }) {
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Send a POST." }, 405);
-  let b: { action?: string; tier?: string; zips?: string[] } = {};
+  let b: { action?: string; tier?: string; zips?: string[]; final?: boolean } = {};
   try {
     b = await req.json();
   } catch {
@@ -173,7 +177,7 @@ export async function handle(req: Request): Promise<Response> {
   try {
     if (b.action === "scan") {
       if (!(await fromCron(req))) return json({ error: "Not allowed." }, 403);
-      return json(await scan());
+      return json(await scan(b.final === true));
     }
     if (b.action === "list") {
       const who = await deskIdFrom(req);
