@@ -167,6 +167,20 @@ function traceLinks(name, state = "MI") {
   if (state === "IL") links.unshift({ label: "Illinois business registry", url: "https://apps.ilsos.gov/businessentitysearch/" });
   return links;
 }
+function quarters(sinceIso, today = /* @__PURE__ */ new Date()) {
+  const out = [];
+  const s = /* @__PURE__ */ new Date(`${sinceIso}T00:00:00Z`);
+  let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
+  const iso = (yy, m) => `${yy + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, "0")}-01`;
+  while (iso(y, q * 3) <= today.toISOString().slice(0, 10)) {
+    out.push({ from: out.length ? iso(y, q * 3) : sinceIso, to: iso(y, q * 3 + 3), tag: `${y}Q${q + 1}` });
+    if (++q === 4) {
+      q = 0;
+      y++;
+    }
+  }
+  return out;
+}
 
 // packages/engine/src/sources/detroit.ts
 var DETROIT = {
@@ -358,23 +372,26 @@ var FIELDS = "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of
 var PAGE = 2e3;
 async function zipSales(zip, sinceIso, f) {
   const rows = [];
-  for (let offset = 0; offset < 2e4; ) {
-    const p = new URLSearchParams({
-      where: `sale_date>=DATE '${sinceIso}' AND zip_code='${zip.replace(/\D/g, "")}'`,
-      outFields: FIELDS,
-      returnGeometry: "false",
-      orderByFields: "sale_date",
-      resultRecordCount: String(PAGE),
-      resultOffset: String(offset),
-      f: "json"
-    });
-    const r = await f(`${DETROIT.sales}?${p}`);
-    if (!r.ok) throw new Error(`county ${r.status}`);
-    const body = await r.json();
-    const page = (body.features ?? []).map((x) => x.attributes);
-    rows.push(...page);
-    if (page.length === 0 || !body.exceededTransferLimit) break;
-    offset += page.length;
+  for (const qt of quarters(sinceIso)) {
+    for (let offset = 0; offset < 1e4; ) {
+      const p = new URLSearchParams({
+        where: `sale_date>=DATE '${qt.from}' AND sale_date<DATE '${qt.to}' AND zip_code='${zip.replace(/\D/g, "")}'`,
+        outFields: FIELDS,
+        returnGeometry: "false",
+        orderByFields: "sale_date",
+        resultRecordCount: String(PAGE),
+        resultOffset: String(offset),
+        f: "json",
+        q: qt.tag
+      });
+      const r = await f(`${DETROIT.sales}?${p}`);
+      if (!r.ok) throw new Error(`county ${r.status}`);
+      const body = await r.json();
+      const page = (body.features ?? []).map((x) => x.attributes);
+      rows.push(...page);
+      if (page.length === 0 || !body.exceededTransferLimit) break;
+      offset += page.length;
+    }
   }
   return toSales(rows);
 }

@@ -41,4 +41,4 @@ export {
 export { skipTrace, freeTrace, callable, normalizePhone, textableFromTrace, type TracedContact, type SkipTraceInput, type SkipTraceProvider } from "./skiptrace";
 export { fetchCookLand, cookParcel, cookDeals, cookLevel, cookClassDescription, COOK } from "./sources/cook";
 export { floridaParcel, floridaDeals, flUse, FL_COUNTIES, type FlParcelRow, type FlSaleRow } from "./sources/florida";
-export { buildBuyerProfiles, inferBuyBox, buyBoxCard, buyerFit, buyerKind, isActiveBuyer, tierFor, traceLinks, type BuyerProfile, type BuyerPurchase, type InferredBuyBox, type BuyerKind, type BuyerTier, type BuyerStrategy, type FitTarget } from "./buyerEngine";
+export { buildBuyerProfiles, inferBuyBox, buyBoxCard, buyerFit, buyerKind, isActiveBuyer, tierFor, traceLinks, quarters, type BuyerProfile, type BuyerPurchase, type InferredBuyBox, type BuyerKind, type BuyerTier, type BuyerStrategy, type FitTarget } from "./buyerEngine";

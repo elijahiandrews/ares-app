@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBuyerProfiles, buyBoxCard, buyerFit, buyerKind, inferBuyBox, isActiveBuyer, tierFor, traceLinks, type BuyerPurchase } from "../src/buyerEngine";
+import { buildBuyerProfiles, buyBoxCard, buyerFit, buyerKind, inferBuyBox, isActiveBuyer, tierFor, traceLinks, quarters, type BuyerPurchase } from "../src/buyerEngine";
 import type { Sale } from "../src/types";
 
 // Invented names and streets only.
@@ -163,5 +163,16 @@ describe("portfolio deeds", () => {
     expect(p.buysTotal).toBe(3);
     expect(p.purchases.find((b) => b.address === "10 BULK")?.parcels).toBe(40);
     expect(p.box.priceHigh).toBeLessThanOrEqual(70000);
+  });
+});
+
+describe("buyer scan quarters", () => {
+  it("covers the window in calendar quarters, starting at the exact date", () => {
+    const q = quarters("2024-12-09", new Date("2026-12-09T12:00:00Z"));
+    expect(q[0]).toEqual({ from: "2024-12-09", to: "2025-01-01", tag: "2024Q4" });
+    expect(q[1]).toEqual({ from: "2025-01-01", to: "2025-04-01", tag: "2025Q1" });
+    expect(q.at(-1)).toEqual({ from: "2026-10-01", to: "2027-01-01", tag: "2026Q4" });
+    expect(q).toHaveLength(9);
+    for (let i = 1; i < q.length; i++) expect(q[i].from).toBe(q[i - 1].to);
   });
 });

@@ -269,3 +269,16 @@ export function traceLinks(name: string, state = "MI"): { label: string; url: st
   if (state === "IL") links.unshift({ label: "Illinois business registry", url: "https://apps.ilsos.gov/businessentitysearch/" });
   return links;
 }
+
+/** Scan windows: calendar quarters from `sinceIso` through today: [start, end) pairs plus a tag like "2025Q1". */
+export function quarters(sinceIso: string, today = new Date()) {
+  const out: { from: string; to: string; tag: string }[] = [];
+  const s = new Date(`${sinceIso}T00:00:00Z`);
+  let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
+  const iso = (yy: number, m: number) => `${yy + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}-01`;
+  while (iso(y, q * 3) <= today.toISOString().slice(0, 10)) {
+    out.push({ from: out.length ? iso(y, q * 3) : sinceIso, to: iso(y, q * 3 + 3), tag: `${y}Q${q + 1}` });
+    if (++q === 4) { q = 0; y++; }
+  }
+  return out;
+}

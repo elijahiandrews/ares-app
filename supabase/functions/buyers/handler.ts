@@ -3,7 +3,7 @@
 //    cash buyers, infer each one's buy box, and save them to public.market_buyers (shared by every account).
 //  - list (signed in): active buyers in the user's markets, ranked by fit to their own buy box, with
 //    one-tap research links. Investors and wholesalers both see this; it contacts no one.
-import { buildBuyerProfiles, buyerFit, traceLinks, type BuyerProfile, type FitTarget, type InferredBuyBox } from "../../../packages/engine/src/buyerEngine";
+import { buildBuyerProfiles, buyerFit, quarters, traceLinks, type BuyerProfile, type FitTarget, type InferredBuyBox } from "../../../packages/engine/src/buyerEngine";
 import { toSales } from "../../../packages/engine/src/sources/detroit";
 import { DETROIT } from "../../../packages/engine/src/sources/detroit";
 import { deskIdFrom } from "../_shared/auth";
@@ -21,27 +21,34 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const FIELDS = "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude";
 const PAGE = 2000;
 
-/** Every sale in a Detroit ZIP since a date, paged 2,000 at a time (county answers go through the shared cache). */
+/**
+ * Every sale in a Detroit ZIP since a date, one calendar quarter at a time. Deep offsets on a two-year, date-ordered
+ * query run past a minute at the county (busy ZIPs sell 4,000+ houses a year), while a quarter is one or two pages.
+ * The cache key strips dates, so each quarter carries a `q` tag (the county ignores it) to keep its own cached copy.
+ */
 async function zipSales(zip: string, sinceIso: string, f: typeof fetch) {
   const rows: Parameters<typeof toSales>[0] = [];
-  // The county caps a page at 1,000 rows even when asked for 2,000, so step by what came back.
-  for (let offset = 0; offset < 20000; ) {
-    const p = new URLSearchParams({
-      where: `sale_date>=DATE '${sinceIso}' AND zip_code='${zip.replace(/\D/g, "")}'`,
-      outFields: FIELDS,
-      returnGeometry: "false",
-      orderByFields: "sale_date",
-      resultRecordCount: String(PAGE),
-      resultOffset: String(offset),
-      f: "json",
-    });
-    const r = await f(`${DETROIT.sales}?${p}`);
-    if (!r.ok) throw new Error(`county ${r.status}`);
-    const body = (await r.json()) as { features?: { attributes: (typeof rows)[number] }[]; exceededTransferLimit?: boolean };
-    const page = (body.features ?? []).map((x) => x.attributes);
-    rows.push(...page);
-    if (page.length === 0 || !body.exceededTransferLimit) break;
-    offset += page.length;
+  for (const qt of quarters(sinceIso)) {
+    // The county caps a page at 1,000 rows even when asked for 2,000, so step by what came back.
+    for (let offset = 0; offset < 10000; ) {
+      const p = new URLSearchParams({
+        where: `sale_date>=DATE '${qt.from}' AND sale_date<DATE '${qt.to}' AND zip_code='${zip.replace(/\D/g, "")}'`,
+        outFields: FIELDS,
+        returnGeometry: "false",
+        orderByFields: "sale_date",
+        resultRecordCount: String(PAGE),
+        resultOffset: String(offset),
+        f: "json",
+        q: qt.tag,
+      });
+      const r = await f(`${DETROIT.sales}?${p}`);
+      if (!r.ok) throw new Error(`county ${r.status}`);
+      const body = (await r.json()) as { features?: { attributes: (typeof rows)[number] }[]; exceededTransferLimit?: boolean };
+      const page = (body.features ?? []).map((x) => x.attributes);
+      rows.push(...page);
+      if (page.length === 0 || !body.exceededTransferLimit) break;
+      offset += page.length;
+    }
   }
   return toSales(rows);
 }
