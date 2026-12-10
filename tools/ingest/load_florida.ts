@@ -61,7 +61,14 @@ if (!url || !key) {
     const r = await fetch(`${url}/rest/v1/${table}?market=like.florida*&updated_at=lt.${encodeURIComponent(runStart)}`, {
       method: "DELETE", headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: "return=minimal" },
     });
-    if (!r.ok) throw new Error(`clean ${table}: ${r.status} ${await r.text()}`);
+    // The load itself is done by now, so a failed clean-up is reported, not fatal; the error is kept in out/ so it can be read
+    if (!r.ok) {
+      const msg = `clean ${table}: ${r.status} ${await r.text()}`;
+      console.warn(msg);
+      const fs = await import("node:fs");
+      fs.mkdirSync("out", { recursive: true });
+      fs.appendFileSync("out/load_errors.txt", `${new Date().toISOString()} ${msg}\n`);
+    }
   }
   console.log("loaded");
 }
