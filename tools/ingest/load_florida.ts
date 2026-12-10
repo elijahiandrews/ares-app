@@ -22,7 +22,8 @@ function parseCsv(text: string): Record<string, string>[] {
 }
 
 const [dir = "out", asOf = new Date().toISOString().slice(0, 10)] = process.argv.slice(2);
-const url = process.env.SUPABASE_URL ?? "", key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+// Accept the project URL in any of the forms Supabase shows ("https://x.supabase.co", ".../", ".../rest/v1/").
+const url = (process.env.SUPABASE_URL ?? "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, ""), key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
 const P = parseCsv(gunzipSync(readFileSync(`${dir}/fl_parcels.csv.gz`)).toString("utf8")) as unknown as FlParcelRow[];
 const S = parseCsv(gunzipSync(readFileSync(`${dir}/fl_sales.csv.gz`)).toString("utf8")) as unknown as FlSaleRow[];
 const deals = floridaDeals(S, new Map(P.map((r) => [`${r.county_no}-${r.parcel_id.trim()}`, r]))).filter((d) => d.price >= 2_000_000);
