@@ -30,6 +30,7 @@ import PhoneInbox from "./src/screens/PhoneInbox";
 import DealPage from "./src/screens/DealPage";
 import Messages from "./src/screens/Messages";
 import { heartbeat } from "./src/phoneLink";
+import { countAppOpen } from "./src/usage";
 import type { Outcome } from "./src/compose";
 
 type TabDef = { key: Tab; label: string; icon: keyof typeof Feather.glyphMap };
@@ -208,6 +209,8 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   useEffect(() => {
     // web: mark this browser as active so the phone link knows the user is around
     if (Platform.OS === "web") heartbeat();
+    // monthly users, counted per device the way Zillow counts (Scale Plan 10M)
+    countAppOpen();
   }, []);
   useEffect(() => {
     if (!toastMsg) return;
