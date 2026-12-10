@@ -426,7 +426,7 @@ async function scan() {
   const found = buildBuyerProfiles(sales);
   const keep = found.filter((p) => p.active || p.buysTotal >= 2);
   for (let i = 0; i < keep.length; i += 200) {
-    await insert("buyers", keep.slice(i, i + 200).map(row), { upsert: "market,key", returning: false });
+    await insert("market_buyers", keep.slice(i, i + 200).map(row), { upsert: "market,key", returning: false });
   }
   return { zips: zips.length, sales: sales.length, buyers: keep.length, active: keep.filter((p) => p.active).length, failedZips: failed };
 }
@@ -439,7 +439,7 @@ async function list(deskId, body) {
   if (!zips.length) return { buyers: [], note: "Add ZIP codes to your markets to find buyers there." };
   const tier = body.tier && ["entry", "mid", "upper", "luxury"].includes(body.tier) ? `&tier=eq.${body.tier}` : "";
   const rows = await select(
-    `buyers?market=eq.detroit&active=is.true&zips=ov.{${zips.join(",")}}${tier}&select=key,name,kind,buys_12m,buys_total,last_buy_at,zips,price_low,price_high,median_price,tier,strategy,condition,per_quarter,card,purchases,scanned_at&order=last_buy_at.desc&limit=300`
+    `market_buyers?market=eq.detroit&active=is.true&zips=ov.{${zips.join(",")}}${tier}&select=key,name,kind,buys_12m,buys_total,last_buy_at,zips,price_low,price_high,median_price,tier,strategy,condition,per_quarter,card,purchases,scanned_at&order=last_buy_at.desc&limit=300`
   );
   const target = { zips, priceMin: me.price_min, priceMax: me.price_max };
   const ranked = rows.map((r) => {

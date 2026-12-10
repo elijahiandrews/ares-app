@@ -1,6 +1,6 @@
 // Buyer Engine, Phase 1 (project doc "Buyer Engine Spec").
 //  - scan (cron key only): read 24 months of county sales in every ZIP a user works in, find active
-//    cash buyers, infer each one's buy box, and save them to public.buyers (shared by every account).
+//    cash buyers, infer each one's buy box, and save them to public.market_buyers (shared by every account).
 //  - list (signed in): active buyers in the user's markets, ranked by fit to their own buy box, with
 //    one-tap research links. Investors and wholesalers both see this; it contacts no one.
 import { buildBuyerProfiles, buyerFit, traceLinks, type BuyerProfile, type FitTarget, type InferredBuyBox } from "../../../packages/engine/src/buyerEngine";
@@ -98,7 +98,7 @@ async function scan() {
   const found = buildBuyerProfiles(sales);
   const keep = found.filter((p) => p.active || p.buysTotal >= 2);
   for (let i = 0; i < keep.length; i += 200) {
-    await insert("buyers", keep.slice(i, i + 200).map(row), { upsert: "market,key", returning: false });
+    await insert("market_buyers", keep.slice(i, i + 200).map(row), { upsert: "market,key", returning: false });
   }
   return { zips: zips.length, sales: sales.length, buyers: keep.length, active: keep.filter((p) => p.active).length, failedZips: failed };
 }
@@ -133,7 +133,7 @@ async function list(deskId: string, body: { tier?: string; zips?: string[] }) {
 
   const tier = body.tier && ["entry", "mid", "upper", "luxury"].includes(body.tier) ? `&tier=eq.${body.tier}` : "";
   const rows = await select<BuyerRow>(
-    `buyers?market=eq.detroit&active=is.true&zips=ov.{${zips.join(",")}}${tier}&select=key,name,kind,buys_12m,buys_total,last_buy_at,zips,price_low,price_high,median_price,tier,strategy,condition,per_quarter,card,purchases,scanned_at&order=last_buy_at.desc&limit=300`,
+    `market_buyers?market=eq.detroit&active=is.true&zips=ov.{${zips.join(",")}}${tier}&select=key,name,kind,buys_12m,buys_total,last_buy_at,zips,price_low,price_high,median_price,tier,strategy,condition,per_quarter,card,purchases,scanned_at&order=last_buy_at.desc&limit=300`,
   );
   const target: FitTarget = { zips, priceMin: me.price_min, priceMax: me.price_max };
   const ranked = rows

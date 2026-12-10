@@ -3,7 +3,7 @@
 -- Public records, shared by every account (like parcel_values): only the server writes; signed-in users read.
 -- Nothing here contacts anyone.
 
-create table if not exists public.buyers (
+create table if not exists public.market_buyers (
   market text not null default 'detroit',
   key text not null,                 -- normalized name (engine normalizeBuyer)
   name text not null,                -- as recorded on the deed
@@ -26,14 +26,14 @@ create table if not exists public.buyers (
   scanned_at timestamptz not null default now(),
   primary key (market, key)
 );
-create index if not exists buyers_active_zips on public.buyers using gin (zips) where active;
-create index if not exists buyers_active_last on public.buyers (market, last_buy_at desc) where active;
+create index if not exists market_buyers_active_zips on public.market_buyers using gin (zips) where active;
+create index if not exists market_buyers_active_last on public.market_buyers (market, last_buy_at desc) where active;
 
-alter table public.buyers enable row level security;
-revoke all on public.buyers from anon;
-grant select on public.buyers to authenticated;
-drop policy if exists "signed-in users read buyers" on public.buyers;
-create policy "signed-in users read buyers" on public.buyers for select to authenticated using (true);
+alter table public.market_buyers enable row level security;
+revoke all on public.market_buyers from anon;
+grant select on public.market_buyers to authenticated;
+drop policy if exists "signed-in users read market buyers" on public.market_buyers;
+create policy "signed-in users read market buyers" on public.market_buyers for select to authenticated using (true);
 
 -- Daily scan at 09:41 UTC (about 3:41 AM Central), after the county's overnight refresh.
 select cron.schedule('buyer-scan', '41 9 * * *', $cron$
