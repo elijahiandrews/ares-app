@@ -19,8 +19,8 @@ const round = (n: number, step = 1000) => Math.round(n / step) * step;
 const DAY = 86400000;
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Fewest sales on each side before a trend is shown. Below this the page says "not enough sales" instead. */
-export const TREND_MIN_SALES = 5;
+/** Fewest sales on each side before a trend is shown (raised from 5 on Dec 9: small halves swing on the mix of houses sold). */
+export const TREND_MIN_SALES = 20;
 
 export interface ZipTrend {
   /** Median $/sqft of arm's-length sales in the last 6 months. */
@@ -70,7 +70,7 @@ export function zipTrend(sales: Sale[], zip: string, today = new Date()): ZipTre
 export function trendLine(t: ZipTrend | null): string {
   if (!t) return "Not enough sales in this ZIP in the last 12 months to show a trend.";
   const dir = t.changePct === 0 ? "flat" : t.changePct > 0 ? `up ${t.changePct}%` : `down ${Math.abs(t.changePct)}%`;
-  return `Price per sq ft ${dir} over 6 months ($${t.priorPpsf} → $${t.recentPpsf}; ${t.priorSales + t.recentSales} sales).`;
+  return `Price per sq ft of homes sold in this ZIP: ${dir} over 6 months ($${t.priorPpsf} → $${t.recentPpsf}; ${t.priorSales + t.recentSales} sales). Partly reflects which houses sold, not only prices.`;
 }
 
 /** The shape of a Buyer Engine profile this module needs (public.market_buyers rows). */

@@ -20,18 +20,18 @@ const run = (n: number, o: Partial<Sale>) => Array.from({ length: n }, (_, i) =>
 
 describe("zipTrend", () => {
   it("compares the last 6 months with the 6 before, by median $/sq ft", () => {
-    const sales = [...run(6, { saleDate: "2026-10-01", price: 90000 }), ...run(6, { saleDate: "2026-03-01", price: 100000 })];
+    const sales = [...run(21, { saleDate: "2026-10-01", price: 90000 }), ...run(21, { saleDate: "2026-03-01", price: 100000 })];
     const t = zipTrend(sales, "48202", today)!;
     expect(t.recentPpsf).toBe(90);
     expect(t.priorPpsf).toBe(100);
     expect(t.changePct).toBe(-10);
-    expect(t.recentSales + t.priorSales).toBe(12);
+    expect(t.recentSales + t.priorSales).toBe(42);
     expect(trendLine(t)).toContain("down 10%");
   });
-  it("needs 5 sales on each side, in the ZIP, arm's length, with a size", () => {
+  it("needs 20 sales on each side, in the ZIP, arm's length, with a size", () => {
     const sales = [
-      ...run(6, { saleDate: "2026-10-01" }),
-      ...run(4, { saleDate: "2026-03-01" }),
+      ...run(25, { saleDate: "2026-10-01" }),
+      ...run(19, { saleDate: "2026-03-01" }),
       sale({ saleDate: "2026-03-01", zip: "48203" }),
       sale({ saleDate: "2026-03-01", armsLength: false }),
       sale({ saleDate: "2026-03-01", sqft: null }),
