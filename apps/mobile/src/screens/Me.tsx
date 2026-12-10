@@ -81,6 +81,13 @@ export default function Me() {
         </View>
       </Pressable>
 
+      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "rentals" })} accessibilityRole="button">
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>MY RENTALS</Text>
+          <Text style={[ui.note, { color: C.gold }]}>What your rentals are worth today, from county sales →</Text>
+        </View>
+      </Pressable>
+
       <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={ui.label}>PLAN & BILLING</Text>
