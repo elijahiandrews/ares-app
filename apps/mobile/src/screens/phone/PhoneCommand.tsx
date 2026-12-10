@@ -10,7 +10,6 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { C, ui } from "../../theme";
-import WeekCard from "../WeekCard";
 import AgentNetwork, {
   type NetEvent,
   type NetStats,
@@ -121,7 +120,6 @@ export default function PhoneCommand({
 
       {afterVisual}
 
-      <WeekCard />
 
       <AgentGrid events={events} />
 
