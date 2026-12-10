@@ -185,3 +185,12 @@ describe("skip trace", () => {
     expect(textableFromTrace()).toBe(false);
   });
 });
+
+describe("buyer names", () => {
+  it("merges spaced initials so one builder is one buyer", async () => {
+    const { normalizeBuyer } = await import("../src/buyers");
+    expect(normalizeBuyer("D R Horton, Inc.")).toBe("DR HORTON INC");
+    expect(normalizeBuyer("DR HORTON INC")).toBe("DR HORTON INC");
+    expect(normalizeBuyer("A B C Holdings L L C")).toBe("ABC HOLDINGS LLC");
+  });
+});
