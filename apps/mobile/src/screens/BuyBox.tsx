@@ -270,7 +270,7 @@ export default function BuyBox() {
           <View style={[ui.card, { gap: 10 }]}>
             <Text style={ui.label}>WHERE</Text>
             {field("Your ZIP codes", "markets", "48202, 48206")}
-            <Text style={ui.note}>Scout scans these every day. Detroit only for now.</Text>
+            <Text style={ui.note}>Scout scans these every day.</Text>
           </View>
         </View>
 

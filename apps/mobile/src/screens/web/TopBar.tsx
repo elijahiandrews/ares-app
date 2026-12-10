@@ -54,7 +54,7 @@ export default function TopBar() {
           value={q}
           onChangeText={setQ}
           onSubmitEditing={go}
-          placeholder="Analyze a Detroit address"
+          placeholder="Analyze an address"
           placeholderTextColor={C.muted}
           style={{ flex: 1, color: C.ink, fontSize: 15, paddingVertical: 11, paddingHorizontal: 10 }}
           accessibilityLabel="Analyze an address"

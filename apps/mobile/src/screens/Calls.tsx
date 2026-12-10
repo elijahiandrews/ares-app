@@ -70,7 +70,7 @@ function CallSettings({ s, onSaved }: { s: VoiceStatus; onSaved: () => void }) {
   };
   return (
     <View style={[ui.card, { gap: 10 }]}>
-      <Text style={ui.label}>YOUR ACQ. DESK NUMBER · {nicePhone(s.line.from_number)}</Text>
+      <Text style={ui.label}>YOUR ACQ.DESK NUMBER · {nicePhone(s.line.from_number)}</Text>
       {!s.ready && s.note && <Text style={ui.note}>{s.note}</Text>}
       <Text style={ui.note}>Your cell phone (we ring it for every call):</Text>
       <View style={[ui.row, { gap: 8 }]}>

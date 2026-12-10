@@ -1,3 +1,4 @@
+import { fullAddress } from "./format";
 import { Linking, Platform } from "react-native";
 import * as SMS from "expo-sms";
 import type { DealRow } from "./data";
@@ -89,7 +90,7 @@ export async function openEmail(to: string, subject: string, body: string): Prom
 export const outcomeVerb = (o: Outcome, what: "text" | "email" | "call") =>
   o.status === "sent" ? (what === "text" ? "texted" : "emailed") : o.status === "copied" ? "copied for" : what === "call" ? "called" : "opened a " + what + " to";
 
-const where = (d: DealRow) => `${d.address}, Detroit${d.zip ? `, MI ${d.zip}` : ", MI"}`;
+const where = (d: DealRow) => fullAddress(d.address, d.zip);
 
 const first = (name?: string | null) => (name ? name.trim().split(/\s+/)[0] : "");
 

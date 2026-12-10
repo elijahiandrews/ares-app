@@ -58,7 +58,7 @@ const N: Record<string, NodeDef> = {
   logger: { x: 1050, y: 815, l: "LOGGER", k: "ag", i: 5 },
   auditor: { x: 870, y: 815, l: "AUDITOR", k: "ag", i: 6 },
   closer: { x: 684, y: 640, l: "CLOSER", k: "ag", i: 7 },
-  core: { x: 960, y: 480, l: "ACQ. DESK CORE", k: "core" },
+  core: { x: 960, y: 480, l: "ACQ.DESK CORE", k: "core" },
   buyers: { x: 1340, y: 230, l: "NEARBY SALES", k: "out" },
   texts: { x: 1340, y: 420, l: "TEXT · EMAIL", k: "out" },
   phone: { x: 1340, y: 600, l: "YOUR PHONE", k: "out" },
@@ -644,9 +644,9 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       X.save();
       X.font = "700 34px Rajdhani, sans-serif";
       (X as unknown as { letterSpacing: string }).letterSpacing = "5px";
-      const nameW = X.measureText("ACQ. DESK").width;
+      const nameW = X.measureText("ACQ.DESK").width;
       X.restore();
-      txt("ACQ. DESK", 76, 33, { sz: 34, w: 700, c: INK, ls: 5 });
+      txt("ACQ.DESK", 76, 33, { sz: 34, w: 700, c: INK, ls: 5 });
       // The tagline and the location share one line: never let them touch. Long ZIP lists
       // shorten to "ZIP 48202 +2", then the "DEAL DESK //" prefix goes, then the tagline.
       const measure = (s: string, sz: number, ls: number) => {
@@ -662,7 +662,7 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
       const zipsAll = st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" · ") : "SET YOUR ZIPS";
       const zipsShort = st.zips.length ? "ZIP " + st.zips[0] + (st.zips.length > 1 ? ` +${st.zips.length - 1}` : "") : "SET YOUR ZIPS";
       const locRight = VW - 360, gap = 44;
-      const locs = [`DEAL DESK  //  DETROIT, MI  //  ${zipsAll}`, `DEAL DESK  //  DETROIT, MI  //  ${zipsShort}`, `DETROIT, MI  //  ${zipsShort}`];
+      const locs = [`DEAL DESK  //  ${zipsAll}`, `DEAL DESK  //  ${zipsShort}`, zipsShort];
       const loc = locs.find((l) => locRight - measure(l, 22, 4) >= tagEnd + gap);
       if (loc) txt(tag, tagX, 34, { sz: 21, w: 700, c: INK, ls: 4 });
       txt(loc ?? locs[1], locRight, 34, { sz: 22, w: 700, c: INK, al: "right", ls: 4 });
