@@ -160,7 +160,8 @@ var FOCUS_STAGES = ["lead", "analyzing", "offer_sent"];
 function pickFocus(deals, workedToday, n = 3) {
   if (n <= 0) return { picks: [], worked: 0 };
   const open = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead");
-  const byValue = (a, b) => (b.upside ?? 0) - (a.upside ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.id.localeCompare(b.id);
+  const stageRank = (s) => Math.max(0, FOCUS_STAGES.indexOf(s));
+  const byValue = (a, b) => stageRank(b.stage) - stageRank(a.stage) || (b.upside ?? 0) - (a.upside ?? 0) || (b.maxOffer ?? 0) - (a.maxOffer ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.id.localeCompare(b.id);
   const worked = open.filter((d) => workedToday.has(d.id)).sort(byValue).slice(0, n);
   const fill = open.filter((d) => !workedToday.has(d.id) && FOCUS_STAGES.includes(d.stage) && (d.upside ?? 0) > 0).sort(byValue).slice(0, n - worked.length);
   return { picks: [...worked, ...fill], worked: worked.length };

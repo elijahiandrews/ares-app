@@ -228,6 +228,15 @@ function signedInUserId(claims) {
   return sub;
 }
 
+// packages/engine/src/sources/cook.ts
+var HOST = "https://datacatalog.cookcountyil.gov/resource";
+var COOK = {
+  values: `${HOST}/uzyt-m557.json`,
+  addresses: `${HOST}/3723-97qp.json`,
+  universe: `${HOST}/nj4t-kc8j.json`,
+  sales: `${HOST}/wvhk-k5uv.json`
+};
+
 // packages/engine/src/index.ts
 function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), networkBuyers = []) {
   const withMiles = sales.map((s) => ({ ...s, miles: milesFrom(subject, s) }));
