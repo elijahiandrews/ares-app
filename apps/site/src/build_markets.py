@@ -43,6 +43,9 @@ def date_long(iso):
 TIER = {"entry": "under $100k", "mid": "$100k–$500k", "upper": "$500k–$1M", "luxury": "$1M+"}
 
 
+# The six-month trend is kept in the snapshot but not published: on Dec 9 the first real run showed swings of
+# +49% to +60% in ZIPs where Zillow and Redfin show Detroit flat to down, i.e. a change in which houses sold, not
+# in prices. It goes public only once a mix-adjusted trend is checked against an outside index (Command request).
 def trend_text(t):
     if not t:
         return "Not enough sales with a known size in the last 12 months to show a trend."
@@ -92,7 +95,7 @@ def stat_rows(z):
 def investor_page(z, snap):
     zip_, city = z["zip"], snap["label"]
     title = f"Cash buyers and investor prices in {city} {zip_}"
-    desc = f"What investors paid for houses in {city} {zip_} over the last 12 months, the price trend and how many active cash buyers work this ZIP, from county sales records."
+    desc = f"What investors paid for houses in {city} {zip_} over the last 12 months and how many active cash buyers work this ZIP, from county sales records."
     body = f"""<main class="wrap">
   <article class="doc" style="margin-top:40px">
     <p class="date"><a href="/markets/detroit">{city} markets</a> · ZIP {zip_}</p>
@@ -103,8 +106,6 @@ def investor_page(z, snap):
 {stat_rows(z)}
     </table>
     </div>
-    <h2>Price trend</h2>
-    <p>{ESC(trend_text(z['trend']))}</p>
     <h2>What this means for your offers</h2>
     <p>A max offer starts from what the house is worth fixed up, from renovated sales like the ones counted above, times your MAO %, minus repairs (and your assignment fee if you wholesale). Try it with the <a href="/tools/max-offer">max offer calculator</a> and the <a href="/tools/rehab-estimator">rehab estimator</a>.</p>
     <p class="date">{source_line(z, snap)}</p>
@@ -146,8 +147,6 @@ def seller_page(z, snap):
     <h1>{ESC(title)}</h1>
     <p class="lede">{ESC(paid + fixed)} {z['buyers']['active']:,} active cash buyers bought more than one house around here this year.</p>
     <p>These are prices for houses in every condition, from county records. They aren't a price for your house: condition, size and repairs change what any buyer will pay, and only a buyer who has seen the house can make a real offer.</p>
-    <h2>Price trend in {zip_}</h2>
-    <p>{ESC(trend_text(z['trend']))}</p>
     <h2>Cash sale or listing with an agent?</h2>
     <div style="overflow-x:auto">
     <table>
@@ -170,21 +169,19 @@ def zip_table(snap, base, cols):
     head = "".join(f"<th>{ESC(c)}</th>" for c in cols)
     rows = []
     for z in snap["zips"]:
-        t = z["trend"]
-        trend = "—" if not t else ("flat" if t["changePct"] == 0 else f"{t['changePct']:+d}%")
-        cells = [f'<a href="{base}/{z["zip"]}">{z["zip"]}</a>', money(z["investorMedian"]), f"{z['investorBuys']:,}", trend, f"{z['buyers']['active']:,}"]
+        cells = [f'<a href="{base}/{z["zip"]}">{z["zip"]}</a>', money(z["investorMedian"]), f"{z['investorBuys']:,}", f"{z['buyers']['active']:,}"]
         rows.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
     return f'<div style="overflow-x:auto;margin-top:24px"><table><tr>{head}</tr>{"".join(rows)}</table></div>'
 
 
 def market_index(snap):
     title = f"{snap['label']} real estate investor prices by ZIP code"
-    desc = f"What investors paid, price trends and active cash buyers in every {snap['label']} ZIP code, from county sales records. Updated nightly."
+    desc = f"What investors paid and how many active cash buyers work every {snap['label']} ZIP code, from county sales records. Updated nightly."
     body = f"""<main class="wrap">
   <article class="doc" style="margin-top:40px">
     <h1>{ESC(title)}</h1>
-    <p class="lede">For every {snap['label']} ZIP with enough sales: what investors paid over the last 12 months, the six-month price trend and how many active cash buyers work it. Pick a ZIP for the details.</p>
-    {zip_table(snap, "/markets/detroit", ["ZIP", "Investors paid (median)", "Investor buys, 12 months", "Trend, 6 months", "Active cash buyers"])}
+    <p class="lede">For every {snap['label']} ZIP with enough sales: what investors paid over the last 12 months and how many active cash buyers work it. Pick a ZIP for the details.</p>
+    {zip_table(snap, "/markets/detroit", ["ZIP", "Investors paid (median)", "Investor buys, 12 months", "Active cash buyers"])}
     <p class="date">Source: {ESC(snap['source'])}. Updated {date_long(snap['builtAt'])}. "—" means fewer than 8 sales: not enough to show a fair number.</p>
   </article>
   {CTA_INVESTOR}
@@ -198,8 +195,8 @@ def seller_index(snap):
     body = f"""<main class="wrap">
   <article class="doc" style="margin-top:40px">
     <h1>{ESC(title)}</h1>
-    <p class="lede">Thinking about selling? Here is what cash buyers paid for houses in each {snap['label']} ZIP over the last 12 months, from county records. Pick your ZIP to see the trend, how a cash sale compares with listing, and your rights as a seller.</p>
-    {zip_table(snap, "/sell/detroit", ["ZIP", "Cash buyers paid (median)", "Houses bought, 12 months", "Trend, 6 months", "Active cash buyers"])}
+    <p class="lede">Thinking about selling? Here is what cash buyers paid for houses in each {snap['label']} ZIP over the last 12 months, from county records. Pick your ZIP to see how a cash sale compares with listing, and your rights as a seller.</p>
+    {zip_table(snap, "/sell/detroit", ["ZIP", "Cash buyers paid (median)", "Houses bought, 12 months", "Active cash buyers"])}
     <p class="date">Source: {ESC(snap['source'])}. Updated {date_long(snap['builtAt'])}. Prices for houses in every condition; not a price for any one house.</p>
   </article>
 </main>"""
