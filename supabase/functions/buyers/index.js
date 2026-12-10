@@ -368,6 +368,7 @@ var CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+var SCANNED = /^482\d{2}$/;
 var FIELDS = "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude";
 var PAGE = 2e3;
 async function zipSales(zip, sinceIso, f) {
@@ -421,7 +422,7 @@ function row(p) {
 }
 async function scan(final = false) {
   const profiles = await select("profiles?select=markets");
-  const zips = [...new Set(profiles.flatMap((p) => p.markets ?? []).filter((z) => /^482\d{2}$/.test(z)))].sort();
+  const zips = [...new Set(profiles.flatMap((p) => p.markets ?? []).filter((z) => SCANNED.test(z)))].sort();
   const since = /* @__PURE__ */ new Date();
   since.setFullYear(since.getFullYear() - 2);
   const sinceIso = since.toISOString().slice(0, 10);
@@ -457,6 +458,17 @@ async function list(deskId, body) {
   const rows = await select(
     `market_buyers?market=eq.detroit&active=is.true&zips=ov.{${zips.join(",")}}${tier}&select=key,name,kind,buys_12m,buys_total,last_buy_at,zips,price_low,price_high,median_price,tier,strategy,condition,per_quarter,card,purchases,scanned_at&order=last_buy_at.desc&limit=300`
   );
+  if (!rows.length) {
+    const covered = zips.filter((z) => SCANNED.test(z));
+    const outside = zips.filter((z) => !SCANNED.test(z));
+    if (!covered.length) {
+      return {
+        buyers: [],
+        note: `Buyer lists cover City of Detroit ZIPs (482xx) for now, from the city's free sales records. ${outside.join(", ")} ${outside.length === 1 ? "is" : "are"} outside the city, so there's nothing to show there yet. Suburban counties come next.`
+      };
+    }
+    if (body.tier) return { buyers: [], note: "No active buyers in your ZIPs at this price yet. Try All, or check back after tonight's refresh." };
+  }
   const target = { zips, priceMin: me.price_min, priceMax: me.price_max };
   const ranked = rows.map((r) => {
     const fit = buyerFit(
