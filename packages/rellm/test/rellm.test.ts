@@ -117,12 +117,17 @@ describe("ARV backtest", () => {
       s(500000, "2026-06-02", "P5", "E LLC"), // graded too; never used for the June 1 sale (it's after)
       s(40000, "2026-04-01", "F LLC", "P6"), // as-is buy: not graded
     ];
-    expect(targetsOf(sales).length).toBe(5);
-    const r = arvBacktest(sales);
+    expect(targetsOf(sales, "business-to-person").length).toBe(5);
+    const r = arvBacktest(sales, { set: "business-to-person" });
     expect(r.targets).toBe(5);
     expect(r.byZip["48224"].targets).toBe(5);
     expect(r.valued).toBeGreaterThanOrEqual(3);
     // the first flip has nothing before it: VERIFY, not a guess
     expect(r.verify).toBeGreaterThanOrEqual(1);
+  });
+  it("flips: a house bought, then resold for 1.6x+ within 2 years", () => {
+    const flip = [s(30000, "2026-01-01", "A LLC", "P1"), { ...s(90000, "2026-05-01", "P2", "A LLC"), address: "30000 T" }];
+    expect(targetsOf(flip, "flips").map((x) => x.price)).toEqual([90000]);
+    expect(targetsOf([s(30000, "2026-01-01", "A LLC", "P1"), { ...s(40000, "2026-05-01", "P2", "A LLC"), address: "30000 T" }], "flips")).toEqual([]);
   });
 });

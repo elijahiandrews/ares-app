@@ -68,7 +68,7 @@ async function floorAreas(ids: string[]) {
 }
 
 const since = new Date();
-since.setUTCMonth(since.getUTCMonth() - Number(process.env.BENCH_MONTHS ?? 24));
+since.setUTCMonth(since.getUTCMonth() - Number(process.env.BENCH_MONTHS ?? 36));
 const sinceIso = since.toISOString().slice(0, 10);
 
 const rows: any[] = [];

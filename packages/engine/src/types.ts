@@ -80,6 +80,8 @@ export interface Valuation {
   renovatedComps: Sale[];
   asIsComps: Sale[];
   confidence: "county-verified" | "thin";
+  /** How far the comps disagree: 75th / 25th percentile of their size-adjusted $/sq ft (1.0 = all the same). */
+  spread?: number;
 }
 
 export interface Offer {

@@ -210,12 +210,12 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
               </Text>
               <Text style={ui.body}>fixed up{result.valuation.asIsMedian ? ` · investors pay about ${$(result.valuation.asIsMedian)} as-is` : ""}</Text>
               <Text style={ui.note}>
-                {result.subject.sqft.toLocaleString("en-US")} sq ft{result.subject.yearBuilt ? ` · built ${result.subject.yearBuilt}` : ""} · from {result.valuation.renovatedComps.length} renovated county sales in{" "}
-                {result.subject.zip}, last 12 months{result.valuation.confidence === "thin" ? " · thin data, check before offering" : ""}
+                {result.subject.sqft.toLocaleString("en-US")} sq ft{result.subject.yearBuilt ? ` · built ${result.subject.yearBuilt}` : ""} · from the {result.valuation.renovatedComps.length} closest renovated county sales, last 12 months
+                {result.valuation.confidence === "thin" ? " · few or disagreeing sales, walk it before offering" : ""}
               </Text>
               {result.valuation.renovatedComps.slice(0, 4).map((c) => (
                 <Text key={c.address + c.saleDate} style={s.comp}>
-                  {c.address} · {$(c.price)} · sold {niceDate(c.saleDate)}
+                  {c.address} · {$(c.price)} · sold {niceDate(c.saleDate)}{c.miles != null ? ` · ${c.miles < 0.1 ? "<0.1" : c.miles.toFixed(1)} mi` : ""}
                 </Text>
               ))}
               <Text style={ui.note}>Sales reach county records a few weeks after closing.</Text>

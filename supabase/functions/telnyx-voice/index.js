@@ -466,6 +466,25 @@ async function lineByNumber(to) {
   return (await select(`sms_lines?from_number=${eq(to)}&provider=eq.telnyx&select=user_id,provider,from_number,voice_ready,forward_to,ring_me,ai_answer`))[0] ?? null;
 }
 
+// packages/engine/src/valuation.ts
+var VALUE_DEFAULTS = {
+  monthsBack: 12,
+  k: 8,
+  maxMiles: 1,
+  tierMiles: 1.5,
+  sizeBand: 0.4,
+  sizeElasticity: 0.4,
+  lowPercentile: 0.25,
+  highPercentile: 0.5,
+  comps: "flips-first",
+  flipRatio: 1.6,
+  flipMinGain: 3e4,
+  flipMinGainPerSqft: 20,
+  lowCushion: 0.1,
+  minComps: 3,
+  maxSpread: 1.6
+};
+
 // packages/engine/src/agents.ts
 function dealUpside(d, mode) {
   if (mode === "wholesaler") {
@@ -488,6 +507,8 @@ function analystVerdict(n) {
   if (!comps2) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
   if (n.maxOffer != null && n.maxOffer <= 0) return { verdict: "PASS", why: "Repairs eat the whole value at your numbers" };
   if (comps2 < 3) return { verdict: "VERIFY", why: `Only ${comps2} renovated county sale${comps2 === 1 ? "" : "s"} nearby; walk it or get photos before you offer` };
+  if (n.spread != null && n.spread > VALUE_DEFAULTS.maxSpread)
+    return { verdict: "VERIFY", why: `The ${comps2} nearby renovated sales disagree (the top quarter sold for ${n.spread.toFixed(1)}x the bottom quarter per sq ft); walk it or get photos before you offer` };
   return { verdict: "GO", why: `${comps2} renovated county sales back the value` };
 }
 

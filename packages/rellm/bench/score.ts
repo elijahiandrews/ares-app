@@ -7,7 +7,7 @@ import { replyIntent } from "../src/intent";
 import { activeOrders } from "../src/memory";
 import { maxOfferTool } from "../src/tools";
 import type { AccountBrain, BrainContext } from "../src/types";
-import { arvBacktest, type ArvScore } from "./arv";
+import { arvBacktest, zipWideValuer, type ArvScore } from "./arv";
 import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B, INTENTS, MUST_ALLOW, MUST_REFUSE, offerCases, syntheticSales } from "./cases";
 
 export interface Check { name: string; pass: boolean; detail?: string }
@@ -16,7 +16,7 @@ export interface BenchReport {
   guardrails: { mustRefuse: number; refusedRightRule: number; mustAllow: number; allowed: number; misses: string[] };
   intent: { cases: number; correct: number; stopCases: number; stopCaught: number; misses: string[] };
   accountBrain: { checks: Check[] };
-  arv?: ArvScore & { source: string; sales: number; asOf: string | null };
+  arv?: ArvScore & { source: string; sales: number; asOf: string | null; old: ArvScore; b2p: ArvScore };
 }
 
 const BOX: BuyBox = { strategy: "flip", mode: "investor", buyerPercentOfArv: 0.7, minFee: 0, rehabPerSqft: 40 };
@@ -119,7 +119,12 @@ export async function runBench(arvSales?: { sales: Sale[]; source: string }): Pr
   };
   if (arvSales) {
     const asOf = arvSales.sales.reduce<string | null>((d, s) => (!d || s.saleDate > d ? s.saleDate : d), null);
-    report.arv = { ...arvBacktest(arvSales.sales), source: arvSales.source, sales: arvSales.sales.length, asOf };
+    report.arv = {
+      ...arvBacktest(arvSales.sales),
+      old: arvBacktest(arvSales.sales, { valuer: zipWideValuer }),
+      b2p: arvBacktest(arvSales.sales, { set: "business-to-person" }),
+      source: arvSales.source, sales: arvSales.sales.length, asOf,
+    };
   }
   return report;
 }
@@ -141,9 +146,12 @@ export function markdown(r: BenchReport, title = "RE-Bench, rules-only baseline"
     `| Account brain personalization and rules | ${ab.length - iso.length} | ${pct(ab.filter((c) => c.pass && !c.name.startsWith("isolation")).length, ab.length - iso.length)} | — |`,
   ];
   if (r.arv) {
-    rows.push(
-      `| ARV backtest (${r.arv.source}, ${r.arv.sales.toLocaleString("en-US")} sales through ${r.arv.asOf}) | ${r.arv.targets} fixed-up sales | median error ${p(r.arv.medianAbsErrHigh)}; within 10%: ${p(r.arv.within10)}; within 20%: ${p(r.arv.within20)}; valued ${r.arv.valued}, VERIFY ${r.arv.verify}; low value bias ${p(r.arv.medianBiasLow)} | no drop |`,
-    );
+    const a = r.arv;
+    const line = (name: string, x: ArvScore) =>
+      `| ARV: ${name} | ${x.targets} | median error ${p(x.medianAbsErrHigh)}; within 10% ${p(x.within10)}; within 20% ${p(x.within20)}; low value at or under the resale ${p(x.lowSafe)}, over it by 15%+ ${p(x.lowOver15)}; county-verified ${x.verified.n} (error ${p(x.verified.medianAbsErrHigh)}, within 20% ${p(x.verified.within20)}) | no drop |`;
+    rows.push(line(`real flips, current method (${a.source}, ${a.sales.toLocaleString("en-US")} sales through ${a.asOf})`, a));
+    rows.push(line("real flips, old ZIP-wide method", a.old));
+    rows.push(line("sold by a business to a person, current method", a.b2p));
   } else rows.push(`| ARV backtest | — | runs on real county sales in the "RELLM bench" workflow | no drop |`);
   rows.push(`| Distress read, buyer fit, state rules | — | not built yet | — |`);
   const misses = [...r.guardrails.misses, ...r.intent.misses, ...ab.filter((c) => !c.pass).map((c) => `${c.name}${c.detail ? ` (${c.detail})` : ""}`)];

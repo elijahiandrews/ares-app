@@ -1,3 +1,4 @@
+import { VALUE_DEFAULTS } from "./valuation";
 // What the background agents decide, as pure functions (the `agents` Edge Function does the I/O).
 // Agents find, price, match, draft and remind. Nothing here sends, signs or spends.
 import { estimateRehab, maxOffer } from "./offer";
@@ -324,11 +325,14 @@ export type Verdict = "GO" | "VERIFY" | "PASS";
  * sales, or none at all): no offer number goes out until the user has checked the house. PASS when repairs
  * (and, for investors, the profit target) eat the whole value.
  */
-export function analystVerdict(n: { comps: number | null | undefined; maxOffer: number | null | undefined }): { verdict: Verdict; why: string } {
+export function analystVerdict(n: { comps: number | null | undefined; maxOffer: number | null | undefined; spread?: number | null }): { verdict: Verdict; why: string } {
   const comps = n.comps ?? 0;
   if (!comps) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
   if (n.maxOffer != null && n.maxOffer <= 0) return { verdict: "PASS", why: "Repairs eat the whole value at your numbers" };
   if (comps < 3) return { verdict: "VERIFY", why: `Only ${comps} renovated county sale${comps === 1 ? "" : "s"} nearby; walk it or get photos before you offer` };
+  // the nearby flips disagree too much to trust one number (RE-Bench: error doubles past this spread)
+  if (n.spread != null && n.spread > VALUE_DEFAULTS.maxSpread)
+    return { verdict: "VERIFY", why: `The ${comps} nearby renovated sales disagree (the top quarter sold for ${n.spread.toFixed(1)}x the bottom quarter per sq ft); walk it or get photos before you offer` };
   return { verdict: "GO", why: `${comps} renovated county sales back the value` };
 }
 

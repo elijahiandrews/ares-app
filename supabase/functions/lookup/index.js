@@ -22,25 +22,122 @@ function classifySales(sales) {
     return condition === s.condition ? s : { ...s, condition };
   });
 }
-function valueFromSales(subject, sales) {
-  const usable = classifySales(
-    sales.filter((s) => s.armsLength && s.zip === subject.zip && pricePerSqft(s) !== null)
-  );
-  const renovated = usable.filter((s) => s.condition === "renovated").sort((a, b) => pricePerSqft(a) - pricePerSqft(b));
-  const asIs = usable.filter((s) => s.condition === "as-is");
+function miles(a, b) {
+  if (a.lat == null || a.lng == null || b.lat == null || b.lng == null) return null;
+  const toRad = (d) => d * Math.PI / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+}
+var VALUE_DEFAULTS = {
+  monthsBack: 12,
+  k: 8,
+  maxMiles: 1,
+  tierMiles: 1.5,
+  sizeBand: 0.4,
+  sizeElasticity: 0.4,
+  lowPercentile: 0.25,
+  highPercentile: 0.5,
+  comps: "flips-first",
+  flipRatio: 1.6,
+  flipMinGain: 3e4,
+  flipMinGainPerSqft: 20,
+  lowCushion: 0.1,
+  minComps: 3,
+  maxSpread: 1.6
+};
+var DAY_MS = 864e5;
+var houseKey = (s) => `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
+function provenFlips(sales, ratio = 1.6, minGain = 3e4, minGainPerSqft = 20) {
+  const byHouse = /* @__PURE__ */ new Map();
+  for (const s of sales) {
+    if (!(s.price > 0)) continue;
+    const k = houseKey(s);
+    const l = byHouse.get(k);
+    if (l) l.push(s);
+    else byHouse.set(k, [s]);
+  }
+  const out = /* @__PURE__ */ new Set();
+  for (const list of byHouse.values()) {
+    if (list.length < 2) continue;
+    for (const s of list) {
+      if (!s.armsLength) continue;
+      const t = Date.parse(s.saleDate);
+      const gainNeeded = Math.max(minGain, minGainPerSqft * (s.sqft ?? 0));
+      if (list.some((b) => {
+        const days = (t - Date.parse(b.saleDate)) / DAY_MS;
+        return b !== s && b.price * ratio <= s.price && s.price - b.price >= gainNeeded && days >= 60 && days <= 730;
+      })) out.add(s);
+    }
+  }
+  return out;
+}
+function weightedPercentile(pairs, p) {
+  const s = [...pairs].sort((a, b) => a.v - b.v);
+  const total = s.reduce((t, x) => t + x.w, 0);
+  let run = 0;
+  for (const x of s) {
+    run += x.w;
+    if (run >= p * total) return x.v;
+  }
+  return s[s.length - 1].v;
+}
+function valueFromSales(subject, sales, opts = {}) {
+  const o = { ...VALUE_DEFAULTS, ...opts };
+  const usableAll = sales.filter((s) => s.armsLength && pricePerSqft(s) !== null && (!o.before || s.saleDate < o.before));
+  const newest = o.before ?? usableAll.reduce((d, s) => s.saleDate > d ? s.saleDate : d, "");
+  const from = newest ? isoMonthsBefore(newest, o.monthsBack) : "";
+  const hasXY = subject.lat != null && subject.lng != null;
+  const withMiles = usableAll.filter((s) => !from || s.saleDate >= from).map((s) => ({ ...s, miles: miles(subject, s) }));
+  const near2 = (s, r) => hasXY && s.miles != null ? s.miles <= r : s.zip === subject.zip;
+  const tierPool = withMiles.filter((s) => near2(s, o.tierMiles));
+  const classified = classifySales(tierPool.length >= 10 ? tierPool : withMiles.filter((s) => s.zip === subject.zip));
+  const flips = o.comps === "flips-first" ? provenFlips(sales.filter((s) => !o.before || s.saleDate < o.before), o.flipRatio, o.flipMinGain, o.flipMinGainPerSqft) : /* @__PURE__ */ new Set();
+  const flipKeys = new Set([...flips].map((s) => `${houseKey(s)}|${s.saleDate}|${s.price}`));
+  const isFlip = (s) => flipKeys.has(`${houseKey(s)}|${s.saleDate}|${s.price}`);
+  const nearFlips = withMiles.filter((s) => isFlip(s) && near2(s, o.maxMiles)).map((s) => ({ ...s, condition: "renovated" }));
+  const tierRenovated = classified.filter((s) => s.condition === "renovated" && near2(s, o.maxMiles) && !isFlip(s));
+  const renovatedAll = nearFlips.length >= 3 ? [...nearFlips, ...tierRenovated.map((s) => ({ ...s, flipPenalty: true }))] : [...nearFlips, ...tierRenovated];
+  const asIs = classified.filter((s) => s.condition === "as-is" && near2(s, o.maxMiles));
+  const renovated = renovatedAll.length ? renovatedAll : classifySales(withMiles.filter((s) => s.zip === subject.zip)).filter((s) => s.condition === "renovated");
   if (renovated.length === 0) {
     throw new Error(`No renovated county sales with a known size in ${subject.zip}`);
   }
-  const ppsf = renovated.map((s) => pricePerSqft(s));
-  const lowPpsf = ppsf.length >= 2 ? (ppsf[0] + ppsf[1]) / 2 : ppsf[0];
+  const ageMonths = (d) => newest ? (Date.parse(newest) - Date.parse(d)) / (30.44 * 864e5) : 0;
+  const scored = renovated.map((s) => {
+    const ratio = s.sqft / subject.sqft;
+    const inBand = ratio >= 1 - o.sizeBand && ratio <= 1 + o.sizeBand;
+    const dist = s.miles ?? (s.zip === subject.zip ? 0.75 : 2);
+    const penalty = s.flipPenalty ? 0.75 : 0;
+    const score = dist + 0.05 * ageMonths(s.saleDate) + 0.5 * Math.abs(Math.log(ratio)) + (inBand ? 0 : 1) + penalty;
+    return { s, score, adj: pricePerSqft(s) * Math.pow(ratio, o.sizeElasticity) };
+  });
+  scored.sort((a, b) => a.score - b.score);
+  const picked = scored.slice(0, Math.max(1, o.k));
+  const pairs = picked.map((p) => ({ v: p.adj, w: 1 / (p.score + 0.25) }));
+  const high = weightedPercentile(pairs, o.highPercentile) * subject.sqft;
+  const low = Math.min(high * (1 - o.lowCushion), weightedPercentile(pairs, o.lowPercentile) * subject.sqft);
+  const spread = weightedPercentile(pairs, 0.75) / weightedPercentile(pairs, 0.25);
+  const closeComps = picked.filter((p) => p.s.miles == null || p.s.miles <= o.maxMiles).length;
+  const nearAsIs = asIs.map((s) => ({ s, d: s.miles ?? 0.75 })).sort((a, b) => a.d - b.d).slice(0, 10).map((x) => x.s);
   return {
-    lowArv: roundTo(lowPpsf * subject.sqft),
-    highArv: roundTo(median(ppsf) * subject.sqft),
-    asIsMedian: asIs.length ? roundTo(median(asIs.map((s) => s.price))) : null,
-    renovatedComps: renovated,
-    asIsComps: asIs,
-    confidence: renovated.length >= 3 ? "county-verified" : "thin"
+    lowArv: roundTo(low),
+    highArv: roundTo(high),
+    asIsMedian: nearAsIs.length ? roundTo(median(nearAsIs.map((s) => s.price))) : null,
+    renovatedComps: picked.map((p) => {
+      const { flipPenalty: _f, ...c } = p.s;
+      return c;
+    }),
+    asIsComps: nearAsIs,
+    confidence: closeComps >= o.minComps && spread <= o.maxSpread ? "county-verified" : "thin",
+    spread: Math.round(spread * 100) / 100
   };
+}
+function isoMonthsBefore(iso, months) {
+  const d = /* @__PURE__ */ new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - months);
+  return d.toISOString().slice(0, 10);
 }
 
 // packages/engine/src/offer.ts
@@ -263,25 +360,14 @@ function classify(buyer, seller) {
   if (isBusiness2(seller)) return "renovated";
   return "unknown";
 }
-function salesQueryUrl(zip, sinceIso) {
-  const where = `sale_date>=DATE '${sinceIso}' AND zip_code='${zip.replace(/\D/g, "")}'`;
-  const p = new URLSearchParams({
-    where,
-    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
-    returnGeometry: "false",
-    resultRecordCount: "2000",
-    f: "json"
-  });
-  return `${DETROIT.sales}?${p}`;
-}
-function nearbySalesQueryUrl(lat, lng, sinceIso, miles = 1) {
+function nearbySalesQueryUrl(lat, lng, sinceIso, miles2 = 1) {
   const p = new URLSearchParams({
     where: `sale_date>=DATE '${sinceIso}'`,
     geometry: `${lng},${lat}`,
     geometryType: "esriGeometryPoint",
     inSR: "4326",
     spatialRel: "esriSpatialRelIntersects",
-    distance: String(Math.round(miles * 1609.34)),
+    distance: String(Math.round(miles2 * 1609.34)),
     units: "esriSRUnit_Meter",
     outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
     returnGeometry: "false",
@@ -384,27 +470,71 @@ async function getJson(url, fetchImpl, tries = 2) {
   }
   throw new Error(`Detroit county service failed: ${last instanceof Error ? last.message : String(last)}`);
 }
-async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchImpl = fetch, near2) {
-  const since = new Date(today);
-  since.setFullYear(since.getFullYear() - 1);
-  const sinceIso = isoDate(since.getTime());
-  const [body, nearBody] = await Promise.all([
-    getJson(salesQueryUrl(zip, sinceIso), fetchImpl),
-    near2 ? getJson(nearbySalesQueryUrl(near2.lat, near2.lng, sinceIso), fetchImpl).catch(() => ({ features: [] })) : Promise.resolve({ features: [] })
-  ]);
-  if (!body.features) throw new Error("Detroit sales service returned no rows");
-  const rows = [...body.features, ...nearBody.features ?? []].map((f) => f.attributes);
-  const ids = [...new Set(rows.map((r) => r.parcel_id))];
-  const floorArea = {};
-  for (let i = 0; i < ids.length; i += 100) {
-    const r = await fetchImpl(floorAreaQueryUrl(ids.slice(i, i + 100)), { signal: AbortSignal.timeout(15e3) }).catch(() => null);
-    if (!r) continue;
-    if (!r.ok) continue;
-    const b = await r.json();
-    for (const f of b.features ?? []) {
-      if (f.attributes.total_floor_area > 0) floorArea[f.attributes.parcel_id] = f.attributes.total_floor_area;
+var SALES_MONTHS = 24;
+function salesPageUrl(zip, fromIso, toIso, offset = 0) {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${fromIso}' AND sale_date<DATE '${toIso}' AND zip_code='${zip.replace(/\D/g, "")}'`,
+    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false",
+    orderByFields: "sale_date",
+    resultRecordCount: "2000",
+    resultOffset: String(offset),
+    f: "json"
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+function salesQuarters(sinceIso, today) {
+  const out = [];
+  const s = /* @__PURE__ */ new Date(`${sinceIso}T00:00:00Z`);
+  let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
+  const iso = (yy, m) => `${yy + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, "0")}-01`;
+  const end = today.toISOString().slice(0, 10);
+  while (iso(y, q * 3) <= end) {
+    out.push({ from: out.length ? iso(y, q * 3) : sinceIso, to: iso(y, q * 3 + 3) });
+    if (++q === 4) {
+      q = 0;
+      y++;
     }
   }
+  return out;
+}
+async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchImpl = fetch, near2, months = SALES_MONTHS) {
+  const since = new Date(today);
+  since.setUTCMonth(since.getUTCMonth() - months);
+  const sinceIso = isoDate(since.getTime());
+  const quarter = async (q) => {
+    const rows2 = [];
+    for (let page = 0; page < 20; page++) {
+      const b = await getJson(salesPageUrl(zip, q.from, q.to, rows2.length), fetchImpl);
+      if (!b.features) throw new Error("Detroit sales service returned no rows");
+      rows2.push(...b.features.map((f) => f.attributes));
+      if (!b.exceededTransferLimit || b.features.length === 0) break;
+    }
+    return rows2;
+  };
+  const [zipRows, nearBody] = await Promise.all([
+    Promise.all(salesQuarters(sinceIso, today).map(quarter)).then((r) => r.flat()),
+    near2 ? getJson(nearbySalesQueryUrl(near2.lat, near2.lng, sinceIso), fetchImpl).catch(() => ({ features: [] })) : Promise.resolve({ features: [] })
+  ]);
+  const rows = [...zipRows, ...(nearBody.features ?? []).map((f) => f.attributes)];
+  const ids = [...new Set(rows.map((r) => r.parcel_id))];
+  const floorArea = {};
+  const batches = [];
+  for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100));
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(4, batches.length) }, async () => {
+      while (next < batches.length) {
+        const batch = batches[next++];
+        const r = await fetchImpl(floorAreaQueryUrl(batch), { signal: AbortSignal.timeout(15e3) }).catch(() => null);
+        if (!r || !r.ok) continue;
+        const b = await r.json().catch(() => ({}));
+        for (const f of b.features ?? []) {
+          if (f.attributes.total_floor_area > 0) floorArea[f.attributes.parcel_id] = f.attributes.total_floor_area;
+        }
+      }
+    })
+  );
   return toSales(rows, floorArea);
 }
 

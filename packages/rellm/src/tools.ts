@@ -44,14 +44,17 @@ export const valueHouse: Tool<HouseIn> = {
     try {
       const v = valueFromSales({ address: i.address ?? "", zip: i.zip, sqft: i.sqft, yearBuilt: i.yearBuilt }, sales);
       const comps = v.renovatedComps.length;
-      const caveats = v.confidence === "thin" ? [`Only ${comps} renovated sale${comps === 1 ? "" : "s"} in ${i.zip}: walk it or get photos before you offer.`] : [];
+      const caveats =
+        v.confidence !== "thin" ? []
+        : comps < 3 ? [`Only ${comps} renovated sale${comps === 1 ? "" : "s"} near it: walk it or get photos before you offer.`]
+        : [`The nearby renovated sales disagree (spread ${v.spread?.toFixed(1)}x): walk it or get photos before you offer.`];
       const note = arvNote(calibrationFrom(ctx.brain.outcomes));
       if (note) caveats.push(note);
       return {
-        data: { lowArv: v.lowArv, highArv: v.highArv, comps, confidence: v.confidence, asIsMedian: v.asIsMedian },
+        data: { lowArv: v.lowArv, highArv: v.highArv, comps, confidence: v.confidence, spread: v.spread ?? null, asIsMedian: v.asIsMedian },
         numbers: [
-          { label: "Fixed-up value (low)", value: v.lowArv, tool: "value_house", math: `average $/sq ft of the 2 cheapest renovated sales x ${i.sqft.toLocaleString("en-US")} sq ft`, source: ctx.salesSource, asOf },
-          { label: "Fixed-up value (high)", value: v.highArv, tool: "value_house", math: `median $/sq ft of ${comps} renovated sales x ${i.sqft.toLocaleString("en-US")} sq ft`, source: ctx.salesSource, asOf },
+          { label: "Fixed-up value (low)", value: v.lowArv, tool: "value_house", math: `lower quarter of ${comps} nearby renovated sales' $/sq ft (size-adjusted, closest weighted most), at least 10% under the high value, x ${i.sqft.toLocaleString("en-US")} sq ft`, source: ctx.salesSource, asOf },
+          { label: "Fixed-up value (high)", value: v.highArv, tool: "value_house", math: `weighted middle of ${comps} nearby renovated sales' $/sq ft (proven flips first, size-adjusted) x ${i.sqft.toLocaleString("en-US")} sq ft`, source: ctx.salesSource, asOf },
         ],
         caveats,
         usedMemory: [],
@@ -96,12 +99,12 @@ export const maxOfferTool: Tool<OfferIn> = {
 };
 
 /** Analyst's verdict from the comps count and the max offer (engine `analystVerdict`). */
-export const verdictTool: Tool<{ comps: number; maxOffer: number | null }> = {
+export const verdictTool: Tool<{ comps: number; maxOffer: number | null; spread?: number | null }> = {
   name: "verdict",
   description: "GO / VERIFY / PASS for a deal from how many renovated comps back it and the max offer.",
-  input: { type: "object", properties: { comps: { type: "number" }, maxOffer: { type: "number" } }, required: ["comps"] },
+  input: { type: "object", properties: { comps: { type: "number" }, maxOffer: { type: "number" }, spread: { type: "number" } }, required: ["comps"] },
   async run(i) {
-    const v = analystVerdict({ comps: i.comps, maxOffer: i.maxOffer });
+    const v = analystVerdict({ comps: i.comps, maxOffer: i.maxOffer, spread: i.spread });
     return { data: v, numbers: [], caveats: [v.why], usedMemory: [], verdict: v.verdict };
   },
 };

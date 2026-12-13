@@ -17,7 +17,7 @@ export const isBusiness = (name: string) => BUSINESS.test(name);
 
 /**
  * Sort sales into renovated vs as-is by price tier, not by who is on the deed.
- * Renovated = $/sqft at or above 70% of the ZIP's top tier (90th percentile).
+ * Renovated = $/sqft at or above 70% of the area's top tier (90th percentile).
  * Below that tier, a business buyer (or a buyer from a business) is an as-is investor purchase.
  * This keeps cheap LLC-to-person sales of fixer-uppers out of the renovated comps.
  */
@@ -40,34 +40,196 @@ export function classifySales(sales: Sale[]): Sale[] {
   });
 }
 
-/**
- * Value a house from county sales.
- * Low ARV  = average $/sqft of the two cheapest renovated sales x subject sqft (conservative).
- * High ARV = median $/sqft of renovated sales x subject sqft.
- * Only arm's-length sales in the subject's ZIP with a known size count.
- */
-export function valueFromSales(subject: Subject, sales: Sale[]): Valuation {
-  const usable = classifySales(
-    sales.filter((s) => s.armsLength && s.zip === subject.zip && pricePerSqft(s) !== null),
-  );
-  const renovated = usable
-    .filter((s) => s.condition === "renovated")
-    .sort((a, b) => pricePerSqft(a)! - pricePerSqft(b)!);
-  const asIs = usable.filter((s) => s.condition === "as-is");
+/** Straight-line miles (same formula as buyers.ts, kept here so valuation has no other imports). */
+function miles(a: { lat?: number | null; lng?: number | null }, b: { lat?: number | null; lng?: number | null }): number | null {
+  if (a.lat == null || a.lng == null || b.lat == null || b.lng == null) return null;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+}
 
+/** How the comps are picked and weighed. The defaults are what RE-Bench scored best (RELLM Spec §8). */
+export interface ValueOptions {
+  /** Only sales recorded before this ISO date count (backtests forbid look-ahead). Default: every sale given. */
+  before?: string;
+  /** Sales older than this many months before `before` (or the newest sale) are left out. */
+  monthsBack: number;
+  /** How many renovated comps price the house. */
+  k: number;
+  /** Renovated comps must be within this many miles when the house has coordinates (else its ZIP). */
+  maxMiles: number;
+  /** The renovated tier is set from sales within this many miles (else the ZIP). */
+  tierMiles: number;
+  /** Comps between (1 - sizeBand) and (1 + sizeBand) of the house's size are preferred. */
+  sizeBand: number;
+  /** Bigger houses sell for less per sq ft: comp $/sq ft x (comp size / house size) ^ sizeElasticity. */
+  sizeElasticity: number;
+  /** The low (conservative) value is this weighted percentile of the comps' adjusted $/sq ft. */
+  lowPercentile: number;
+  /** The high value is this weighted percentile (0.5 = the weighted median). */
+  highPercentile: number;
+  /**
+   * Prefer proven flips as comps: houses that resold for `flipRatio` x or more what they last sold for, 60 days to
+   * 2 years earlier. "flips-first" uses them when there are 3+ near the house, then fills with tier comps;
+   * "tier" ignores them.
+   */
+  comps: "flips-first" | "tier";
+  flipRatio: number;
+  /** A proven flip must also gain at least this much (dollars, and dollars per sq ft): a real rehab, not a shell resold. */
+  flipMinGain: number;
+  flipMinGainPerSqft: number;
+  /** The low value is always at least this far under the high value (0.1 = 10%), however tightly the comps agree. */
+  lowCushion: number;
+  /** County-verified needs at least this many comps within `maxMiles`... */
+  minComps: number;
+  /** ...and the comps' adjusted $/sq ft can't spread wider than this (75th / 25th weighted percentile). */
+  maxSpread: number;
+}
+
+export const VALUE_DEFAULTS: ValueOptions = {
+  monthsBack: 12,
+  k: 8,
+  maxMiles: 1,
+  tierMiles: 1.5,
+  sizeBand: 0.4,
+  sizeElasticity: 0.4,
+  lowPercentile: 0.25,
+  highPercentile: 0.5,
+  comps: "flips-first",
+  flipRatio: 1.6,
+  flipMinGain: 30000,
+  flipMinGainPerSqft: 20,
+  lowCushion: 0.1,
+  minComps: 3,
+  maxSpread: 1.6,
+};
+
+const DAY_MS = 86_400_000;
+const houseKey = (s: Sale) => `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
+
+/**
+ * Resales that followed a much cheaper purchase of the same house 60 days to 2 years before, gaining enough to have
+ * paid for a real rehab (not a shell bought for $10,000 and resold unfixed for $30,000): proven fix-and-flips.
+ * Any recorded purchase counts on the buy side (tax and bank sales included); the resale must be arm's length.
+ */
+export function provenFlips(sales: Sale[], ratio = 1.6, minGain = 30000, minGainPerSqft = 20): Set<Sale> {
+  const byHouse = new Map<string, Sale[]>();
+  for (const s of sales) {
+    if (!(s.price > 0)) continue;
+    const k = houseKey(s);
+    const l = byHouse.get(k);
+    if (l) l.push(s);
+    else byHouse.set(k, [s]);
+  }
+  const out = new Set<Sale>();
+  for (const list of byHouse.values()) {
+    if (list.length < 2) continue;
+    for (const s of list) {
+      if (!s.armsLength) continue;
+      const t = Date.parse(s.saleDate);
+      const gainNeeded = Math.max(minGain, minGainPerSqft * (s.sqft ?? 0));
+      if (list.some((b) => {
+        const days = (t - Date.parse(b.saleDate)) / DAY_MS;
+        return b !== s && b.price * ratio <= s.price && s.price - b.price >= gainNeeded && days >= 60 && days <= 730;
+      })) out.add(s);
+    }
+  }
+  return out;
+}
+
+/** Weighted percentile: the value where `p` of the total weight sits below. */
+function weightedPercentile(pairs: { v: number; w: number }[], p: number): number {
+  const s = [...pairs].sort((a, b) => a.v - b.v);
+  const total = s.reduce((t, x) => t + x.w, 0);
+  let run = 0;
+  for (const x of s) {
+    run += x.w;
+    if (run >= p * total) return x.v;
+  }
+  return s[s.length - 1].v;
+}
+
+/**
+ * Value a house from county sales: the nearest, most recent, most similar renovated sales, not one price for the
+ * whole ZIP (RE-Bench showed a ZIP-wide $/sq ft was off by a median of 34% on real Detroit flips).
+ * - Pool: arm's-length sales with a known size, in the last `monthsBack` months, in the house's ZIP or (with
+ *   coordinates) within `maxMiles` of it, across ZIP lines.
+ * - Renovated: at or above 70% of the local top tier (90th percentile of $/sq ft within `tierMiles`).
+ * - Comps: the `k` renovated sales that are closest by distance, age and size; each one's $/sq ft is adjusted to
+ *   the house's size, and weighted toward the closest.
+ * - High value = weighted median x size. Low value (what the max offer uses) = weighted 25th percentile x size.
+ * - County-verified needs 3+ comps; otherwise thin (VERIFY).
+ */
+export function valueFromSales(subject: Subject, sales: Sale[], opts: Partial<ValueOptions> = {}): Valuation {
+  const o = { ...VALUE_DEFAULTS, ...opts };
+  const usableAll = sales.filter((s) => s.armsLength && pricePerSqft(s) !== null && (!o.before || s.saleDate < o.before));
+  const newest = o.before ?? usableAll.reduce((d, s) => (s.saleDate > d ? s.saleDate : d), "");
+  const from = newest ? isoMonthsBefore(newest, o.monthsBack) : "";
+  const hasXY = subject.lat != null && subject.lng != null;
+
+  const withMiles = usableAll
+    .filter((s) => !from || s.saleDate >= from)
+    .map((s) => ({ ...s, miles: miles(subject, s) }));
+  const near = (s: Sale, r: number) => (hasXY && s.miles != null ? s.miles <= r : s.zip === subject.zip);
+
+  // the renovated tier from the area around the house (falls back to its ZIP without coordinates)
+  const tierPool = withMiles.filter((s) => near(s, o.tierMiles));
+  const classified = classifySales(tierPool.length >= 10 ? tierPool : withMiles.filter((s) => s.zip === subject.zip));
+  const flips = o.comps === "flips-first" ? provenFlips(sales.filter((s) => !o.before || s.saleDate < o.before), o.flipRatio, o.flipMinGain, o.flipMinGainPerSqft) : new Set<Sale>();
+  const flipKeys = new Set([...flips].map((s) => `${houseKey(s)}|${s.saleDate}|${s.price}`));
+  const isFlip = (s: Sale) => flipKeys.has(`${houseKey(s)}|${s.saleDate}|${s.price}`);
+  const nearFlips = withMiles.filter((s) => isFlip(s) && near(s, o.maxMiles)).map((s) => ({ ...s, condition: "renovated" as const }));
+  const tierRenovated = classified.filter((s) => s.condition === "renovated" && near(s, o.maxMiles) && !isFlip(s));
+  const renovatedAll = nearFlips.length >= 3 ? [...nearFlips, ...tierRenovated.map((s) => ({ ...s, flipPenalty: true }))] : [...nearFlips, ...tierRenovated];
+  const asIs = classified.filter((s) => s.condition === "as-is" && near(s, o.maxMiles));
+
+  // fall back to the whole ZIP when nothing renovated sold close by
+  const renovated = renovatedAll.length
+    ? renovatedAll
+    : classifySales(withMiles.filter((s) => s.zip === subject.zip)).filter((s) => s.condition === "renovated");
   if (renovated.length === 0) {
     throw new Error(`No renovated county sales with a known size in ${subject.zip}`);
   }
 
-  const ppsf = renovated.map((s) => pricePerSqft(s)!);
-  const lowPpsf = ppsf.length >= 2 ? (ppsf[0] + ppsf[1]) / 2 : ppsf[0];
+  const ageMonths = (d: string) => newest ? (Date.parse(newest) - Date.parse(d)) / (30.44 * 86_400_000) : 0;
+  const scored = renovated.map((s) => {
+    const ratio = s.sqft! / subject.sqft;
+    const inBand = ratio >= 1 - o.sizeBand && ratio <= 1 + o.sizeBand;
+    const dist = s.miles ?? (s.zip === subject.zip ? 0.75 : 2);
+    // with 3+ proven flips nearby, plain tier comps rank behind them
+    const penalty = (s as { flipPenalty?: boolean }).flipPenalty ? 0.75 : 0;
+    const score = dist + 0.05 * ageMonths(s.saleDate) + 0.5 * Math.abs(Math.log(ratio)) + (inBand ? 0 : 1) + penalty;
+    return { s, score, adj: pricePerSqft(s)! * Math.pow(ratio, o.sizeElasticity) };
+  });
+  scored.sort((a, b) => a.score - b.score);
+  const picked = scored.slice(0, Math.max(1, o.k));
+  const pairs = picked.map((p) => ({ v: p.adj, w: 1 / (p.score + 0.25) }));
+
+  const high = weightedPercentile(pairs, o.highPercentile) * subject.sqft;
+  const low = Math.min(high * (1 - o.lowCushion), weightedPercentile(pairs, o.lowPercentile) * subject.sqft);
+  const spread = weightedPercentile(pairs, 0.75) / weightedPercentile(pairs, 0.25);
+  const closeComps = picked.filter((p) => p.s.miles == null || p.s.miles <= o.maxMiles).length;
+  const nearAsIs = asIs
+    .map((s) => ({ s, d: s.miles ?? 0.75 }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 10)
+    .map((x) => x.s);
 
   return {
-    lowArv: roundTo(lowPpsf * subject.sqft),
-    highArv: roundTo(median(ppsf) * subject.sqft),
-    asIsMedian: asIs.length ? roundTo(median(asIs.map((s) => s.price))) : null,
-    renovatedComps: renovated,
-    asIsComps: asIs,
-    confidence: renovated.length >= 3 ? "county-verified" : "thin",
+    lowArv: roundTo(low),
+    highArv: roundTo(high),
+    asIsMedian: nearAsIs.length ? roundTo(median(nearAsIs.map((s) => s.price))) : null,
+    renovatedComps: picked.map((p) => { const { flipPenalty: _f, ...c } = p.s as Sale & { flipPenalty?: boolean }; return c; }),
+    asIsComps: nearAsIs,
+    confidence: closeComps >= o.minComps && spread <= o.maxSpread ? "county-verified" : "thin",
+    spread: Math.round(spread * 100) / 100,
   };
+}
+
+function isoMonthsBefore(iso: string, months: number): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - months);
+  return d.toISOString().slice(0, 10);
 }

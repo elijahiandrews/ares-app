@@ -1,3 +1,4 @@
+import { analystVerdict } from "../src/agents";
 import { describe, expect, it } from "vitest";
 import { answer, boxFromProfile, classifySales, fitsBuyBox, maxOffer, normalizeBuyer, rankBuyers, valueFromSales } from "../src";
 import { classify, salesQueryUrl, toSales } from "../src/sources/detroit";
@@ -31,16 +32,66 @@ const sales: Sale[] = [
 ];
 
 describe("valuation", () => {
-  it("low ARV = average of the two cheapest renovated $/sqft x subject sqft", () => {
+  it("prices from the nearby renovated sales: weighted middle for high, a cushion under it for low", () => {
     const v = valueFromSales(subject, sales);
-    expect(v.lowArv).toBe(216000); // (128+136)/2 * 1637 = 216,084 -> 216,000
-    expect(v.highArv).toBe(223000); // median 136 * 1637 = 222,632 -> 223,000
     expect(v.renovatedComps).toHaveLength(3);
-    expect(v.confidence).toBe("county-verified");
+    // comps are smaller than the 1,637 sq ft house, so their $/sq ft is adjusted down for its size
+    expect(v.highArv).toBeGreaterThan(150000);
+    expect(v.highArv).toBeLessThan(240000);
+    expect(v.lowArv).toBeLessThanOrEqual(Math.round((v.highArv * 0.9) / 1000) * 1000);
+    expect(v.spread).toBeGreaterThanOrEqual(1);
   });
 
   it("refuses to guess with no comparable sales in the ZIP", () => {
     expect(() => valueFromSales(subject, sales.map((s) => ({ ...s, zip: "48207" })))).toThrow();
+  });
+});
+
+describe("valuation v2 (nearest comps, proven flips)", () => {
+  const at = (lat: number, lng: number) => ({ lat, lng });
+  const sale = (address: string, price: number, sqft: number, date: string, buyer: string, seller: string, xy = at(42.4, -83.0)): Sale => ({
+    address, zip: "48224", saleDate: date, price, sqft, buyer, seller, armsLength: true, condition: "unknown", ...xy,
+  });
+  const house = { address: "1 SUBJECT", zip: "48224", sqft: 1000, lat: 42.4, lng: -83.0 };
+
+  it("prefers proven flips (bought, then resold for 1.6x+) over plain top-tier sales", () => {
+    const flipsAt100 = [1, 2, 3].flatMap((i) => [
+      sale(`${i} FLIP`, 30000, 1000, "2026-01-01", "A LLC", "PERSON"),
+      sale(`${i} FLIP`, 100000, 1000, "2026-06-0" + i, "PERSON", "A LLC"),
+    ]);
+    const pricey = [4, 5, 6].map((i) => sale(`${i} NICE`, 180000, 1000, "2026-06-01", "PERSON", "PERSON"));
+    const v = valueFromSales(house, [...flipsAt100, ...pricey]);
+    expect(v.highArv).toBe(100000);
+    expect(v.renovatedComps.slice(0, 3).every((c) => c.address.endsWith("FLIP"))).toBe(true);
+  });
+
+  it("weighs the closest sales most and adjusts for size", () => {
+    // both groups are in the renovated tier (150k is over 70% of 200k); the close ones win
+    const near = [1, 2, 3].map((i) => sale(`${i} NEAR`, 150000, 1000, "2026-06-01", "PERSON", "B LLC", at(42.4005, -83.0)));
+    const far = [4, 5, 6].map((i) => sale(`${i} FAR`, 200000, 1000, "2026-06-01", "PERSON", "B LLC", at(42.41, -83.0)));
+    expect(valueFromSales(house, [...near, ...far]).highArv).toBe(150000);
+    // a bigger house sells for less per sq ft
+    const big = valueFromSales({ ...house, sqft: 2000 }, near);
+    expect(big.highArv).toBeLessThan(300000);
+  });
+
+  it("never looks past `before` (backtests)", () => {
+    const early = [1, 2, 3].map((i) => sale(`${i} E`, 100000, 1000, "2026-03-01", "PERSON", "B LLC"));
+    const late = [4, 5, 6].map((i) => sale(`${i} L`, 200000, 1000, "2026-09-01", "PERSON", "B LLC"));
+    expect(valueFromSales(house, [...early, ...late], { before: "2026-06-01" }).highArv).toBe(100000);
+  });
+
+  it("calls it thin (VERIFY) when the comps disagree", () => {
+    // proven flips that resold for very different prices
+    const wide = [60000, 70000, 150000, 200000].flatMap((p, i) => [
+      sale(`${i} W`, 20000, 1000, "2026-01-01", "A LLC", "PERSON"),
+      sale(`${i} W`, p, 1000, "2026-06-01", "PERSON", "A LLC"),
+    ]);
+    const v = valueFromSales(house, wide);
+    expect(v.spread!).toBeGreaterThan(1.6);
+    expect(v.confidence).toBe("thin");
+    expect(analystVerdict({ comps: v.renovatedComps.length, maxOffer: 10000, spread: v.spread }).verdict).toBe("VERIFY");
+    expect(analystVerdict({ comps: 5, maxOffer: 10000, spread: 1.2 }).verdict).toBe("GO");
   });
 });
 
