@@ -2,7 +2,7 @@
 // ZIPs, joins floor areas, runs RE-Bench with the ARV backtest, and writes bench/out/report.md.
 // Runs in GitHub Actions ("RELLM bench" workflow); the county isn't reachable from every workspace.
 import { mkdirSync, writeFileSync, appendFileSync } from "node:fs";
-import { DETROIT, floorAreaQueryUrl, toSales } from "../../engine/src/sources/detroit";
+import { DETROIT, floorAreaQueryUrl, isBusiness, toSales } from "../../engine/src/sources/detroit";
 import { quarters } from "../../engine/src/buyerEngine";
 import { gatesPass, markdown, runBench } from "./score";
 
@@ -68,7 +68,7 @@ async function floorAreas(ids: string[]) {
 }
 
 const since = new Date();
-since.setUTCMonth(since.getUTCMonth() - 24);
+since.setUTCMonth(since.getUTCMonth() - Number(process.env.BENCH_MONTHS ?? 24));
 const sinceIso = since.toISOString().slice(0, 10);
 
 const rows: any[] = [];
@@ -83,6 +83,12 @@ console.log(`${sales.length} residential sales, ${Object.keys(areas).length} flo
 
 mkdirSync(new URL("./out/", import.meta.url), { recursive: true });
 writeFileSync(new URL("./out/detroit-sales.json", import.meta.url), JSON.stringify(sales));
+// BENCH_SNAPSHOT=<path>: also save the sales with the parties reduced to business / person (no names), so value work
+// can run on real sales offline. Addresses stay (needed to find resales); the file stays off `foundations`.
+if (process.env.BENCH_SNAPSHOT) {
+  const party = (n: string) => (isBusiness(n) ? "BUSINESS LLC" : "PERSON");
+  writeFileSync(process.env.BENCH_SNAPSHOT, JSON.stringify(sales.map((x) => ({ ...x, buyer: party(x.buyer), seller: party(x.seller) }))));
+}
 const report = await runBench({ sales, source: "City of Detroit sales records" });
 const md = markdown(report) + `\nZIPs: ${ZIPS.join(", ")}. Sales since ${sinceIso}; fixed-up sales graded over the last 12 months, each valued only from the 12 months before it.\n`;
 writeFileSync(new URL("./out/report.md", import.meta.url), md);
