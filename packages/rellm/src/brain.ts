@@ -24,7 +24,7 @@ async function dealAnswer(req: Extract<BrainRequest, { task: "deal" }>, ctx: Bra
   const s = req.subject;
   const value = await valueHouse.run({ zip: s.zip, sqft: s.sqft, yearBuilt: s.yearBuilt, address: s.address }, ctx);
   if (value.verdict === "VERIFY" && value.data.lowArv == null) {
-    return { ...merge([value]), answer: `Not enough county sales to value ${s.address || "this house"} yet. Verdict: VERIFY.`, verdict: "VERIFY", path: "rules" };
+    return { ...merge([value]), answer: `Not enough county sales to value ${s.address || "this house"} yet. ${value.caveats[0] ?? ""} Verdict: VERIFY.`.replace("  ", " "), verdict: "VERIFY", path: "rules" };
   }
   const lowArv = value.data.lowArv as number;
   const offer = await maxOfferTool.run({ lowArv, sqft: s.sqft, yearBuilt: s.yearBuilt }, ctx);

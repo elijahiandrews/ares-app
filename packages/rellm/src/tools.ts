@@ -2,6 +2,7 @@
 import { valueFromSales } from "../../engine/src/valuation";
 import { estimateRehab, maxOffer as engineMaxOffer } from "../../engine/src/offer";
 import { analystVerdict } from "../../engine/src/agents";
+import { coverageFor } from "../../engine/src/coverage";
 import type { Sale } from "../../engine/src/types";
 import { arvNote, calibratedRehab, calibrationFrom, activeOrders, suggestPatterns } from "./memory";
 import { replyIntent, INTENT_LABEL } from "./intent";
@@ -60,10 +61,15 @@ export const valueHouse: Tool<HouseIn> = {
         usedMemory: [],
       };
     } catch {
+      // Say why: a market with free sales that are just thin here, or a place with no free sale prices at all.
+      const cov = coverageFor(i.zip);
+      const why = sales.length || cov.valuesHouses
+        ? `No renovated county sales with a known size in ${i.zip} yet: VERIFY before any number goes out.`
+        : cov.why;
       return {
-        data: { lowArv: null, highArv: null, comps: 0 },
+        data: { lowArv: null, highArv: null, comps: 0, coverage: cov.tier, market: cov.market?.id ?? null },
         numbers: [],
-        caveats: [`No renovated county sales with a known size in ${i.zip} yet: VERIFY before any number goes out.`],
+        caveats: [why],
         usedMemory: [],
         verdict: "VERIFY",
       };

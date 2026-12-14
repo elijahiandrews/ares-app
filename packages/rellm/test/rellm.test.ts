@@ -131,3 +131,16 @@ describe("ARV backtest", () => {
     expect(targetsOf([s(30000, "2026-01-01", "A LLC", "P1"), { ...s(40000, "2026-05-01", "P2", "A LLC"), address: "30000 T" }], "flips")).toEqual([]);
   });
 });
+
+describe("coverage in the brain", () => {
+  it("says why a house outside the valued markets is VERIFY", async () => {
+    const { ask } = await import("../src/brain");
+    const ctx: any = { brain: { deskId: "d", memories: [], outcomes: [] }, sales: async () => [], salesSource: "x", account: {} };
+    const tx = await ask({ task: "deal", subject: { address: "", zip: "75201", sqft: 1500 } }, ctx).catch((e: Error) => e);
+    if (tx instanceof Error) throw tx;
+    expect(tx.verdict).toBe("VERIFY");
+    expect(tx.answer).toMatch(/doesn't make sale prices public/);
+    const gr = await ask({ task: "deal", subject: { address: "", zip: "49503", sqft: 1500 } }, ctx);
+    expect(gr.answer).toMatch(/Michigan publishes no sale prices outside Detroit/);
+  });
+});
