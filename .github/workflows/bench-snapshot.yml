@@ -1,0 +1,25 @@
+name: Bench snapshot
+# Side branch only (never merged): saves sales with house details and permits for each bench market,
+# parties reduced to business/person, to bench-data/<market>.json on this branch.
+on:
+  push:
+    branches: [bench-snapshot]
+permissions:
+  contents: write
+jobs:
+  snapshot:
+    if: "!contains(github.event.head_commit.message, '[snapshot]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: cd packages/rellm && npx tsx bench/snapshot.ts ../../bench-data || true
+      - run: |
+          git config user.name "bench-snapshot"
+          git config user.email "bench-snapshot@users.noreply.github.com"
+          git add bench-data/*.json
+          git commit -m "[snapshot] markets $(date -u +%F)"
+          git push
