@@ -4,3 +4,4 @@ Disallow: /app
 Disallow: /confirm
 
 Sitemap: https://acqdesk.app/sitemap.xml
+Sitemap: https://acqdesk.app/sitemap-markets.xml
