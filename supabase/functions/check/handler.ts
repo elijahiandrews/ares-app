@@ -94,6 +94,8 @@ function boxFor(b: { maoPct?: unknown; level?: unknown; fee?: unknown }): BuyBox
   const fee = Math.max(0, Math.min(500000, Number(b.fee) || 0));
   return {
     strategy: "wholesale",
+    // with a fee the breakdown reads "your assignment fee"; without one it's the plain investor formula
+    mode: fee > 0 ? "wholesaler" : undefined,
     buyerPercentOfArv: pct > 0.3 && pct <= 1 ? pct : 0.7,
     minFee: fee,
     rehabPerSqft: REHAB_RATES[level],
