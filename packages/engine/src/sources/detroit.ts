@@ -352,6 +352,7 @@ export async function fetchDetroitSales(
 
   const ids = [...new Set(rows.map((r) => r.parcel_id))];
   const floorArea: Record<string, number> = {};
+  const facts = new Map<string, HouseFacts>();
   const batches: string[][] = [];
   for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100));
   let next = 0;
@@ -359,14 +360,16 @@ export async function fetchDetroitSales(
     Array.from({ length: Math.min(4, batches.length) }, async () => {
       while (next < batches.length) {
         const batch = batches[next++];
-        const r = await fetchImpl(floorAreaQueryUrl(batch), { signal: AbortSignal.timeout(15000) }).catch(() => null);
+        // sizes plus house details (year built, lot, style) in the same request
+        const r = await fetchImpl(factsQueryUrl(batch), { signal: AbortSignal.timeout(15000) }).catch(() => null);
         if (!r || !r.ok) continue; // missing sizes only drop those sales from valuation
-        const b = (await r.json().catch(() => ({}))) as { features?: { attributes: { parcel_id: string; total_floor_area: number } }[] };
+        const b = (await r.json().catch(() => ({}))) as { features?: { attributes: { parcel_id: string; total_floor_area: number } & Parameters<typeof detroitFacts>[0] }[] };
         for (const f of b.features ?? []) {
           if (f.attributes.total_floor_area > 0) floorArea[f.attributes.parcel_id] = f.attributes.total_floor_area;
+          facts.set(f.attributes.parcel_id, detroitFacts(f.attributes));
         }
       }
     }),
   );
-  return toSales(rows, floorArea);
+  return toSales(rows, floorArea).map((s) => (s.parcelId && facts.has(s.parcelId) ? { ...s, facts: facts.get(s.parcelId) } : s));
 }

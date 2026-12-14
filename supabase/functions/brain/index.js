@@ -150,6 +150,110 @@ function activeOrders(memories) {
   return memories.filter((m) => m.kind === "order" && !checkText(m.content)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+// packages/engine/src/priceIndex.ts
+var monthIndex = (iso, start) => {
+  const [y, m] = iso.split("-").map(Number);
+  const [y0, m0] = start.split("-").map(Number);
+  return (y - y0) * 12 + (m - m0);
+};
+var houseKey = (s) => s.parcelId ?? `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
+function repeatSalesPairs(sales) {
+  const byHouse = /* @__PURE__ */ new Map();
+  for (const s of sales) {
+    if (!s.armsLength || !(s.price > 0)) continue;
+    const k = houseKey(s);
+    const l = byHouse.get(k);
+    if (l) l.push(s);
+    else byHouse.set(k, [s]);
+  }
+  const pairs = [];
+  for (const list of byHouse.values()) {
+    if (list.length < 2) continue;
+    list.sort((x, y) => x.saleDate.localeCompare(y.saleDate));
+    for (let i = 1; i < list.length; i++) {
+      const a = list[i - 1], b = list[i];
+      const years = (Date.parse(b.saleDate) - Date.parse(a.saleDate)) / (365.25 * 864e5);
+      if (years < 0.5) continue;
+      const ratio = b.price / a.price;
+      if ((b.rehabSpend ?? 0) > 0) continue;
+      if (ratio > Math.pow(1.6, Math.max(1, years)) || ratio < 0.5) continue;
+      pairs.push({ a, b });
+    }
+  }
+  return pairs;
+}
+function solve(A, b) {
+  const n = b.length;
+  const L = A.map(() => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= i; j++) {
+      let s = A[i][j];
+      for (let k = 0; k < j; k++) s -= L[i][k] * L[j][k];
+      L[i][j] = i === j ? Math.sqrt(Math.max(s, 1e-12)) : s / L[j][j];
+    }
+  }
+  const y = new Array(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    let s = b[i];
+    for (let k = 0; k < i; k++) s -= L[i][k] * y[k];
+    y[i] = s / L[i][i];
+  }
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    let s = y[i];
+    for (let k = i + 1; k < n; k++) s -= L[k][i] * x[k];
+    x[i] = s / L[i][i];
+  }
+  return x;
+}
+function fitPriceIndex(sales, opts = {}) {
+  const usable = opts.before ? sales.filter((s) => s.saleDate < opts.before) : sales;
+  const pairs = repeatSalesPairs(usable);
+  if (pairs.length < (opts.minPairs ?? 30)) return null;
+  const first = pairs.reduce((d, p) => p.a.saleDate < d ? p.a.saleDate : d, pairs[0].a.saleDate).slice(0, 7);
+  const last = (opts.before ?? pairs.reduce((d, p) => p.b.saleDate > d ? p.b.saleDate : d, "")).slice(0, 7);
+  const n = Math.max(1, monthIndex(last, first) + 1);
+  const m = n - 1;
+  if (m < 1) return { start: first, levels: [0], pairs: pairs.length };
+  const A = Array.from({ length: m }, () => new Array(m).fill(0));
+  const rhs = new Array(m).fill(0);
+  for (const { a, b } of pairs) {
+    const i = monthIndex(a.saleDate, first) - 1, j = monthIndex(b.saleDate, first) - 1;
+    if (j > m - 1) continue;
+    const y = Math.log(b.price / a.price);
+    if (j >= 0) {
+      A[j][j] += 1;
+      rhs[j] += y;
+    }
+    if (i >= 0) {
+      A[i][i] += 1;
+      rhs[i] -= y;
+    }
+    if (i >= 0 && j >= 0) {
+      A[i][j] -= 1;
+      A[j][i] -= 1;
+    }
+  }
+  const lam = opts.smooth ?? Math.min(1e3, Math.max(4, 4e4 / pairs.length));
+  for (let k = 0; k < m; k++) {
+    A[k][k] += lam * (k === m - 1 ? 1 : 2);
+    if (k + 1 < m) {
+      A[k][k + 1] -= lam;
+      A[k + 1][k] -= lam;
+    }
+  }
+  const x = solve(A, rhs);
+  return { start: first, levels: [0, ...x], pairs: pairs.length };
+}
+function indexFactor(ix, fromIso, toIso) {
+  if (!ix) return 1;
+  const clamp = (k) => Math.max(0, Math.min(ix.levels.length - 1, k));
+  const a = ix.levels[clamp(monthIndex(fromIso, ix.start))];
+  const b = ix.levels[clamp(monthIndex(toIso, ix.start))];
+  const f = Math.exp(b - a);
+  return Math.min(1.5, Math.max(0.67, f));
+}
+
 // packages/engine/src/valuation.ts
 var median2 = (xs) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -197,15 +301,37 @@ var VALUE_DEFAULTS = {
   flipMinGainPerSqft: 20,
   lowCushion: 0.1,
   minComps: 3,
-  maxSpread: 1.6
+  maxSpread: 1.6,
+  factsWeight: 1,
+  permits: false,
+  // off until permits match sales reliably (Detroit 3%, Chicago by location only); RE-Bench: neutral to slightly worse
+  timeAdjust: true
 };
+function rehabTier(s) {
+  if (s.rehabSpend == null || !s.sqft) return null;
+  const per = s.rehabSpend / s.sqft;
+  return per < 5 ? "none" : per < 20 ? "light" : per < 45 ? "medium" : "full";
+}
+var TIER_RANK = { none: 0, light: 1, medium: 2, full: 3 };
+function factsDistance(a, b) {
+  if (!a || !b) return 0;
+  let d = 0;
+  if (a.yearBuilt && b.yearBuilt) d += Math.min(1, Math.abs(a.yearBuilt - b.yearBuilt) / 40);
+  if (a.lotSqft && b.lotSqft) d += 0.4 * Math.min(1.5, Math.abs(Math.log(a.lotSqft / b.lotSqft)));
+  if (a.beds && b.beds) d += 0.15 * Math.min(3, Math.abs(a.beds - b.beds));
+  if (a.baths && b.baths) d += 0.2 * Math.min(3, Math.abs(a.baths - b.baths));
+  if (a.stories && b.stories && a.stories !== b.stories) d += 0.3;
+  if (a.quality && b.quality) d += 0.3 * Math.abs(a.quality - b.quality);
+  if (a.style && b.style && a.style !== b.style) d += 0.15;
+  return d;
+}
 var DAY_MS = 864e5;
-var houseKey = (s) => `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
+var houseKey2 = (s) => s.parcelId ?? `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
 function provenFlips(sales, ratio = 1.6, minGain = 3e4, minGainPerSqft = 20) {
   const byHouse = /* @__PURE__ */ new Map();
   for (const s of sales) {
     if (!(s.price > 0)) continue;
-    const k = houseKey(s);
+    const k = houseKey2(s);
     const l = byHouse.get(k);
     if (l) l.push(s);
     else byHouse.set(k, [s]);
@@ -246,10 +372,11 @@ function valueFromSales(subject, sales, opts = {}) {
   const tierPool = withMiles.filter((s) => near(s, o.tierMiles));
   const classified = classifySales(tierPool.length >= 10 ? tierPool : withMiles.filter((s) => s.zip === subject.zip));
   const flips = o.comps === "flips-first" ? provenFlips(sales.filter((s) => !o.before || s.saleDate < o.before), o.flipRatio, o.flipMinGain, o.flipMinGainPerSqft) : /* @__PURE__ */ new Set();
-  const flipKeys = new Set([...flips].map((s) => `${houseKey(s)}|${s.saleDate}|${s.price}`));
-  const isFlip = (s) => flipKeys.has(`${houseKey(s)}|${s.saleDate}|${s.price}`);
+  const flipKeys = new Set([...flips].map((s) => `${houseKey2(s)}|${s.saleDate}|${s.price}`));
+  const isFlip = (s) => flipKeys.has(`${houseKey2(s)}|${s.saleDate}|${s.price}`);
   const nearFlips = withMiles.filter((s) => isFlip(s) && near(s, o.maxMiles)).map((s) => ({ ...s, condition: "renovated" }));
-  const tierRenovated = classified.filter((s) => s.condition === "renovated" && near(s, o.maxMiles) && !isFlip(s));
+  const permitted = (s) => o.permits && (rehabTier(s) === "medium" || rehabTier(s) === "full");
+  const tierRenovated = classified.filter((s) => (s.condition === "renovated" || permitted(s)) && near(s, o.maxMiles) && !isFlip(s));
   const renovatedAll = nearFlips.length >= 3 ? [...nearFlips, ...tierRenovated.map((s) => ({ ...s, flipPenalty: true }))] : [...nearFlips, ...tierRenovated];
   const asIs = classified.filter((s) => s.condition === "as-is" && near(s, o.maxMiles));
   const renovated = renovatedAll.length ? renovatedAll : classifySales(withMiles.filter((s) => s.zip === subject.zip)).filter((s) => s.condition === "renovated");
@@ -257,13 +384,19 @@ function valueFromSales(subject, sales, opts = {}) {
     throw new Error(`No renovated county sales with a known size in ${subject.zip}`);
   }
   const ageMonths = (d) => newest ? (Date.parse(newest) - Date.parse(d)) / (30.44 * 864e5) : 0;
+  const ix = !o.timeAdjust || !newest ? null : o.index !== void 0 ? o.index : fitPriceIndex(sales.filter((s) => !o.before || s.saleDate < o.before), { before: o.before });
+  const plan = subject.rehab ?? null;
+  const subjectFacts = { yearBuilt: subject.yearBuilt, beds: subject.beds, baths: subject.baths, ...subject.facts };
   const scored = renovated.map((s) => {
     const ratio = s.sqft / subject.sqft;
     const inBand = ratio >= 1 - o.sizeBand && ratio <= 1 + o.sizeBand;
     const dist = s.miles ?? (s.zip === subject.zip ? 0.75 : 2);
     const penalty = s.flipPenalty ? 0.75 : 0;
-    const score = dist + 0.05 * ageMonths(s.saleDate) + 0.5 * Math.abs(Math.log(ratio)) + (inBand ? 0 : 1) + penalty;
-    return { s, score, adj: pricePerSqft(s) * Math.pow(ratio, o.sizeElasticity) };
+    const t = o.permits && plan ? rehabTier(s) : null;
+    const tierGap = t ? Math.abs(TIER_RANK[t] - TIER_RANK[plan]) * 0.4 : 0;
+    const score = dist + 0.05 * ageMonths(s.saleDate) + 0.5 * Math.abs(Math.log(ratio)) + (inBand ? 0 : 1) + penalty + o.factsWeight * factsDistance(subjectFacts, s.facts) + tierGap;
+    const timeF = newest ? indexFactor(ix, s.saleDate.slice(0, 7), newest.slice(0, 7)) : 1;
+    return { s, score, adj: pricePerSqft(s) * Math.pow(ratio, o.sizeElasticity) * timeF };
   });
   scored.sort((a, b) => a.score - b.score);
   const picked = scored.slice(0, Math.max(1, o.k));
@@ -283,7 +416,9 @@ function valueFromSales(subject, sales, opts = {}) {
     }),
     asIsComps: nearAsIs,
     confidence: closeComps >= o.minComps && spread <= o.maxSpread ? "county-verified" : "thin",
-    spread: Math.round(spread * 100) / 100
+    spread: Math.round(spread * 100) / 100,
+    flipShare: picked.length ? Math.round(picked.filter((p) => isFlip(p.s)).length / picked.length * 100) / 100 : 0,
+    trend12: ix && newest ? Math.round(indexFactor(ix, isoMonthsBefore(newest, 12).slice(0, 7), newest.slice(0, 7)) * 1e3) / 1e3 : void 0
   };
 }
 function isoMonthsBefore(iso, months) {
@@ -356,6 +491,109 @@ function analystVerdict(n) {
   return { verdict: "GO", why: `${comps} renovated county sales back the value` };
 }
 
+// packages/engine/src/coverage.ts
+var MARKETS = [
+  { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
+  { id: "cook", name: "Chicago and Cook County", state: "IL", zips: ["600", "601", "602", "603", "604", "605", "606", "607", "608"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true },
+  { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule" },
+  { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance); no coordinates: comps by ZIP" },
+  { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
+  { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
+];
+var NON_DISCLOSURE = /* @__PURE__ */ new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM", "TX", "UT", "WY", "MO"]);
+var STATE_NOTES = {
+  MI: { tier: "B", note: "Michigan publishes no sale prices outside Detroit (they sit in each city's assessing system)" },
+  IL: { tier: "B", note: "Illinois publishes every sale price statewide (MyDec), but without house sizes; owners free in Cook and Lake" },
+  OH: { tier: "B", note: "Ohio sale prices are free in Franklin, Cuyahoga, Stark, Hamilton and Summit; other counties not yet" },
+  PA: { tier: "B", note: "Pennsylvania suburbs publish owners and one last sale, no sale history" },
+  MO: { tier: "B", note: "Missouri keeps sale prices private except St. Louis City and County, Jackson and St. Charles" }
+};
+var ZIP3 = [
+  [5, 5, "NY"],
+  [6, 9, "PR"],
+  [10, 27, "MA"],
+  [28, 29, "RI"],
+  [30, 38, "NH"],
+  [39, 49, "ME"],
+  [50, 59, "VT"],
+  [60, 69, "CT"],
+  [70, 89, "NJ"],
+  [100, 149, "NY"],
+  [150, 196, "PA"],
+  [197, 199, "DE"],
+  [200, 205, "DC"],
+  [206, 219, "MD"],
+  [220, 246, "VA"],
+  [247, 268, "WV"],
+  [270, 289, "NC"],
+  [290, 299, "SC"],
+  [300, 319, "GA"],
+  [320, 349, "FL"],
+  [350, 369, "AL"],
+  [370, 385, "TN"],
+  [386, 397, "MS"],
+  [398, 399, "GA"],
+  [400, 427, "KY"],
+  [430, 459, "OH"],
+  [460, 479, "IN"],
+  [480, 499, "MI"],
+  [500, 528, "IA"],
+  [530, 549, "WI"],
+  [550, 567, "MN"],
+  [569, 569, "DC"],
+  [570, 577, "SD"],
+  [580, 588, "ND"],
+  [590, 599, "MT"],
+  [600, 629, "IL"],
+  [630, 658, "MO"],
+  [660, 679, "KS"],
+  [680, 693, "NE"],
+  [700, 714, "LA"],
+  [716, 729, "AR"],
+  [730, 749, "OK"],
+  [750, 799, "TX"],
+  [800, 816, "CO"],
+  [820, 831, "WY"],
+  [832, 838, "ID"],
+  [840, 847, "UT"],
+  [850, 865, "AZ"],
+  [870, 884, "NM"],
+  [885, 885, "TX"],
+  [889, 898, "NV"],
+  [900, 961, "CA"],
+  [967, 968, "HI"],
+  [970, 979, "OR"],
+  [980, 994, "WA"],
+  [995, 999, "AK"]
+];
+function stateForZip(zip) {
+  const p = Number(String(zip).replace(/\D/g, "").slice(0, 3));
+  if (!Number.isFinite(p)) return null;
+  return ZIP3.find(([a, b]) => p >= a && p <= b)?.[2] ?? null;
+}
+function coverageFor(zip) {
+  const z = String(zip).replace(/\D/g, "").slice(0, 5);
+  const state = stateForZip(z);
+  const market = MARKETS.filter((m) => m.zips.some((p) => z.startsWith(p))).sort((a, b) => Math.max(...b.zips.map((p) => z.startsWith(p) ? p.length : 0)) - Math.max(...a.zips.map((p) => z.startsWith(p) ? p.length : 0)))[0] ?? null;
+  if (market) {
+    const live = market.status === "live";
+    return {
+      zip: z,
+      state,
+      market,
+      tier: market.tier,
+      valuesHouses: live,
+      why: live ? `${market.name}: values from ${market.prices}.` : `${market.name}: ${market.prices} are mapped and graded, and go live with the markets loader. Until then, VERIFY.`
+    };
+  }
+  if (state && NON_DISCLOSURE.has(state)) {
+    return { zip: z, state, market: null, tier: "B", valuesHouses: false, why: `${state} doesn't make sale prices public, so there are no free county sales to value from. VERIFY with your own comps.` };
+  }
+  const n = state ? STATE_NOTES[state] : void 0;
+  if (n) return { zip: z, state, market: null, tier: n.tier, valuesHouses: false, why: `${n.note}. VERIFY.` };
+  return { zip: z, state, market: null, tier: "C", valuesHouses: false, why: `${state ?? "This area"} isn't mapped yet (Atlas adds a state a night). VERIFY.` };
+}
+
 // packages/engine/src/sms.ts
 function keyword(text) {
   const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();
@@ -415,10 +653,12 @@ var valueHouse = {
         usedMemory: []
       };
     } catch {
+      const cov = coverageFor(i.zip);
+      const why = sales.length || cov.valuesHouses ? `No renovated county sales with a known size in ${i.zip} yet: VERIFY before any number goes out.` : cov.why;
       return {
-        data: { lowArv: null, highArv: null, comps: 0 },
+        data: { lowArv: null, highArv: null, comps: 0, coverage: cov.tier, market: cov.market?.id ?? null },
         numbers: [],
-        caveats: [`No renovated county sales with a known size in ${i.zip} yet: VERIFY before any number goes out.`],
+        caveats: [why],
         usedMemory: [],
         verdict: "VERIFY"
       };
@@ -513,7 +753,7 @@ async function dealAnswer(req, ctx) {
   const s = req.subject;
   const value = await valueHouse.run({ zip: s.zip, sqft: s.sqft, yearBuilt: s.yearBuilt, address: s.address }, ctx);
   if (value.verdict === "VERIFY" && value.data.lowArv == null) {
-    return { ...merge([value]), answer: `Not enough county sales to value ${s.address || "this house"} yet. Verdict: VERIFY.`, verdict: "VERIFY", path: "rules" };
+    return { ...merge([value]), answer: `Not enough county sales to value ${s.address || "this house"} yet. ${value.caveats[0] ?? ""} Verdict: VERIFY.`.replace("  ", " "), verdict: "VERIFY", path: "rules" };
   }
   const lowArv = value.data.lowArv;
   const offer = await maxOfferTool.run({ lowArv, sqft: s.sqft, yearBuilt: s.yearBuilt }, ctx);
@@ -637,7 +877,9 @@ function anthropicAdapter(opts) {
 // packages/engine/src/sources/detroit.ts
 var DETROIT = {
   sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
-  parcels: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query"
+  parcels: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query",
+  /** BSEED building permits, 2019 on. */
+  permits: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/bseed_building_permits/FeatureServer/0/query"
 };
 var ARMS_LENGTH = /^(03|19)-/;
 var BUSINESS2 = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES)\b/i;
@@ -663,16 +905,6 @@ function nearbySalesQueryUrl(lat, lng, sinceIso, miles2 = 1) {
   });
   return `${DETROIT.sales}?${p}`;
 }
-function floorAreaQueryUrl(parcelIds) {
-  const list = parcelIds.map((id) => `'${id.replace(/'/g, "")}'`).join(",");
-  const p = new URLSearchParams({
-    where: `parcel_id IN (${list})`,
-    outFields: "parcel_id,total_floor_area,year_built",
-    returnGeometry: "false",
-    f: "json"
-  });
-  return `${DETROIT.parcels}?${p}`;
-}
 var isoDate = (v) => new Date(v).toISOString().slice(0, 10);
 function toSales(rows, floorArea = {}) {
   const seen = /* @__PURE__ */ new Set();
@@ -692,8 +924,27 @@ function toSales(rows, floorArea = {}) {
     armsLength: ARMS_LENGTH.test(r.term_of_sale ?? ""),
     condition: classify(r.grantee ?? "", r.grantor ?? ""),
     lat: typeof r.latitude === "number" ? r.latitude : null,
-    lng: typeof r.longitude === "number" ? r.longitude : null
+    lng: typeof r.longitude === "number" ? r.longitude : null,
+    parcelId: r.parcel_id
   }));
+}
+function factsQueryUrl(parcelIds) {
+  const list = parcelIds.map((id) => `'${id.replace(/'/g, "")}'`).join(",");
+  const p = new URLSearchParams({
+    where: `parcel_id IN (${list})`,
+    outFields: "parcel_id,year_built,total_square_footage,total_acreage,frontage,depth,building_style,total_floor_area",
+    returnGeometry: "false",
+    f: "json"
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+function detroitFacts(a) {
+  const lot = a.total_square_footage && a.total_square_footage > 0 ? a.total_square_footage : a.total_acreage && a.total_acreage > 0 ? a.total_acreage * 43560 : a.frontage && a.depth ? a.frontage * a.depth : null;
+  return {
+    yearBuilt: a.year_built && a.year_built > 1800 ? a.year_built : null,
+    lotSqft: lot ? Math.round(lot) : null,
+    style: a.building_style?.trim() || null
+  };
 }
 async function getJson(url, fetchImpl, tries = 2) {
   let last;
@@ -760,6 +1011,7 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   const rows = [...zipRows, ...(nearBody.features ?? []).map((f) => f.attributes)];
   const ids = [...new Set(rows.map((r) => r.parcel_id))];
   const floorArea = {};
+  const facts2 = /* @__PURE__ */ new Map();
   const batches = [];
   for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100));
   let next = 0;
@@ -767,16 +1019,17 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
     Array.from({ length: Math.min(4, batches.length) }, async () => {
       while (next < batches.length) {
         const batch = batches[next++];
-        const r = await fetchImpl(floorAreaQueryUrl(batch), { signal: AbortSignal.timeout(15e3) }).catch(() => null);
+        const r = await fetchImpl(factsQueryUrl(batch), { signal: AbortSignal.timeout(15e3) }).catch(() => null);
         if (!r || !r.ok) continue;
         const b = await r.json().catch(() => ({}));
         for (const f of b.features ?? []) {
           if (f.attributes.total_floor_area > 0) floorArea[f.attributes.parcel_id] = f.attributes.total_floor_area;
+          facts2.set(f.attributes.parcel_id, detroitFacts(f.attributes));
         }
       }
     })
   );
-  return toSales(rows, floorArea);
+  return toSales(rows, floorArea).map((s) => s.parcelId && facts2.has(s.parcelId) ? { ...s, facts: facts2.get(s.parcelId) } : s);
 }
 
 // packages/engine/src/access.ts

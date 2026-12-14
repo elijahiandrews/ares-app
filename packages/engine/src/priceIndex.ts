@@ -102,7 +102,8 @@ export function fitPriceIndex(sales: Sale[], opts: { before?: string; minPairs?:
     if (i >= 0 && j >= 0) { A[i][j] -= 1; A[j][i] -= 1; }
   }
   // smoothness: penalize month-to-month change (also ties month 1 to month 0)
-  const lam = opts.smooth ?? 4;
+  // few pairs -> much smoother (Detroit's 261 pairs in 3 years jumped 14% in a month at light smoothing)
+  const lam = opts.smooth ?? Math.min(1000, Math.max(4, 40000 / pairs.length));
   for (let k = 0; k < m; k++) {
     A[k][k] += lam * (k === m - 1 ? 1 : 2);
     if (k + 1 < m) { A[k][k + 1] -= lam; A[k + 1][k] -= lam; }
