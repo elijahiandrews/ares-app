@@ -9,6 +9,8 @@ export const COOK_HOMES = {
   sales: "https://datacatalog.cookcountyil.gov/resource/wvhk-k5uv.json",
   chars: "https://datacatalog.cookcountyil.gov/resource/x54s-btds.json",
   universe: "https://datacatalog.cookcountyil.gov/resource/pabr-t5kh.json",
+  /** Parcel addresses (situs), by PIN and year. */
+  addresses: "https://datacatalog.cookcountyil.gov/resource/3723-97qp.json",
   chicagoPermits: "https://data.cityofchicago.org/resource/ydr8-5enu.json",
 } as const;
 

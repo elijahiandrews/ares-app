@@ -6,6 +6,7 @@ import { deskIdFrom, userIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 import { fromCron } from "../_shared/cron";
 import { rpc } from "../_shared/db";
+import { findMarketParcel, liveMarkets, marketForAddress, marketSalesNear, marketSource, valueOptionsFor } from "../_shared/markets";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -215,6 +216,32 @@ export async function handle(req: Request): Promise<Response> {
   }
 
   const county = countyFetch(9000);
+  // An address with a ZIP outside Detroit goes to its own market, if that market is switched on.
+  const other = marketForAddress(address);
+  if (other) {
+    const id = other.coverage.market?.id ?? null;
+    if (!id || !(await liveMarkets()).has(id)) {
+      const where = other.coverage.market?.name ?? other.coverage.state ?? "That area";
+      return json({ error: `${where} isn't open on Acq.Desk yet. Acq.Desk values Detroit houses today, with more markets coming.`, code: "market_closed" }, 404);
+    }
+    try {
+      const parcel = await findMarketParcel(id, address, other.zip);
+      if (!parcel) return json({ error: "We couldn't find a house at that address in the county's records (Acq.Desk values single-family houses). Check the house number, street and ZIP." }, 404);
+      if (!parcel.sqft) return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
+      const [{ box, network }, sales] = await Promise.all([callerBox(req, level), marketSalesNear(id, parcel.location, parcel.zip)]);
+      const result = answer(
+        { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? undefined, lat: parcel.location?.lat ?? null, lng: parcel.location?.lng ?? null, facts: parcel.facts },
+        sales, box, new Date(), network, valueOptionsFor(id),
+      );
+      await saveSearch(req, { user_id: userId, address: parcel.address, zip: parcel.zip, low_arv: result.valuation.lowArv, high_arv: result.valuation.highArv, max_offer: result.offer.maxOffer, answer: result });
+      return json({ ...result, source: marketSource(id), market: id, parcelId: parcel.parcelId, location: parcel.location, countyAsOf: null });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/No renovated county sales/.test(msg)) return json({ error: "Not enough renovated sales near this house yet to price it." }, 422);
+      console.error("lookup market failed", id, msg);
+      return json({ error: "The county's records aren't answering right now. Try again in a minute.", countyDown: true }, 502);
+    }
+  }
   try {
     let parcel: DetroitParcel | null;
     try {

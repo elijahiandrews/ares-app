@@ -1,6 +1,7 @@
 // What the brain can value where (project doc "National Coverage", written by Atlas). Every U.S. ZIP maps to a state;
 // a handful of counties have free dated sale prices plus house sizes (tier A), the rest have leads at best (tier B)
 // or nothing yet (tier C). The brain uses this to say VERIFY with the real reason instead of guessing.
+import type { ValueOptions } from "./valuation";
 
 export type Tier = "A" | "B" | "C";
 export interface Market {
@@ -15,14 +16,21 @@ export interface Market {
   prices: string;
   sizes: boolean;
   note?: string;
+  /**
+   * Value settings this market needs beyond VALUE_DEFAULTS, tuned on RE-Bench (older half of real flips, checked on the
+   * newer half). lowCushion: how far the low value (the max offer's input) sits under the high value. Set so the costly
+   * miss (low value 15%+ over the real resale) stays near or under Detroit's live rate without dropping the low value's
+   * median more than about 20% under the resale.
+   */
+  value?: Partial<ValueOptions>;
 }
 
 /** Markets with their own free sources, most specific first (5-digit before 3-digit prefixes). */
 export const MARKETS: Market[] = [
   { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
-  { id: "cook", name: "Chicago and Cook County", state: "IL", zips: ["600", "601", "602", "603", "604", "605", "606", "607", "608"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true },
-  { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule" },
-  { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance); no coordinates: comps by ZIP" },
+  { id: "cook", name: "Chicago", state: "IL", zips: ["606"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true, note: "Graded on the City of Chicago townships; suburban Cook not yet", value: { lowCushion: 0.15 } },
+  { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule", value: { lowCushion: 0.15 } },
+  { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
   { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" },
 ];
@@ -87,3 +95,10 @@ export function coverageFor(zip: string): Coverage {
   if (n) return { zip: z, state, market: null, tier: n.tier, valuesHouses: false, why: `${n.note}. VERIFY.` };
   return { zip: z, state, market: null, tier: "C", valuesHouses: false, why: `${state ?? "This area"} isn't mapped yet (Atlas adds a state a night). VERIFY.` };
 }
+
+/** A market by id. */
+export const marketById = (id: string): Market | null => MARKETS.find((m) => m.id === id) ?? null;
+
+/** Value settings for a market (VALUE_DEFAULTS where the market sets none). */
+export const valueOptionsFor = (marketId: string | null | undefined): Partial<ValueOptions> => (marketId ? marketById(marketId)?.value ?? {} : {});
+
