@@ -271,25 +271,28 @@ document.getElementById('mao').textContent=locked?'$•••,•••':'$'+m.t
 document.getElementById('how').textContent=arv&&!locked?('$'+arv.toLocaleString('en-US')+' × '+Math.round(pct*100)+'% − $'+rep.toLocaleString('en-US')+' repairs'+(fee?' − $'+fee.toLocaleString('en-US')+' fee':'')):'';
 var lk=document.getElementById('lock');if(!locked){{lk.innerHTML='';return;}}
 if(lk.querySelector('form'))return;
-lk.innerHTML='<form class="ck-email" novalidate><p class="date">Get early access to see the max offer on '+window.AcqCheck.esc(filled.address)+'.</p><div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div><div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
+window.AcqCheck.step('calc_email_ask');
+lk.innerHTML='<form class="ck-email" novalidate><p class="date">Enter your email to see the max offer on '+window.AcqCheck.esc(filled.address)+'. You also get the full Acq.Desk app free until launch on January 1.</p><div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div><div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
 var f=lk.querySelector('form'),msg=f.querySelector('.ck-msg'),w=window.AcqCheck.widget(f.querySelector('.ck-ts'));
 f.addEventListener('submit',function(ev){{ev.preventDefault();var e=f.email.value.trim();
 if(!/^\\S+@\\S+\\.\\S+$/.test(e)){{msg.className='ck-msg err';msg.textContent='Enter a valid email.';return;}}
 var t=w.token();if(window.ACQ&&window.ACQ.turnstileSiteKey&&!t){{msg.className='ck-msg err';msg.textContent="Confirm you're a person, then try again.";return;}}
 f.querySelector('button').disabled=true;
-window.AcqCheck.join(e,t).then(function(){{calc();}}).catch(function(err){{msg.className='ck-msg err';msg.textContent=err.message;f.querySelector('button').disabled=false;w.reset();}});}});}}
+window.AcqCheck.join(e,t).then(function(){{window.AcqCheck.step('calc_joined');calc();}}).catch(function(err){{msg.className='ck-msg err';msg.textContent=err.message;f.querySelector('button').disabled=false;w.reset();}});}});}}
 window.addEventListener('DOMContentLoaded',function(){{
 var form=document.getElementById('fill'),msg=document.getElementById('fill-msg'),w=window.AcqCheck.widget(document.getElementById('fill-ts'));
 form.addEventListener('submit',function(ev){{ev.preventDefault();var a=form.address.value.trim();
 if(!/^\\d+\\s+\\S/.test(a)){{msg.className='ck-msg err';msg.textContent='Type the house number and street, like 1234 Example St.';return;}}
 var t=w.token();if(window.ACQ&&window.ACQ.turnstileSiteKey&&!t){{msg.className='ck-msg err';msg.textContent="Confirm you're a person, then try again.";return;}}
 form.querySelector('button').disabled=true;msg.className='ck-msg';msg.textContent="Reading the county's sales…";
-window.AcqCheck.value(a,t).then(function(v){{
+window.AcqCheck.step('calc_fill');
+window.AcqCheck.value(a,t).then(function(v){{window.AcqCheck.step('calc_value');
 document.getElementById('arv').value=v.lowArv.toLocaleString('en-US');
 if(v.sqft)document.getElementById('rep').value=(Math.round(v.sqft*v.rehabRates.medium/100)*100).toLocaleString('en-US');
 filled={{address:v.address,arv:v.lowArv}};
 msg.className='ck-msg';msg.innerHTML=window.AcqCheck.esc(v.address)+': fixed-up value '+window.AcqCheck.money(v.lowArv)+' – '+window.AcqCheck.money(v.highArv)+' from '+v.compsCount+' renovated county sales (the low end is used). Repairs set at medium, $'+v.rehabRates.medium+'/sq ft x '+v.sqft.toLocaleString('en-US')+' sq ft. <a href="/check?a='+encodeURIComponent(v.address)+'">See the sales behind it</a>.';
 calc();}}).catch(function(e){{msg.className='ck-msg err';msg.textContent=e.message;}}).then(function(){{form.querySelector('button').disabled=false;w.reset();}});}});
+window.AcqCheck.step('calc_view');
 calc();}});
 </script>"""
     return page("/tools/max-offer", f"{title} · Acq.Desk", desc, body)

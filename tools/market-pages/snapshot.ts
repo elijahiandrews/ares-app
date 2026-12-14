@@ -83,18 +83,22 @@ export interface Snapshot {
   builtAt: string;
   source: string;
   zips: (ZipPublicStats & { asOf: string })[];
+  /** Market-wide counts for the homepage's proof numbers (counts only; buyers counted once across ZIPs). */
+  totals?: { zips: number; sales: number; renovatedSales: number; investorBuys: number; activeBuyers: number; from: string; to: string };
 }
 
-async function zipStats(zip: string, today: Date): Promise<ZipPublicStats | null> {
+async function zipStats(zip: string, today: Date): Promise<{ stats: ZipPublicStats; activeKeys: string[] } | null> {
   const since = new Date(today);
   since.setUTCFullYear(since.getUTCFullYear() - 2);
   const rows = await zipRows(zip, since.toISOString().slice(0, 10), today);
   const yearAgo = new Date(today.getTime() - 365 * 86400000).toISOString().slice(0, 10);
   const recentIds = [...new Set(rows.filter((r) => new Date(r.sale_date).toISOString().slice(0, 10) >= yearAgo && /^(03|19)-/.test(r.term_of_sale ?? "")).map((r) => r.parcel_id))];
   const sales = toSales(rows, await floorAreas(recentIds));
-  const buyers = buildBuyerProfiles(sales, today).map(toBuyerLite);
+  const profiles = buildBuyerProfiles(sales, today);
+  const buyers = profiles.map(toBuyerLite);
   const stats = zipPublicStats(zip, sales, buyers, today, SOURCE);
-  return stats.allSales >= MIN_SALES ? stats : null;
+  // keys stay in memory for the market-wide count; only the number is written
+  return stats.allSales >= MIN_SALES ? { stats, activeKeys: profiles.filter((p) => p.active).map((p) => p.key) } : null;
 }
 
 async function main() {
@@ -112,14 +116,16 @@ async function main() {
   }
   const zips: Snapshot["zips"] = [];
   let fresh = 0, kept = 0, skipped = 0;
+  const activeKeys = new Set<string>();
   const queue = [...ZIPS];
   await Promise.all(
     Array.from({ length: 3 }, async () => {
       for (let zip = queue.shift(); zip; zip = queue.shift()) {
         try {
-          const s = await zipStats(zip, today);
-          if (s) {
-            zips.push({ ...s, asOf: today.toISOString().slice(0, 10) });
+          const r = await zipStats(zip, today);
+          if (r) {
+            r.activeKeys.forEach((k) => activeKeys.add(k));
+            zips.push({ ...r.stats, asOf: today.toISOString().slice(0, 10) });
             fresh++;
           } else skipped++;
         } catch (e) {
@@ -134,7 +140,18 @@ async function main() {
     }),
   );
   zips.sort((a, b) => a.zip.localeCompare(b.zip));
-  const snap: Snapshot = { market: "detroit", label: "Detroit", state: "MI", builtAt: today.toISOString(), source: SOURCE, zips };
+  const sum = (f: (z: Snapshot["zips"][number]) => number) => zips.reduce((t, z) => t + (f(z) || 0), 0);
+  const totals: Snapshot["totals"] = {
+    zips: zips.length,
+    sales: sum((z) => z.allSales),
+    renovatedSales: sum((z) => z.renovatedSales),
+    investorBuys: sum((z) => z.investorBuys),
+    // a ZIP kept from last night has no buyer keys here, so never report fewer than last night's count then
+    activeBuyers: kept && prev?.totals ? Math.max(activeKeys.size, prev.totals.activeBuyers) : activeKeys.size,
+    from: zips.reduce((d, z) => (z.from < d ? z.from : d), zips[0]?.from ?? ""),
+    to: today.toISOString().slice(0, 10),
+  };
+  const snap: Snapshot = { market: "detroit", label: "Detroit", state: "MI", builtAt: today.toISOString(), source: SOURCE, zips, totals };
   // Belt and braces: the public file must never carry a street address or a deed name.
   const text = JSON.stringify(snap);
   if (/"address"|"buyer"|"seller"|"name"|"purchases"/.test(text)) throw new Error("snapshot would publish a record-level field; refusing to write");
