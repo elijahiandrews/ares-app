@@ -16,7 +16,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: cd packages/rellm && npx tsx bench/snapshot.ts ../../bench-data || true
+      - run: cd packages/rellm && npx tsx bench/live-smoke.ts || true
+      - run: cd packages/rellm && BENCH_MARKETS=${BENCH_MARKETS:-detroit,cook,philadelphia,cuyahoga,franklin,allegheny} npx tsx bench/snapshot.ts ../../bench-data || true
+        if: "!contains(github.event.head_commit.message, '[smoke only]')"
       - run: |
           git config user.name "bench-snapshot"
           git config user.email "bench-snapshot@users.noreply.github.com"
