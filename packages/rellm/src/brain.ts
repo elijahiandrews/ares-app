@@ -28,14 +28,14 @@ async function dealAnswer(req: Extract<BrainRequest, { task: "deal" }>, ctx: Bra
   }
   const lowArv = value.data.lowArv as number;
   const offer = await maxOfferTool.run({ lowArv, sqft: s.sqft, yearBuilt: s.yearBuilt }, ctx);
-  const verdict = await verdictTool.run({ comps: value.data.comps as number, maxOffer: offer.data.maxOffer as number }, ctx);
+  const verdict = await verdictTool.run({ comps: value.data.comps as number, maxOffer: offer.data.maxOffer as number, spread: value.data.spread as number | null }, ctx);
   const brain = await accountBrainTool.run({}, ctx);
   // only the learned patterns ride along with a deal (as suggestions); orders don't change the numbers
   const m = merge([value, offer, verdict, { ...brain, usedMemory: (brain.suggestions ?? []).flatMap((x) => x.from), caveats: [] }]);
   return {
     ...m,
     answer:
-      `Fixed-up value ${money(lowArv)}–${money(value.data.highArv as number)} from ${value.data.comps} renovated county sales. ` +
+      `Fixed-up value ${money(lowArv)}–${money(value.data.highArv as number)} from the ${value.data.comps} closest renovated county sales. ` +
       `Max offer ${money(offer.data.maxOffer as number)} (${offer.data.math}). Verdict: ${verdict.verdict}. ` +
       `Nothing goes to the seller until you approve the max offer, and then by phone only.`,
     path: "rules",

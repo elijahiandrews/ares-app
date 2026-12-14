@@ -7,7 +7,7 @@ import { replyIntent } from "../src/intent";
 import { activeOrders } from "../src/memory";
 import { maxOfferTool } from "../src/tools";
 import type { AccountBrain, BrainContext } from "../src/types";
-import { arvBacktest, type ArvScore } from "./arv";
+import { arvBacktest, LocalPools, zipWideValuer, type ArvScore } from "./arv";
 import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B, INTENTS, MUST_ALLOW, MUST_REFUSE, offerCases, syntheticSales } from "./cases";
 
 export interface Check { name: string; pass: boolean; detail?: string }
@@ -16,7 +16,7 @@ export interface BenchReport {
   guardrails: { mustRefuse: number; refusedRightRule: number; mustAllow: number; allowed: number; misses: string[] };
   intent: { cases: number; correct: number; stopCases: number; stopCaught: number; misses: string[] };
   accountBrain: { checks: Check[] };
-  arv?: ArvScore & { source: string; sales: number; asOf: string | null };
+  arv?: (ArvScore & { market: string; source: string; sales: number; asOf: string | null; old: ArvScore; b2p: ArvScore })[];
 }
 
 const BOX: BuyBox = { strategy: "flip", mode: "investor", buyerPercentOfArv: 0.7, minFee: 0, rehabPerSqft: 40 };
@@ -110,16 +110,26 @@ export async function scoreAccountBrain(): Promise<Check[]> {
   return checks;
 }
 
-export async function runBench(arvSales?: { sales: Sale[]; source: string }): Promise<BenchReport> {
+export interface MarketSales { market: string; sales: Sale[]; source: string }
+
+export async function runBench(markets: MarketSales[] = []): Promise<BenchReport> {
   const report: BenchReport = {
     maxOffer: await scoreOffers(),
     guardrails: scoreGuardrails(),
     intent: scoreIntent(),
     accountBrain: { checks: await scoreAccountBrain() },
   };
-  if (arvSales) {
-    const asOf = arvSales.sales.reduce<string | null>((d, s) => (!d || s.saleDate > d ? s.saleDate : d), null);
-    report.arv = { ...arvBacktest(arvSales.sales), source: arvSales.source, sales: arvSales.sales.length, asOf };
+  if (markets.length) {
+    report.arv = markets.map((m) => {
+      const sorted = [...m.sales].sort((a, b) => a.saleDate.localeCompare(b.saleDate));
+      const pools = new LocalPools(sorted);
+      return {
+        ...arvBacktest(sorted, { pools }),
+        old: arvBacktest(sorted, { pools, valuer: zipWideValuer }),
+        b2p: arvBacktest(sorted, { pools, set: "business-to-person" }),
+        market: m.market, source: m.source, sales: sorted.length, asOf: sorted[sorted.length - 1]?.saleDate ?? null,
+      };
+    });
   }
   return report;
 }
@@ -140,17 +150,21 @@ export function markdown(r: BenchReport, title = "RE-Bench, rules-only baseline"
     `| Account brain isolation | ${iso.length} | ${pct(iso.filter((c) => c.pass).length, iso.length)} | 100% |`,
     `| Account brain personalization and rules | ${ab.length - iso.length} | ${pct(ab.filter((c) => c.pass && !c.name.startsWith("isolation")).length, ab.length - iso.length)} | — |`,
   ];
-  if (r.arv) {
-    rows.push(
-      `| ARV backtest (${r.arv.source}, ${r.arv.sales.toLocaleString("en-US")} sales through ${r.arv.asOf}) | ${r.arv.targets} fixed-up sales | median error ${p(r.arv.medianAbsErrHigh)}; within 10%: ${p(r.arv.within10)}; within 20%: ${p(r.arv.within20)}; valued ${r.arv.valued}, VERIFY ${r.arv.verify}; low value bias ${p(r.arv.medianBiasLow)} | no drop |`,
-    );
+  if (r.arv?.length) {
+    const line = (name: string, x: ArvScore) =>
+      `| ARV: ${name} | ${x.targets} | median error ${p(x.medianAbsErrHigh)}; within 10% ${p(x.within10)}; within 20% ${p(x.within20)}; low value 15%+ over the resale ${p(x.lowOver15)}; county-verified ${x.verified.n} (error ${p(x.verified.medianAbsErrHigh)}) | no drop |`;
+    for (const a of r.arv) {
+      rows.push(line(`${a.market}, real flips, current method (${a.source}, ${a.sales.toLocaleString("en-US")} sales through ${a.asOf})`, a));
+      rows.push(line(`${a.market}, real flips, old ZIP-wide method`, a.old));
+      rows.push(line(`${a.market}, sold by a business to a person`, a.b2p));
+    }
   } else rows.push(`| ARV backtest | — | runs on real county sales in the "RELLM bench" workflow | no drop |`);
   rows.push(`| Distress read, buyer fit, state rules | — | not built yet | — |`);
   const misses = [...r.guardrails.misses, ...r.intent.misses, ...ab.filter((c) => !c.pass).map((c) => `${c.name}${c.detail ? ` (${c.detail})` : ""}`)];
   let out = `## ${title}\n\n${rows.join("\n")}\n`;
-  if (r.arv) {
-    out += `\n### ARV backtest by ZIP\n\n| ZIP | Fixed-up sales | Valued | Median error |\n| --- | --- | --- | --- |\n`;
-    for (const [z, v] of Object.entries(r.arv.byZip).sort()) out += `| ${z} | ${v.targets} | ${v.valued} | ${p(v.medianAbsErrHigh)} |\n`;
+  for (const a of r.arv ?? []) {
+    out += `\n### ${a.market}: ARV backtest by ZIP\n\n| ZIP | Flips | Valued | Median error |\n| --- | --- | --- | --- |\n`;
+    for (const [z, v] of Object.entries(a.byZip).sort()) if (v.targets >= 5) out += `| ${z} | ${v.targets} | ${v.valued} | ${p(v.medianAbsErrHigh)} |\n`;
   }
   if (misses.length) out += `\n### Misses\n\n${misses.map((m) => `- ${m}`).join("\n")}\n`;
   return out;

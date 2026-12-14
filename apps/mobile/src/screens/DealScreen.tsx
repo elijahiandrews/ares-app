@@ -350,7 +350,7 @@ export function NextAction({
     case "lead":
     case "analyzing": {
       // MAO gate (Agent Re-point Spec): no offer number until Analyst's verdict isn't VERIFY and the user approved it
-      const v0 = analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer });
+      const v0 = analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread });
       const verified = events.some((e) => e.body?.startsWith("Checked in person"));
       const approval = [...events]
         .sort((x, y) => y.created_at.localeCompare(x.created_at))

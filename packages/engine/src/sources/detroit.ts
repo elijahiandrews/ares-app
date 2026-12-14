@@ -1,4 +1,4 @@
-import type { Sale } from "../types";
+import type { HouseFacts, Sale } from "../types";
 
 /**
  * City of Detroit open data (Office of the Assessor), ArcGIS feature services.
@@ -10,6 +10,9 @@ export const DETROIT = {
     "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
   parcels:
     "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query",
+  /** BSEED building permits, 2019 on. */
+  permits:
+    "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/bseed_building_permits/FeatureServer/0/query",
 } as const;
 
 /** term_of_sale codes that mean a true market sale between strangers. */
@@ -116,7 +119,46 @@ export function toSales(
       condition: classify(r.grantee ?? "", r.grantor ?? ""),
       lat: typeof r.latitude === "number" ? r.latitude : null,
       lng: typeof r.longitude === "number" ? r.longitude : null,
+      parcelId: r.parcel_id,
     }));
+}
+
+/** Detroit house details (parcel file) for a batch of parcels: year built, lot, style. */
+export function factsQueryUrl(parcelIds: string[]): string {
+  const list = parcelIds.map((id) => `'${id.replace(/'/g, "")}'`).join(",");
+  const p = new URLSearchParams({
+    where: `parcel_id IN (${list})`,
+    outFields: "parcel_id,year_built,total_square_footage,total_acreage,frontage,depth,building_style,total_floor_area",
+    returnGeometry: "false",
+    f: "json",
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+
+/** Detroit building permits (BSEED) in a ZIP issued on or after a date, one page. */
+export function permitsPageUrl(zip: string, sinceIso: string, offset = 0): string {
+  const p = new URLSearchParams({
+    where: `zip_code='${zip.replace(/\D/g, "")}' AND issued_date>=DATE '${sinceIso}'`,
+    outFields: "parcel_id,issued_date,amt_estimated_contractor_cost,amt_permit_cost,permit_type,num_stories",
+    returnGeometry: "false",
+    orderByFields: "issued_date",
+    resultRecordCount: "2000",
+    resultOffset: String(offset),
+    f: "json",
+  });
+  return `${DETROIT.permits}?${p}`;
+}
+
+/** One Detroit parcel-file row to house facts. */
+export function detroitFacts(a: { year_built?: number | null; total_square_footage?: number | null; total_acreage?: number | null; frontage?: number | null; depth?: number | null; building_style?: string | null }): HouseFacts {
+  const lot = a.total_square_footage && a.total_square_footage > 0 ? a.total_square_footage
+    : a.total_acreage && a.total_acreage > 0 ? a.total_acreage * 43560
+    : a.frontage && a.depth ? a.frontage * a.depth : null;
+  return {
+    yearBuilt: a.year_built && a.year_built > 1800 ? a.year_built : null,
+    lotSqft: lot ? Math.round(lot) : null,
+    style: a.building_style?.trim() || null,
+  };
 }
 
 /**
@@ -242,33 +284,92 @@ async function getJson<T>(url: string, fetchImpl: typeof fetch, tries = 2): Prom
  * Fetch the last 12 months of sales in a Detroit ZIP, plus every sale within 1 mile of the house
  * (which can cross ZIP lines), with floor areas joined in.
  */
+/** Months of sales a valuation reads. 24, not 12: proven flips need their purchase in view (RELLM Spec §8). */
+export const SALES_MONTHS = 24;
+
+/** Sales in a ZIP between two dates, one page at `offset` (the county caps pages at 1,000 rows even when asked for 2,000). */
+export function salesPageUrl(zip: string, fromIso: string, toIso: string, offset = 0): string {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${fromIso}' AND sale_date<DATE '${toIso}' AND zip_code='${zip.replace(/\D/g, "")}'`,
+    outFields:
+      "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false",
+    orderByFields: "sale_date",
+    resultRecordCount: "2000",
+    resultOffset: String(offset),
+    f: "json",
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+
+/** Calendar quarters from `sinceIso` to today (the first one starts at `sinceIso`). */
+function salesQuarters(sinceIso: string, today: Date) {
+  const out: { from: string; to: string }[] = [];
+  const s = new Date(`${sinceIso}T00:00:00Z`);
+  let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
+  const iso = (yy: number, m: number) => `${yy + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}-01`;
+  const end = today.toISOString().slice(0, 10);
+  while (iso(y, q * 3) <= end) {
+    out.push({ from: out.length ? iso(y, q * 3) : sinceIso, to: iso(y, q * 3 + 3) });
+    if (++q === 4) { q = 0; y++; }
+  }
+  return out;
+}
+
+/**
+ * The ZIP's arm's-length and other recorded sales for the last `SALES_MONTHS` months, plus sales within a mile of the
+ * house across ZIP lines, with floor areas. Read one calendar quarter at a time, side by side, following pages by
+ * what each page returned, so busy ZIPs aren't cut off at 1,000 sales. Past quarters' URLs don't change, so the
+ * county cache answers them after the first read.
+ */
 export async function fetchDetroitSales(
   zip: string,
   today = new Date(),
   fetchImpl: typeof fetch = fetch,
   near?: { lat: number; lng: number } | null,
+  months = SALES_MONTHS,
 ): Promise<Sale[]> {
   const since = new Date(today);
-  since.setFullYear(since.getFullYear() - 1);
+  since.setUTCMonth(since.getUTCMonth() - months);
   const sinceIso = isoDate(since.getTime());
-  type Rows = { features?: { attributes: ArcgisSale }[] };
-  const [body, nearBody] = await Promise.all([
-    getJson<Rows>(salesQueryUrl(zip, sinceIso), fetchImpl),
+  type Rows = { features?: { attributes: ArcgisSale }[]; exceededTransferLimit?: boolean };
+
+  const quarter = async (q: { from: string; to: string }) => {
+    const rows: ArcgisSale[] = [];
+    for (let page = 0; page < 20; page++) {
+      const b = await getJson<Rows>(salesPageUrl(zip, q.from, q.to, rows.length), fetchImpl);
+      if (!b.features) throw new Error("Detroit sales service returned no rows");
+      rows.push(...b.features.map((f) => f.attributes));
+      if (!b.exceededTransferLimit || b.features.length === 0) break;
+    }
+    return rows;
+  };
+  const [zipRows, nearBody] = await Promise.all([
+    Promise.all(salesQuarters(sinceIso, today).map(quarter)).then((r) => r.flat()),
     near ? getJson<Rows>(nearbySalesQueryUrl(near.lat, near.lng, sinceIso), fetchImpl).catch(() => ({ features: [] }) as Rows) : Promise.resolve({ features: [] } as Rows),
   ]);
-  if (!body.features) throw new Error("Detroit sales service returned no rows");
-  const rows = [...body.features, ...(nearBody.features ?? [])].map((f) => f.attributes);
+  const rows = [...zipRows, ...(nearBody.features ?? []).map((f) => f.attributes)];
 
   const ids = [...new Set(rows.map((r) => r.parcel_id))];
   const floorArea: Record<string, number> = {};
-  for (let i = 0; i < ids.length; i += 100) {
-    const r = await fetchImpl(floorAreaQueryUrl(ids.slice(i, i + 100)), { signal: AbortSignal.timeout(15000) }).catch(() => null);
-    if (!r) continue;
-    if (!r.ok) continue; // missing sizes only drop those sales from valuation
-    const b = (await r.json()) as { features?: { attributes: { parcel_id: string; total_floor_area: number } }[] };
-    for (const f of b.features ?? []) {
-      if (f.attributes.total_floor_area > 0) floorArea[f.attributes.parcel_id] = f.attributes.total_floor_area;
-    }
-  }
-  return toSales(rows, floorArea);
+  const facts = new Map<string, HouseFacts>();
+  const batches: string[][] = [];
+  for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100));
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(4, batches.length) }, async () => {
+      while (next < batches.length) {
+        const batch = batches[next++];
+        // sizes plus house details (year built, lot, style) in the same request
+        const r = await fetchImpl(factsQueryUrl(batch), { signal: AbortSignal.timeout(15000) }).catch(() => null);
+        if (!r || !r.ok) continue; // missing sizes only drop those sales from valuation
+        const b = (await r.json().catch(() => ({}))) as { features?: { attributes: { parcel_id: string; total_floor_area: number } & Parameters<typeof detroitFacts>[0] }[] };
+        for (const f of b.features ?? []) {
+          if (f.attributes.total_floor_area > 0) floorArea[f.attributes.parcel_id] = f.attributes.total_floor_area;
+          facts.set(f.attributes.parcel_id, detroitFacts(f.attributes));
+        }
+      }
+    }),
+  );
+  return toSales(rows, floorArea).map((s) => (s.parcelId && facts.has(s.parcelId) ? { ...s, facts: facts.get(s.parcelId) } : s));
 }

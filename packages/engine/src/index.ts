@@ -4,7 +4,8 @@ import { estimateRehab, maxOffer, rehabMath } from "./offer";
 import { matchNetwork, milesFrom, rankBuyers } from "./buyers";
 
 export * from "./types";
-export { valueFromSales, pricePerSqft, classifySales, isBusiness } from "./valuation";
+export { valueFromSales, pricePerSqft, classifySales, isBusiness, rehabTier, factsDistance, VALUE_DEFAULTS, type ValueOptions } from "./valuation";
+export { fitPriceIndex, indexFactor, repeatSalesPairs, type PriceIndex } from "./priceIndex";
 export { estimateRehab, maxOffer, rehabMath } from "./offer";
 export { rankBuyers, normalizeBuyer, matchNetwork, milesBetween, milesFrom } from "./buyers";
 
