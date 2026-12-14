@@ -63,7 +63,8 @@
     });
   }
 
-  window.AcqCheck = { value: value, offer: offer, join: join, widget: widget, money: money, esc: esc, dateLong: dateLong, savedEmail: function () { return store.get(EMAIL_KEY); } };
+  var step = function (s) { try { if (window.acqStep) window.acqStep(s); } catch (e) {} };
+  window.AcqCheck = { step: step, value: value, offer: offer, join: join, widget: widget, money: money, esc: esc, dateLong: dateLong, savedEmail: function () { return store.get(EMAIL_KEY); } };
 
   // ---------- /check page ----------
   var root = document.getElementById("check");
@@ -80,6 +81,16 @@
   var pre = new URLSearchParams(location.search).get("a");
   if (pre) form.address.value = pre.slice(0, 120);
   var current = null;
+  step("check_view");
+  // proof line under the form, from the nightly county snapshot
+  fetch("/markets/data.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    var t = d && d.totals;
+    if (!t || !t.sales) return;
+    var p = document.createElement("p");
+    p.className = "ck-note";
+    p.textContent = "Values come from " + t.sales.toLocaleString("en-US") + " county home sales in the last 12 months" + (t.activeBuyers ? ", and " + t.activeBuyers.toLocaleString("en-US") + " active cash buyers tracked from deeds" : "") + ". Updated nightly.";
+    form.appendChild(p);
+  }).catch(function () {});
 
   form.addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -87,9 +98,11 @@
     if (!/^\d+\s+\S/.test(address)) { msg.className = "ck-msg err"; msg.textContent = "Type the house number and street, like 1234 Example St."; return; }
     if (siteKey && !ts.token()) { msg.className = "ck-msg err"; msg.textContent = "Confirm you're a person, then try again."; return; }
     var btn = form.querySelector("button"); btn.disabled = true; msg.className = "ck-msg"; msg.textContent = "Reading the county's sales…";
+    step("check_submit");
     value(address, ts.token()).then(function (v) {
-      current = v; msg.textContent = ""; renderValue(v);
+      current = v; msg.textContent = ""; step("check_value"); renderValue(v);
     }).catch(function (e) {
+      step("check_error");
       msg.className = "ck-msg err"; msg.textContent = e.message; out.hidden = true;
     }).then(function () { btn.disabled = false; ts.reset(); });
   });
@@ -121,15 +134,21 @@
     function showOffer() {
       lock.innerHTML = '<p class="ck-note">Working it out…</p>';
       offer(numbers()).then(function (o) {
+        step("check_offer");
         lock.innerHTML = '<div class="ck-big">' + money(o.maxOffer) + '</div><p class="ck-note">' + esc(o.math) + (o.rehabMath ? " Repairs: " + esc(o.rehabMath) + "." : "") + "</p>" +
-          '<p class="ck-note">A ceiling, not an opening number: start below it, and walk the house before you offer.</p>';
+          '<p class="ck-note">A ceiling, not an opening number: start below it, and walk the house before you offer.</p>' +
+          '<p><a class="ck-btn ck-open" href="/app">Open my desk, free until January 1 &rarr;</a></p>' +
+          '<p class="ck-note">Create your account with ' + esc(saved) + '. Your agents find off-market owners, price every house like this one and set your max offers every day.</p>';
+        var open = lock.querySelector(".ck-open");
+        if (open) open.addEventListener("click", function () { step("check_open_desk"); });
       }).catch(function (e) {
         if (e.data && e.data.needsEmail) { saved = null; return askEmail(); }
         lock.innerHTML = '<p class="ck-msg err">' + esc(e.message) + "</p>";
       });
     }
     function askEmail() {
-      lock.innerHTML = '<form class="ck-email" novalidate><p>Get early access to see the max offer on this house at your numbers.</p>' +
+      step("check_email_ask");
+      lock.innerHTML = '<form class="ck-email" novalidate><p>Enter your email to see the max offer on this house at your numbers. You also get the full Acq.Desk app free until launch on January 1.</p>' +
         '<div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div>' +
         '<div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
       var f = lock.querySelector("form"), m = f.querySelector(".ck-msg"), w = widget(f.querySelector(".ck-ts"), "waitlist");
@@ -139,7 +158,7 @@
         if (!/^\S+@\S+\.\S+$/.test(email)) { m.className = "ck-msg err"; m.textContent = "Enter a valid email."; return; }
         if (siteKey && !w.token()) { m.className = "ck-msg err"; m.textContent = "Confirm you're a person, then try again."; return; }
         f.querySelector("button").disabled = true;
-        join(email, w.token()).then(function () { saved = email.toLowerCase(); showOffer(); })
+        join(email, w.token()).then(function () { saved = email.toLowerCase(); step("check_joined"); showOffer(); })
           .catch(function (e) { m.className = "ck-msg err"; m.textContent = e.message; f.querySelector("button").disabled = false; w.reset(); });
       });
     }

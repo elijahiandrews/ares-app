@@ -7,6 +7,18 @@
   var CUSTOM = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/request_custom_plan";
   var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc";
   var SEEN = "acq_waitlist_seen";
+  // Funnel step counts (migration 0041): counts only, once per step per page view. window.acqStep("check_view").
+  var STEP_RPC = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/count_site_step";
+  var stepped = {};
+  window.acqStep = function (step) {
+    if (!step || stepped[step]) return;
+    stepped[step] = true;
+    try {
+      fetch(STEP_RPC, { method: "POST", keepalive: true, headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_step: step }) }).catch(function () {});
+    } catch (e) {}
+  };
+  var pageKind = location.pathname === "/" || location.pathname === "/index.html" ? "home" : null;
+  if (pageKind === "home") window.acqStep("home_view");
   var store = {
     get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
@@ -82,7 +94,7 @@
 
   var css = ""
     + ".wl-msg{flex-basis:100%;font-size:16px;font-weight:600;min-height:1px}.wl-msg.ok{color:#366948}.wl-msg.err{color:#9B2C2C}"
-    + ".wl-done input,.wl-done select,.wl-done button{display:none!important}"
+    + ".wl-done input,.wl-done select,.wl-done button{display:none!important}.wl-msg a.wl-open{color:inherit;font-weight:800;white-space:nowrap}"
     + ".wlm{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(18,21,19,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .25s ease}"
     + ".wlm.open{opacity:1}"
     + ".wlm-card{position:relative;width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;background:radial-gradient(420px 220px at 50% -60px,rgba(54,105,72,.09),transparent 70%),#FCFCFF;border:1px solid #E4E5EC;border-radius:32px;padding:40px 32px 26px;text-align:center;box-shadow:0 40px 90px -30px rgba(18,21,19,.5),0 0 0 1px rgba(255,255,255,.6) inset;transform:translateY(12px) scale(.98);transition:transform .3s cubic-bezier(.2,.8,.2,1);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#121513;-webkit-font-smoothing:antialiased}"
@@ -147,9 +159,11 @@
         store.set(SEEN, "joined");
         form.classList.add("wl-done");
         msg.className = "wl-msg ok";
-        msg.textContent = emailed
-          ? "You're on the list. Check your email for a confirmation."
-          : "You're on the list. We'll email you when your spot is ready.";
+        msg.innerHTML = "You're in. Create your account with this email and use Acq.Desk free until launch on January 1. "
+          + '<a class="wl-open" href="/app">Open my desk &rarr;</a>';
+        var open = msg.querySelector(".wl-open");
+        if (open) open.addEventListener("click", function () { if (pageKind) window.acqStep(pageKind + "_open_desk"); });
+        if (pageKind) window.acqStep(pageKind + "_joined");
         try {
           if (window.fbq) {
             window.fbq("track", "Lead", { content_name: "Waitlist", content_category: (form.role && form.role.value) || "unspecified" });
@@ -254,14 +268,14 @@
       + '<button class="wlm-x" type="button" aria-label="Close">&times;</button>'
       + '<img src="/logo-512.png" alt="" />'
       + '<div class="wlm-brand">Acq.<b>Desk</b></div>'
-      + '<div class="wlm-eyebrow">Opens January 1, 2027</div>'
+      + '<div class="wlm-eyebrow">Free until January 1</div>'
       + '<h2 id="wlm-title">Lock in $100 a month for life</h2>'
-      + '<p class="sub">The first 100 monthly subscribers keep Founder pricing for as long as they stay subscribed, and every plan starts with 30 days free. Waitlist members get in January 1, a day before everyone else.</p>'
+      + '<p class="sub">Join today and use Acq.Desk free until launch on January 1. Then the first 100 subscribers keep Founder pricing for as long as they stay subscribed, and every plan starts with 30 days free.</p>'
       + '<div class="wlm-seats"><i></i><span><b data-seats>—</b> of 100 Founder seats left</span></div>'
       + '<form class="wl-form" novalidate>'
       + '<input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />'
       + '<select name="role" aria-label="I\'m a"><option value="">I\'m a…</option><option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option></select>'
-      + '<button type="submit">Join the waitlist</button>'
+      + '<button type="submit">Start free today</button>'
       + '<p class="wl-msg" role="status" aria-live="polite"></p>'
       + '</form>'
       + '<p class="fine">No spam. Joining doesn\'t reserve a seat.<br /><a href="/privacy">Privacy Policy</a></p>'

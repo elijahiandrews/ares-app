@@ -349,6 +349,13 @@
   .hero-tool a:hover { color: var(--green-dk); }
   .feature-copy a.inline-link { color: var(--green); font-weight: 600; text-decoration: none; border-bottom: 1px solid currentColor; }
   .feature-copy a.inline-link:hover { color: var(--green-dk); }
+  .proof { margin-top: 40px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .proof .pf { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 24px 20px; text-align: center; }
+  .proof .pf b { display: block; font-size: 40px; font-weight: 800; letter-spacing: -0.03em; color: var(--green-dk); font-variant-numeric: tabular-nums; }
+  .proof .pf span { display: block; margin-top: 6px; color: var(--muted); font-size: 15px; font-weight: 500; }
+  .proof .pf a { color: var(--green); }
+  .proof-src { margin-top: 16px; text-align: center; color: var(--muted); font-size: 13px; }
+  @media (max-width: 900px) { .proof { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .flow { margin-top: 48px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
   .flow .stage { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 22px 20px; }
   .flow .n { display: inline-flex; width: 30px; height: 30px; border-radius: 50%; align-items: center; justify-content: center; background: var(--green-tint); color: var(--green-dk); font-weight: 800; font-size: 14px; }
@@ -501,7 +508,7 @@
       <a class="text" href="#faq">FAQ</a>
       <a class="text" href="/blog">Blog</a>
       <a class="text signed-out" href="/app">Log in</a><a class="text signed-in-only pre-only" href="/app">My desk</a>
-      <a class="pill dark pre-only" href="#waitlist">Get early access</a><a class="pill glow live-only" href="/app">Open my desk</a>
+      <a class="pill dark pre-only" href="#waitlist">Start free</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </div>
   </div>
 </nav>
@@ -515,15 +522,30 @@
       <div class="pre-only hero-cta">
       <form class="wl-form wl-hero" novalidate>
         <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
-        <button class="pill glow big" type="submit">Get early access</button>
+        <button class="pill glow big" type="submit">Start free today</button>
         <p class="wl-msg" role="status" aria-live="polite"></p>
       </form>
+      <p class="hero-fine">Use it free until launch on January 1.</p>
       </div>
       <div class="live-only hero-cta"><a class="pill glow big" href="/app">Open my desk</a><p class="hero-fine">Every plan starts with 30 days free.</p></div>
       <p class="hero-tool">Have a house in mind? <a href="/check">Check it free, no sign-up</a></p>
     </div>
   </div>
 </header>
+
+<section class="block proof-block" id="proof" hidden>
+  <div class="wrap center">
+    <h2>Real numbers, read from county records</h2>
+    <p class="sub">Every value and every buyer on Acq.Desk comes from public sales records. Here is what the agents read in the last 12 months.</p>
+  </div>
+  <div class="wrap proof">
+    <div class="pf"><b data-total="sales">–</b><span>home sales read from county records</span></div>
+    <div class="pf"><b data-total="renovatedSales">–</b><span>renovated sales to price houses from</span></div>
+    <div class="pf"><b data-total="activeBuyers">–</b><span>active cash buyers tracked from deeds</span></div>
+    <div class="pf"><b data-total="zips">–</b><span>ZIP codes with <a href="/markets/detroit">free price pages</a></span></div>
+  </div>
+  <p class="wrap proof-src" id="proof-src"></p>
+</section>
 
 <section class="block" id="how">
   <div class="wrap center">
@@ -652,7 +674,7 @@
 <section class="cta" id="waitlist">
   <img src="/logo-512.png" alt="" />
   <h2>Get your deal with just an address</h2>
-  <p class="pre-only">Get early access and subscribe January 1, a day before everyone else. <b data-seats>100</b> Founder seats left.</p>
+  <p class="pre-only">Start today and use every agent free until launch on January 1. Then lock in Founder pricing: <b data-seats>100</b> seats left.</p>
   <p class="live-only">Every plan starts with 30 days free.</p>
   <form class="wl-form wl-full pre-only" novalidate>
     <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
@@ -660,7 +682,7 @@
       <option value="">I'm a…</option>
       <option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option>
     </select>
-    <button class="pill light big" type="submit">Get early access</button>
+    <button class="pill light big" type="submit">Start free today</button>
     <p class="wl-msg" role="status" aria-live="polite"></p>
   </form>
   <a class="pill light big live-only" href="/app">Open my desk</a>
@@ -722,5 +744,26 @@
 </script>
 <script src="/topbar.js" defer></script>
 <script src="/waitlist.js" defer></script>
+<script>
+// Proof numbers from the nightly county snapshot (same file the market pages use; no database call per visit).
+(function () {
+  fetch("/markets/data.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    if (!d || !d.zips || !d.zips.length) return;
+    var t = d.totals || {};
+    var sum = function (k) { return d.zips.reduce(function (a, z) { return a + (Number(z[k]) || 0); }, 0); };
+    var v = { sales: t.sales || sum("allSales"), renovatedSales: t.renovatedSales || sum("renovatedSales"), activeBuyers: t.activeBuyers || 0, zips: t.zips || d.zips.length };
+    var shown = 0;
+    document.querySelectorAll("[data-total]").forEach(function (el) {
+      var n = v[el.getAttribute("data-total")];
+      if (n > 0) { el.textContent = n.toLocaleString("en-US"); shown++; } else el.closest(".pf").style.display = "none";
+    });
+    if (shown < 2) return;
+    var day = function (iso) { var x = new Date(iso + "T12:00:00"); return isNaN(x) ? iso : x.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
+    var src = document.getElementById("proof-src");
+    if (src) src.textContent = "Source: " + (d.source || "county property sales") + (t.from ? ", " + day(t.from) + " to " + day(t.to) : "") + ". Updated nightly.";
+    document.getElementById("proof").hidden = false;
+  }).catch(function () {});
+})();
+</script>
 </body>
 </html>
