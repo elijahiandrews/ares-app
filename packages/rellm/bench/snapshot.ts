@@ -238,7 +238,7 @@ async function philadelphia(): Promise<Sale[]> {
   const parts = await pool(quarters(SINCE), 3, async (q) => {
     const rows: any[] = [];
     for (let off = 0; ; off += 10000) {
-      const sql = phillySalesSql(q.from, 10000, off).replace(`r.recording_date >= '${q.from}'`, `r.recording_date >= '${q.from}' AND r.recording_date < '${q.to}'`);
+      const sql = phillySalesSql(q.from, 10000, off, q.to);
       const b = await getJson(`${ATLAS_SOURCES.phillyCarto}?q=${encodeURIComponent(sql)}`);
       rows.push(...(b.rows ?? []));
       if ((b.rows ?? []).length < 10000) break;

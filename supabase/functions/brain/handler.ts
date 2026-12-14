@@ -10,6 +10,8 @@ import { boxFromProfile, type BuyBoxProfile } from "../../../packages/engine/src
 import { fetchDetroitSales } from "../../../packages/engine/src/sources/detroit";
 import { deskIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
+import { liveMarkets, marketSalesNear, marketSource, valueOptionsFor } from "../_shared/markets";
+import { coverageFor } from "../../../packages/engine/src/coverage";
 import { env, eq, select } from "../_shared/db";
 
 const CORS = {
@@ -99,6 +101,7 @@ export async function handle(req: Request): Promise<Response> {
       config(),
     ]);
     const county = countyFetch(12000);
+    const live = await liveMarkets();
     const key = env("ANTHROPIC_API_KEY");
     const model = cfg.enabled && cfg.model && key ? anthropicAdapter({ apiKey: key, model: cfg.model }) : null;
     const answer = await ask(
@@ -108,9 +111,16 @@ export async function handle(req: Request): Promise<Response> {
         brain,
         box: boxFromProfile(profile ?? {}),
         sales: async (zip, beforeIso) => {
-          if (!DETROIT_ZIP.test(zip)) return [];
-          const s = await fetchDetroitSales(zip, new Date(), county).catch(() => []);
+          const id = coverageFor(zip).market?.id;
+          let s: Awaited<ReturnType<typeof fetchDetroitSales>> = [];
+          if (DETROIT_ZIP.test(zip)) s = await fetchDetroitSales(zip, new Date(), county).catch(() => []);
+          else if (id && live.has(id)) s = await marketSalesNear(id, null, zip).catch(() => []);
           return beforeIso ? s.filter((x) => x.saleDate < beforeIso) : s;
+        },
+        valueOptions: (zip) => valueOptionsFor(coverageFor(zip).market?.id),
+        sourceFor: (zip) => {
+          const id = coverageFor(zip).market?.id;
+          return id && id !== "detroit" && live.has(id) ? marketSource(id) : "City of Detroit sales records";
         },
         salesSource: "City of Detroit sales records",
         today: new Date(),
