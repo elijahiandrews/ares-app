@@ -1,13 +1,16 @@
 // `npm run bench -w @ares/rellm [market=sales.json ...]`: prints RE-Bench. With market files (from bench/snapshot.ts),
 // adds the ARV backtest for each market.
-import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { MARKETS } from "../../engine/src/coverage";
 import type { Sale } from "../../engine/src/types";
 import { gatesPass, markdown, runBench } from "./score";
 
-const SOURCES: Record<string, string> = { detroit: "City of Detroit sales records", cook: "Cook County Assessor sales (Chicago)" };
-const markets = process.argv.slice(2).filter((a) => a.includes("=")).map((a) => {
+const SOURCES: Record<string, string> = Object.fromEntries(MARKETS.map((m) => [m.id, `${m.prices} (${m.name})`]));
+const markets = process.argv.slice(2).filter((a) => a.includes("=")).flatMap((a) => {
   const [market, file] = a.split("=");
-  return { market, sales: JSON.parse(readFileSync(file, "utf8")) as Sale[], source: SOURCES[market] ?? market };
+  // A market whose county didn't answer in the snapshot is skipped, not a failed bench.
+  if (!existsSync(file)) { console.error(`${market}: no sales file (${file}), skipped`); return []; }
+  return [{ market, sales: JSON.parse(readFileSync(file, "utf8")) as Sale[], source: SOURCES[market] ?? market }];
 });
 const report = await runBench(markets);
 const md = markdown(report);

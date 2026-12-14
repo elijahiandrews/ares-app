@@ -9,7 +9,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "bench": "tsx bench/run.ts",
-    "bench:live": "tsx bench/snapshot.ts bench/out && BENCH_OUT=bench/out tsx bench/run.ts detroit=bench/out/detroit.json cook=bench/out/cook.json"
+    "bench:live": "tsx bench/snapshot.ts bench/out && BENCH_OUT=bench/out tsx bench/run.ts detroit=bench/out/detroit.json cook=bench/out/cook.json philadelphia=bench/out/philadelphia.json cuyahoga=bench/out/cuyahoga.json franklin=bench/out/franklin.json allegheny=bench/out/allegheny.json"
   },
   "devDependencies": {
     "tsx": "^4.19.2",

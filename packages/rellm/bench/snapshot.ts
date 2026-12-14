@@ -1,15 +1,17 @@
 // `npx tsx bench/snapshot.ts <outDir>`: saves 36+ months of sales for each bench market, with house details and
 // building permits, parties reduced to business / person (no names). Runs in GitHub Actions on the side branch
 // `bench-snapshot` (the workspace can't reach the counties). Markets: Detroit (City of Detroit open data) and
-// Chicago (Cook County Assessor + City of Chicago permits). BENCH_MARKETS="detroit,cook" picks them.
+// Chicago (Cook County Assessor + City of Chicago permits), plus the markets Atlas mapped (project doc "National Coverage"):
+// Philadelphia, Cuyahoga (Cleveland), Franklin (Columbus), Allegheny (Pittsburgh). BENCH_MARKETS picks them.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { DETROIT, factsQueryUrl, detroitFacts, isBusiness, permitsPageUrl, salesPageUrl, toSales } from "../../engine/src/sources/detroit";
 import { CHICAGO_TOWNSHIPS, COOK_HOMES, cookToSales, pin14, type CookCharRow, type CookSaleRow, type CookUniverseRow } from "../../engine/src/sources/cookHomes";
+import { ATLAS_SOURCES, alleghenyRowsToSales, alleghenySql, cuyahogaPageUrl, cuyahogaToSales, franklinPageUrl, franklinToSales, phillySalesSql, phillyToSales } from "../../engine/src/sources/atlasHomes";
 import type { Sale } from "../../engine/src/types";
 
 const OUT = process.argv[2] ?? "bench-data";
 const MONTHS = Number(process.env.BENCH_MONTHS ?? 40);
-const MARKETS = (process.env.BENCH_MARKETS ?? "detroit,cook").split(",");
+const MARKETS = (process.env.BENCH_MARKETS ?? "detroit,cook,philadelphia,cuyahoga,franklin,allegheny").split(",");
 const DETROIT_ZIPS = (process.env.BENCH_ZIPS ?? "48224,48204,48238,48213,48214,48206,48202,48221").split(",");
 
 const since = new Date();
@@ -217,10 +219,78 @@ async function cook(): Promise<Sale[]> {
   return sales;
 }
 
+// ---------- Markets Atlas mapped ----------
+/** Every page of an ArcGIS layer for each quarter (2,000 rows a page). */
+async function arcgisQuarters(pageUrl: (from: string, to: string, offset: number) => string): Promise<any[]> {
+  const parts = await pool(quarters(SINCE), 3, async (q) => {
+    const rows: any[] = [];
+    for (let off = 0; ; off += 2000) {
+      const b = await getJson(pageUrl(q.from, q.to, off));
+      rows.push(...(b.features ?? []));
+      if (!b.exceededTransferLimit && (b.features ?? []).length < 2000) break;
+    }
+    return rows;
+  });
+  return parts.flat();
+}
+
+async function philadelphia(): Promise<Sale[]> {
+  const parts = await pool(quarters(SINCE), 3, async (q) => {
+    const rows: any[] = [];
+    for (let off = 0; ; off += 10000) {
+      const sql = phillySalesSql(q.from, 10000, off).replace(`r.recording_date >= '${q.from}'`, `r.recording_date >= '${q.from}' AND r.recording_date < '${q.to}'`);
+      const b = await getJson(`${ATLAS_SOURCES.phillyCarto}?q=${encodeURIComponent(sql)}`);
+      rows.push(...(b.rows ?? []));
+      if ((b.rows ?? []).length < 10000) break;
+    }
+    return rows;
+  });
+  console.log(`philadelphia: ${parts.flat().length} deed rows`);
+  return phillyToSales(parts.flat());
+}
+
+async function cuyahoga(): Promise<Sale[]> {
+  const f = await arcgisQuarters(cuyahogaPageUrl);
+  console.log(`cuyahoga: ${f.length} sale rows`);
+  return cuyahogaToSales(f);
+}
+
+async function franklin(): Promise<Sale[]> {
+  const f = await arcgisQuarters(franklinPageUrl);
+  console.log(`franklin: ${f.length} sale rows (the auditor's feed ends Jul 16, 2025)`);
+  return franklinToSales(f);
+}
+
+async function allegheny(): Promise<Sale[]> {
+  const rows: any[] = [];
+  let withPoint = true;
+  for (let off = 0; ; off += 30000) {
+    let b: any;
+    try {
+      b = await getJson(`${ATLAS_SOURCES.wprdcSql}?sql=${encodeURIComponent(alleghenySql(30000, off, withPoint))}`, withPoint && off === 0 ? 2 : 5);
+    } catch (e) {
+      if (!withPoint) throw e;
+      console.log(`allegheny: parcel points unavailable (${String(e).slice(0, 120)}); comps by ZIP`);
+      withPoint = false;
+      off -= 30000;
+      continue;
+    }
+    const page = b.result?.records ?? [];
+    rows.push(...page);
+    if (page.length < 30000) break;
+  }
+  console.log(`allegheny: ${rows.length} single-family sale rows (all years)`);
+  return alleghenyRowsToSales(rows, SINCE);
+}
+
+const FETCHERS: Record<string, () => Promise<Sale[]>> = {
+  detroit, cook: () => cook(), philadelphia, cuyahoga, franklin, allegheny,
+};
+
 mkdirSync(OUT, { recursive: true });
 for (const m of MARKETS) {
   try {
-    const sales = m === "detroit" ? await detroit() : m === "cook" ? await cook() : [];
+    const sales = FETCHERS[m] ? await FETCHERS[m]() : [];
     stats(m, sales);
     writeFileSync(`${OUT}/${m}.json`, JSON.stringify(anonymize(sales)));
   } catch (e) {
