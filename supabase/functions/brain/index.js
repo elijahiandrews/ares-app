@@ -491,6 +491,109 @@ function analystVerdict(n) {
   return { verdict: "GO", why: `${comps} renovated county sales back the value` };
 }
 
+// packages/engine/src/coverage.ts
+var MARKETS = [
+  { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
+  { id: "cook", name: "Chicago and Cook County", state: "IL", zips: ["600", "601", "602", "603", "604", "605", "606", "607", "608"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true },
+  { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule" },
+  { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance); no coordinates: comps by ZIP" },
+  { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
+  { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
+];
+var NON_DISCLOSURE = /* @__PURE__ */ new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM", "TX", "UT", "WY", "MO"]);
+var STATE_NOTES = {
+  MI: { tier: "B", note: "Michigan publishes no sale prices outside Detroit (they sit in each city's assessing system)" },
+  IL: { tier: "B", note: "Illinois publishes every sale price statewide (MyDec), but without house sizes; owners free in Cook and Lake" },
+  OH: { tier: "B", note: "Ohio sale prices are free in Franklin, Cuyahoga, Stark, Hamilton and Summit; other counties not yet" },
+  PA: { tier: "B", note: "Pennsylvania suburbs publish owners and one last sale, no sale history" },
+  MO: { tier: "B", note: "Missouri keeps sale prices private except St. Louis City and County, Jackson and St. Charles" }
+};
+var ZIP3 = [
+  [5, 5, "NY"],
+  [6, 9, "PR"],
+  [10, 27, "MA"],
+  [28, 29, "RI"],
+  [30, 38, "NH"],
+  [39, 49, "ME"],
+  [50, 59, "VT"],
+  [60, 69, "CT"],
+  [70, 89, "NJ"],
+  [100, 149, "NY"],
+  [150, 196, "PA"],
+  [197, 199, "DE"],
+  [200, 205, "DC"],
+  [206, 219, "MD"],
+  [220, 246, "VA"],
+  [247, 268, "WV"],
+  [270, 289, "NC"],
+  [290, 299, "SC"],
+  [300, 319, "GA"],
+  [320, 349, "FL"],
+  [350, 369, "AL"],
+  [370, 385, "TN"],
+  [386, 397, "MS"],
+  [398, 399, "GA"],
+  [400, 427, "KY"],
+  [430, 459, "OH"],
+  [460, 479, "IN"],
+  [480, 499, "MI"],
+  [500, 528, "IA"],
+  [530, 549, "WI"],
+  [550, 567, "MN"],
+  [569, 569, "DC"],
+  [570, 577, "SD"],
+  [580, 588, "ND"],
+  [590, 599, "MT"],
+  [600, 629, "IL"],
+  [630, 658, "MO"],
+  [660, 679, "KS"],
+  [680, 693, "NE"],
+  [700, 714, "LA"],
+  [716, 729, "AR"],
+  [730, 749, "OK"],
+  [750, 799, "TX"],
+  [800, 816, "CO"],
+  [820, 831, "WY"],
+  [832, 838, "ID"],
+  [840, 847, "UT"],
+  [850, 865, "AZ"],
+  [870, 884, "NM"],
+  [885, 885, "TX"],
+  [889, 898, "NV"],
+  [900, 961, "CA"],
+  [967, 968, "HI"],
+  [970, 979, "OR"],
+  [980, 994, "WA"],
+  [995, 999, "AK"]
+];
+function stateForZip(zip) {
+  const p = Number(String(zip).replace(/\D/g, "").slice(0, 3));
+  if (!Number.isFinite(p)) return null;
+  return ZIP3.find(([a, b]) => p >= a && p <= b)?.[2] ?? null;
+}
+function coverageFor(zip) {
+  const z = String(zip).replace(/\D/g, "").slice(0, 5);
+  const state = stateForZip(z);
+  const market = MARKETS.filter((m) => m.zips.some((p) => z.startsWith(p))).sort((a, b) => Math.max(...b.zips.map((p) => z.startsWith(p) ? p.length : 0)) - Math.max(...a.zips.map((p) => z.startsWith(p) ? p.length : 0)))[0] ?? null;
+  if (market) {
+    const live = market.status === "live";
+    return {
+      zip: z,
+      state,
+      market,
+      tier: market.tier,
+      valuesHouses: live,
+      why: live ? `${market.name}: values from ${market.prices}.` : `${market.name}: ${market.prices} are mapped and graded, and go live with the markets loader. Until then, VERIFY.`
+    };
+  }
+  if (state && NON_DISCLOSURE.has(state)) {
+    return { zip: z, state, market: null, tier: "B", valuesHouses: false, why: `${state} doesn't make sale prices public, so there are no free county sales to value from. VERIFY with your own comps.` };
+  }
+  const n = state ? STATE_NOTES[state] : void 0;
+  if (n) return { zip: z, state, market: null, tier: n.tier, valuesHouses: false, why: `${n.note}. VERIFY.` };
+  return { zip: z, state, market: null, tier: "C", valuesHouses: false, why: `${state ?? "This area"} isn't mapped yet (Atlas adds a state a night). VERIFY.` };
+}
+
 // packages/engine/src/sms.ts
 function keyword(text) {
   const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();
@@ -550,10 +653,12 @@ var valueHouse = {
         usedMemory: []
       };
     } catch {
+      const cov = coverageFor(i.zip);
+      const why = sales.length || cov.valuesHouses ? `No renovated county sales with a known size in ${i.zip} yet: VERIFY before any number goes out.` : cov.why;
       return {
-        data: { lowArv: null, highArv: null, comps: 0 },
+        data: { lowArv: null, highArv: null, comps: 0, coverage: cov.tier, market: cov.market?.id ?? null },
         numbers: [],
-        caveats: [`No renovated county sales with a known size in ${i.zip} yet: VERIFY before any number goes out.`],
+        caveats: [why],
         usedMemory: [],
         verdict: "VERIFY"
       };
@@ -648,7 +753,7 @@ async function dealAnswer(req, ctx) {
   const s = req.subject;
   const value = await valueHouse.run({ zip: s.zip, sqft: s.sqft, yearBuilt: s.yearBuilt, address: s.address }, ctx);
   if (value.verdict === "VERIFY" && value.data.lowArv == null) {
-    return { ...merge([value]), answer: `Not enough county sales to value ${s.address || "this house"} yet. Verdict: VERIFY.`, verdict: "VERIFY", path: "rules" };
+    return { ...merge([value]), answer: `Not enough county sales to value ${s.address || "this house"} yet. ${value.caveats[0] ?? ""} Verdict: VERIFY.`.replace("  ", " "), verdict: "VERIFY", path: "rules" };
   }
   const lowArv = value.data.lowArv;
   const offer = await maxOfferTool.run({ lowArv, sqft: s.sqft, yearBuilt: s.yearBuilt }, ctx);
