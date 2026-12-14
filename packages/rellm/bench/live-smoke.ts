@@ -7,6 +7,11 @@ const from = `${q.getUTCFullYear()}-${String(Math.floor(q.getUTCMonth() / 3) * 3
 const toD = new Date(`${from}T00:00:00Z`); toD.setUTCMonth(toD.getUTCMonth() + 3);
 const to = toD.toISOString().slice(0, 10);
 let bad = 0;
+{
+  const q = "SELECT location, zip_code FROM opa_properties_public WHERE category_code = '1' AND zip_code LIKE '19146%' AND total_livable_area > 0 LIMIT 1";
+  const r = (await (await fetch(`https://phl.carto.com/api/v2/sql?q=${encodeURIComponent(q)}`)).json()).rows?.[0];
+  if (r) tests.philadelphia = `${r.location.replace(/^(\d+)\s+/, "$1 ")}, Philadelphia, PA ${String(r.zip_code).slice(0, 5)}`;
+}
 for (const [id, m] of Object.entries(LIVE_MARKETS)) {
   try {
     if (m.findParcel && tests[id]) {

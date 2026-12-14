@@ -1526,7 +1526,7 @@ async function handle(req) {
     }
     try {
       const parcel = await findMarketParcel(id, address, other.zip);
-      if (!parcel) return json({ error: "We couldn't find that house in the county's records. Check the house number, street and ZIP." }, 404);
+      if (!parcel) return json({ error: "We couldn't find a house at that address in the county's records (Acq.Desk values single-family houses). Check the house number, street and ZIP." }, 404);
       if (!parcel.sqft) return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
       const [{ box, network }, sales] = await Promise.all([callerBox(req, level), marketSalesNear(id, parcel.location, parcel.zip)]);
       const result = answer(
