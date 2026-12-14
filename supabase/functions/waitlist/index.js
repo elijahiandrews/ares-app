@@ -9,6 +9,43 @@ var PRICES = {
 };
 var dollars = (cents) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
+// supabase/functions/_shared/turnstile.ts
+var VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+var MAX_TOKEN = 2048;
+var PROD_HOSTS = ["acqdesk.app", "www.acqdesk.app"];
+function allowedHosts(env2) {
+  const extra = (env2("TURNSTILE_EXTRA_HOSTNAMES") ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => h && h !== "localhost" && h !== "127.0.0.1" && h !== "[::1]");
+  return /* @__PURE__ */ new Set([...PROD_HOSTS, ...extra]);
+}
+function judge(answer, action, hosts) {
+  if (!answer || typeof answer !== "object") return false;
+  const a = answer;
+  if (a.success !== true) return false;
+  if (a.action !== action) return false;
+  if (typeof a.hostname !== "string" || !hosts.has(a.hostname.toLowerCase())) return false;
+  return true;
+}
+async function verifyTurnstile(token, ip, action, env2, fetchImpl = fetch) {
+  const secret = env2("TURNSTILE_SECRET_KEY");
+  if (!secret) return "off";
+  if (typeof token !== "string" || !token || token.length > MAX_TOKEN) return "fail";
+  try {
+    const body = new URLSearchParams({ secret, response: token });
+    if (ip) body.set("remoteip", ip);
+    const r = await fetchImpl(VERIFY_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body,
+      signal: AbortSignal.timeout(8e3)
+    });
+    if (!r.ok) return "fail";
+    const answer = await r.json().catch(() => null);
+    return judge(answer, action, allowedHosts(env2)) ? "ok" : "fail";
+  } catch {
+    return "fail";
+  }
+}
+
 // supabase/functions/_shared/db.ts
 var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var base = () => `${env("SUPABASE_URL")}/rest/v1`;
@@ -116,17 +153,7 @@ function attributionOf(raw) {
   return out;
 }
 async function turnstileOk(token, ip) {
-  const secret = env("TURNSTILE_SECRET_KEY");
-  if (!secret) return true;
-  if (!token) return false;
-  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ secret, response: token, remoteip: ip }),
-    signal: AbortSignal.timeout(8e3)
-  });
-  const j = await r.json().catch(() => null);
-  return !!j?.success;
+  return await verifyTurnstile(token, ip, "waitlist", env) !== "fail";
 }
 async function join(b, ip) {
   const email = (b.email ?? "").trim().toLowerCase();

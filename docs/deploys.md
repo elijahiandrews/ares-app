@@ -20,9 +20,12 @@ In GitHub → Settings, for this repository:
 
 Leaked-password protection is a Supabase Auth setting, not a migration: Authentication → Providers → Email → **Leaked password protection** (HaveIBeenPwned). Turn it on.
 
-Turnstile, after you create a widget for acqdesk.app:
+Turnstile (widget site key `0x4AAAAAAGfCsmXTlUsW8Yoi`, already in `apps/site/config.js` and `apps/mobile/src/screens/Auth.tsx`):
 
-- Put the site key in `apps/site/config.js` as `turnstileSiteKey` and deploy the site.
-- Set the Edge Function secret `TURNSTILE_SECRET_KEY` and redeploy `waitlist`. Until the secret is set, the form does not require a token. The function still rate-limits once migration `0024` is applied (8 joins per IP per hour).
+- One server check for every form: `supabase/functions/_shared/turnstile.ts` (tested in `packages/engine/test/turnstile.test.ts`). It rejects missing tokens and tokens over 2048 characters, calls siteverify with an 8 s timeout and fails closed on any error, and requires `success`, the matching `action` and a hostname of `acqdesk.app` or `www.acqdesk.app`.
+- Actions: `waitlist` (homepage and popup waitlist forms, and the email unlock on the address check and market pages), `check` (the address value check), `signup` (web app signup). Page and server must use the same name.
+- Extra hostnames (a staging host, say) go in the comma-separated secret `TURNSTILE_EXTRA_HOSTNAMES`. `localhost` is always refused. PR previews on `*.acqdesk-6kp.pages.dev` will fail the check once the secret is set unless the widget allows that host and it is added here.
+- Turning it on: set the Edge Function secret `TURNSTILE_SECRET_KEY` (from the widget in the Cloudflare dashboard → Turnstile; never paste it in chat), then deploy `waitlist`, `check` and `signup-clearance` from a branch that has this change and the site build that sends the actions. Until the secret is set, forms don't require a token. Signup only requires the clearance once `app_config.signup_turnstile` = 'true'.
+- Check: one form submit succeeds; sending the same token again is refused (Cloudflare answers `timeout-or-duplicate`).
 
 Google Analytics 4 and the X pixel stay off until `gaMeasurementId` and `xPixelId` in `apps/site/config.js` are filled in. Those are public ids, not secrets.

@@ -9,7 +9,7 @@ import { track } from "../pixel";
 /** Public Turnstile site key (same value as apps/site/config.js). Override with EXPO_PUBLIC_TURNSTILE_SITE_KEY. */
 const TURNSTILE_SITE_KEY = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY || "0x4AAAAAAGfCsmXTlUsW8Yoi";
 
-type TurnstileApi = { render: (el: HTMLElement, opts: { sitekey: string; callback: (token: string) => void; "expired-callback"?: () => void }) => string; reset: (id: string) => void };
+type TurnstileApi = { render: (el: HTMLElement, opts: { sitekey: string; action?: string; callback: (token: string) => void; "expired-callback"?: () => void }) => string; reset: (id: string) => void };
 
 /** Which sign-in providers are switched on for the project (so a button never leads to an error page). */
 async function providersEnabled(): Promise<{ google: boolean; apple: boolean }> {
@@ -91,6 +91,7 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
       if (!el || !api || cancelled || widgetId.current) return;
       widgetId.current = api.render(el, {
         sitekey: TURNSTILE_SITE_KEY,
+        action: "signup",
         callback: (token) => setTurnstileToken(token),
         "expired-callback": () => setTurnstileToken(null),
       });
