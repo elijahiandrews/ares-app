@@ -44,9 +44,19 @@
   // action must match the server: "check" for the address lookup, "waitlist" for the email unlock.
   function widget(box, action) {
     var id = null;
-    whenTurnstile().then(function (t) { if (t && box && id === null) id = t.render(box, { sitekey: siteKey, action: action || "check" }); });
+    // appearance "interaction-only": the widget stays hidden and passes on its own; it only shows
+    // if Cloudflare really needs the visitor to click.
+    whenTurnstile().then(function (t) { if (t && box && id === null) id = t.render(box, { sitekey: siteKey, action: action || "check", appearance: "interaction-only" }); });
+    var token = function () { return id !== null && window.turnstile ? window.turnstile.getResponse(id) || "" : ""; };
     return {
-      token: function () { return id !== null && window.turnstile ? window.turnstile.getResponse(id) || "" : ""; },
+      token: token,
+      // resolves with the token, waiting up to `ms` for the hidden check to finish ("" if it never does)
+      wait: function (ms) {
+        return new Promise(function (resolve) {
+          var end = Date.now() + (ms || 8000);
+          (function poll() { var t = token(); if (t || Date.now() > end) return resolve(t); setTimeout(poll, 150); })();
+        });
+      },
       reset: function () { if (id !== null && window.turnstile) window.turnstile.reset(id); },
     };
   }
@@ -96,10 +106,12 @@
     ev.preventDefault();
     var address = form.address.value.trim();
     if (!/^\d+\s+\S/.test(address)) { msg.className = "ck-msg err"; msg.textContent = "Type the house number and street, like 1234 Example St."; return; }
-    if (siteKey && !ts.token()) { msg.className = "ck-msg err"; msg.textContent = "Confirm you're a person, then try again."; return; }
     var btn = form.querySelector("button"); btn.disabled = true; msg.className = "ck-msg"; msg.textContent = "Reading the county's sales…";
-    step("check_submit");
-    value(address, ts.token()).then(function (v) {
+    (siteKey ? ts.wait(8000) : Promise.resolve("")).then(function (tok) {
+      if (siteKey && !tok) throw new Error("Confirm you're a person, then try again.");
+      step("check_submit");
+      return value(address, tok);
+    }).then(function (v) {
       current = v; msg.textContent = ""; step("check_value"); renderValue(v);
     }).catch(function (e) {
       step("check_error");
@@ -156,9 +168,11 @@
         ev.preventDefault();
         var email = f.email.value.trim();
         if (!/^\S+@\S+\.\S+$/.test(email)) { m.className = "ck-msg err"; m.textContent = "Enter a valid email."; return; }
-        if (siteKey && !w.token()) { m.className = "ck-msg err"; m.textContent = "Confirm you're a person, then try again."; return; }
-        f.querySelector("button").disabled = true;
-        join(email, w.token()).then(function () { saved = email.toLowerCase(); step("check_joined"); showOffer(); })
+        f.querySelector("button").disabled = true; m.className = "ck-msg"; m.textContent = "";
+        (siteKey ? w.wait(8000) : Promise.resolve("")).then(function (tok) {
+          if (siteKey && !tok) throw new Error("Confirm you're a person, then try again.");
+          return join(email, tok);
+        }).then(function () { saved = email.toLowerCase(); step("check_joined"); showOffer(); })
           .catch(function (e) { m.className = "ck-msg err"; m.textContent = e.message; f.querySelector("button").disabled = false; w.reset(); });
       });
     }
