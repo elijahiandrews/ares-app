@@ -468,3 +468,54 @@ export async function findBuyers(tier?: FoundBuyer["tier"], market?: string): Pr
   if (error || !data || data.error) throw new Error(data?.error ?? "Buyers didn't load. Try again in a moment.");
   return data;
 }
+
+// ---- My rentals (Scale Plan 10M §7.1): a landlord's rentals, each valued from county sales ----
+export interface RentalComp {
+  saleDate: string;
+  price: number;
+  sqft: number | null;
+  address: string;
+}
+export interface Rental {
+  id: string;
+  address: string;
+  zip: string;
+  note: string | null;
+  sqft: number | null;
+  yearBuilt: number | null;
+  /** false while the county isn't loaded yet: saved, valued later */
+  covered: boolean;
+  value:
+    | { lowArv: number; highArv: number; asIsMedian: number | null; comps: RentalComp[]; compsCount: number; confidence: "county-verified" | "thin" }
+    | { note: string };
+  trend: { changePct: number; recentPpsf: number; priorPpsf: number; recentSales: number; priorSales: number; from: string; to: string } | null;
+  trendLine: string | null;
+  buyers: { active: number; byTier: Record<"entry" | "mid" | "upper" | "luxury", number> };
+  source: string | null;
+}
+export interface Rentals {
+  rentals: Rental[];
+  limit: { count: number; cap: number | null };
+  countyAsOf: string | null;
+  checkedAt: string;
+}
+
+/** The function's own error message (409 "already in your rentals", the 20-rental cap, ...) instead of a generic one. */
+async function rentalsCall<T>(body: Record<string, unknown>, fallback: string): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<T & { error?: string }>("rentals", { body, signal: timeoutSignal(45000) });
+  if (error) {
+    let msg: string | undefined;
+    try {
+      msg = ((await (error as { context?: Response }).context?.json()) as { error?: string } | undefined)?.error;
+    } catch {
+      // no JSON body
+    }
+    throw new Error(msg ?? fallback);
+  }
+  if (!data || data.error) throw new Error(data?.error ?? fallback);
+  return data;
+}
+export const listRentals = () => rentalsCall<Rentals>({ action: "list" }, "Your rentals didn't load. Try again in a moment.");
+export const addRental = (address: string, zip?: string, note?: string) =>
+  rentalsCall<{ rental: { id: string } }>({ action: "add", address, zip: zip || undefined, note: note || undefined }, "That rental didn't save. Try again in a moment.");
+export const removeRental = (id: string) => rentalsCall<{ removed: string }>({ action: "remove", id }, "That rental wasn't removed. Try again.");

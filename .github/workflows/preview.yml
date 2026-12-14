@@ -9,6 +9,10 @@ on:
     branches: [main, foundations]
   pull_request:
   workflow_dispatch:
+  # Nightly: rebuild acqdesk.app so the public market and homeowner pages carry last night's county sales
+  # (Scale Plan 10M). Only the web job runs on the schedule; tests run first as always.
+  schedule:
+    - cron: "37 9 * * *" # 3:37 AM Central (4:37 in summer)
 
 permissions:
   contents: write
@@ -30,7 +34,7 @@ jobs:
 
   update:
     needs: test
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -103,6 +107,9 @@ jobs:
           cache: npm
       - if: env.CLOUDFLARE_API_TOKEN != ''
         run: npm ci
+      - name: Commit time for scheduled builds
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.EXPO_PUBLIC_BUILD_AT == ''
+        run: echo "EXPO_PUBLIC_BUILD_AT=$(git log -1 --format=%cI)" >> "$GITHUB_ENV"
       - name: Build the web app
         if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: apps/mobile
@@ -111,6 +118,16 @@ jobs:
         if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: apps/mobile
         run: ../site/build.sh dist
+      # Public market pages, homeowner pages and free tools (Scale Plan 10M). Static files only: visitors never reach
+      # the database. A ZIP the county doesn't answer keeps last night's numbers; if the whole snapshot fails, the
+      # tools still ship and the rest of the site deploys as usual.
+      - name: Market and homeowner pages from last night's county sales
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        timeout-minutes: 60
+        run: |
+          npx esbuild tools/market-pages/snapshot.ts --bundle --platform=node --format=esm --target=node22 --outfile=/tmp/snapshot.mjs
+          node /tmp/snapshot.mjs /tmp/markets.json https://acqdesk.app/markets/data.json || echo "snapshot failed; building tools only"
+          python3 apps/site/src/build_markets.py /tmp/markets.json apps/mobile/dist
       - name: Create the Pages project (first run only)
         if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: apps/mobile
@@ -147,6 +164,13 @@ jobs:
         if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: apps/mobile
         run: ../site/build.sh dist
+      - name: Market and homeowner pages
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        timeout-minutes: 60
+        run: |
+          npx esbuild tools/market-pages/snapshot.ts --bundle --platform=node --format=esm --target=node22 --outfile=/tmp/snapshot.mjs
+          node /tmp/snapshot.mjs /tmp/markets.json https://acqdesk.app/markets/data.json || echo "snapshot failed; building tools only"
+          python3 apps/site/src/build_markets.py /tmp/markets.json apps/mobile/dist
       - name: Deploy a preview
         if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: apps/mobile

@@ -24,12 +24,14 @@ import DealScreen from "./src/screens/DealScreen";
 import Network from "./src/screens/Network";
 import Me from "./src/screens/Me";
 import BuyBox from "./src/screens/BuyBox";
+import Rentals from "./src/screens/Rentals";
 import Billing, { captureBillingReturn } from "./src/screens/Billing";
 import Composer, { type ComposeRequest } from "./src/screens/Composer";
 import PhoneInbox from "./src/screens/PhoneInbox";
 import DealPage from "./src/screens/DealPage";
 import Messages from "./src/screens/Messages";
 import { heartbeat } from "./src/phoneLink";
+import { countAppOpen } from "./src/usage";
 import type { Outcome } from "./src/compose";
 
 type TabDef = { key: Tab; label: string; icon: keyof typeof Feather.glyphMap };
@@ -42,6 +44,8 @@ const WEB_TABS: TabDef[] = [
   { key: "messages", label: "Messages", icon: "message-square" },
   { key: "buyers", label: "Contacts", icon: "users" },
   { key: "leads", label: "Leads", icon: "radio" },
+  // My rentals (Scale Plan 10M, Elijah Dec 9): on the web sidebar; on phones it opens from Settings
+  { key: "rentals", label: "My rentals", icon: "home" },
   { key: "me", label: "Settings", icon: "settings" },
 ];
 // phone: the bottom bar in the same order as the web sidebar (Elijah, Dec 6). Analyze is the search button in
@@ -184,12 +188,30 @@ function Plain({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** `?analyze` (or `?analyze=<address>`) on /app: open Analyze once signed in, then drop it from the address bar. */
+function captureAnalyzeLink(): string | null {
+  if (Platform.OS !== "web" || typeof window === "undefined") return null;
+  const q = new URLSearchParams(window.location.search);
+  if (!q.has("analyze")) return null;
+  const address = (q.get("analyze") ?? "").trim().slice(0, 120);
+  q.delete("analyze");
+  const rest = q.toString();
+  window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+  return address;
+}
+
 /** Signed in and onboarded: tabs at the bottom on phones, a sidebar on wide screens (the dashboard). */
 function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
   const { width } = useWindowDimensions();
   const wide = width >= 900;
-  // back from Stripe Checkout (?billing=success|cancel): open Plan & billing
-  const [route, setRoute] = useState<Route>(() => (captureBillingReturn() ? { tab: "billing" } : { tab: "home" }));
+  // back from Stripe Checkout (?billing=success|cancel): open Plan & billing.
+  // From the homepage's "Type an address and get the deal" link (?analyze, optionally =<address>): open Analyze.
+  const [route, setRoute] = useState<Route>(() => {
+    if (captureBillingReturn()) return { tab: "billing" };
+    const analyze = captureAnalyzeLink();
+    if (analyze !== null) return analyze ? { tab: "search", address: analyze } : { tab: "search" };
+    return { tab: "home" };
+  });
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [composeReq, setComposeReq] = useState<ComposeRequest | null>(null);
@@ -208,6 +230,8 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   useEffect(() => {
     // web: mark this browser as active so the phone link knows the user is around
     if (Platform.OS === "web") heartbeat();
+    // monthly users, counted per device the way Zillow counts (Scale Plan 10M)
+    countAppOpen();
   }, []);
   useEffect(() => {
     if (!toastMsg) return;
@@ -241,6 +265,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   else if (route.tab === "messages") screen = <Messages key={route.blastId ?? "messages"} blastId={route.blastId} />;
   else if (route.tab === "buybox") screen = <BuyBox />;
   else if (route.tab === "billing") screen = <Billing />;
+  else if (route.tab === "rentals") screen = <Rentals />;
   else screen = <Me />;
 
   const content = (

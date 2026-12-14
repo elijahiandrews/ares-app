@@ -33,7 +33,7 @@ export interface Device {
 const KEY = "ares.device.id";
 let cached: string | null = null;
 
-async function deviceId(): Promise<string> {
+export async function deviceId(): Promise<string> {
   if (cached) return cached;
   let id: string | null = null;
   try {

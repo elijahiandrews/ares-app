@@ -24,7 +24,7 @@ export interface ArvScore {
   /** Houses the method called county-verified, and how accurate it was on just those. */
   /** Share whose low value came in more than 15% above the real resale (the costly miss for a max offer). */
   lowOver15: number | null;
-  verified: { n: number; medianAbsErrHigh: number | null; within10: number | null; within20: number | null; lowSafe: number | null };
+  verified: { n: number; medianAbsErrHigh: number | null; within10: number | null; within20: number | null; lowSafe: number | null; lowOver15: number | null };
 }
 
 export type Valuer = (subject: Subject, prior: Sale[], before: string, index?: PriceIndex | null) => Valuation;
@@ -127,7 +127,7 @@ export function arvBacktest(
   const targets = targetsOf(sorted, opts.set ?? "flips", opts.windowDays).filter(opts.filter ?? (() => true));
   const errHigh: number[] = [], biasLow: number[] = [], biasHigh: number[] = [];
   let safe = 0, verify = 0, over15 = 0;
-  const ver: { e: number; safe: boolean }[] = [];
+  const ver: { e: number; safe: boolean; over: boolean }[] = [];
   const zip: Record<string, { targets: number; valued: number; errs: number[] }> = {};
 
   for (const t of targets) {
@@ -146,7 +146,7 @@ export function arvBacktest(
       biasLow.push((v.lowArv - t.price) / t.price);
       if (v.lowArv <= t.price) safe++;
       if (v.lowArv > t.price * 1.15) over15++;
-      if (v.confidence !== "thin") ver.push({ e: Math.abs(eh), safe: v.lowArv <= t.price });
+      if (v.confidence !== "thin") ver.push({ e: Math.abs(eh), safe: v.lowArv <= t.price, over: v.lowArv > t.price * 1.15 });
       z.valued++;
       z.errs.push(Math.abs(eh));
     } catch {
@@ -171,6 +171,7 @@ export function arvBacktest(
       within10: ver.length ? r3(ver.filter((x) => x.e <= 0.1).length / ver.length) : null,
       within20: ver.length ? r3(ver.filter((x) => x.e <= 0.2).length / ver.length) : null,
       lowSafe: ver.length ? r3(ver.filter((x) => x.safe).length / ver.length) : null,
+      lowOver15: ver.length ? r3(ver.filter((x) => x.over).length / ver.length) : null,
     },
     byZip: Object.fromEntries(Object.entries(zip).map(([k, v]) => [k, { targets: v.targets, valued: v.valued, medianAbsErrHigh: r3(median(v.errs)) }])),
   };

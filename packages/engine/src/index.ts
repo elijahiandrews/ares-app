@@ -1,5 +1,5 @@
 import type { BuyBox, DealAnswer, NetworkBuyer, Sale, Subject } from "./types";
-import { classifySales, valueFromSales } from "./valuation";
+import { classifySales, valueFromSales, type ValueOptions } from "./valuation";
 import { estimateRehab, maxOffer, rehabMath } from "./offer";
 import { matchNetwork, milesFrom, rankBuyers } from "./buyers";
 
@@ -16,10 +16,11 @@ export function answer(
   box: BuyBox,
   today = new Date(),
   networkBuyers: NetworkBuyer[] = [],
+  valueOpts: Partial<ValueOptions> = {},
 ): DealAnswer {
   const withMiles = sales.map((s) => ({ ...s, miles: milesFrom(subject, s) }));
   const classified = classifySales(withMiles);
-  const valuation = valueFromSales(subject, classified);
+  const valuation = valueFromSales(subject, classified, valueOpts);
   const perSqft = box.rehabPerSqft ?? 40;
   const rehab = estimateRehab(subject, perSqft);
   const offer = { ...maxOffer(valuation.lowArv, rehab, box), rehabMath: rehabMath(subject, perSqft, box.rehabLevel) };
@@ -43,3 +44,4 @@ export { skipTrace, freeTrace, callable, normalizePhone, textableFromTrace, type
 export { fetchCookLand, cookParcel, cookDeals, cookBuyerSales, cookLevel, cookClassDescription, COOK } from "./sources/cook";
 export { floridaParcel, floridaDeals, flUse, FL_COUNTIES, type FlParcelRow, type FlSaleRow } from "./sources/florida";
 export { buildBuyerProfiles, inferBuyBox, buyBoxCard, buyerFit, buyerKind, isActiveBuyer, tierFor, traceLinks, quarters, BUYER_MARKETS, buyerMarketFor, type BuyerMarketKey, type BuyerProfile, type BuyerPurchase, type InferredBuyBox, type BuyerKind, type BuyerTier, type BuyerStrategy, type FitTarget } from "./buyerEngine";
+export { zipTrend, trendLine, buyersNear, toBuyerLite, rentalValue, rentalsCap, zipPublicStats, calculatorMaxOffer, calculatorRehab, RENTALS_FREE, REHAB_RATES, TREND_MIN_SALES, PUBLIC_MIN_SALES, type ZipTrend, type BuyerLite, type BuyersNear, type RentalValue, type CompLine, type ZipPublicStats } from "./market";

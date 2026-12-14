@@ -1,3 +1,4 @@
+import type { ValueOptions } from "../../engine/src/valuation";
 // RELLM: Acq.Desk's real estate reasoning engine (project doc "RELLM Spec").
 // Shared types for the brain, its tools and each account's brain.
 import type { BuyBox, Sale } from "../../engine/src/types";
@@ -107,6 +108,10 @@ export interface BrainContext {
   box: BuyBox;
   /** County sales for a ZIP, recorded before `beforeIso` when given (backtests use it to forbid look-ahead). */
   sales(zip: string, beforeIso?: string): Promise<Sale[]>;
+  /** Per-market value settings (engine `valueOptionsFor`); VALUE_DEFAULTS when absent. */
+  valueOptions?(zip: string): Partial<ValueOptions>;
+  /** Source line for a ZIP's sales, when it differs by market. */
+  sourceFor?(zip: string): string;
   /** Plain name of the sales source for citations. */
   salesSource: string;
   today: Date;
