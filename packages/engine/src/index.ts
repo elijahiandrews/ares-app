@@ -1,5 +1,5 @@
 import type { BuyBox, DealAnswer, NetworkBuyer, Sale, Subject } from "./types";
-import { classifySales, valueFromSales } from "./valuation";
+import { classifySales, valueFromSales, type ValueOptions } from "./valuation";
 import { estimateRehab, maxOffer, rehabMath } from "./offer";
 import { matchNetwork, milesFrom, rankBuyers } from "./buyers";
 
@@ -16,10 +16,11 @@ export function answer(
   box: BuyBox,
   today = new Date(),
   networkBuyers: NetworkBuyer[] = [],
+  valueOpts: Partial<ValueOptions> = {},
 ): DealAnswer {
   const withMiles = sales.map((s) => ({ ...s, miles: milesFrom(subject, s) }));
   const classified = classifySales(withMiles);
-  const valuation = valueFromSales(subject, classified);
+  const valuation = valueFromSales(subject, classified, valueOpts);
   const perSqft = box.rehabPerSqft ?? 40;
   const rehab = estimateRehab(subject, perSqft);
   const offer = { ...maxOffer(valuation.lowArv, rehab, box), rehabMath: rehabMath(subject, perSqft, box.rehabLevel) };

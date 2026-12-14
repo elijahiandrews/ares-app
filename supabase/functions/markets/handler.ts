@@ -8,6 +8,8 @@ import { fetchCookDealsPage, fetchCookParcelsPage } from "../../../packages/engi
 import type { LandDeal, LandParcel } from "../../../packages/engine/src/land";
 import { fromCron } from "../_shared/cron";
 import { insert, select } from "../_shared/db";
+import { LIVE_MARKETS, toMarketRows } from "../../../packages/engine/src/markets";
+import { SALES_MONTHS } from "../../../packages/engine/src/sources/detroit";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -67,12 +69,67 @@ async function cookRefresh(now = new Date()) {
   return { phase: p.phase, offset: p.offset, pages, saved: p.saved, seconds: Math.round((Date.now() - t0) / 1000) };
 }
 
+// ---------- house sales for live markets (market_sales) ----------
+type LoadRow = { market: string; quarter_start: string; complete: boolean; loaded_at: string };
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Calendar quarters covering the last SALES_MONTHS months, oldest first. */
+export function saleQuarters(now = new Date(), months = SALES_MONTHS): { from: string; to: string }[] {
+  const s = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1));
+  let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
+  const out: { from: string; to: string }[] = [];
+  while (Date.UTC(y, q * 3, 1) <= now.getTime()) {
+    out.push({ from: iso(new Date(Date.UTC(y, q * 3, 1))), to: iso(new Date(Date.UTC(y, q * 3 + 3, 1))) });
+    if (++q === 4) { q = 0; y++; }
+  }
+  return out;
+}
+
+/**
+ * Which quarter a market loads next: the oldest one never loaded completely, else the newest (it keeps growing).
+ * A quarter counts as complete only when it was loaded 60+ days after it ended (deeds are recorded weeks late).
+ */
+export function nextQuarter(qs: { from: string; to: string }[], loads: LoadRow[], now = new Date()): { from: string; to: string } | null {
+  const done = new Set(loads.filter((l) => l.complete).map((l) => l.quarter_start));
+  const open = qs.find((q) => !done.has(q.from) && Date.parse(q.to) + 60 * 864e5 < now.getTime());
+  if (open) return open;
+  const last = qs[qs.length - 1];
+  const prev = loads.find((l) => l.quarter_start === last?.from);
+  if (last && (!prev || now.getTime() - Date.parse(prev.loaded_at) > 20 * 3600e3)) return last;
+  const recent = qs.filter((q) => Date.parse(q.to) + 60 * 864e5 >= now.getTime() && q !== last);
+  return recent.find((q) => { const l = loads.find((x) => x.quarter_start === q.from); return !l || now.getTime() - Date.parse(l.loaded_at) > 20 * 3600e3; }) ?? null;
+}
+
+async function loadSales(only?: string, now = new Date()) {
+  const t0 = Date.now();
+  const qs = saleQuarters(now);
+  const out: Record<string, unknown> = {};
+  for (const [id, m] of Object.entries(LIVE_MARKETS)) {
+    if (only && id !== only) continue;
+    if (Date.now() - t0 > BUDGET_MS) { out[id] = "out of time"; continue; }
+    const loads = await select<LoadRow>(`market_sales_loads?market=eq.${id}&select=market,quarter_start,complete,loaded_at`);
+    const q = nextQuarter(qs, loads, now);
+    if (!q) { out[id] = "up to date"; continue; }
+    try {
+      const rows = toMarketRows(id, await m.load(q.from, q.to));
+      await saveBatches("market_sales", rows.map((r) => ({ ...r, loaded_at: now.toISOString() })), "market,sale_key");
+      const complete = Date.parse(q.to) + 60 * 864e5 < now.getTime();
+      await insert("market_sales_loads", { market: id, quarter_start: q.from, rows: rows.length, complete, loaded_at: now.toISOString() }, { upsert: "market,quarter_start", returning: false });
+      out[id] = { quarter: q.from, rows: rows.length, complete };
+    } catch (e) {
+      out[id] = { quarter: q.from, error: String(e instanceof Error ? e.message : e).slice(0, 200) };
+    }
+  }
+  return { ...out, seconds: Math.round((Date.now() - t0) / 1000) };
+}
+
 export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   if (!(await fromCron(req))) return json({ error: "Not allowed" }, 403);
   const body = (await req.json().catch(() => ({}))) as { action?: string };
   try {
     if (body.action === "cook_refresh") return json(await cookRefresh());
+    if (body.action === "load_sales") return json(await loadSales((body as { market?: string }).market));
     if (body.action === "status") {
       const [progress, parcels, deals] = await Promise.all([
         getProgress(),

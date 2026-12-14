@@ -543,10 +543,10 @@ var COOK = {
 };
 
 // packages/engine/src/index.ts
-function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), networkBuyers = []) {
+function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), networkBuyers = [], valueOpts = {}) {
   const withMiles = sales.map((s) => ({ ...s, miles: milesFrom(subject, s) }));
   const classified = classifySales(withMiles);
-  const valuation = valueFromSales(subject, classified);
+  const valuation = valueFromSales(subject, classified, valueOpts);
   const perSqft = box.rehabPerSqft ?? 40;
   const rehab = estimateRehab(subject, perSqft);
   const offer = { ...maxOffer(valuation.lowArv, rehab, box), rehabMath: rehabMath(subject, perSqft, box.rehabLevel) };

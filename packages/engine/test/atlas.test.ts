@@ -16,6 +16,7 @@ describe("coverage", () => {
     expect(coverageFor("43215").market?.id).toBe("franklin");
     expect(coverageFor("15213").market?.id).toBe("allegheny");
     expect(coverageFor("60614").market?.id).toBe("cook");
+    expect(coverageFor("60126").market).toBeNull();
     expect(coverageFor("49503")).toMatchObject({ tier: "B", valuesHouses: false });
     expect(coverageFor("49503").why).toMatch(/no sale prices outside Detroit/);
     expect(coverageFor("75201").why).toMatch(/doesn't make sale prices public/);
@@ -71,5 +72,36 @@ describe("Allegheny", () => {
     expect(s).toHaveLength(2);
     expect(s[0]).toMatchObject({ armsLength: true, zip: "15213", buyer: "", seller: "", lat: 40.44 });
     expect(s[1].armsLength).toBe(false);
+  });
+});
+
+import { cuyahogaStreet } from "../src/sources/atlasHomes";
+import { boxAround, fromMarketRows, parcelFromSales, splitAddress, toMarketRows } from "../src/markets";
+
+describe("live markets", () => {
+  it("reads Cleveland street addresses", () => {
+    expect(cuyahogaStreet({ PCL_ADDR_FULL: "11511 HARBORVIEW DR CLEVELAND, OH 44102", PAR_CITY: "CLEVELAND" })).toBe("11511 HARBORVIEW DR");
+    expect(cuyahogaStreet({ PCL_ADDR_FULL: "2 OAK ST CLEVELAND HEIGHTS, OH 44118", PAR_CITY: "CLEVELAND HEIGHTS" })).toBe("2 OAK ST");
+    expect(cuyahogaStreet({ PARCEL_ID: "001" })).toBe("001");
+  });
+  it("splits a typed address", () => {
+    expect(splitAddress("123 N Main St, Philadelphia, PA 19103")).toEqual({ street: "123 N MAIN", zip: "19103" });
+    expect(splitAddress("123 Main St").zip).toBeNull();
+  });
+  it("round-trips market rows without names", () => {
+    const s = [{ address: "1 A ST", zip: "19103", saleDate: "2025-01-02", price: 200000.4, sqft: 1200, buyer: "ACME LLC", seller: "JANE DOE", armsLength: true, condition: "unknown" as const, lat: 40, lng: -75, parcelId: "9" }];
+    const rows = toMarketRows("philadelphia", [...s, ...s]);
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toMatch(/ACME|JANE/);
+    expect(fromMarketRows(rows)[0]).toMatchObject({ price: 200000, buyer: "BUSINESS LLC", seller: "PERSON", parcelId: "9" });
+  });
+  it("finds a house from its own sale and boxes comps", () => {
+    const sales = fromMarketRows(toMarketRows("cuyahoga", [
+      { address: "11511 HARBORVIEW DR", zip: "44102", saleDate: "2023-01-01", price: 1e5, sqft: 1000, buyer: "", seller: "", armsLength: true, condition: "unknown", lat: 41.4, lng: -81.7, parcelId: "p1" },
+      { address: "11511 HARBORVIEW DR", zip: "44102", saleDate: "2025-01-01", price: 2e5, sqft: 1100, buyer: "", seller: "", armsLength: true, condition: "unknown", lat: 41.4, lng: -81.7, parcelId: "p1" },
+    ]));
+    expect(parcelFromSales(sales, "11511 Harborview Dr, Cleveland, OH 44102")).toMatchObject({ parcelId: "p1", sqft: 1100 });
+    const b = boxAround(41.4, -81.7, 1);
+    expect(b.maxLat - b.minLat).toBeCloseTo(2 / 69, 3);
   });
 });

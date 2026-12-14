@@ -1,5 +1,5 @@
 // The brain's tools (RELLM Spec §2). Read-only and deterministic: every number comes from here, never from a model.
-import { valueFromSales } from "../../engine/src/valuation";
+import { valueFromSales, VALUE_DEFAULTS } from "../../engine/src/valuation";
 import { estimateRehab, maxOffer as engineMaxOffer } from "../../engine/src/offer";
 import { analystVerdict } from "../../engine/src/agents";
 import { coverageFor } from "../../engine/src/coverage";
@@ -43,7 +43,9 @@ export const valueHouse: Tool<HouseIn> = {
     const sales = await ctx.sales(i.zip, i.beforeIso);
     const asOf = latest(sales);
     try {
-      const v = valueFromSales({ address: i.address ?? "", zip: i.zip, sqft: i.sqft, yearBuilt: i.yearBuilt }, sales);
+      const v = valueFromSales({ address: i.address ?? "", zip: i.zip, sqft: i.sqft, yearBuilt: i.yearBuilt }, sales, ctx.valueOptions?.(i.zip) ?? {});
+      const source = ctx.sourceFor?.(i.zip) ?? ctx.salesSource;
+      const cushion = Math.round((ctx.valueOptions?.(i.zip)?.lowCushion ?? VALUE_DEFAULTS.lowCushion) * 100);
       const comps = v.renovatedComps.length;
       const caveats =
         v.confidence !== "thin" ? []
@@ -54,8 +56,8 @@ export const valueHouse: Tool<HouseIn> = {
       return {
         data: { lowArv: v.lowArv, highArv: v.highArv, comps, confidence: v.confidence, spread: v.spread ?? null, asIsMedian: v.asIsMedian },
         numbers: [
-          { label: "Fixed-up value (low)", value: v.lowArv, tool: "value_house", math: `lower quarter of ${comps} nearby renovated sales' $/sq ft (size-adjusted, closest weighted most), at least 10% under the high value, x ${i.sqft.toLocaleString("en-US")} sq ft`, source: ctx.salesSource, asOf },
-          { label: "Fixed-up value (high)", value: v.highArv, tool: "value_house", math: `weighted middle of ${comps} nearby renovated sales' $/sq ft (proven flips first, size-adjusted) x ${i.sqft.toLocaleString("en-US")} sq ft`, source: ctx.salesSource, asOf },
+          { label: "Fixed-up value (low)", value: v.lowArv, tool: "value_house", math: `lower quarter of ${comps} nearby renovated sales' $/sq ft (size-adjusted, closest weighted most), at least ${cushion}% under the high value, x ${i.sqft.toLocaleString("en-US")} sq ft`, source, asOf },
+          { label: "Fixed-up value (high)", value: v.highArv, tool: "value_house", math: `weighted middle of ${comps} nearby renovated sales' $/sq ft (proven flips first, size-adjusted) x ${i.sqft.toLocaleString("en-US")} sq ft`, source, asOf },
         ],
         caveats,
         usedMemory: [],

@@ -7,7 +7,8 @@ import { replyIntent } from "../src/intent";
 import { activeOrders } from "../src/memory";
 import { maxOfferTool } from "../src/tools";
 import type { AccountBrain, BrainContext } from "../src/types";
-import { arvBacktest, LocalPools, zipWideValuer, type ArvScore } from "./arv";
+import { arvBacktest, currentValuer, LocalPools, zipWideValuer, type ArvScore } from "./arv";
+import { valueOptionsFor } from "../../engine/src/coverage";
 import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B, INTENTS, MUST_ALLOW, MUST_REFUSE, offerCases, syntheticSales } from "./cases";
 
 export interface Check { name: string; pass: boolean; detail?: string }
@@ -124,7 +125,7 @@ export async function runBench(markets: MarketSales[] = []): Promise<BenchReport
       const sorted = [...m.sales].sort((a, b) => a.saleDate.localeCompare(b.saleDate));
       const pools = new LocalPools(sorted);
       return {
-        ...arvBacktest(sorted, { pools }),
+        ...arvBacktest(sorted, { pools, valuer: currentValuer(valueOptionsFor(m.market)) }),
         old: arvBacktest(sorted, { pools, valuer: zipWideValuer }),
         b2p: arvBacktest(sorted, { pools, set: "business-to-person" }),
         market: m.market, source: m.source, sales: sorted.length, asOf: sorted[sorted.length - 1]?.saleDate ?? null,

@@ -32,13 +32,13 @@ const zip5 = (z: unknown) => String(z ?? "").replace(/\D/g, "").slice(0, 5);
 // ---------- Philadelphia ----------
 
 /** One Carto query: DEED transfers since a date, joined to the OPA property for size, details and location. */
-export function phillySalesSql(sinceIso: string, limit: number, offset: number): string {
-  return `SELECT r.document_id, r.opa_account_num, r.document_date, r.recording_date, r.total_consideration, r.adjusted_total_consideration,
+export function phillySalesSql(sinceIso: string, limit: number, offset: number, toIso?: string): string {
+  return `SELECT r.document_id, r.opa_account_num, r.street_address, r.document_date, r.recording_date, r.total_consideration, r.adjusted_total_consideration,
     r.fair_market_value, r.property_count, r.grantors, r.grantees, r.zip_code,
     o.total_livable_area, o.year_built, o.number_of_bedrooms, o.number_of_bathrooms, o.number_stories, o.total_area,
     o.category_code, o.interior_condition, o.building_code_description, ST_Y(o.the_geom) AS lat, ST_X(o.the_geom) AS lng
   FROM rtt_summary r JOIN opa_properties_public o ON o.parcel_number = r.opa_account_num
-  WHERE r.document_type = 'DEED' AND r.recording_date >= '${sinceIso}' AND o.category_code = '1'
+  WHERE r.document_type = 'DEED' AND r.recording_date >= '${sinceIso}'${toIso ? ` AND r.recording_date < '${toIso}'` : ""} AND o.category_code = '1'
   ORDER BY r.cartodb_id LIMIT ${limit} OFFSET ${offset}`;
 }
 
@@ -58,7 +58,7 @@ export function phillyToSales(rows: Record<string, any>[]): Sale[] {
     const fmv = num(r.fair_market_value);
     const arms = Number(r.property_count ?? 1) <= 1 && price >= 10000 && (!fmv || price >= 0.5 * fmv);
     out.push({
-      address: String(r.opa_account_num), zip: zip5(r.zip_code), saleDate: date, price,
+      address: String(r.street_address || r.opa_account_num), zip: zip5(r.zip_code), saleDate: date, price,
       sqft: num(r.total_livable_area), buyer: r.grantees ?? "", seller: r.grantors ?? "", armsLength: arms, condition: "unknown",
       lat: num(r.lat), lng: r.lng != null ? Number(r.lng) || null : null, parcelId: String(r.opa_account_num),
       facts: {
@@ -102,6 +102,15 @@ export function featurePoint(f: ArcFeature): { lat: number | null; lng: number |
   return { lat: pts.reduce((t, p) => t + p[1], 0) / pts.length, lng: pts.reduce((t, p) => t + p[0], 0) / pts.length };
 }
 
+/** "11511 HARBORVIEW DR CLEVELAND, OH 44102" (city in PAR_CITY) -> "11511 HARBORVIEW DR". */
+export function cuyahogaStreet(a: Record<string, any>): string {
+  const full = String(a.PCL_ADDR_FULL ?? "").trim();
+  if (!full) return String(a.PARCEL_ID ?? "");
+  const city = String(a.PAR_CITY ?? "").trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const noState = full.replace(/,?\s*OH\s+\d{5}(-\d{4})?\s*$/i, "");
+  return (city ? noState.replace(new RegExp(`\\s+${city}\\s*$`, "i"), "") : noState).trim();
+}
+
 /** Ohio land use 510 / Cuyahoga 5100: one-family dwelling. */
 const oneFamily = (a: Record<string, any>) => [510, 5100].includes(Number(a.TAX_LUC)) || /ONE.?FAMILY|SINGLE.?FAMILY|1.?FAMILY/i.test(String(a.TAX_LUC_DESCRIPTION ?? ""));
 
@@ -122,7 +131,7 @@ export function cuyahogaToSales(features: ArcFeature[]): Sale[] {
     const at = featurePoint(f);
     out.push({
       // no ZIP field: the ZIP in the address when there is one, else the city (the area comps fall back to)
-      address: String(a.PARCEL_ID), zip: String(a.PCL_ADDR_FULL ?? "").match(/\b(4[34]\d{3})\b/)?.[1] ?? String(a.PAR_CITY ?? "").trim().toUpperCase(), saleDate: date, price, sqft: num(a.TOTAL_RES_LIV_AREA), buyer: "", seller: "",
+      address: cuyahogaStreet(a), zip: String(a.PCL_ADDR_FULL ?? "").match(/\b(4[34]\d{3})\b/)?.[1] ?? String(a.PAR_CITY ?? "").trim().toUpperCase(), saleDate: date, price, sqft: num(a.TOTAL_RES_LIV_AREA), buyer: "", seller: "",
       armsLength: arms, condition: "unknown", lat: at.lat, lng: at.lng, parcelId: String(a.PARCEL_ID),
       facts: {
         yearBuilt: age ? Number(date.slice(0, 4)) - age : null, lotSqft: num(a.PAR_LOT_SZE), beds: num(a.RES_BEDROOMS),
