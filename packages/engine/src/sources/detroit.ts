@@ -1,4 +1,4 @@
-import type { Sale } from "../types";
+import type { HouseFacts, Sale } from "../types";
 
 /**
  * City of Detroit open data (Office of the Assessor), ArcGIS feature services.
@@ -10,6 +10,9 @@ export const DETROIT = {
     "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
   parcels:
     "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query",
+  /** BSEED building permits, 2019 on. */
+  permits:
+    "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/bseed_building_permits/FeatureServer/0/query",
 } as const;
 
 /** term_of_sale codes that mean a true market sale between strangers. */
@@ -116,7 +119,46 @@ export function toSales(
       condition: classify(r.grantee ?? "", r.grantor ?? ""),
       lat: typeof r.latitude === "number" ? r.latitude : null,
       lng: typeof r.longitude === "number" ? r.longitude : null,
+      parcelId: r.parcel_id,
     }));
+}
+
+/** Detroit house details (parcel file) for a batch of parcels: year built, lot, style. */
+export function factsQueryUrl(parcelIds: string[]): string {
+  const list = parcelIds.map((id) => `'${id.replace(/'/g, "")}'`).join(",");
+  const p = new URLSearchParams({
+    where: `parcel_id IN (${list})`,
+    outFields: "parcel_id,year_built,total_square_footage,total_acreage,frontage,depth,building_style,total_floor_area",
+    returnGeometry: "false",
+    f: "json",
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+
+/** Detroit building permits (BSEED) in a ZIP issued on or after a date, one page. */
+export function permitsPageUrl(zip: string, sinceIso: string, offset = 0): string {
+  const p = new URLSearchParams({
+    where: `zip_code='${zip.replace(/\D/g, "")}' AND issued_date>=DATE '${sinceIso}'`,
+    outFields: "parcel_id,issued_date,amt_estimated_contractor_cost,amt_permit_cost,permit_type,num_stories",
+    returnGeometry: "false",
+    orderByFields: "issued_date",
+    resultRecordCount: "2000",
+    resultOffset: String(offset),
+    f: "json",
+  });
+  return `${DETROIT.permits}?${p}`;
+}
+
+/** One Detroit parcel-file row to house facts. */
+export function detroitFacts(a: { year_built?: number | null; total_square_footage?: number | null; total_acreage?: number | null; frontage?: number | null; depth?: number | null; building_style?: string | null }): HouseFacts {
+  const lot = a.total_square_footage && a.total_square_footage > 0 ? a.total_square_footage
+    : a.total_acreage && a.total_acreage > 0 ? a.total_acreage * 43560
+    : a.frontage && a.depth ? a.frontage * a.depth : null;
+  return {
+    yearBuilt: a.year_built && a.year_built > 1800 ? a.year_built : null,
+    lotSqft: lot ? Math.round(lot) : null,
+    style: a.building_style?.trim() || null,
+  };
 }
 
 /**

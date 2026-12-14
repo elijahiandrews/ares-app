@@ -14,7 +14,29 @@ export interface Sale {
   lng?: number | null;
   /** Miles from the subject house, when both have coordinates. */
   miles?: number | null;
+  /** The county's parcel id (PIN): the same house across sales, details and permits. */
+  parcelId?: string;
+  /** What the county's records say about the house (any market fills what it has). */
+  facts?: HouseFacts;
+  /** Dollars of building permits on this house between its previous sale (or 2 years before) and this sale. */
+  rehabSpend?: number | null;
 }
+
+/** House details from free county records. Every field is optional: markets publish different things. */
+export interface HouseFacts {
+  yearBuilt?: number | null;
+  lotSqft?: number | null;
+  beds?: number | null;
+  baths?: number | null;
+  stories?: number | null;
+  /** Assessor's construction quality, 1 (low) to 3 (high), where published. */
+  quality?: number | null;
+  /** Building style or type as the county writes it (e.g. "2 STORY", "BUNGALOW"). */
+  style?: string | null;
+}
+
+/** How much rehab a house got or will get, from permits or the user's plan. */
+export type RehabTier = "none" | "light" | "medium" | "full";
 
 /** The house the user typed in. */
 export interface Subject {
@@ -26,6 +48,10 @@ export interface Subject {
   baths?: number;
   lat?: number | null;
   lng?: number | null;
+  /** County details for the house (lot, stories, style, quality...). */
+  facts?: HouseFacts;
+  /** The rehab planned for it; the value then leans on comps that got that much work. Unknown when not set. */
+  rehab?: RehabTier;
 }
 
 /** Who the user is: an investor buying for themselves, a wholesaler assigning to a cash buyer, or a first-time homebuyer. */
