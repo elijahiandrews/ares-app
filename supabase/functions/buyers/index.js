@@ -195,7 +195,9 @@ function buyerMarketFor(zips) {
 // packages/engine/src/sources/detroit.ts
 var DETROIT = {
   sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
-  parcels: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query"
+  parcels: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query",
+  /** BSEED building permits, 2019 on. */
+  permits: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/bseed_building_permits/FeatureServer/0/query"
 };
 var ARMS_LENGTH = /^(03|19)-/;
 var BUSINESS2 = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES)\b/i;
@@ -224,7 +226,8 @@ function toSales(rows, floorArea = {}) {
     armsLength: ARMS_LENGTH.test(r.term_of_sale ?? ""),
     condition: classify(r.grantee ?? "", r.grantor ?? ""),
     lat: typeof r.latitude === "number" ? r.latitude : null,
-    lng: typeof r.longitude === "number" ? r.longitude : null
+    lng: typeof r.longitude === "number" ? r.longitude : null,
+    parcelId: r.parcel_id
   }));
 }
 

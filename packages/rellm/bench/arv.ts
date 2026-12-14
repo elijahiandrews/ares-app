@@ -2,6 +2,7 @@
 // it (no look-ahead), and compare with what it really sold for.
 import { valueFromSales, pricePerSqft, classifySales, provenFlips, rehabTier, VALUE_DEFAULTS, type ValueOptions } from "../../engine/src/valuation";
 import { isBusiness, SALES_MONTHS } from "../../engine/src/sources/detroit";
+import { fitPriceIndex, type PriceIndex } from "../../engine/src/priceIndex";
 import type { Sale, Subject, Valuation } from "../../engine/src/types";
 
 export interface ArvScore {
@@ -26,10 +27,51 @@ export interface ArvScore {
   verified: { n: number; medianAbsErrHigh: number | null; within10: number | null; within20: number | null; lowSafe: number | null };
 }
 
-export type Valuer = (subject: Subject, prior: Sale[], before: string) => Valuation;
+export type Valuer = (subject: Subject, prior: Sale[], before: string, index?: PriceIndex | null) => Valuation;
 
 /** The current method (`valueFromSales`), told to use only sales before the target's date. */
-export const currentValuer = (opts: Partial<ValueOptions> = {}): Valuer => (subject, prior, before) => valueFromSales(subject, prior, { ...opts, before });
+export const currentValuer = (opts: Partial<ValueOptions> = {}): Valuer => (subject, prior, before, index) =>
+  valueFromSales(subject, prior, { ...(index !== undefined ? { index } : {}), ...opts, before });
+
+/**
+ * What production would hand the valuation for a house on a given day: the last SALES_MONTHS months of sales in its
+ * ZIP or within 2 miles, nothing on or after the day, not the house's own sales. Fast for big markets (grid lookup).
+ */
+export class LocalPools {
+  private grid = new Map<string, Sale[]>();
+  private byZip = new Map<string, Sale[]>();
+  private indexCache = new Map<string, PriceIndex | null>();
+  constructor(private sales: Sale[]) {
+    for (const s of sales) {
+      if (s.lat != null && s.lng != null) {
+        const k = this.cell(s.lat, s.lng);
+        (this.grid.get(k) ?? this.grid.set(k, []).get(k)!).push(s);
+      }
+      (this.byZip.get(s.zip) ?? this.byZip.set(s.zip, []).get(s.zip)!).push(s);
+    }
+  }
+  private cell(lat: number, lng: number) { return `${Math.floor(lat * 25)}|${Math.floor(lng * 25)}`; } // ~2.8 mi cells
+  prior(t: Sale): Sale[] {
+    const from = new Date(Date.parse(t.saleDate) - SALES_MONTHS * 30.44 * DAY).toISOString().slice(0, 10);
+    const seen = new Set<Sale>();
+    const take = (l: Sale[] | undefined) => { for (const s of l ?? []) if (!seen.has(s) && s.saleDate < t.saleDate && s.saleDate >= from && houseKey(s) !== houseKey(t)) seen.add(s); };
+    take(this.byZip.get(t.zip));
+    if (t.lat != null && t.lng != null) {
+      const ci = Math.floor(t.lat * 25), cj = Math.floor(t.lng * 25);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) take(this.grid.get(`${ci + i}|${cj + j}`));
+    }
+    return [...seen];
+  }
+  /** The market's repeat-sales index as of the first of the target's month (fitted once per month). */
+  index(t: Sale): PriceIndex | null {
+    const month = `${t.saleDate.slice(0, 7)}-01`;
+    if (!this.indexCache.has(month)) {
+      const from = new Date(Date.parse(month) - SALES_MONTHS * 30.44 * DAY).toISOString().slice(0, 10);
+      this.indexCache.set(month, fitPriceIndex(this.sales.filter((s) => s.saleDate >= from && s.saleDate < month), { before: month, smooth: process.env.IX_SMOOTH ? Number(process.env.IX_SMOOTH) : undefined }));
+    }
+    return this.indexCache.get(month)!;
+  }
+}
 
 /** The method before Dec 2026, kept here only to compare: one $/sq ft for the whole ZIP. */
 export const zipWideValuer: Valuer = (subject, prior, before) => {
@@ -77,10 +119,11 @@ export function targetsOf(sales: Sale[], set: TargetSet = "flips", windowDays = 
 
 export function arvBacktest(
   sales: Sale[],
-  opts: { set?: TargetSet; windowDays?: number; valuer?: Valuer; filter?: (t: Sale) => boolean; plan?: boolean } = {},
+  opts: { set?: TargetSet; windowDays?: number; valuer?: Valuer; filter?: (t: Sale) => boolean; plan?: boolean; pools?: LocalPools } = {},
 ): ArvScore {
   const valuer = opts.valuer ?? currentValuer();
   const sorted = [...sales].sort((a, b) => a.saleDate.localeCompare(b.saleDate));
+  const pools = opts.pools ?? new LocalPools(sorted);
   const targets = targetsOf(sorted, opts.set ?? "flips", opts.windowDays).filter(opts.filter ?? (() => true));
   const errHigh: number[] = [], biasLow: number[] = [], biasHigh: number[] = [];
   let safe = 0, verify = 0, over15 = 0;
@@ -90,14 +133,12 @@ export function arvBacktest(
   for (const t of targets) {
     const z = (zip[t.zip] ??= { targets: 0, valued: 0, errs: [] });
     z.targets++;
-    // what production would have seen that day: the last SALES_MONTHS months before the sale, nothing on or after it
-    // (no look-ahead), and not the house's own earlier sale
-    const from = new Date(Date.parse(t.saleDate) - SALES_MONTHS * 30.44 * DAY).toISOString().slice(0, 10);
-    const prior = sorted.filter((s) => s.saleDate < t.saleDate && s.saleDate >= from && houseKey(s) !== houseKey(t));
+    // what production would have seen that day (LocalPools): no look-ahead, not the house's own earlier sale
+    const prior = pools.prior(t);
     try {
       // the house's own county details; with `plan`, the rehab its permits show stands in for the user's planned rehab
       const tier = opts.plan ? rehabTier(t) : null;
-      const v = valuer({ address: t.address, zip: t.zip, sqft: t.sqft!, lat: t.lat, lng: t.lng, yearBuilt: t.facts?.yearBuilt ?? undefined, facts: t.facts, rehab: tier ?? undefined }, prior, t.saleDate);
+      const v = valuer({ address: t.address, zip: t.zip, sqft: t.sqft!, lat: t.lat, lng: t.lng, yearBuilt: t.facts?.yearBuilt ?? undefined, facts: t.facts, rehab: tier ?? undefined }, prior, t.saleDate, pools.index(t));
       if (v.confidence === "thin") verify++;
       const eh = (v.highArv - t.price) / t.price;
       errHigh.push(Math.abs(eh));
