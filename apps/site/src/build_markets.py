@@ -9,7 +9,8 @@ into <out-dir> (the Cloudflare Pages build), so visitors never reach the app's d
   /markets/detroit/<zip>      one ZIP, for investors and wholesalers
   /sell/detroit               for homeowners thinking of selling
   /sell/detroit/<zip>         what cash buyers paid in that ZIP and how a cash sale works (no per-house number)
-  /tools/max-offer            max offer calculator (no sign-in)
+  /check                      address check: value + sales + buyer count free, max offer after an email
+  /tools/max-offer            max offer calculator (no sign-in; fill the value from an address)
   /tools/rehab-estimator      rehab estimate by condition (no sign-in)
   /markets/data.json          the snapshot itself (tomorrow's fallback when the county is slow)
   /sitemap-markets.xml
@@ -209,6 +210,27 @@ TOOL_CSS = """<style>
 .calc input,.calc select{font:inherit;padding:12px;border:1px solid #CACDD2;border-radius:6px;background:#fff}
 .calc .out{background:#fff;border:1px solid #CACDD2;border-radius:6px;padding:16px}
 .calc .big{font-size:32px;font-weight:800;color:#24503A}
+.ck-form,.ck-fill{margin-top:24px;max-width:640px}
+.ck-form label,.ck-fill label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+.ck-row{display:flex;gap:10px;flex-wrap:wrap}
+.ck-row input{flex:1 1 260px;font:inherit;padding:12px;border:1px solid #CACDD2;border-radius:6px;background:#fff}
+.ck-btn{font:inherit;font-weight:700;padding:12px 18px;border:0;border-radius:6px;background:#366948;color:#fff;cursor:pointer}
+.ck-btn[disabled]{opacity:.6}
+.ck-ts{margin-top:10px}
+.ck-msg{margin-top:8px;font-weight:600;min-height:1px}.ck-msg.err{color:#8B1A1F}
+.ck-card{background:#fff;border:1px solid #CACDD2;border-radius:8px;padding:20px;margin-top:20px}
+.ck-card h2{margin-top:4px}.ck-card h3{margin-top:18px}
+.ck-eyebrow{font-size:13px;font-weight:700;letter-spacing:.06em;color:#366948;text-transform:uppercase}
+.ck-verdict b{display:inline-block;padding:2px 8px;border-radius:4px;background:#E7F0EA;color:#24503A;margin-right:6px}
+.ck-verdict.verify b{background:#F6EFE0;color:#7A5A12}.ck-verdict.pass b{background:#F6E3E4;color:#8B1A1F}
+.ck-note{color:#5F666D;font-size:14px}
+.ck-scroll{overflow-x:auto}.ck-scroll table{width:100%;border-collapse:collapse;font-size:14px}
+.ck-scroll th,.ck-scroll td{text-align:left;padding:8px;border-bottom:1px solid #E4E5EC;white-space:nowrap}
+.ck-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0}
+.ck-nums label{display:grid;gap:6px;font-weight:700;font-size:14px}
+.ck-nums input,.ck-nums select{font:inherit;padding:10px;border:1px solid #CACDD2;border-radius:6px;background:#fff}
+.ck-big{font-size:36px;font-weight:800;color:#24503A}
+.ck-lock form p{font-weight:600}
 </style>"""
 
 
@@ -219,28 +241,76 @@ def max_offer_tool():
 <main class="wrap">
   <article class="doc" style="margin-top:40px">
     <h1>Max offer calculator</h1>
-    <p class="lede">Max offer = fixed-up value × your MAO % − repairs. Wholesaling? Subtract your assignment fee too. Nothing you type leaves this page.</p>
+    <p class="lede">Max offer = fixed-up value × your MAO % − repairs. Wholesaling? Subtract your assignment fee too. Type your own numbers, or fill the value from an address: it uses the same value method as the Acq.Desk app, from renovated county sales near the house.</p>
+    <form class="ck-fill" id="fill" novalidate>
+      <label for="fill-addr">Fill the value from an address</label>
+      <div class="ck-row"><input id="fill-addr" name="address" autocomplete="street-address" placeholder="1234 Example St" /><button class="ck-btn" type="submit">Fill from county sales</button></div>
+      <div class="ck-ts" id="fill-ts"></div><p class="ck-msg" id="fill-msg" role="status" aria-live="polite"></p>
+    </form>
     <form class="calc" oninput="calc()" onsubmit="return false">
       <label>Fixed-up value (ARV) <input id="arv" inputmode="numeric" placeholder="150,000" /></label>
       <label>MAO % <input id="pct" inputmode="decimal" value="70" /></label>
       <label>Repairs <input id="rep" inputmode="numeric" placeholder="40,000" /></label>
       <label>Assignment fee (wholesalers) <input id="fee" inputmode="numeric" placeholder="0" /></label>
-      <div class="out"><div>Your max offer</div><div class="big" id="mao">$0</div><div id="how" class="date"></div></div>
+      <div class="out"><div>Your max offer</div><div class="big" id="mao">$0</div><div id="how" class="date"></div><div id="lock"></div></div>
     </form>
     <h2>How to use it</h2>
     <p>Set the fixed-up value from renovated sales near the house, not from the asking price. Count repairs from a walkthrough or the <a href="/tools/rehab-estimator">rehab estimator</a>. The max offer is a ceiling: start below it, and never go above it.</p>
     <p>Want to see what investors pay in a ZIP? <a href="/markets/detroit">Detroit investor prices by ZIP</a>. More on the formula: <a href="/blog/how-to-calculate-max-allowable-offer">how to calculate max allowable offer</a>.</p>
   </article>
 </main>
+<script src="/check.js" defer></script>
 <script>
+var filled=null; // {{address, arv}} when the value came from an address
 function n(id){{return Number(String(document.getElementById(id).value).replace(/[^0-9.]/g,''))||0}}
 function calc(){{var arv=n('arv'),p=n('pct'),rep=n('rep'),fee=n('fee');var pct=p>1?p/100:p;
+if(filled&&arv!==filled.arv)filled=null; // they typed their own value: plain math, free
+var locked=!!filled&&!(window.AcqCheck&&window.AcqCheck.savedEmail());
 var m=arv>0&&pct>0?Math.max(0,Math.round((arv*pct-rep-fee)/100)*100):0;
-document.getElementById('mao').textContent='$'+m.toLocaleString('en-US');
-document.getElementById('how').textContent=arv?('$'+arv.toLocaleString('en-US')+' × '+Math.round(pct*100)+'% − $'+rep.toLocaleString('en-US')+' repairs'+(fee?' − $'+fee.toLocaleString('en-US')+' fee':'')):'';}}
-calc();
+document.getElementById('mao').textContent=locked?'$•••,•••':'$'+m.toLocaleString('en-US');
+document.getElementById('how').textContent=arv&&!locked?('$'+arv.toLocaleString('en-US')+' × '+Math.round(pct*100)+'% − $'+rep.toLocaleString('en-US')+' repairs'+(fee?' − $'+fee.toLocaleString('en-US')+' fee':'')):'';
+var lk=document.getElementById('lock');if(!locked){{lk.innerHTML='';return;}}
+if(lk.querySelector('form'))return;
+lk.innerHTML='<form class="ck-email" novalidate><p class="date">Get early access to see the max offer on '+window.AcqCheck.esc(filled.address)+'.</p><div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div><div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
+var f=lk.querySelector('form'),msg=f.querySelector('.ck-msg'),w=window.AcqCheck.widget(f.querySelector('.ck-ts'));
+f.addEventListener('submit',function(ev){{ev.preventDefault();var e=f.email.value.trim();
+if(!/^\\S+@\\S+\\.\\S+$/.test(e)){{msg.className='ck-msg err';msg.textContent='Enter a valid email.';return;}}
+var t=w.token();if(window.ACQ&&window.ACQ.turnstileSiteKey&&!t){{msg.className='ck-msg err';msg.textContent="Confirm you're a person, then try again.";return;}}
+f.querySelector('button').disabled=true;
+window.AcqCheck.join(e,t).then(function(){{calc();}}).catch(function(err){{msg.className='ck-msg err';msg.textContent=err.message;f.querySelector('button').disabled=false;w.reset();}});}});}}
+window.addEventListener('DOMContentLoaded',function(){{
+var form=document.getElementById('fill'),msg=document.getElementById('fill-msg'),w=window.AcqCheck.widget(document.getElementById('fill-ts'));
+form.addEventListener('submit',function(ev){{ev.preventDefault();var a=form.address.value.trim();
+if(!/^\\d+\\s+\\S/.test(a)){{msg.className='ck-msg err';msg.textContent='Type the house number and street, like 1234 Example St.';return;}}
+var t=w.token();if(window.ACQ&&window.ACQ.turnstileSiteKey&&!t){{msg.className='ck-msg err';msg.textContent="Confirm you're a person, then try again.";return;}}
+form.querySelector('button').disabled=true;msg.className='ck-msg';msg.textContent="Reading the county's sales…";
+window.AcqCheck.value(a,t).then(function(v){{
+document.getElementById('arv').value=v.lowArv.toLocaleString('en-US');
+if(v.sqft)document.getElementById('rep').value=(Math.round(v.sqft*v.rehabRates.medium/100)*100).toLocaleString('en-US');
+filled={{address:v.address,arv:v.lowArv}};
+msg.className='ck-msg';msg.innerHTML=window.AcqCheck.esc(v.address)+': fixed-up value '+window.AcqCheck.money(v.lowArv)+' – '+window.AcqCheck.money(v.highArv)+' from '+v.compsCount+' renovated county sales (the low end is used). Repairs set at medium, $'+v.rehabRates.medium+'/sq ft x '+v.sqft.toLocaleString('en-US')+' sq ft. <a href="/check?a='+encodeURIComponent(v.address)+'">See the sales behind it</a>.';
+calc();}}).catch(function(e){{msg.className='ck-msg err';msg.textContent=e.message;}}).then(function(){{form.querySelector('button').disabled=false;w.reset();}});}});
+calc();}});
 </script>"""
     return page("/tools/max-offer", f"{title} · Acq.Desk", desc, body)
+
+
+def check_page():
+    title = "Check a house: fixed-up value from county sales, free"
+    desc = "Type an address and see what the house is worth fixed up, the dated renovated sales behind it and how many cash buyers bought nearby. No account needed."
+    body = f"""{TOOL_CSS}
+<main class="wrap">
+  <article class="doc" style="margin-top:40px">
+    <h1>Check a house</h1>
+    <p class="lede">Type an address. You get what it's worth fixed up, the renovated county sales behind that number, and how many cash buyers bought nearby. Free, no account.</p>
+    <div id="check"></div>
+    <h2>How the value works</h2>
+    <p>Acq.Desk prices each house from the nearest, most recent renovated sales in the county records, adjusted for size and date, and shows you every sale it used. When the sales nearby disagree, the verdict says so instead of guessing.</p>
+    <p>Want to try your own numbers? Use the <a href="/tools/max-offer">max offer calculator</a> or the <a href="/tools/rehab-estimator">rehab estimator</a>.</p>
+  </article>
+</main>
+<script src="/check.js" defer></script>"""
+    return page("/check", f"{title} · Acq.Desk", desc, body)
 
 
 def rehab_tool():
@@ -251,6 +321,11 @@ def rehab_tool():
   <article class="doc" style="margin-top:40px">
     <h1>Rehab cost estimator</h1>
     <p class="lede">A quick repair budget from the house's size and condition. Use your own contractors' prices when you have them. Nothing you type leaves this page.</p>
+    <form class="ck-fill" id="fill" novalidate>
+      <label for="fill-addr">Fill the value from an address</label>
+      <div class="ck-row"><input id="fill-addr" name="address" autocomplete="street-address" placeholder="1234 Example St" /><button class="ck-btn" type="submit">Fill from county sales</button></div>
+      <div class="ck-ts" id="fill-ts"></div><p class="ck-msg" id="fill-msg" role="status" aria-live="polite"></p>
+    </form>
     <form class="calc" oninput="calc()" onsubmit="return false">
       <label>Square feet <input id="sqft" inputmode="numeric" placeholder="1,200" /></label>
       <label>Condition
@@ -283,7 +358,8 @@ def main(argv):
         print("usage: build_markets.py <snapshot.json> <out-dir>")
         return 2
     snap_path, out = pathlib.Path(argv[0]), pathlib.Path(argv[1])
-    urls = ["/tools/max-offer", "/tools/rehab-estimator"]
+    urls = ["/check", "/tools/max-offer", "/tools/rehab-estimator"]
+    write(out, "check.html", check_page())
     write(out, "tools/max-offer.html", max_offer_tool())
     write(out, "tools/rehab-estimator.html", rehab_tool())
     snap = None
