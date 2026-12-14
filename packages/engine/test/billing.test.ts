@@ -37,8 +37,8 @@ describe("prices", () => {
     expect(PRICES.desk_pro_monthly).toBe(30000);
     expect(PRICES.custom_annual).toBe(600000);
     expect(CHECKOUT_KEYS).toEqual(["founder_monthly", "standard_monthly", "desk_pro_monthly"]);
-    expect(trialDaysFor(false)).toBe(30);
-    expect(trialDaysFor(false, 7)).toBe(7);
+    expect(trialDaysFor(false)).toBe(7);
+    expect(trialDaysFor(false, 30)).toBe(30);
     expect(trialDaysFor(true)).toBeNull();
     expect("founder_annual" in PRICES).toBe(false);
     expect("standard_annual" in PRICES).toBe(false);

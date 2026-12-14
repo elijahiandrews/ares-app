@@ -94,7 +94,7 @@ async function status(userId: string) {
 }
 
 async function checkout(userId: string, interval: string | undefined, plan: string | undefined) {
-  // Dec 6: Desk (Founder or standard_monthly) and Desk Pro, monthly, each with a 30-day free trial (card at
+  // Dec 6: Desk (Founder or standard_monthly) and Desk Pro, monthly, each with a 7-day free trial (card at
   // checkout, one trial per account). Home and Custom are off the page; Starter waits.
   if (interval === "annual") return json({ error: "Plans are monthly." }, 400);
   if (plan === "home" || plan === "custom" || plan === "starter") return json({ error: "That plan isn't offered. Pick Acq.Desk or Acq.Desk Pro." }, 400);
@@ -138,7 +138,7 @@ async function checkout(userId: string, interval: string | undefined, plan: stri
       cancel_url: `${site()}/app?billing=cancel`,
       expires_at: Math.floor(Date.now() / 1000) + (SEAT_HOLD_MINUTES + 1) * 60,
       metadata: meta,
-      // the 30-day free trial: Stripe takes the card now and charges on day 31 unless they cancel
+      // the 7-day free trial: Stripe takes the card now and charges on day 8 unless they cancel
       subscription_data: trialDays ? { metadata: meta, trial_period_days: trialDays } : { metadata: meta },
       payment_method_collection: "always",
       // Managed Payments: Stripe is the merchant of record and handles sales tax. The product needs a
