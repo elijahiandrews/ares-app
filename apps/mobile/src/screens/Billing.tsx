@@ -21,8 +21,8 @@ export function captureBillingReturn(): boolean {
 }
 
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-const PLAN_NAMES: Record<string, string> = { explore: "Explore", home: "Home", starter: "Starter", desk: "Desk", desk_pro: "Desk Pro", custom: "Custom" };
-const planName = (plan: string | null | undefined) => (plan && PLAN_NAMES[plan]) || "Desk";
+const PLAN_NAMES: Record<string, string> = { explore: "Explore", home: "Home", starter: "Starter", desk: "Acq.Desk", desk_pro: "Acq.Desk Pro", custom: "Custom" };
+const planName = (plan: string | null | undefined) => (plan && PLAN_NAMES[plan]) || "Acq.Desk";
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " Central" : "soon";
 const STATUS: Record<string, string> = {
@@ -130,7 +130,7 @@ export default function Billing() {
         <View style={[ui.card, { gap: 10 }]}>
           <Text style={ui.label}>START YOUR 7-DAY FREE TRIAL</Text>
           <Text style={ui.note}>
-            Desk is the full eight-agent desk. Desk Pro adds priority agent runs, CSV export and 3 seats for {usd(s.prices.desk_pro_monthly ?? 30000)}/month. Both start with 30 days free: your card is taken at checkout and charged on day 31 unless you cancel.
+            Acq.Desk is the full eight-agent desk. Acq.Desk Pro adds priority agent runs, CSV export and 3 seats for {usd(s.prices.desk_pro_monthly ?? 30000)}/month. Both start with 30 days free: your card is taken at checkout and charged on day 31 unless you cancel.
           </Text>
           {founder ? (
             <Text style={ui.note}>

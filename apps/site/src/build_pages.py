@@ -95,10 +95,10 @@ CHECKED = "2026-12-06"
 # other tool is good at. Re-check the prices before changing CHECKED.
 ACQ = {
     "What it is": "An AI acquisitions team: eight agents that find off-market owners, value houses from county sales, set your max offer and draft every follow-up for you to approve",
-    "Monthly price": "Desk $149/month (the first 100 monthly subscribers pay $100/month for life while active); Desk Pro $300/month",
+    "Monthly price": "Acq.Desk $149/month (the first 100 monthly subscribers pay $100/month for life while active); Acq.Desk Pro $300/month",
     "Annual billing": "Monthly only at launch",
     "Free trial": "30 days on both plans; card at checkout, one trial per account",
-    "Users": "Desk: 1; Desk Pro: 3 seats",
+    "Users": "Acq.Desk: 1; Acq.Desk Pro: 3 seats",
     "Markets": "Detroit, Michigan today; more markets coming",
     "Where the numbers come from": "Public county sales, deeds and parcel records; every value links to the dated sales behind it",
     "Max offer": "Set from your buy box (MAO %, repairs and your profit or assignment fee) for every house",
@@ -251,7 +251,7 @@ def build():
       <tr><th>Available</th><td>On the web, with iPhone and Android apps coming</td></tr>
       <tr><th>Markets</th><td>Detroit, Michigan, with more markets coming</td></tr>
       <tr><th>Data</th><td>Public county property sales, deeds and parcel records</td></tr>
-      <tr><th>Price</th><td>Desk is $149/month. Founder is $100/month for the first 100 monthly subscribers, locked for life while active. Desk Pro is $300/month. Both start with a 30-day free trial.</td></tr>
+      <tr><th>Price</th><td>Acq.Desk is $149/month. Founder is $100/month for the first 100 monthly subscribers, locked for life while active. Acq.Desk Pro is $300/month. Both start with a 30-day free trial.</td></tr>
     </table>
 
     <h2>Boilerplate</h2>
