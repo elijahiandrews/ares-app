@@ -135,3 +135,11 @@ describe("calculators", () => {
     expect(calculatorRehab(1000, "medium", 55)).toBe(55000);
   });
 });
+
+describe("toBuyerLite", () => {
+  it("keeps only what the counts need", async () => {
+    const { toBuyerLite } = await import("../src");
+    const lite = toBuyerLite({ active: true, box: { zips: ["48202"], tier: "entry" }, purchases: [] });
+    expect(lite).toEqual({ active: true, zips: ["48202"], tier: "entry", purchases: [] });
+  });
+});

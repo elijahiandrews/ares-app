@@ -284,7 +284,7 @@ def build():
     sitemap += "".join(f"  <url><loc>{BASE}{u}</loc><lastmod>{d}</lastmod></url>\n" for u, d in urls)
     sitemap += "</urlset>\n"
     (SITE / "sitemap.xml").write_text(sitemap)
-    (SITE / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /confirm\n\nSitemap: {BASE}/sitemap.xml\n")
+    (SITE / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /confirm\n\nSitemap: {BASE}/sitemap.xml\nSitemap: {BASE}/sitemap-markets.xml\n")
     print("\n".join(u for u, _ in urls))
 
 

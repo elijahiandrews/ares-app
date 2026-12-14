@@ -221,3 +221,8 @@ export function calculatorRehab(sqft: number, level: keyof typeof REHAB_RATES, r
   if (!(sqft > 0)) return 0;
   return round(sqft * (rate && rate > 0 ? rate : REHAB_RATES[level]), 100);
 }
+
+/** A Buyer Engine profile (engine buildBuyerProfiles) as the counts above need it. */
+export function toBuyerLite(p: { active: boolean; box: { zips: string[]; tier: BuyerLite["tier"] }; purchases: BuyerLite["purchases"] }): BuyerLite {
+  return { active: p.active, zips: p.box.zips, tier: p.box.tier, purchases: p.purchases };
+}

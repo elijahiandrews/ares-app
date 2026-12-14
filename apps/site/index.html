@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Acq.Desk | Agentic Real Estate Software for Investors and Wholesalers</title>
-<meta name="description" content="Acq.Desk is agentic real estate software for investors and wholesalers. Eight AI agents find off-market deals, price them from county sales, set your max offer and keep sellers moving. Get your deal with just an address." />
+<title>Acq.Desk | Your AI acquisitions team for wholesalers and investors</title>
+<meta name="description" content="Acq.Desk is an AI acquisitions team for wholesalers and investors. It finds off-market owners, prices every house from dated county sales, shows the cash buyers in your market and sets a max offer you approve. 30 days free." />
 <meta name="theme-color" content="#366948" />
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="/logo-512.png" />
@@ -12,13 +12,13 @@
 <link rel="canonical" href="https://acqdesk.app/" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Acq.Desk" />
-<meta property="og:title" content="Acq.Desk | Agentic Real Estate Software for Investors and Wholesalers" />
-<meta property="og:description" content="AI agents that run your acquisitions: find, price and work off-market deals. Built for wholesalers and investors." />
+<meta property="og:title" content="Acq.Desk | Your AI acquisitions team for wholesalers and investors" />
+<meta property="og:description" content="Wake up to your next 3 deals. Off-market owners found, priced from county sales, cash buyers mapped, max offer ready for your OK." />
 <meta property="og:url" content="https://acqdesk.app/" />
 <meta property="og:image" content="https://acqdesk.app/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Acq.Desk | Agentic Real Estate Software for Investors and Wholesalers" />
-<meta name="twitter:description" content="AI agents that run your acquisitions: find, price and work off-market deals. Built for wholesalers and investors." />
+<meta name="twitter:title" content="Acq.Desk | Your AI acquisitions team for wholesalers and investors" />
+<meta name="twitter:description" content="Wake up to your next 3 deals. Off-market owners found, priced from county sales, cash buyers mapped, max offer ready for your OK." />
 <meta name="twitter:image" content="https://acqdesk.app/og.png" />
 <script src="/config.js"></script>
 <script>
@@ -338,6 +338,23 @@
   .feature-media.phones .phone { left: 50%; transform: translateX(-50%) rotate(2deg); top: 10px; }
   #how .demo-note { margin-top: 40px; }
   .strip .wrap { grid-template-columns: repeat(3, 1fr); max-width: 1000px; }
+  /* Dec 13 homepage: one form, free tool, the whole acquisition */
+  .hero .hero-copy { text-align: center; margin: 0 auto; max-width: 820px; }
+  .hero h1 { text-wrap: balance; }
+  .hero .lede { margin-left: auto; margin-right: auto; max-width: 680px; }
+  .hero .hero-cta { flex-direction: column; align-items: center; }
+  .hero-fine { margin-top: 14px; color: var(--muted); font-size: 15px; font-weight: 500; }
+  .hero-tool { margin-top: 18px; font-size: 16px; font-weight: 600; }
+  .hero-tool a { color: var(--green); text-decoration: none; border-bottom: 1px solid currentColor; }
+  .hero-tool a:hover { color: var(--green-dk); }
+  .flow { margin-top: 48px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+  .flow .stage { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 22px 20px; }
+  .flow .n { display: inline-flex; width: 30px; height: 30px; border-radius: 50%; align-items: center; justify-content: center; background: var(--green-tint); color: var(--green-dk); font-weight: 800; font-size: 14px; }
+  .flow h3 { margin-top: 12px; font-size: 20px; letter-spacing: -0.02em; font-weight: 800; }
+  .flow .who { margin-top: 2px; font-size: 13px; font-weight: 700; letter-spacing: .08em; color: var(--green); text-transform: uppercase; }
+  .flow p { margin-top: 8px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+  @media (max-width: 1100px) { .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 720px) { .flow { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 960px) {
     .feature { grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 56px; }
     .feature.flip { grid-template-columns: minmax(0, 1fr); }
@@ -482,7 +499,7 @@
       <a class="text" href="#faq">FAQ</a>
       <a class="text" href="/blog">Blog</a>
       <a class="text signed-out" href="/app">Log in</a><a class="text signed-in-only pre-only" href="/app">My desk</a>
-      <a class="pill dark pre-only" href="#waitlist">Join the waitlist</a><a class="pill glow live-only" href="/app">Open my desk</a>
+      <a class="pill dark pre-only" href="#waitlist">Get early access</a><a class="pill glow live-only" href="/app">Open my desk</a>
     </div>
   </div>
 </nav>
@@ -490,41 +507,46 @@
 <header class="hero">
   <div class="wrap">
     <div class="hero-copy">
-      <h1>Grow your business with just a zip code</h1>
-      <p class="lede">Meet Acq.Desk: Eight AI agents that run the acquisitions side of your real estate business. Built for wholesalers and investors.</p>
+      <p class="hero-badge pre-only"><i></i><span><b data-seats>100</b> Founder seats left at $100 a month, for life</span></p>
+      <h1>Wake up to your next 3 deals.</h1>
+      <p class="lede">Acq.Desk is an AI acquisitions team for wholesalers and investors. It finds off-market owners, prices every house from real county sales, shows you the cash buyers in your market, and sets a max offer you approve. Nothing goes out without your OK.</p>
       <div class="pre-only hero-cta">
       <form class="wl-form wl-hero" novalidate>
         <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
-        <button class="pill glow big" type="submit">Join the waitlist</button>
+        <button class="pill glow big" type="submit">Get early access</button>
         <p class="wl-msg" role="status" aria-live="polite"></p>
       </form>
+      <p class="hero-fine">Opens January 1, 2027. Early access subscribes a day before everyone else. 30 days free.</p>
       </div>
-      <div class="live-only hero-cta"><a class="pill glow big" href="/app">Open my desk</a></div>
+      <div class="live-only hero-cta"><a class="pill glow big" href="/app">Open my desk</a><p class="hero-fine">Every plan starts with 30 days free.</p></div>
+      <p class="hero-tool">Have a house in mind? <a href="/tools/max-offer">Work out your max offer free, no sign-up</a></p>
     </div>
   </div>
 </header>
 
-<section class="block steps-block" id="how">
+<section class="block" id="how">
+  <div class="wrap center">
+    <h2>One desk for the whole acquisition</h2>
+    <p class="sub">Set your buy box once: markets, price range, MAO % and repair costs. Your agents run every step after that, and you make the calls that matter.</p>
+  </div>
+  <div class="wrap flow">
+    <div class="stage"><span class="n">1</span><h3>Find</h3><p class="who">Scout</p><p>Off-market owners in public records every day: absentee, out of state, long held, vacant, tax trouble.</p></div>
+    <div class="stage"><span class="n">2</span><h3>Price</h3><p class="who">Analyst</p><p>Every house valued from the nearest renovated county sales, each one dated and linked so you can check it.</p></div>
+    <div class="stage"><span class="n">3</span><h3>Buyers</h3><p class="who">Matchmaker</p><p>The cash buyers already buying near you, read from county deeds: what they buy, where and at what price.</p></div>
+    <div class="stage"><span class="n">4</span><h3>Offer</h3><p class="who">Offer</p><p>A max offer from your numbers. You approve it before any number goes out, and you never go over it by accident.</p></div>
+    <div class="stage"><span class="n">5</span><h3>Work the deal</h3><p class="who">Envoy, Logger, Auditor, Closer</p><p>Owner texts drafted, calls logged, follow-ups kept, stuck deals flagged, and a closing checklist for your title company.</p></div>
+  </div>
   <div class="wrap feature">
     <div class="feature-copy">
-      <span class="step">THE ONLY STEP</span>
-      <h3>Add your buy box. Your agents take it from there.</h3>
-      <p>Set your markets, your price range, your MAO % and your repair costs once. Scout brings you off-market owners every day, Analyst values each house from the county's dated sales, and Offer puts the ones that fit your buy box in your pipeline with a max offer for you to approve.</p>
-      <ul class="chips"><li>Off-market owners, daily</li><li>Value from county sales</li><li>Your max offer</li><li>Owner text, drafted</li></ul>
+      <span class="step">NUMBERS YOU CAN CHECK</span>
+      <h3>Every value shows the sales behind it.</h3>
+      <p>No black-box estimate. Each fixed-up value comes from real, dated county sales near the house, and you can open every one. When the sales nearby disagree, the verdict says VERIFY instead of guessing.</p>
+      <ul class="chips"><li>Dated county sales</li><li>Nearest renovated comps</li><li>VERIFY when it's thin</li></ul>
       <p>Want one house checked now? Type an address and get the deal.</p>
     </div>
     <div class="feature-media"><div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-analyze-v3.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze-v3.webm" type="video/webm" /><source src="/video/demo-analyze-v3.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-analyze-v3.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-analyze-v3.webm" type="video/webm" /><source src="/video/phone-analyze-v3.mp4" type="video/mp4" /></video></div></div><p class="sample-tag">Sample data</p></div>
   </div>
 </section>
-
-<div class="strip proof-strip" aria-label="From the live desk">
-  <div class="wrap">
-    <div class="fact"><b>5,500+</b><span>off-market houses found by Scout</span></div>
-    <div class="fact"><b>5,200+</b><span>houses valued from county sales</span></div>
-    <div class="fact"><b>15 min</b><span>between agent check-ins on an account with work waiting</span></div>
-  </div>
-  <p class="proof-note">Counts from the live desk, December 6, 2026, rounded down.</p>
-</div>
 
 <section class="block" id="agents">
   <div class="wrap center">
@@ -533,8 +555,8 @@
   </div>
   <div class="wrap feature flip">
     <div class="feature-copy">
-      <h3>Your command center</h3>
-      <p>Watch every agent work your real pipeline: leads found, houses priced, offers set and follow-ups due, all in one screen.</p>
+      <h3>Your 3 deals, every morning</h3>
+      <p>Thousands of leads become the three worth acting on today. Watch every agent work your pipeline from one screen: leads found, houses priced, offers ready for your OK.</p>
       <ul class="chips"><li>Scout</li><li>Analyst</li><li>Offer</li><li>Matchmaker</li><li>Envoy</li><li>Logger</li><li>Auditor</li><li>Closer</li></ul>
     </div>
     <div class="feature-media"><div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-command-center-v3.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-command-center-v3.webm" type="video/webm" /><source src="/video/demo-command-center-v3.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-command-center-v3.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-command-center-v3.webm" type="video/webm" /><source src="/video/phone-command-center-v3.mp4" type="video/mp4" /></video></div></div></div>
@@ -542,8 +564,8 @@
   <div class="wrap agents">
     <div class="agent"><div class="tag">FIND</div><h3>Scout</h3><p>Scans your ZIPs every day for motivated, off-market owners.</p></div>
     <div class="agent"><div class="tag">VALUE</div><h3>Analyst</h3><p>Values the best leads from renovated county sales, and re-checks your deals as new sales land.</p></div>
-    <div class="agent"><div class="tag">OFFER</div><h3>Offer</h3><p>Sets your max offer from the value, repairs and your margin, and flags the leads worth an offer.</p></div>
-    <div class="agent"><div class="tag">MATCH</div><h3>Matchmaker</h3><p>Shows who bought closest to every house, and which of your buyers fit, so you know your exit before you commit.</p></div>
+    <div class="agent"><div class="tag">OFFER</div><h3>Offer</h3><p>Sets your max offer from the value, your MAO % and repairs, and flags the leads worth an offer.</p></div>
+    <div class="agent"><div class="tag">MATCH</div><h3>Matchmaker</h3><p>Maps the active cash buyers in your market from county deeds, shows who bought closest to every house, and which of your buyers fit.</p></div>
     <div class="agent"><div class="tag">TALK</div><h3>Envoy</h3><p>Drafts every text and follow-up to owners and buyers, puts your call summaries on the deal, and waits for your yes.</p></div>
     <div class="agent"><div class="tag">TRACK</div><h3>Logger</h3><p>Keeps the record of everything and writes your morning brief in the app.</p></div>
     <div class="agent"><div class="tag">CHECK</div><h3>Auditor</h3><p>Catches bad numbers and missed steps before they cost you.</p></div>
@@ -566,7 +588,7 @@
     <div class="inc">
       <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></div>
       <h3>Investors</h3>
-      <p>Fix and flip or buy and hold. Your max offer covers repairs and your profit target, and Matchmaker shows who bought closest and what they paid, so you know your exit before you make an offer.</p>
+      <p>Fix and flip or buy and hold. Your max offer comes from your MAO % and your repairs, and Matchmaker shows who bought closest and what they paid, so you know your exit before you make an offer.</p>
     </div>
     <div class="inc">
       <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.1 9.9a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
@@ -616,7 +638,7 @@
     <h2>Questions</h2>
   </div>
   <div class="wrap faq">
-    <details><summary>Is it for wholesalers or investors?</summary><p>Both, and you pick your mode when you sign up. Wholesalers get a max offer that leaves room for their assignment fee, a cash buyer list in the app, the buyers who fit each deal, and a checklist for the assignment or double close. Investors get a max offer that covers repairs and their profit target, and see who bought closest and what they paid.</p></details>
+    <details><summary>Is it for wholesalers or investors?</summary><p>Both, and you pick your mode when you sign up. Wholesalers get a max offer that leaves room for their assignment fee, a cash buyer list in the app, the buyers who fit each deal, and a checklist for the assignment or double close. Investors get a max offer from their MAO % and repairs, and see who bought closest and what they paid.</p></details>
     <details><summary>Which markets does Acq.Desk cover?</summary><p>Acq.Desk is built for the whole U.S. We're adding every state's public property records before launch, so you can work deals wherever you buy.</p></details>
     <details><summary>Where do the numbers come from?</summary><p>From free public county records: recorded sales, deeds and parcel data. Every value links to the dated sales behind it, so you can check it yourself.</p></details>
     <details><summary>Does Acq.Desk text or call people on its own?</summary><p>No. Envoy drafts messages, and you send them from your own phone. Nothing is sent, signed or spent until you say yes. Text only people who agreed to hear from you. When you paste a reply that says STOP, Acq.Desk records it.</p></details>
@@ -629,7 +651,7 @@
 <section class="cta" id="waitlist">
   <img src="/logo-512.png" alt="" />
   <h2>Get your deal with just an address</h2>
-  <p class="pre-only">Join the waitlist to subscribe January 1, a day before everyone else.</p>
+  <p class="pre-only">Get early access and subscribe January 1, a day before everyone else. <b data-seats>100</b> Founder seats left.</p>
   <p class="live-only">Every plan starts with 30 days free.</p>
   <form class="wl-form wl-full pre-only" novalidate>
     <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
@@ -637,7 +659,7 @@
       <option value="">I'm a…</option>
       <option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option>
     </select>
-    <button class="pill light big" type="submit">Join the waitlist</button>
+    <button class="pill light big" type="submit">Get early access</button>
     <p class="wl-msg" role="status" aria-live="polite"></p>
   </form>
   <a class="pill light big live-only" href="/app">Open my desk</a>
