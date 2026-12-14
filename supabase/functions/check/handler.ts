@@ -15,6 +15,7 @@ import { answer, analystVerdict, REHAB_RATES } from "../../../packages/engine/sr
 import { fetchDetroitSales, findDetroitParcel, normalizeAddress, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import type { BuyBox } from "../../../packages/engine/src/types";
 import { countyFetch } from "../_shared/countyCache";
+import { verifyTurnstile } from "../_shared/turnstile";
 import { env, eq, rpc, select } from "../_shared/db";
 
 const CORS = {
@@ -30,17 +31,7 @@ const SOURCE = "City of Detroit Office of the Assessor, property sales";
 type Level = keyof typeof REHAB_RATES;
 
 async function turnstileOk(token: string | undefined, ip: string): Promise<boolean> {
-  const secret = env("TURNSTILE_SECRET_KEY");
-  if (!secret) return true;
-  if (!token) return false;
-  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ secret, response: token, remoteip: ip }),
-    signal: AbortSignal.timeout(8000),
-  });
-  const j = (await r.json().catch(() => null)) as { success?: boolean } | null;
-  return !!j?.success;
+  return (await verifyTurnstile(token, ip, "check", env)) !== "fail";
 }
 
 async function allowed(key: string, limit: number): Promise<boolean> {

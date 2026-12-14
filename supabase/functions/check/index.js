@@ -692,6 +692,43 @@ function countyFetch(timeoutMs = 9e3) {
   return f;
 }
 
+// supabase/functions/_shared/turnstile.ts
+var VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+var MAX_TOKEN = 2048;
+var PROD_HOSTS = ["acqdesk.app", "www.acqdesk.app"];
+function allowedHosts(env3) {
+  const extra = (env3("TURNSTILE_EXTRA_HOSTNAMES") ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => h && h !== "localhost" && h !== "127.0.0.1" && h !== "[::1]");
+  return /* @__PURE__ */ new Set([...PROD_HOSTS, ...extra]);
+}
+function judge(answer2, action, hosts) {
+  if (!answer2 || typeof answer2 !== "object") return false;
+  const a = answer2;
+  if (a.success !== true) return false;
+  if (a.action !== action) return false;
+  if (typeof a.hostname !== "string" || !hosts.has(a.hostname.toLowerCase())) return false;
+  return true;
+}
+async function verifyTurnstile(token, ip, action, env3, fetchImpl = fetch) {
+  const secret = env3("TURNSTILE_SECRET_KEY");
+  if (!secret) return "off";
+  if (typeof token !== "string" || !token || token.length > MAX_TOKEN) return "fail";
+  try {
+    const body = new URLSearchParams({ secret, response: token });
+    if (ip) body.set("remoteip", ip);
+    const r = await fetchImpl(VERIFY_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body,
+      signal: AbortSignal.timeout(8e3)
+    });
+    if (!r.ok) return "fail";
+    const answer2 = await r.json().catch(() => null);
+    return judge(answer2, action, allowedHosts(env3)) ? "ok" : "fail";
+  } catch {
+    return "fail";
+  }
+}
+
 // supabase/functions/_shared/db.ts
 var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var base = () => `${env2("SUPABASE_URL")}/rest/v1`;
@@ -722,17 +759,7 @@ var json = (body, status = 200) => new Response(JSON.stringify(body), { status, 
 var EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 var SOURCE = "City of Detroit Office of the Assessor, property sales";
 async function turnstileOk(token, ip) {
-  const secret = env2("TURNSTILE_SECRET_KEY");
-  if (!secret) return true;
-  if (!token) return false;
-  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ secret, response: token, remoteip: ip }),
-    signal: AbortSignal.timeout(8e3)
-  });
-  const j = await r.json().catch(() => null);
-  return !!j?.success;
+  return await verifyTurnstile(token, ip, "check", env2) !== "fail";
 }
 async function allowed(key, limit) {
   try {
