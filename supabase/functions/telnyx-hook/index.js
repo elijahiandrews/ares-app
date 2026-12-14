@@ -14,7 +14,11 @@ var VALUE_DEFAULTS = {
   flipMinGainPerSqft: 20,
   lowCushion: 0.1,
   minComps: 3,
-  maxSpread: 1.6
+  maxSpread: 1.6,
+  factsWeight: 1,
+  permits: false,
+  // off until permits match sales reliably (Detroit 3%, Chicago by location only); RE-Bench: neutral to slightly worse
+  timeAdjust: true
 };
 
 // packages/engine/src/agents.ts

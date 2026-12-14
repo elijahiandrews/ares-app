@@ -1,4 +1,5 @@
-import type { Sale, Subject, Valuation } from "./types";
+import type { HouseFacts, RehabTier, Sale, Subject, Valuation } from "./types";
+import { fitPriceIndex, indexFactor, type PriceIndex } from "./priceIndex";
 
 const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
@@ -86,6 +87,14 @@ export interface ValueOptions {
   minComps: number;
   /** ...and the comps' adjusted $/sq ft can't spread wider than this (75th / 25th weighted percentile). */
   maxSpread: number;
+  /** How much house details (era, lot, beds, baths, stories, style, quality) count when picking comps; 0 = ignore. */
+  factsWeight: number;
+  /** Use building permits: a sale after a real permitted rehab counts as renovated, and comps with the same rehab tier as the house's plan rank first. */
+  permits: boolean;
+  /** Move each comp's price to the valuation date with a repeat-sales index of the area. */
+  timeAdjust: boolean;
+  /** A ready-made index for the market (fitted once a day for every house); when left out, one is fitted from the sales given. */
+  index?: PriceIndex | null;
 }
 
 export const VALUE_DEFAULTS: ValueOptions = {
@@ -104,10 +113,35 @@ export const VALUE_DEFAULTS: ValueOptions = {
   lowCushion: 0.1,
   minComps: 3,
   maxSpread: 1.6,
+  factsWeight: 1,
+  permits: false, // off until permits match sales reliably (Detroit 3%, Chicago by location only); RE-Bench: neutral to slightly worse
+  timeAdjust: true,
 };
 
+/** Rehab tier from permit dollars per sq ft (null when there's no permit record to go on). */
+export function rehabTier(s: { rehabSpend?: number | null; sqft: number | null }): RehabTier | null {
+  if (s.rehabSpend == null || !s.sqft) return null;
+  const per = s.rehabSpend / s.sqft;
+  return per < 5 ? "none" : per < 20 ? "light" : per < 45 ? "medium" : "full";
+}
+const TIER_RANK: Record<RehabTier, number> = { none: 0, light: 1, medium: 2, full: 3 };
+
+/** How unlike two houses are by their county details; only fields both have count. */
+export function factsDistance(a?: HouseFacts, b?: HouseFacts): number {
+  if (!a || !b) return 0;
+  let d = 0;
+  if (a.yearBuilt && b.yearBuilt) d += Math.min(1, Math.abs(a.yearBuilt - b.yearBuilt) / 40);
+  if (a.lotSqft && b.lotSqft) d += 0.4 * Math.min(1.5, Math.abs(Math.log(a.lotSqft / b.lotSqft)));
+  if (a.beds && b.beds) d += 0.15 * Math.min(3, Math.abs(a.beds - b.beds));
+  if (a.baths && b.baths) d += 0.2 * Math.min(3, Math.abs(a.baths - b.baths));
+  if (a.stories && b.stories && a.stories !== b.stories) d += 0.3;
+  if (a.quality && b.quality) d += 0.3 * Math.abs(a.quality - b.quality);
+  if (a.style && b.style && a.style !== b.style) d += 0.15;
+  return d;
+}
+
 const DAY_MS = 86_400_000;
-const houseKey = (s: Sale) => `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
+const houseKey = (s: Sale) => s.parcelId ?? `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
 
 /**
  * Resales that followed a much cheaper purchase of the same house 60 days to 2 years before, gaining enough to have
@@ -181,7 +215,9 @@ export function valueFromSales(subject: Subject, sales: Sale[], opts: Partial<Va
   const flipKeys = new Set([...flips].map((s) => `${houseKey(s)}|${s.saleDate}|${s.price}`));
   const isFlip = (s: Sale) => flipKeys.has(`${houseKey(s)}|${s.saleDate}|${s.price}`);
   const nearFlips = withMiles.filter((s) => isFlip(s) && near(s, o.maxMiles)).map((s) => ({ ...s, condition: "renovated" as const }));
-  const tierRenovated = classified.filter((s) => s.condition === "renovated" && near(s, o.maxMiles) && !isFlip(s));
+  // a sale right after a real permitted rehab (medium or full) is a renovated comp, whatever its price tier
+  const permitted = (s: Sale) => o.permits && (rehabTier(s) === "medium" || rehabTier(s) === "full");
+  const tierRenovated = classified.filter((s) => (s.condition === "renovated" || permitted(s)) && near(s, o.maxMiles) && !isFlip(s));
   const renovatedAll = nearFlips.length >= 3 ? [...nearFlips, ...tierRenovated.map((s) => ({ ...s, flipPenalty: true }))] : [...nearFlips, ...tierRenovated];
   const asIs = classified.filter((s) => s.condition === "as-is" && near(s, o.maxMiles));
 
@@ -194,14 +230,22 @@ export function valueFromSales(subject: Subject, sales: Sale[], opts: Partial<Va
   }
 
   const ageMonths = (d: string) => newest ? (Date.parse(newest) - Date.parse(d)) / (30.44 * 86_400_000) : 0;
+  // the area's repeat-sales index moves every comp to the valuation date
+  const ix = !o.timeAdjust || !newest ? null : o.index !== undefined ? o.index : fitPriceIndex(sales.filter((s) => !o.before || s.saleDate < o.before), { before: o.before });
+  const plan = subject.rehab ?? null;
+  const subjectFacts: HouseFacts = { yearBuilt: subject.yearBuilt, beds: subject.beds, baths: subject.baths, ...subject.facts };
   const scored = renovated.map((s) => {
     const ratio = s.sqft! / subject.sqft;
     const inBand = ratio >= 1 - o.sizeBand && ratio <= 1 + o.sizeBand;
     const dist = s.miles ?? (s.zip === subject.zip ? 0.75 : 2);
     // with 3+ proven flips nearby, plain tier comps rank behind them
     const penalty = (s as { flipPenalty?: boolean }).flipPenalty ? 0.75 : 0;
-    const score = dist + 0.05 * ageMonths(s.saleDate) + 0.5 * Math.abs(Math.log(ratio)) + (inBand ? 0 : 1) + penalty;
-    return { s, score, adj: pricePerSqft(s)! * Math.pow(ratio, o.sizeElasticity) };
+    const t = o.permits && plan ? rehabTier(s) : null;
+    const tierGap = t ? Math.abs(TIER_RANK[t] - TIER_RANK[plan!]) * 0.4 : 0;
+    const score = dist + 0.05 * ageMonths(s.saleDate) + 0.5 * Math.abs(Math.log(ratio)) + (inBand ? 0 : 1) + penalty
+      + o.factsWeight * factsDistance(subjectFacts, s.facts) + tierGap;
+    const timeF = newest ? indexFactor(ix, s.saleDate.slice(0, 7), newest.slice(0, 7)) : 1;
+    return { s, score, adj: pricePerSqft(s)! * Math.pow(ratio, o.sizeElasticity) * timeF };
   });
   scored.sort((a, b) => a.score - b.score);
   const picked = scored.slice(0, Math.max(1, o.k));
@@ -225,6 +269,8 @@ export function valueFromSales(subject: Subject, sales: Sale[], opts: Partial<Va
     asIsComps: nearAsIs,
     confidence: closeComps >= o.minComps && spread <= o.maxSpread ? "county-verified" : "thin",
     spread: Math.round(spread * 100) / 100,
+    flipShare: picked.length ? Math.round((picked.filter((p) => isFlip(p.s)).length / picked.length) * 100) / 100 : 0,
+    trend12: ix && newest ? Math.round(indexFactor(ix, isoMonthsBefore(newest, 12).slice(0, 7), newest.slice(0, 7)) * 1000) / 1000 : undefined,
   };
 }
 
