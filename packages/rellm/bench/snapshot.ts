@@ -125,7 +125,11 @@ async function detroit(): Promise<Sale[]> {
       for (const p of page) {
         const cost = Number(p.amt_estimated_contractor_cost) || 0;
         if (!p.parcel_id || !(cost > 0) || /DEMOL|WRECK|DISMANTLE/i.test(p.permit_type ?? "")) continue;
-        const date = new Date(Number(p.issued_date)).toISOString().slice(0, 10);
+        // the service sends dates as epoch ms or ISO text; skip anything else
+        const raw = p.issued_date;
+        const t = typeof raw === "number" ? raw : Date.parse(String(raw));
+        if (!Number.isFinite(t)) continue;
+        const date = new Date(t).toISOString().slice(0, 10);
         permits.set(p.parcel_id, [...(permits.get(p.parcel_id) ?? []), { date, cost }]);
       }
       permitRows += page.length;
@@ -215,8 +219,13 @@ async function cook(): Promise<Sale[]> {
 
 mkdirSync(OUT, { recursive: true });
 for (const m of MARKETS) {
-  const sales = m === "detroit" ? await detroit() : m === "cook" ? await cook() : [];
-  stats(m, sales);
-  writeFileSync(`${OUT}/${m}.json`, JSON.stringify(anonymize(sales)));
+  try {
+    const sales = m === "detroit" ? await detroit() : m === "cook" ? await cook() : [];
+    stats(m, sales);
+    writeFileSync(`${OUT}/${m}.json`, JSON.stringify(anonymize(sales)));
+  } catch (e) {
+    console.error(`${m} failed:`, e);
+    process.exitCode = 1;
+  }
 }
 console.log(`detroit sales source ${DETROIT.sales}`);

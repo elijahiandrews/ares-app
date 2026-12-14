@@ -108,6 +108,12 @@ export interface Valuation {
   confidence: "county-verified" | "thin";
   /** How far the comps disagree: 75th / 25th percentile of their size-adjusted $/sq ft (1.0 = all the same). */
   spread?: number;
+  /** Share of the comps that were proven flips (0 to 1). */
+  flipShare?: number;
+  /** The area's 12-month price change from its repeat-sales index (1.05 = up 5%), when there was one. */
+  trend12?: number;
+  /** The learned model's correction, when one was applied (1.04 = moved up 4%). */
+  modelFactor?: number;
 }
 
 export interface Offer {

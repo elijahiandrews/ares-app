@@ -1,6 +1,6 @@
 // RE-Bench, ARV backtest (RELLM Spec §4): hold out a real fixed-up sale, value it only from sales recorded before
 // it (no look-ahead), and compare with what it really sold for.
-import { valueFromSales, pricePerSqft, classifySales, provenFlips, VALUE_DEFAULTS, type ValueOptions } from "../../engine/src/valuation";
+import { valueFromSales, pricePerSqft, classifySales, provenFlips, rehabTier, VALUE_DEFAULTS, type ValueOptions } from "../../engine/src/valuation";
 import { isBusiness, SALES_MONTHS } from "../../engine/src/sources/detroit";
 import type { Sale, Subject, Valuation } from "../../engine/src/types";
 
@@ -77,7 +77,7 @@ export function targetsOf(sales: Sale[], set: TargetSet = "flips", windowDays = 
 
 export function arvBacktest(
   sales: Sale[],
-  opts: { set?: TargetSet; windowDays?: number; valuer?: Valuer; filter?: (t: Sale) => boolean } = {},
+  opts: { set?: TargetSet; windowDays?: number; valuer?: Valuer; filter?: (t: Sale) => boolean; plan?: boolean } = {},
 ): ArvScore {
   const valuer = opts.valuer ?? currentValuer();
   const sorted = [...sales].sort((a, b) => a.saleDate.localeCompare(b.saleDate));
@@ -95,7 +95,9 @@ export function arvBacktest(
     const from = new Date(Date.parse(t.saleDate) - SALES_MONTHS * 30.44 * DAY).toISOString().slice(0, 10);
     const prior = sorted.filter((s) => s.saleDate < t.saleDate && s.saleDate >= from && houseKey(s) !== houseKey(t));
     try {
-      const v = valuer({ address: t.address, zip: t.zip, sqft: t.sqft!, lat: t.lat, lng: t.lng }, prior, t.saleDate);
+      // the house's own county details; with `plan`, the rehab its permits show stands in for the user's planned rehab
+      const tier = opts.plan ? rehabTier(t) : null;
+      const v = valuer({ address: t.address, zip: t.zip, sqft: t.sqft!, lat: t.lat, lng: t.lng, yearBuilt: t.facts?.yearBuilt ?? undefined, facts: t.facts, rehab: tier ?? undefined }, prior, t.saleDate);
       if (v.confidence === "thin") verify++;
       const eh = (v.highArv - t.price) / t.price;
       errHigh.push(Math.abs(eh));
