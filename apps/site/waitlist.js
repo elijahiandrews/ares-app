@@ -255,7 +255,7 @@
   });
 
   // One-time popup on the first visit.
-  if (document.documentElement.classList.contains("is-live") || store.get(SEEN) || /[?&]nopopup\b/.test(location.search) || /^\/(contact|unsubscribe|terms|privacy|404|check|tools)/.test(location.pathname)) return;
+  if (!(window.ACQ && window.ACQ.firstVisitPopup) || document.documentElement.classList.contains("is-live") || store.get(SEEN) || /[?&]nopopup\b/.test(location.search) || /^\/(contact|unsubscribe|terms|privacy|404|check|tools)/.test(location.pathname)) return;
   setTimeout(function () {
     if (store.get(SEEN)) return;
     var wrap = document.createElement("div");

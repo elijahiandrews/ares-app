@@ -19,4 +19,16 @@ cat > "$OUT/_headers" <<'EOF'
   Cache-Control: no-cache
 /app/*
   Cache-Control: no-cache
+/config.js
+  Cache-Control: no-cache
+/waitlist.js
+  Cache-Control: no-cache
+/check.js
+  Cache-Control: no-cache
+/topbar.js
+  Cache-Control: no-cache
+/analytics.js
+  Cache-Control: no-cache
+/markets/data.json
+  Cache-Control: no-cache
 EOF
