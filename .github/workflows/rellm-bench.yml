@@ -1,0 +1,43 @@
+name: RELLM bench
+# RE-Bench on real City of Detroit sales (project doc "RELLM Spec" §4). The county is free and public; this job
+# reads 24 months of sales for the bench ZIPs, grades the brain's fixed-up values against real flips (no look-ahead),
+# and checks the hard gates (max offer, guardrails, opt-outs, account-brain isolation). The table goes to the job
+# summary, the PR (as a comment) and the run's artifacts.
+on:
+  pull_request:
+    paths: ["packages/rellm/**", "packages/engine/src/valuation.ts", "packages/engine/src/offer.ts", "packages/engine/src/sources/detroit.ts", ".github/workflows/rellm-bench.yml"]
+  push:
+    branches: [foundations]
+    paths: ["packages/rellm/**", "packages/engine/src/valuation.ts", "packages/engine/src/offer.ts", "packages/engine/src/sources/detroit.ts"]
+  schedule:
+    - cron: "41 9 * * 1" # Mondays 09:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: RE-Bench on real county sales
+        run: npm run bench:live -w @ares/rellm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rellm-bench
+          path: packages/rellm/bench/out/report.*
+          if-no-files-found: ignore
+      - name: Post the table on the PR
+        if: always() && github.event_name == 'pull_request' && hashFiles('packages/rellm/bench/out/report.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file packages/rellm/bench/out/report.md

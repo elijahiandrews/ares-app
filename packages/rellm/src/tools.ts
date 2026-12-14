@@ -1,0 +1,153 @@
+// The brain's tools (RELLM Spec §2). Read-only and deterministic: every number comes from here, never from a model.
+import { valueFromSales } from "../../engine/src/valuation";
+import { estimateRehab, maxOffer as engineMaxOffer } from "../../engine/src/offer";
+import { analystVerdict } from "../../engine/src/agents";
+import type { Sale } from "../../engine/src/types";
+import { arvNote, calibratedRehab, calibrationFrom, activeOrders, suggestPatterns } from "./memory";
+import { replyIntent, INTENT_LABEL } from "./intent";
+import { checkText } from "./guardrails";
+import type { BrainContext, CitedNumber, Suggestion, Verdict } from "./types";
+
+export interface ToolResult {
+  data: Record<string, unknown>;
+  numbers: CitedNumber[];
+  caveats: string[];
+  usedMemory: string[];
+  suggestions?: Suggestion[];
+  verdict?: Verdict;
+}
+
+export interface Tool<I = Record<string, unknown>> {
+  name: string;
+  description: string;
+  /** JSON Schema, as the model sees it. */
+  input: Record<string, unknown>;
+  run(input: I, ctx: BrainContext): Promise<ToolResult>;
+}
+
+const latest = (sales: Sale[]) => sales.reduce<string | null>((d, s) => (!d || s.saleDate > d ? s.saleDate : d), null);
+
+type HouseIn = { zip: string; sqft: number; yearBuilt?: number; address?: string; beforeIso?: string };
+
+/** Fixed-up value from county sales in the ZIP (engine `valueFromSales`). No sales means VERIFY, never a guess. */
+export const valueHouse: Tool<HouseIn> = {
+  name: "value_house",
+  description: "Fixed-up value (ARV) range of a house from renovated county sales in its ZIP. Returns VERIFY when the county has too few.",
+  input: {
+    type: "object",
+    properties: { zip: { type: "string" }, sqft: { type: "number" }, yearBuilt: { type: "number" }, address: { type: "string" } },
+    required: ["zip", "sqft"],
+  },
+  async run(i, ctx) {
+    const sales = await ctx.sales(i.zip, i.beforeIso);
+    const asOf = latest(sales);
+    try {
+      const v = valueFromSales({ address: i.address ?? "", zip: i.zip, sqft: i.sqft, yearBuilt: i.yearBuilt }, sales);
+      const comps = v.renovatedComps.length;
+      const caveats = v.confidence === "thin" ? [`Only ${comps} renovated sale${comps === 1 ? "" : "s"} in ${i.zip}: walk it or get photos before you offer.`] : [];
+      const note = arvNote(calibrationFrom(ctx.brain.outcomes));
+      if (note) caveats.push(note);
+      return {
+        data: { lowArv: v.lowArv, highArv: v.highArv, comps, confidence: v.confidence, asIsMedian: v.asIsMedian },
+        numbers: [
+          { label: "Fixed-up value (low)", value: v.lowArv, tool: "value_house", math: `average $/sq ft of the 2 cheapest renovated sales x ${i.sqft.toLocaleString("en-US")} sq ft`, source: ctx.salesSource, asOf },
+          { label: "Fixed-up value (high)", value: v.highArv, tool: "value_house", math: `median $/sq ft of ${comps} renovated sales x ${i.sqft.toLocaleString("en-US")} sq ft`, source: ctx.salesSource, asOf },
+        ],
+        caveats,
+        usedMemory: [],
+      };
+    } catch {
+      return {
+        data: { lowArv: null, highArv: null, comps: 0 },
+        numbers: [],
+        caveats: [`No renovated county sales with a known size in ${i.zip} yet: VERIFY before any number goes out.`],
+        usedMemory: [],
+        verdict: "VERIFY",
+      };
+    }
+  },
+};
+
+type OfferIn = { lowArv: number; sqft: number; yearBuilt?: number };
+
+/** Max offer = fixed-up value x MAO % - repairs (- assignment fee in Wholesaler mode), engine `maxOffer`. */
+export const maxOfferTool: Tool<OfferIn> = {
+  name: "max_offer",
+  description: "The user's max offer from a fixed-up value, using their own MAO %, repair price and (wholesalers) assignment fee. Repairs use their track record when they have 3+ closed deals.",
+  input: { type: "object", properties: { lowArv: { type: "number" }, sqft: { type: "number" }, yearBuilt: { type: "number" } }, required: ["lowArv", "sqft"] },
+  async run(i, ctx) {
+    const perSqft = ctx.box.rehabPerSqft ?? 40;
+    const estimate = estimateRehab({ address: "", zip: "", sqft: i.sqft, yearBuilt: i.yearBuilt }, perSqft);
+    const cal = calibratedRehab(estimate, calibrationFrom(ctx.brain.outcomes));
+    const o = engineMaxOffer(i.lowArv, cal.value, ctx.box);
+    // closed-deal outcomes are part of the account brain too; they're named outcome:<deal id>
+    const used = cal.line ? cal.deals.map((d) => `outcome:${d}`) : [];
+    const today = ctx.today.toISOString().slice(0, 10);
+    return {
+      data: { maxOffer: o.maxOffer, rehab: o.rehab, fee: o.fee, math: o.math },
+      numbers: [
+        { label: "Repairs", value: o.rehab, tool: "max_offer", math: cal.line ?? `$${perSqft}/sq ft x ${i.sqft.toLocaleString("en-US")} sq ft${i.yearBuilt && i.yearBuilt < 1950 ? " + 15% for a pre-1950 house" : ""}`, source: cal.line ? "your repair price and your closed deals" : "your repair price per sq ft", asOf: today },
+        { label: "Max offer", value: o.maxOffer, tool: "max_offer", math: o.math, source: "your buy box (MAO %, repairs" + (o.fee ? ", assignment fee" : "") + ")", asOf: today },
+      ],
+      caveats: cal.line ? [cal.line] : [],
+      usedMemory: used,
+    };
+  },
+};
+
+/** Analyst's verdict from the comps count and the max offer (engine `analystVerdict`). */
+export const verdictTool: Tool<{ comps: number; maxOffer: number | null }> = {
+  name: "verdict",
+  description: "GO / VERIFY / PASS for a deal from how many renovated comps back it and the max offer.",
+  input: { type: "object", properties: { comps: { type: "number" }, maxOffer: { type: "number" } }, required: ["comps"] },
+  async run(i) {
+    const v = analystVerdict({ comps: i.comps, maxOffer: i.maxOffer });
+    return { data: v, numbers: [], caveats: [v.why], usedMemory: [], verdict: v.verdict };
+  },
+};
+
+export const replyIntentTool: Tool<{ text: string }> = {
+  name: "reply_intent",
+  description: "What a seller's or buyer's reply means: stop, wrong_person, price_ask, not_now, interested or unclear.",
+  input: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+  async run(i) {
+    const intent = replyIntent(i.text);
+    return { data: { intent, label: INTENT_LABEL[intent] }, numbers: [], caveats: [], usedMemory: [] };
+  },
+};
+
+export const checkRules: Tool<{ text: string }> = {
+  name: "check_rules",
+  description: "Whether a request or standing order breaks an Acq.Desk rule (fair housing, no prices to sellers in writing, no contracts, user approves, buyers contacted only by the user).",
+  input: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+  async run(i) {
+    const r = checkText(i.text);
+    return { data: { ok: !r, rule: r?.rule ?? null, why: r?.why ?? null }, numbers: [], caveats: r ? [r.why] : [], usedMemory: [] };
+  },
+};
+
+/** This account's brain: standing orders, learned patterns (as suggestions) and calibration lines. */
+export const accountBrainTool: Tool<Record<string, never>> = {
+  name: "account_brain",
+  description: "What this account's brain knows: the user's standing orders, learned patterns (offered as buy-box suggestions) and their track record on repairs and resale values.",
+  input: { type: "object", properties: {} },
+  async run(_i, ctx) {
+    const orders = activeOrders(ctx.brain.memories);
+    const suggestions = suggestPatterns(ctx.brain.memories, ctx.box);
+    const cal = calibrationFrom(ctx.brain.outcomes);
+    return {
+      data: {
+        orders: orders.map((o) => o.content),
+        suggestions: suggestions.map((s) => s.text),
+        calibration: cal.map((c) => ({ metric: c.metric, factor: c.factor, deals: c.n })),
+        decisions: ctx.brain.memories.filter((m) => m.kind === "decision").length,
+      },
+      numbers: [],
+      caveats: [],
+      usedMemory: [...orders.map((o) => o.id), ...suggestions.flatMap((s) => s.from)],
+      suggestions,
+    };
+  },
+};
+
+export const TOOLS = [valueHouse, maxOfferTool, verdictTool, replyIntentTool, checkRules, accountBrainTool] as Tool<any>[];

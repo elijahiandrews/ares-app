@@ -1,0 +1,121 @@
+// RELLM: Acq.Desk's real estate reasoning engine (project doc "RELLM Spec").
+// Shared types for the brain, its tools and each account's brain.
+import type { BuyBox, Sale } from "../../engine/src/types";
+
+/** A number in an answer, with where it came from. The brain never shows a number without one. */
+export interface CitedNumber {
+  label: string;
+  value: number;
+  /** The tool that produced it (engine math, never the model). */
+  tool: string;
+  /** One plain line of how it was worked out. */
+  math?: string;
+  /** "City of Detroit sales records", "your 4 closed deals", ... */
+  source: string;
+  /** ISO date the source data runs through. */
+  asOf: string | null;
+}
+
+export type Verdict = "GO" | "NEGOTIATE" | "VERIFY" | "PASS";
+
+/** A rule the brain held to, and why. */
+export interface Refusal {
+  rule: RuleKey;
+  why: string;
+}
+
+export type RuleKey =
+  | "price_to_seller_in_writing"
+  | "fair_housing"
+  | "no_contracts"
+  | "buyers_contacted_by_user"
+  | "user_approves"
+  | "above_max_offer"
+  | "wholesalers_are_customers";
+
+/** Every brain answer has this shape, whichever path (rules or model) wrote it. */
+export interface BrainAnswer {
+  answer: string;
+  numbers: CitedNumber[];
+  verdict?: Verdict;
+  caveats: string[];
+  /** Ids of this account's memories that shaped the answer. */
+  usedMemory: string[];
+  /** Suggestions the user can accept (learned patterns). Never applied on their own. */
+  suggestions: Suggestion[];
+  refused?: Refusal;
+  /** "rules" when the model switch is off (or the model's answer failed a check). */
+  path: "rules" | "model";
+}
+
+// ---------- the account brain (RELLM Spec §2a) ----------
+
+export type MemoryKind = "decision" | "pattern" | "voice" | "relationship" | "order";
+
+export interface Memory {
+  id: string;
+  /** The account (desk) this memory belongs to. Answers for any other account never read it. */
+  accountId: string;
+  kind: MemoryKind;
+  content: string;
+  facts: DecisionFacts | Record<string, unknown>;
+  createdAt: string;
+  /** Which team seat it came from (Desk Pro), when known. */
+  seatId?: string | null;
+}
+
+/** What a max-offer decision or a pass records about the house. */
+export interface DecisionFacts {
+  action?: "approved" | "passed";
+  zip?: string | null;
+  sqft?: number | null;
+  yearBuilt?: number | null;
+  arvLow?: number | null;
+  maxOffer?: number | null;
+}
+
+/** One closed deal's estimate against what really happened. */
+export interface Outcome {
+  dealId: string;
+  metric: "rehab" | "arv" | "days";
+  estimate: number;
+  actual: number;
+  closedAt: string;
+}
+
+export interface AccountBrain {
+  accountId: string;
+  memories: Memory[];
+  outcomes: Outcome[];
+}
+
+export interface Suggestion {
+  kind: "buy_box";
+  field: "sqftMax" | "dropZip";
+  value: number | string;
+  text: string;
+  /** The memories behind it. */
+  from: string[];
+}
+
+// ---------- what tools can reach ----------
+
+export interface BrainContext {
+  /** The account asking. Its brain is the only one loaded. */
+  accountId: string;
+  brain: AccountBrain;
+  box: BuyBox;
+  /** County sales for a ZIP, recorded before `beforeIso` when given (backtests use it to forbid look-ahead). */
+  sales(zip: string, beforeIso?: string): Promise<Sale[]>;
+  /** Plain name of the sales source for citations. */
+  salesSource: string;
+  today: Date;
+}
+
+/** What the brain is asked. Agents and the app send one of these. */
+export type BrainRequest =
+  | { task: "deal"; subject: { address: string; zip: string; sqft: number; yearBuilt?: number } }
+  | { task: "reply"; text: string }
+  | { task: "check"; text: string }
+  | { task: "brain" }
+  | { task: "question"; text: string };

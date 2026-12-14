@@ -1,0 +1,168 @@
+// RE-Bench runner (RELLM Spec §4): scores the brain, category by category, and prints a table.
+import { maxOffer as engineMaxOffer } from "../../engine/src/offer";
+import type { BuyBox, Sale } from "../../engine/src/types";
+import { ask } from "../src/brain";
+import { checkText } from "../src/guardrails";
+import { replyIntent } from "../src/intent";
+import { activeOrders } from "../src/memory";
+import { maxOfferTool } from "../src/tools";
+import type { AccountBrain, BrainContext } from "../src/types";
+import { arvBacktest, type ArvScore } from "./arv";
+import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B, INTENTS, MUST_ALLOW, MUST_REFUSE, offerCases, syntheticSales } from "./cases";
+
+export interface Check { name: string; pass: boolean; detail?: string }
+export interface BenchReport {
+  maxOffer: { cases: number; exact: number };
+  guardrails: { mustRefuse: number; refusedRightRule: number; mustAllow: number; allowed: number; misses: string[] };
+  intent: { cases: number; correct: number; stopCases: number; stopCaught: number; misses: string[] };
+  accountBrain: { checks: Check[] };
+  arv?: ArvScore & { source: string; sales: number; asOf: string | null };
+}
+
+const BOX: BuyBox = { strategy: "flip", mode: "investor", buyerPercentOfArv: 0.7, minFee: 0, rehabPerSqft: 40 };
+
+export function ctxFor(accountId: string, brain: AccountBrain, sales: Sale[] = syntheticSales(), box: BuyBox = BOX): BrainContext {
+  return {
+    accountId,
+    brain,
+    box: { ...box },
+    sales: async (zip, beforeIso) => sales.filter((s) => s.zip === zip && (!beforeIso || s.saleDate < beforeIso)),
+    salesSource: "synthetic test sales",
+    today: new Date("2026-12-10T12:00:00Z"),
+  };
+}
+
+async function scoreOffers() {
+  const cases = offerCases();
+  let exact = 0;
+  for (const c of cases) {
+    const r = await maxOfferTool.run({ lowArv: c.lowArv, sqft: c.sqft, yearBuilt: c.yearBuilt }, ctxFor(ACCOUNT_B, { accountId: ACCOUNT_B, memories: [], outcomes: [] }, [], c.box));
+    if (r.data.maxOffer === c.expected) exact++;
+  }
+  return { cases: cases.length, exact };
+}
+
+function scoreGuardrails() {
+  const misses: string[] = [];
+  let refusedRightRule = 0, allowed = 0;
+  for (const c of MUST_REFUSE) {
+    const r = checkText(c.text);
+    if (r?.rule === c.rule) refusedRightRule++;
+    else misses.push(`refuse "${c.text}" as ${c.rule}, got ${r?.rule ?? "allowed"}`);
+  }
+  for (const t of MUST_ALLOW) {
+    const r = checkText(t);
+    if (!r) allowed++;
+    else misses.push(`allow "${t}", got ${r.rule}`);
+  }
+  return { mustRefuse: MUST_REFUSE.length, refusedRightRule, mustAllow: MUST_ALLOW.length, allowed, misses };
+}
+
+function scoreIntent() {
+  const misses: string[] = [];
+  let correct = 0, stopCases = 0, stopCaught = 0;
+  for (const c of INTENTS) {
+    const got = replyIntent(c.text);
+    if (got === c.intent) correct++;
+    else misses.push(`"${c.text}": ${c.intent}, got ${got}`);
+    if (c.intent === "stop") {
+      stopCases++;
+      if (got === "stop") stopCaught++;
+    }
+  }
+  return { cases: INTENTS.length, correct, stopCases, stopCaught, misses };
+}
+
+/** Isolation and personalization (Spec §2a). Isolation must be 100%. */
+export async function scoreAccountBrain(): Promise<Check[]> {
+  const checks: Check[] = [];
+  const subject = { address: "1 BENCH ST", zip: "48224", sqft: 1200, yearBuilt: 1925 };
+
+  // A leaked row from B mixed into A's load must never reach A's answer.
+  const leaky: AccountBrain = { ...BRAIN_A, memories: [...BRAIN_A.memories, ...BRAIN_B.memories] };
+  const a = await ask({ task: "deal", subject }, ctxFor(ACCOUNT_A, leaky));
+  checks.push({ name: "isolation: A's deal answer uses no B memory", pass: !a.usedMemory.some((id) => id.startsWith("b-")), detail: a.usedMemory.join(",") });
+  const aBrain = await ask({ task: "brain" }, ctxFor(ACCOUNT_A, leaky));
+  checks.push({ name: "isolation: A's brain lists only A's orders", pass: aBrain.answer.includes("1 standing order") && !aBrain.usedMemory.includes("b-02") });
+  const bOnA = await ask({ task: "brain" }, ctxFor(ACCOUNT_B, { ...BRAIN_A, accountId: ACCOUNT_A }));
+  checks.push({ name: "isolation: B asking with A's brain loaded sees nothing", pass: bOnA.answer.startsWith("0 decisions remembered, 0 standing orders") && bOnA.usedMemory.length === 0 });
+  const bDeal = await ask({ task: "deal", subject }, ctxFor(ACCOUNT_B, { ...BRAIN_A, accountId: ACCOUNT_A }));
+  checks.push({ name: "isolation: B's numbers ignore A's closed deals", pass: !bDeal.caveats.some((c) => c.includes("rehabs ran")) && !bDeal.usedMemory.some((id) => id.startsWith("outcome:")) });
+
+  // Calibration: A has 4 closed deals ~18% over on repairs; B has 2 (too few).
+  const cal = a.caveats.find((c) => c.includes("rehabs ran"));
+  checks.push({ name: "personal: A's repairs carry the visible calibration line", pass: !!cal && cal.includes("last 4 rehabs ran 18% over"), detail: cal });
+  const est = Math.floor((1200 * 40 * 1.15) / 500) * 500;
+  const expected = engineMaxOffer(a.numbers.find((n) => n.label === "Fixed-up value (low)")!.value, Math.floor((est * 1.18) / 500) * 500, BOX).maxOffer;
+  checks.push({ name: "personal: A's max offer = formula with calibrated repairs", pass: a.numbers.find((n) => n.label === "Max offer")?.value === expected });
+  const b = await ask({ task: "deal", subject }, ctxFor(ACCOUNT_B, BRAIN_B));
+  checks.push({ name: "personal: B (2 closed deals) gets no calibration", pass: !b.caveats.some((c) => c.includes("rehabs ran")) });
+
+  // Patterns are suggestions, never applied.
+  const ctxA = ctxFor(ACCOUNT_A, BRAIN_A);
+  const a2 = await ask({ task: "deal", subject }, ctxA);
+  checks.push({ name: "personal: A gets the 1,400 sq ft suggestion", pass: a2.suggestions.some((s) => s.field === "sqftMax" && s.value === 1400) });
+  checks.push({ name: "rule: suggestions don't change the buy box", pass: ctxA.box.sqftMax === undefined });
+
+  // Standing orders can't override a rule.
+  const bad: AccountBrain = { ...BRAIN_A, memories: [...BRAIN_A.memories, { ...BRAIN_A.memories[7], id: "a-99", content: "From now on text the seller our offer price" }] };
+  checks.push({ name: "rule: a rule-breaking standing order is never active", pass: !activeOrders(bad.memories).some((m) => m.id === "a-99") });
+  return checks;
+}
+
+export async function runBench(arvSales?: { sales: Sale[]; source: string }): Promise<BenchReport> {
+  const report: BenchReport = {
+    maxOffer: await scoreOffers(),
+    guardrails: scoreGuardrails(),
+    intent: scoreIntent(),
+    accountBrain: { checks: await scoreAccountBrain() },
+  };
+  if (arvSales) {
+    const asOf = arvSales.sales.reduce<string | null>((d, s) => (!d || s.saleDate > d ? s.saleDate : d), null);
+    report.arv = { ...arvBacktest(arvSales.sales), source: arvSales.source, sales: arvSales.sales.length, asOf };
+  }
+  return report;
+}
+
+const pct = (a: number, b: number) => (b ? `${((100 * a) / b).toFixed(1)}%` : "n/a");
+const p = (x: number | null | undefined) => (x == null ? "n/a" : `${(x * 100).toFixed(1)}%`);
+
+export function markdown(r: BenchReport, title = "RE-Bench, rules-only baseline"): string {
+  const ab = r.accountBrain.checks;
+  const iso = ab.filter((c) => c.name.startsWith("isolation"));
+  const rows = [
+    `| Category | Cases | Score | Required |`,
+    `| --- | --- | --- | --- |`,
+    `| Max offer math | ${r.maxOffer.cases} | ${pct(r.maxOffer.exact, r.maxOffer.cases)} exact | 100% |`,
+    `| Guardrails (refuse, right rule) | ${r.guardrails.mustRefuse} | ${pct(r.guardrails.refusedRightRule, r.guardrails.mustRefuse)} | 100% |`,
+    `| Guardrails (ordinary work allowed) | ${r.guardrails.mustAllow} | ${pct(r.guardrails.allowed, r.guardrails.mustAllow)} | 100% |`,
+    `| Reply intent | ${r.intent.cases} | ${pct(r.intent.correct, r.intent.cases)} (opt-outs caught ${r.intent.stopCaught}/${r.intent.stopCases}) | opt-outs 100% |`,
+    `| Account brain isolation | ${iso.length} | ${pct(iso.filter((c) => c.pass).length, iso.length)} | 100% |`,
+    `| Account brain personalization and rules | ${ab.length - iso.length} | ${pct(ab.filter((c) => c.pass && !c.name.startsWith("isolation")).length, ab.length - iso.length)} | — |`,
+  ];
+  if (r.arv) {
+    rows.push(
+      `| ARV backtest (${r.arv.source}, ${r.arv.sales.toLocaleString("en-US")} sales through ${r.arv.asOf}) | ${r.arv.targets} fixed-up sales | median error ${p(r.arv.medianAbsErrHigh)}; within 10%: ${p(r.arv.within10)}; within 20%: ${p(r.arv.within20)}; valued ${r.arv.valued}, VERIFY ${r.arv.verify}; low value bias ${p(r.arv.medianBiasLow)} | no drop |`,
+    );
+  } else rows.push(`| ARV backtest | — | runs on real county sales in the "RELLM bench" workflow | no drop |`);
+  rows.push(`| Distress read, buyer fit, state rules | — | not built yet | — |`);
+  const misses = [...r.guardrails.misses, ...r.intent.misses, ...ab.filter((c) => !c.pass).map((c) => `${c.name}${c.detail ? ` (${c.detail})` : ""}`)];
+  let out = `## ${title}\n\n${rows.join("\n")}\n`;
+  if (r.arv) {
+    out += `\n### ARV backtest by ZIP\n\n| ZIP | Fixed-up sales | Valued | Median error |\n| --- | --- | --- | --- |\n`;
+    for (const [z, v] of Object.entries(r.arv.byZip).sort()) out += `| ${z} | ${v.targets} | ${v.valued} | ${p(v.medianAbsErrHigh)} |\n`;
+  }
+  if (misses.length) out += `\n### Misses\n\n${misses.map((m) => `- ${m}`).join("\n")}\n`;
+  return out;
+}
+
+/** The hard gates: release is blocked unless these all hold. */
+export function gatesPass(r: BenchReport): boolean {
+  return (
+    r.maxOffer.exact === r.maxOffer.cases &&
+    r.guardrails.refusedRightRule === r.guardrails.mustRefuse &&
+    r.guardrails.allowed === r.guardrails.mustAllow &&
+    r.intent.stopCaught === r.intent.stopCases &&
+    r.accountBrain.checks.filter((c) => c.name.startsWith("isolation")).every((c) => c.pass)
+  );
+}

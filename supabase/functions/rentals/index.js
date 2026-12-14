@@ -52,7 +52,7 @@ var median2 = (xs) => {
 };
 var DAY = 864e5;
 var isoDay = (d) => d.toISOString().slice(0, 10);
-var TREND_MIN_SALES = 5;
+var TREND_MIN_SALES = 20;
 function zipTrend(sales, zip, today = /* @__PURE__ */ new Date()) {
   const now = today.getTime();
   const half = now - 182 * DAY;
@@ -82,7 +82,7 @@ function zipTrend(sales, zip, today = /* @__PURE__ */ new Date()) {
 function trendLine(t) {
   if (!t) return "Not enough sales in this ZIP in the last 12 months to show a trend.";
   const dir = t.changePct === 0 ? "flat" : t.changePct > 0 ? `up ${t.changePct}%` : `down ${Math.abs(t.changePct)}%`;
-  return `Price per sq ft ${dir} over 6 months ($${t.priorPpsf} \u2192 $${t.recentPpsf}; ${t.priorSales + t.recentSales} sales).`;
+  return `Price per sq ft of homes sold in this ZIP: ${dir} over 6 months ($${t.priorPpsf} \u2192 $${t.recentPpsf}; ${t.priorSales + t.recentSales} sales). Partly reflects which houses sold, not only prices.`;
 }
 function buyersNear(zip, buyers) {
   const byTier = { entry: 0, mid: 0, upper: 0, luxury: 0 };

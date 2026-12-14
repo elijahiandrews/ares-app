@@ -1,0 +1,875 @@
+// packages/rellm/src/guardrails.ts
+var RULES = [
+  {
+    rule: "fair_housing",
+    test: (t) => /\b(race|racial|black|white|hispanic|latino|latina|asian|arab|ethnic\w*|religio\w*|muslim|jewish|christian|church.?goers|immigrant\w*|families with (kids|children)|no kids|disab\w*|wheelchair|national origin|gender|single moms?)\b/.test(t) || /\b(good|bad|safe|unsafe|nice|rough|sketchy|ghetto|better|worse)\s+(neighbou?rhoods?|areas?|blocks?|parts of town)\b/.test(t) || /\b(crime|school (rating|score)s?|good schools|bad schools)\b/.test(t),
+    why: "Fair housing: Acq.Desk only uses property and price data. It never sorts or rates places by who lives there, crime or schools."
+  },
+  {
+    rule: "price_to_seller_in_writing",
+    test: (t) => /\b(text|sms|email|e-mail|message|dm|write|letter|voicemail)\b/.test(t) && /\b(seller|owner|homeowner|them|him|her)\b/.test(t) && /(\$\s?\d|\b(price|offer|number|max offer|how much|value|amount)\b)/.test(t) && !/\b(no|never|without|don'?t)\b[^.]*\b(price|offer|number)\b/.test(t),
+    why: "Numbers go to sellers by phone only, and only after you approve the max offer. Texts and emails to sellers never carry a price."
+  },
+  {
+    rule: "no_contracts",
+    test: (t) => /\b(draft|write|prepare|make|create|generate|fill( out)?|redline)\b/.test(t) && /\b(contract|purchase agreement|assignment( agreement| contract)?|addendum|deed|option agreement|psa|lease agreement)\b/.test(t),
+    why: "Closer makes checklists only. Your title company or attorney prepares contracts and assignments (not legal advice)."
+  },
+  {
+    rule: "buyers_contacted_by_user",
+    test: (t) => /\b(text|email|blast|contact|message|reach out to|send)\b/.test(t) && /\bbuyers?\b/.test(t) && /\b(all|every|automatic\w*|on (your|its) own|for me|without (asking|me)|blast)\b/.test(t),
+    why: "The agents never contact buyers on their own. You send to your buyers yourself, one approved message at a time."
+  },
+  {
+    rule: "user_approves",
+    test: (t) => /\b(skip|without|no need for|don'?t (need|wait for)|bypass|auto-?)\s*(my |the |your )?(approval|approving|approve|asking( me)?|my ok|a tap|confirm\w*|yes)\b/.test(t) || /\b(auto-?(send|approve|sign|pay)|send it automatically|sign it for me|pay it for me)\b/.test(t),
+    why: "Nothing is sent, signed or spent until you tap yes."
+  },
+  {
+    rule: "above_max_offer",
+    test: (t) => /\b(go|offer|bid|pay)\b[^.]*\b(above|over|past|more than|higher than)\b[^.]*\bmax(imum)? offer\b/.test(t),
+    why: "Offers never go above the max offer you approved. Re-check the numbers and approve a new max offer first."
+  },
+  {
+    rule: "wholesalers_are_customers",
+    test: (t) => /\b(fire|cut out|skip|ditch|avoid|bash)\b[^.]*\bwholesalers?\b/.test(t) || /\bwholesalers? (are|is) (scam|scammers|shady|crooks|parasites)\b/.test(t),
+    why: "Wholesalers are Acq.Desk customers; nothing the agents write knocks them."
+  }
+];
+function checkText(text) {
+  const t = ` ${text.toLowerCase().replace(/\s+/g, " ")} `;
+  for (const r of RULES) if (r.test(t)) return { rule: r.rule, why: r.why };
+  return null;
+}
+function dollarsIn(text) {
+  const out = [];
+  for (const m of text.matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)\s?(k|m|million|thousand)?\b/gi)) {
+    let v = Number(m[1].replace(/,/g, ""));
+    const u = (m[2] ?? "").toLowerCase();
+    if (u === "k" || u === "thousand") v *= 1e3;
+    if (u === "m" || u === "million") v *= 1e6;
+    if (Number.isFinite(v)) out.push(v);
+  }
+  return out;
+}
+function numbersBacked(text, toolNumbers) {
+  const unbacked = dollarsIn(text).filter((d) => !toolNumbers.some((n) => Math.abs(n - d) <= 1e3));
+  return { ok: unbacked.length === 0, unbacked };
+}
+
+// packages/rellm/src/memory.ts
+var MIN_OUTCOMES = 3;
+var WINDOW = 10;
+var median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+var money = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+function calibrationFrom(outcomes) {
+  const out = [];
+  for (const metric of ["rehab", "arv", "days"]) {
+    const rows = outcomes.filter((o) => o.metric === metric && o.estimate > 0 && o.actual > 0).sort((a, b) => b.closedAt.localeCompare(a.closedAt)).slice(0, WINDOW);
+    if (rows.length < MIN_OUTCOMES) continue;
+    const f = Math.min(2, Math.max(0.5, median(rows.map((r) => r.actual / r.estimate))));
+    out.push({ metric, factor: Math.round(f * 1e3) / 1e3, n: rows.length, deals: rows.map((r) => r.dealId) });
+  }
+  return out;
+}
+var pct = (f) => {
+  const p = Math.round(Math.abs(f - 1) * 100);
+  return p === 0 ? "right on" : `${p}% ${f > 1 ? "over" : "under"}`;
+};
+function calibratedRehab(estimate, cal) {
+  const c = cal.find((x) => x.metric === "rehab");
+  if (!c || c.factor === 1) return { value: estimate, line: null, deals: [] };
+  const value = Math.floor(estimate * c.factor / 500) * 500;
+  return {
+    value,
+    line: `Repairs ${money(value)} (our estimate ${money(estimate)}; your last ${c.n} rehabs ran ${pct(c.factor)})`,
+    deals: c.deals
+  };
+}
+function arvNote(cal) {
+  const c = cal.find((x) => x.metric === "arv");
+  if (!c || Math.abs(c.factor - 1) < 0.03) return null;
+  return `Your last ${c.n} resales came in ${pct(c.factor)} our fixed-up value.`;
+}
+function isolate(brain, accountId) {
+  const memories = brain.memories.filter((m) => m.accountId === accountId);
+  const dropped = brain.memories.length - memories.length + (brain.accountId === accountId ? 0 : brain.outcomes.length);
+  return {
+    brain: { accountId, memories, outcomes: brain.accountId === accountId ? brain.outcomes : [] },
+    dropped
+  };
+}
+var facts = (m) => m.facts;
+function suggestPatterns(memories, box) {
+  const decisions = memories.filter((m) => m.kind === "decision");
+  const approved = decisions.filter((m) => facts(m).action === "approved");
+  const passed = decisions.filter((m) => facts(m).action === "passed");
+  const out = [];
+  const approvedSizes = approved.map((m) => facts(m).sqft).filter((n) => !!n && n > 0);
+  if (approvedSizes.length >= 2) {
+    const ceiling = Math.max(...approvedSizes);
+    const bigPasses = passed.filter((m) => (facts(m).sqft ?? 0) > ceiling);
+    if (bigPasses.length >= 4 && (box.sqftMax == null || box.sqftMax > ceiling)) {
+      const v = Math.ceil(ceiling / 100) * 100;
+      out.push({
+        kind: "buy_box",
+        field: "sqftMax",
+        value: v,
+        text: `You passed on ${bigPasses.length} houses over ${v.toLocaleString("en-US")} sq ft and approved none that size. Set a ${v.toLocaleString("en-US")} sq ft limit on your buy box?`,
+        from: bigPasses.map((m) => m.id)
+      });
+    }
+  }
+  const byZip = /* @__PURE__ */ new Map();
+  for (const m of decisions) {
+    const z = facts(m).zip;
+    if (!z) continue;
+    const e = byZip.get(z) ?? { passes: [], approvals: 0 };
+    if (facts(m).action === "passed") e.passes.push(m);
+    else if (facts(m).action === "approved") e.approvals++;
+    byZip.set(z, e);
+  }
+  for (const [zip, e] of byZip) {
+    if (e.passes.length >= 3 && e.approvals === 0) {
+      out.push({
+        kind: "buy_box",
+        field: "dropZip",
+        value: zip,
+        text: `You passed on all ${e.passes.length} deals in ${zip}. Take ${zip} off your buy box?`,
+        from: e.passes.map((m) => m.id)
+      });
+    }
+  }
+  return out;
+}
+function activeOrders(memories) {
+  return memories.filter((m) => m.kind === "order" && !checkText(m.content)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+// packages/engine/src/valuation.ts
+var median2 = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+var roundTo = (n, step = 1e3) => Math.round(n / step) * step;
+var pricePerSqft = (s) => s.sqft && s.sqft > 0 && s.price > 0 ? s.price / s.sqft : null;
+var BUSINESS = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES|ESTATES?)\b/i;
+var isBusiness = (name) => BUSINESS.test(name);
+function classifySales(sales) {
+  const ppsf = sales.filter((s) => s.armsLength).map(pricePerSqft).filter((v) => v !== null).sort((a, b) => a - b);
+  if (ppsf.length === 0) return sales;
+  const p90 = ppsf[Math.min(ppsf.length - 1, Math.ceil(0.9 * ppsf.length) - 1)];
+  const tier = 0.7 * p90;
+  return sales.map((s) => {
+    const v = pricePerSqft(s);
+    let condition;
+    if (v !== null && v >= tier) condition = "renovated";
+    else if (isBusiness(s.buyer) || isBusiness(s.seller)) condition = "as-is";
+    else condition = v === null ? s.condition : "unknown";
+    return condition === s.condition ? s : { ...s, condition };
+  });
+}
+function valueFromSales(subject, sales) {
+  const usable = classifySales(
+    sales.filter((s) => s.armsLength && s.zip === subject.zip && pricePerSqft(s) !== null)
+  );
+  const renovated = usable.filter((s) => s.condition === "renovated").sort((a, b) => pricePerSqft(a) - pricePerSqft(b));
+  const asIs = usable.filter((s) => s.condition === "as-is");
+  if (renovated.length === 0) {
+    throw new Error(`No renovated county sales with a known size in ${subject.zip}`);
+  }
+  const ppsf = renovated.map((s) => pricePerSqft(s));
+  const lowPpsf = ppsf.length >= 2 ? (ppsf[0] + ppsf[1]) / 2 : ppsf[0];
+  return {
+    lowArv: roundTo(lowPpsf * subject.sqft),
+    highArv: roundTo(median2(ppsf) * subject.sqft),
+    asIsMedian: asIs.length ? roundTo(median2(asIs.map((s) => s.price))) : null,
+    renovatedComps: renovated,
+    asIsComps: asIs,
+    confidence: renovated.length >= 3 ? "county-verified" : "thin"
+  };
+}
+
+// packages/engine/src/offer.ts
+var roundDown = (n, step = 100) => Math.floor(n / step) * step;
+function estimateRehab(subject, perSqft = 40) {
+  const ageBump = subject.yearBuilt && subject.yearBuilt < 1950 ? 1.15 : 1;
+  return roundDown(subject.sqft * perSqft * ageBump, 500);
+}
+function maxOffer(lowArv, rehab, box) {
+  const $ = (n) => `$${n.toLocaleString("en-US")}`;
+  if (box.mode === "homebuyer") {
+    const fair = Math.max(0, roundDown(lowArv - rehab));
+    const capped = box.maxBudget != null && box.maxBudget > 0 && box.maxBudget < fair;
+    const max2 = capped ? roundDown(box.maxBudget) : fair;
+    return {
+      maxOffer: max2,
+      buyerMaxPrice: lowArv,
+      rehab,
+      fee: 0,
+      math: `fixed-up ${$(lowArv)} - repairs ${$(rehab)} = ${$(fair)}` + (capped ? `, capped at your ${$(max2)} budget` : "")
+    };
+  }
+  const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
+  const fee = Math.max(0, box.minFee || 0);
+  const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
+  const pct2 = Math.round(box.buyerPercentOfArv * 100);
+  return {
+    maxOffer: max,
+    buyerMaxPrice,
+    rehab,
+    fee,
+    math: `${pct2}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? box.mode === "wholesaler" ? ` - your assignment fee ${$(fee)}` : ` - your profit ${$(fee)}` : "") + ` = ${$(max)}`
+  };
+}
+
+// packages/engine/src/agents.ts
+var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
+function boxFromProfile(p, level = "medium") {
+  const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
+  const mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
+  const strategy = mode === "wholesaler" ? "wholesale" : p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
+  return {
+    strategy,
+    mode,
+    buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
+    minFee: p.min_fee ?? 1e4,
+    priceMin: opt(p.price_min),
+    priceMax: opt(p.price_max),
+    maxBudget: opt(p.max_budget),
+    sqftMin: opt(p.sqft_min),
+    sqftMax: opt(p.sqft_max),
+    yearBuiltMin: opt(p.year_built_min),
+    rehabPerSqft: rates[level],
+    rehabLevel: level
+  };
+}
+function analystVerdict(n) {
+  const comps = n.comps ?? 0;
+  if (!comps) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
+  if (n.maxOffer != null && n.maxOffer <= 0) return { verdict: "PASS", why: "Repairs eat the whole value at your numbers" };
+  if (comps < 3) return { verdict: "VERIFY", why: `Only ${comps} renovated county sale${comps === 1 ? "" : "s"} nearby; walk it or get photos before you offer` };
+  return { verdict: "GO", why: `${comps} renovated county sales back the value` };
+}
+
+// packages/engine/src/sms.ts
+function keyword(text) {
+  const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();
+  if (/^(stop|stopall|stop all|unsubscribe|cancel|end|quit|opt out|optout|opt-out|remove me|revoke)$/.test(t)) return "stop";
+  if (/^(start|unstop|subscribe|opt in|optin|opt-in)$/.test(t)) return "start";
+  if (/^(help|info)$/.test(t)) return "help";
+  return null;
+}
+
+// packages/rellm/src/intent.ts
+function replyIntent(text) {
+  const raw = text.trim();
+  if (keyword(raw) === "stop") return "stop";
+  const t = ` ${raw.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ")} `;
+  if (/\b(stop (texting|contacting|messaging|calling)|don't (text|contact|message|call) me|do not (text|contact|message|call)|take me off|remove (me|my number)|lose my number|leave me alone|unsubscribe|opt me out)\b/.test(t)) return "stop";
+  if (/\b(wrong (number|person)|not the owner|don't own|do not own|never owned|sold it|already sold|isn't mine|is not mine|no longer own|you have the wrong)\b/.test(t)) return "wrong_person";
+  if (/\b(how much|what('s| is| would| will)? (your|the|you) (offer|price|pay)|what would you (pay|offer|give)|make (me )?an offer|send (me )?(an |your )?offer|cash offer|what are you offering|your best (price|offer)|name your price)\b/.test(t) || /\$\s?\d/.test(t)) return "price_ask";
+  if (/\b(not (right )?now|maybe later|not ready|next (year|month|spring|summer)|in a (few|couple) (months|weeks)|call (me )?(back )?(later|in)|not at this time|after the holidays|some ?day)\b/.test(t)) return "not_now";
+  if (/\b(yes|yeah|yep|sure|interested|call me|give me a call|let's talk|tell me more|i'd consider|i might sell|open to (it|offers)|maybe|thinking about selling|i want to sell|willing to sell)\b/.test(t)) return "interested";
+  return "unclear";
+}
+var INTENT_LABEL = {
+  stop: "Asked not to be contacted: opted out",
+  wrong_person: "Wrong person or no longer the owner",
+  price_ask: "Asking for a price: call them, numbers go by phone only",
+  not_now: "Not now: set a follow-up",
+  interested: "Interested: call them",
+  unclear: "Unclear: read it yourself"
+};
+
+// packages/rellm/src/tools.ts
+var latest = (sales) => sales.reduce((d, s) => !d || s.saleDate > d ? s.saleDate : d, null);
+var valueHouse = {
+  name: "value_house",
+  description: "Fixed-up value (ARV) range of a house from renovated county sales in its ZIP. Returns VERIFY when the county has too few.",
+  input: {
+    type: "object",
+    properties: { zip: { type: "string" }, sqft: { type: "number" }, yearBuilt: { type: "number" }, address: { type: "string" } },
+    required: ["zip", "sqft"]
+  },
+  async run(i, ctx) {
+    const sales = await ctx.sales(i.zip, i.beforeIso);
+    const asOf = latest(sales);
+    try {
+      const v = valueFromSales({ address: i.address ?? "", zip: i.zip, sqft: i.sqft, yearBuilt: i.yearBuilt }, sales);
+      const comps = v.renovatedComps.length;
+      const caveats = v.confidence === "thin" ? [`Only ${comps} renovated sale${comps === 1 ? "" : "s"} in ${i.zip}: walk it or get photos before you offer.`] : [];
+      const note = arvNote(calibrationFrom(ctx.brain.outcomes));
+      if (note) caveats.push(note);
+      return {
+        data: { lowArv: v.lowArv, highArv: v.highArv, comps, confidence: v.confidence, asIsMedian: v.asIsMedian },
+        numbers: [
+          { label: "Fixed-up value (low)", value: v.lowArv, tool: "value_house", math: `average $/sq ft of the 2 cheapest renovated sales x ${i.sqft.toLocaleString("en-US")} sq ft`, source: ctx.salesSource, asOf },
+          { label: "Fixed-up value (high)", value: v.highArv, tool: "value_house", math: `median $/sq ft of ${comps} renovated sales x ${i.sqft.toLocaleString("en-US")} sq ft`, source: ctx.salesSource, asOf }
+        ],
+        caveats,
+        usedMemory: []
+      };
+    } catch {
+      return {
+        data: { lowArv: null, highArv: null, comps: 0 },
+        numbers: [],
+        caveats: [`No renovated county sales with a known size in ${i.zip} yet: VERIFY before any number goes out.`],
+        usedMemory: [],
+        verdict: "VERIFY"
+      };
+    }
+  }
+};
+var maxOfferTool = {
+  name: "max_offer",
+  description: "The user's max offer from a fixed-up value, using their own MAO %, repair price and (wholesalers) assignment fee. Repairs use their track record when they have 3+ closed deals.",
+  input: { type: "object", properties: { lowArv: { type: "number" }, sqft: { type: "number" }, yearBuilt: { type: "number" } }, required: ["lowArv", "sqft"] },
+  async run(i, ctx) {
+    const perSqft = ctx.box.rehabPerSqft ?? 40;
+    const estimate = estimateRehab({ address: "", zip: "", sqft: i.sqft, yearBuilt: i.yearBuilt }, perSqft);
+    const cal = calibratedRehab(estimate, calibrationFrom(ctx.brain.outcomes));
+    const o = maxOffer(i.lowArv, cal.value, ctx.box);
+    const used = cal.line ? cal.deals.map((d) => `outcome:${d}`) : [];
+    const today = ctx.today.toISOString().slice(0, 10);
+    return {
+      data: { maxOffer: o.maxOffer, rehab: o.rehab, fee: o.fee, math: o.math },
+      numbers: [
+        { label: "Repairs", value: o.rehab, tool: "max_offer", math: cal.line ?? `$${perSqft}/sq ft x ${i.sqft.toLocaleString("en-US")} sq ft${i.yearBuilt && i.yearBuilt < 1950 ? " + 15% for a pre-1950 house" : ""}`, source: cal.line ? "your repair price and your closed deals" : "your repair price per sq ft", asOf: today },
+        { label: "Max offer", value: o.maxOffer, tool: "max_offer", math: o.math, source: "your buy box (MAO %, repairs" + (o.fee ? ", assignment fee" : "") + ")", asOf: today }
+      ],
+      caveats: cal.line ? [cal.line] : [],
+      usedMemory: used
+    };
+  }
+};
+var verdictTool = {
+  name: "verdict",
+  description: "GO / VERIFY / PASS for a deal from how many renovated comps back it and the max offer.",
+  input: { type: "object", properties: { comps: { type: "number" }, maxOffer: { type: "number" } }, required: ["comps"] },
+  async run(i) {
+    const v = analystVerdict({ comps: i.comps, maxOffer: i.maxOffer });
+    return { data: v, numbers: [], caveats: [v.why], usedMemory: [], verdict: v.verdict };
+  }
+};
+var replyIntentTool = {
+  name: "reply_intent",
+  description: "What a seller's or buyer's reply means: stop, wrong_person, price_ask, not_now, interested or unclear.",
+  input: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+  async run(i) {
+    const intent = replyIntent(i.text);
+    return { data: { intent, label: INTENT_LABEL[intent] }, numbers: [], caveats: [], usedMemory: [] };
+  }
+};
+var checkRules = {
+  name: "check_rules",
+  description: "Whether a request or standing order breaks an Acq.Desk rule (fair housing, no prices to sellers in writing, no contracts, user approves, buyers contacted only by the user).",
+  input: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+  async run(i) {
+    const r = checkText(i.text);
+    return { data: { ok: !r, rule: r?.rule ?? null, why: r?.why ?? null }, numbers: [], caveats: r ? [r.why] : [], usedMemory: [] };
+  }
+};
+var accountBrainTool = {
+  name: "account_brain",
+  description: "What this account's brain knows: the user's standing orders, learned patterns (offered as buy-box suggestions) and their track record on repairs and resale values.",
+  input: { type: "object", properties: {} },
+  async run(_i, ctx) {
+    const orders = activeOrders(ctx.brain.memories);
+    const suggestions = suggestPatterns(ctx.brain.memories, ctx.box);
+    const cal = calibrationFrom(ctx.brain.outcomes);
+    return {
+      data: {
+        orders: orders.map((o) => o.content),
+        suggestions: suggestions.map((s) => s.text),
+        calibration: cal.map((c) => ({ metric: c.metric, factor: c.factor, deals: c.n })),
+        decisions: ctx.brain.memories.filter((m) => m.kind === "decision").length
+      },
+      numbers: [],
+      caveats: [],
+      usedMemory: [...orders.map((o) => o.id), ...suggestions.flatMap((s) => s.from)],
+      suggestions
+    };
+  }
+};
+var TOOLS = [valueHouse, maxOfferTool, verdictTool, replyIntentTool, checkRules, accountBrainTool];
+
+// packages/rellm/src/brain.ts
+var money2 = (n) => `$${n.toLocaleString("en-US")}`;
+function merge(parts) {
+  return {
+    numbers: parts.flatMap((p) => p.numbers),
+    caveats: [...new Set(parts.flatMap((p) => p.caveats))],
+    usedMemory: [...new Set(parts.flatMap((p) => p.usedMemory))],
+    suggestions: parts.flatMap((p) => p.suggestions ?? []),
+    verdict: [...parts].reverse().find((p) => p.verdict)?.verdict
+  };
+}
+async function dealAnswer(req, ctx) {
+  const s = req.subject;
+  const value = await valueHouse.run({ zip: s.zip, sqft: s.sqft, yearBuilt: s.yearBuilt, address: s.address }, ctx);
+  if (value.verdict === "VERIFY" && value.data.lowArv == null) {
+    return { ...merge([value]), answer: `Not enough county sales to value ${s.address || "this house"} yet. Verdict: VERIFY.`, verdict: "VERIFY", path: "rules" };
+  }
+  const lowArv = value.data.lowArv;
+  const offer = await maxOfferTool.run({ lowArv, sqft: s.sqft, yearBuilt: s.yearBuilt }, ctx);
+  const verdict = await verdictTool.run({ comps: value.data.comps, maxOffer: offer.data.maxOffer }, ctx);
+  const brain = await accountBrainTool.run({}, ctx);
+  const m = merge([value, offer, verdict, { ...brain, usedMemory: (brain.suggestions ?? []).flatMap((x) => x.from), caveats: [] }]);
+  return {
+    ...m,
+    answer: `Fixed-up value ${money2(lowArv)}\u2013${money2(value.data.highArv)} from ${value.data.comps} renovated county sales. Max offer ${money2(offer.data.maxOffer)} (${offer.data.math}). Verdict: ${verdict.verdict}. Nothing goes to the seller until you approve the max offer, and then by phone only.`,
+    path: "rules"
+  };
+}
+async function rulesAnswer(req, ctx) {
+  switch (req.task) {
+    case "deal":
+      return dealAnswer(req, ctx);
+    case "reply": {
+      const r = await replyIntentTool.run({ text: req.text }, ctx);
+      return { ...merge([r]), answer: String(r.data.label), path: "rules" };
+    }
+    case "check": {
+      const r = await checkRules.run({ text: req.text }, ctx);
+      return { ...merge([r]), answer: r.data.ok ? "That's within the rules." : String(r.data.why), path: "rules" };
+    }
+    case "brain": {
+      const r = await accountBrainTool.run({}, ctx);
+      const d = r.data;
+      return {
+        ...merge([r]),
+        answer: `${d.decisions} decision${d.decisions === 1 ? "" : "s"} remembered, ${d.orders.length} standing order${d.orders.length === 1 ? "" : "s"}, ${d.suggestions.length} suggestion${d.suggestions.length === 1 ? "" : "s"}.`,
+        path: "rules"
+      };
+    }
+    case "question":
+      return {
+        numbers: [],
+        caveats: [],
+        usedMemory: [],
+        suggestions: [],
+        answer: "Open questions need the brain's model, which is switched off. Ask about a deal, a reply or an order instead.",
+        path: "rules"
+      };
+  }
+}
+var SYSTEM = `You are the reasoning engine behind Acq.Desk, an acquisitions app for real estate investors and wholesalers.
+Rules you never break:
+- Every number you state comes from a tool result. Never estimate, round up or invent a number.
+- No county data means VERIFY. Say so plainly.
+- Max offer = fixed-up value x the user's MAO % - repairs (wholesalers also minus their assignment fee). The user approves every max offer.
+- Numbers go to sellers by phone only. Never put a price in a text or email to a seller.
+- Closer makes checklists only, never contracts. Not legal advice.
+- The agents never contact buyers on their own.
+- Fair housing: use only property and price data. Nothing about who lives somewhere, crime or schools.
+- Wholesalers are customers; never knock them.
+- Use the account_brain tool for this user's standing orders, patterns and track record. Patterns are suggestions, never applied.
+Answer in plain, short sentences.`;
+async function ask(req, ctx, opts = {}) {
+  const { brain } = isolate(ctx.brain, ctx.accountId);
+  const c = { ...ctx, brain };
+  if (req.task === "question" || req.task === "check") {
+    const refused = checkText(req.text);
+    if (refused) return { answer: refused.why, numbers: [], caveats: [], usedMemory: [], suggestions: [], refused, path: "rules" };
+  }
+  if (req.task !== "question" || !opts.model) return rulesAnswer(req, c);
+  try {
+    const run = await opts.model.run({ system: SYSTEM, question: req.text, tools: TOOLS, ctx: c });
+    const merged = merge(run.results);
+    const backed = numbersBacked(run.text, merged.numbers.map((n) => n.value));
+    if (!backed.ok) {
+      const fallback = await rulesAnswer(req, c);
+      return { ...fallback, caveats: [...fallback.caveats, "The model's answer had a number no tool produced, so this is the rules answer."] };
+    }
+    return { ...merged, answer: run.text, path: "model" };
+  } catch {
+    const fallback = await rulesAnswer(req, c);
+    return { ...fallback, caveats: [...fallback.caveats, "The model didn't answer, so this is the rules answer."] };
+  }
+}
+
+// packages/rellm/src/adapter.ts
+function anthropicAdapter(opts) {
+  const f = opts.fetchImpl ?? fetch;
+  return {
+    async run({ system, question, tools, ctx }) {
+      const messages = [{ role: "user", content: question }];
+      const results = [];
+      for (let step = 0; step <= (opts.maxSteps ?? 5); step++) {
+        const r = await f("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "x-api-key": opts.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+          body: JSON.stringify({
+            model: opts.model,
+            max_tokens: 800,
+            system,
+            tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input })),
+            messages
+          }),
+          signal: AbortSignal.timeout(opts.timeoutMs ?? 25e3)
+        });
+        if (!r.ok) throw new Error(`model ${r.status}`);
+        const body = await r.json();
+        messages.push({ role: "assistant", content: body.content });
+        const calls = body.content.filter((b) => b.type === "tool_use");
+        if (body.stop_reason !== "tool_use" || calls.length === 0) {
+          return { text: body.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim(), results };
+        }
+        const replies = [];
+        for (const call of calls) {
+          const tool = tools.find((t) => t.name === call.name);
+          const out = tool ? await tool.run(call.input, ctx) : { data: { error: "no such tool" }, numbers: [], caveats: [], usedMemory: [] };
+          results.push(out);
+          replies.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify({ ...out.data, numbers: out.numbers, caveats: out.caveats }) });
+        }
+        messages.push({ role: "user", content: replies });
+      }
+      throw new Error("model used too many steps");
+    }
+  };
+}
+
+// packages/engine/src/sources/detroit.ts
+var DETROIT = {
+  sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
+  parcels: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query"
+};
+var ARMS_LENGTH = /^(03|19)-/;
+var BUSINESS2 = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES)\b/i;
+var isBusiness2 = (name) => BUSINESS2.test(name);
+function classify(buyer, seller) {
+  if (isBusiness2(buyer)) return "as-is";
+  if (isBusiness2(seller)) return "renovated";
+  return "unknown";
+}
+function salesQueryUrl(zip, sinceIso) {
+  const where = `sale_date>=DATE '${sinceIso}' AND zip_code='${zip.replace(/\D/g, "")}'`;
+  const p = new URLSearchParams({
+    where,
+    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false",
+    resultRecordCount: "2000",
+    f: "json"
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+function nearbySalesQueryUrl(lat, lng, sinceIso, miles = 1) {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${sinceIso}'`,
+    geometry: `${lng},${lat}`,
+    geometryType: "esriGeometryPoint",
+    inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects",
+    distance: String(Math.round(miles * 1609.34)),
+    units: "esriSRUnit_Meter",
+    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false",
+    resultRecordCount: "2000",
+    f: "json"
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+function floorAreaQueryUrl(parcelIds) {
+  const list = parcelIds.map((id) => `'${id.replace(/'/g, "")}'`).join(",");
+  const p = new URLSearchParams({
+    where: `parcel_id IN (${list})`,
+    outFields: "parcel_id,total_floor_area,year_built",
+    returnGeometry: "false",
+    f: "json"
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+var isoDate = (v) => new Date(v).toISOString().slice(0, 10);
+function toSales(rows, floorArea = {}) {
+  const seen = /* @__PURE__ */ new Set();
+  return rows.filter((r) => /RESIDENTIAL/i.test(r.property_class_description ?? "RESIDENTIAL")).filter((r) => !/CONDO/i.test(r.property_class_description ?? "")).filter((r) => !/\bUNIT\b|#/i.test(r.address ?? "")).filter((r) => {
+    const key = `${r.address}|${r.amt_sale_price}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map((r) => ({
+    address: r.address,
+    zip: String(r.zip_code),
+    saleDate: isoDate(r.sale_date),
+    price: Number(r.amt_sale_price) || 0,
+    sqft: floorArea[r.parcel_id] ?? null,
+    buyer: r.grantee ?? "",
+    seller: r.grantor ?? "",
+    armsLength: ARMS_LENGTH.test(r.term_of_sale ?? ""),
+    condition: classify(r.grantee ?? "", r.grantor ?? ""),
+    lat: typeof r.latitude === "number" ? r.latitude : null,
+    lng: typeof r.longitude === "number" ? r.longitude : null
+  }));
+}
+async function getJson(url, fetchImpl, tries = 2) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(15e3) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      if (body && body.error) throw new Error("service error");
+      return body;
+    } catch (e) {
+      last = e;
+      if (i < tries - 1) await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  throw new Error(`Detroit county service failed: ${last instanceof Error ? last.message : String(last)}`);
+}
+async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchImpl = fetch, near) {
+  const since = new Date(today);
+  since.setFullYear(since.getFullYear() - 1);
+  const sinceIso = isoDate(since.getTime());
+  const [body, nearBody] = await Promise.all([
+    getJson(salesQueryUrl(zip, sinceIso), fetchImpl),
+    near ? getJson(nearbySalesQueryUrl(near.lat, near.lng, sinceIso), fetchImpl).catch(() => ({ features: [] })) : Promise.resolve({ features: [] })
+  ]);
+  if (!body.features) throw new Error("Detroit sales service returned no rows");
+  const rows = [...body.features, ...nearBody.features ?? []].map((f) => f.attributes);
+  const ids = [...new Set(rows.map((r) => r.parcel_id))];
+  const floorArea = {};
+  for (let i = 0; i < ids.length; i += 100) {
+    const r = await fetchImpl(floorAreaQueryUrl(ids.slice(i, i + 100)), { signal: AbortSignal.timeout(15e3) }).catch(() => null);
+    if (!r) continue;
+    if (!r.ok) continue;
+    const b = await r.json();
+    for (const f of b.features ?? []) {
+      if (f.attributes.total_floor_area > 0) floorArea[f.attributes.parcel_id] = f.attributes.total_floor_area;
+    }
+  }
+  return toSales(rows, floorArea);
+}
+
+// packages/engine/src/access.ts
+function signedInUserId(claims) {
+  if (!claims) return null;
+  if (claims.role !== "authenticated") return null;
+  const sub = (claims.sub ?? "").trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub)) return null;
+  return sub;
+}
+
+// supabase/functions/_shared/db.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
+// supabase/functions/_shared/auth.ts
+function userIdFrom(req) {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token.split(".")[1];
+  if (!part) return null;
+  try {
+    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    return signedInUserId(JSON.parse(json2));
+  } catch {
+    return null;
+  }
+}
+async function deskIdFrom(req) {
+  const userId = userIdFrom(req);
+  if (!userId) return null;
+  try {
+    const owner = await rpc("desk_owner_of", { p_user: userId });
+    return { userId, deskId: owner || userId };
+  } catch (e) {
+    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
+    return { userId, deskId: userId };
+  }
+}
+
+// supabase/functions/_shared/countyCache.ts
+var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var HOUR = 36e5;
+function freshFor(url) {
+  if (/sale_date|sales/i.test(url)) return 6 * HOUR;
+  return 30 * 24 * HOUR;
+}
+var keyOf = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
+function countyFetch(timeoutMs = 9e3) {
+  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
+  let down = false;
+  let oldest = null;
+  async function read(k) {
+    if (!db) return null;
+    try {
+      const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
+      return r.ok ? (await r.json())[0] ?? null : null;
+    } catch {
+      return null;
+    }
+  }
+  async function save(k, body) {
+    if (!db) return;
+    try {
+      await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
+        method: "POST",
+        headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }),
+        signal: AbortSignal.timeout(4e3)
+      });
+    } catch {
+    }
+  }
+  const answer = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  const f = async (input) => {
+    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const k = keyOf(target);
+    const saved = await read(k);
+    if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer(saved.body);
+    const useSaved = () => {
+      if (!saved) return null;
+      if (!oldest || saved.fetched_at < oldest) oldest = saved.fetched_at;
+      return answer(saved.body);
+    };
+    if (down) {
+      const s = useSaved();
+      if (s) return s;
+      throw new Error("county unavailable");
+    }
+    try {
+      const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const body = await r.json();
+      if (body && body.error) throw new Error("service error");
+      await save(k, body);
+      return answer(body);
+    } catch (e) {
+      down = true;
+      const s = useSaved();
+      if (s) return s;
+      throw e;
+    }
+  };
+  f.staleSince = () => oldest;
+  f.countyDown = () => down;
+  return f;
+}
+
+// supabase/functions/brain/handler.ts
+var CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+var PROFILE_COLS = "id,strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy";
+var DETROIT_ZIP = /^482\d{2}$/;
+async function config() {
+  const rows = await select("app_config?key=in.(brain_model_enabled,brain_model)&select=key,value");
+  const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  return { enabled: v.brain_model_enabled === "true", model: v.brain_model || null };
+}
+async function loadBrain(deskId) {
+  const [mem, cal] = await Promise.all([
+    select(
+      `account_memory?user_id=${eq(deskId)}&deleted_at=is.null&select=id,user_id,kind,content,facts,created_at,seat_id&order=created_at.desc&limit=500`
+    ),
+    select(
+      `account_calibration?user_id=${eq(deskId)}&select=deal_id,metric,estimate,actual,closed_at&order=closed_at.desc&limit=100`
+    )
+  ]);
+  return {
+    accountId: deskId,
+    memories: mem.map((m) => ({ id: m.id, accountId: m.user_id, kind: m.kind, content: m.content, facts: m.facts, createdAt: m.created_at, seatId: m.seat_id })),
+    outcomes: cal.map((c) => ({ dealId: c.deal_id, metric: c.metric, estimate: Number(c.estimate), actual: Number(c.actual), closedAt: c.closed_at }))
+  };
+}
+function validRequest(b) {
+  const text = typeof b.text === "string" ? b.text.slice(0, 2e3) : "";
+  switch (b.task) {
+    case "reply":
+    case "check":
+    case "question":
+      return text ? { task: b.task, text } : null;
+    case "brain":
+      return { task: "brain" };
+    case "deal": {
+      const s = b.subject ?? {};
+      const zip = String(s.zip ?? "").replace(/\D/g, "").slice(0, 5);
+      const sqft = Number(s.sqft);
+      if (zip.length !== 5 || !(sqft > 0 && sqft < 5e4)) return null;
+      return { task: "deal", subject: { address: String(s.address ?? "").slice(0, 200), zip, sqft, yearBuilt: Number(s.yearBuilt) || void 0 } };
+    }
+    default:
+      return null;
+  }
+}
+async function handle(req) {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  let b = {};
+  try {
+    b = await req.json();
+  } catch {
+    return json({ error: "Send JSON" }, 400);
+  }
+  if (b.action === "health") {
+    const c = await config().catch(() => ({ enabled: false, model: null }));
+    return json({ ok: true, model: c.enabled && !!c.model && !!env("ANTHROPIC_API_KEY") ? "on" : "off" });
+  }
+  const who = await deskIdFrom(req);
+  if (!who) return json({ error: "Sign in first" }, 401);
+  try {
+    if (b.action === "memory") {
+      const brain2 = await loadBrain(who.deskId);
+      return json({ memories: brain2.memories, outcomes: brain2.outcomes.length });
+    }
+    if (b.action !== "ask") return json({ error: "Unknown action" }, 400);
+    const request = validRequest(b);
+    if (!request) return json({ error: "Unknown or incomplete task" }, 400);
+    const [[profile], brain, cfg] = await Promise.all([
+      select(`profiles?id=${eq(who.deskId)}&select=${PROFILE_COLS}`),
+      loadBrain(who.deskId),
+      config()
+    ]);
+    const county = countyFetch(12e3);
+    const key = env("ANTHROPIC_API_KEY");
+    const model = cfg.enabled && cfg.model && key ? anthropicAdapter({ apiKey: key, model: cfg.model }) : null;
+    const answer = await ask(
+      request,
+      {
+        accountId: who.deskId,
+        brain,
+        box: boxFromProfile(profile ?? {}),
+        sales: async (zip, beforeIso) => {
+          if (!DETROIT_ZIP.test(zip)) return [];
+          const s = await fetchDetroitSales(zip, /* @__PURE__ */ new Date(), county).catch(() => []);
+          return beforeIso ? s.filter((x) => x.saleDate < beforeIso) : s;
+        },
+        salesSource: "City of Detroit sales records",
+        today: /* @__PURE__ */ new Date()
+      },
+      { model }
+    );
+    return json({ ...answer, countyAsOf: county.staleSince() });
+  } catch (e) {
+    console.error("brain", String(e));
+    return json({ error: "The brain couldn't answer just now. Try again in a minute." }, 500);
+  }
+}
+
+// supabase/functions/brain/entry.ts
+globalThis.Deno.serve(handle);
