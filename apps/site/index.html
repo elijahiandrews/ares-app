@@ -347,6 +347,8 @@
   .hero-tool { margin-top: 18px; font-size: 16px; font-weight: 600; }
   .hero-tool a { color: var(--green); text-decoration: none; border-bottom: 1px solid currentColor; }
   .hero-tool a:hover { color: var(--green-dk); }
+  .feature-copy a.inline-link { color: var(--green); font-weight: 600; text-decoration: none; border-bottom: 1px solid currentColor; }
+  .feature-copy a.inline-link:hover { color: var(--green-dk); }
   .flow { margin-top: 48px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
   .flow .stage { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 22px 20px; }
   .flow .n { display: inline-flex; width: 30px; height: 30px; border-radius: 50%; align-items: center; justify-content: center; background: var(--green-tint); color: var(--green-dk); font-weight: 800; font-size: 14px; }
@@ -509,14 +511,13 @@
     <div class="hero-copy">
       <p class="hero-badge pre-only"><i></i><span><b data-seats>100</b> Founder seats left at $100 a month, for life</span></p>
       <h1>Wake up to your next 3 deals.</h1>
-      <p class="lede">Acq.Desk is an AI acquisitions team for wholesalers and investors. It finds off-market owners, prices every house from real county sales, shows you the cash buyers in your market, and sets a max offer you approve. Nothing goes out without your OK.</p>
+      <p class="lede">Acq.Desk is an AI acquisitions team for wholesalers and investors. It finds off-market owners, prices every house from real county sales, shows you the cash buyers in your market, and sets a max offer you approve.</p>
       <div class="pre-only hero-cta">
       <form class="wl-form wl-hero" novalidate>
         <input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />
         <button class="pill glow big" type="submit">Get early access</button>
         <p class="wl-msg" role="status" aria-live="polite"></p>
       </form>
-      <p class="hero-fine">Opens January 1, 2027. Early access subscribes a day before everyone else. 30 days free.</p>
       </div>
       <div class="live-only hero-cta"><a class="pill glow big" href="/app">Open my desk</a><p class="hero-fine">Every plan starts with 30 days free.</p></div>
       <p class="hero-tool">Have a house in mind? <a href="/tools/max-offer">Work out your max offer free, no sign-up</a></p>
@@ -541,8 +542,8 @@
       <span class="step">NUMBERS YOU CAN CHECK</span>
       <h3>Every value shows the sales behind it.</h3>
       <p>No black-box estimate. Each fixed-up value comes from real, dated county sales near the house, and you can open every one. When the sales nearby disagree, the verdict says VERIFY instead of guessing.</p>
-      <ul class="chips"><li>Dated county sales</li><li>Nearest renovated comps</li><li>VERIFY when it's thin</li></ul>
-      <p>Want one house checked now? Type an address and get the deal.</p>
+      <ul class="chips"><li>Dated county sales</li><li>Nearest renovated comps</li></ul>
+      <p>Want one house checked now? <a class="inline-link" href="/app?analyze">Type an address and get the deal.</a></p>
     </div>
     <div class="feature-media"><div class="demo-frame v-desk"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/demo-analyze-v3.jpg" width="1280" height="784" tabindex="-1" aria-hidden="true" disablepictureinpicture><source src="/video/demo-analyze-v3.webm" type="video/webm" /><source src="/video/demo-analyze-v3.mp4" type="video/mp4" /></video></div><div class="vphone v-phone" aria-hidden="true"><div class="vphone-screen"><video class="demo-vid" muted loop playsinline preload="metadata" poster="/video/phone-analyze-v3.jpg" width="780" height="1688" tabindex="-1" disablepictureinpicture><source src="/video/phone-analyze-v3.webm" type="video/webm" /><source src="/video/phone-analyze-v3.mp4" type="video/mp4" /></video></div></div><p class="sample-tag">Sample data</p></div>
   </div>
