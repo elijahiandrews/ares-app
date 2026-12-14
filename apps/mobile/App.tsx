@@ -24,6 +24,7 @@ import DealScreen from "./src/screens/DealScreen";
 import Network from "./src/screens/Network";
 import Me from "./src/screens/Me";
 import BuyBox from "./src/screens/BuyBox";
+import Rentals from "./src/screens/Rentals";
 import Billing, { captureBillingReturn } from "./src/screens/Billing";
 import Composer, { type ComposeRequest } from "./src/screens/Composer";
 import PhoneInbox from "./src/screens/PhoneInbox";
@@ -42,6 +43,8 @@ const WEB_TABS: TabDef[] = [
   { key: "messages", label: "Messages", icon: "message-square" },
   { key: "buyers", label: "Contacts", icon: "users" },
   { key: "leads", label: "Leads", icon: "radio" },
+  // My rentals (Scale Plan 10M, Elijah Dec 9): on the web sidebar; on phones it opens from Settings
+  { key: "rentals", label: "My rentals", icon: "home" },
   { key: "me", label: "Settings", icon: "settings" },
 ];
 // phone: the bottom bar in the same order as the web sidebar (Elijah, Dec 6). Analyze is the search button in
@@ -241,6 +244,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   else if (route.tab === "messages") screen = <Messages key={route.blastId ?? "messages"} blastId={route.blastId} />;
   else if (route.tab === "buybox") screen = <BuyBox />;
   else if (route.tab === "billing") screen = <Billing />;
+  else if (route.tab === "rentals") screen = <Rentals />;
   else screen = <Me />;
 
   const content = (
