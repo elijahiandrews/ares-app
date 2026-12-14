@@ -5,6 +5,7 @@
 //   {"action":"join", email, role?, market?, source?}
 //   POST ?action=unsubscribe&token=   (List-Unsubscribe one-click, or {"action":"unsubscribe","token"})
 import { PRICES, dollars } from "../../../packages/engine/src/billing";
+import { verifyTurnstile } from "../_shared/turnstile";
 import { env, eq, rpc, select, update } from "../_shared/db";
 
 const CORS = {
@@ -96,17 +97,7 @@ function attributionOf(raw: unknown): Record<string, string> {
 }
 
 async function turnstileOk(token: string | undefined, ip: string): Promise<boolean> {
-  const secret = env("TURNSTILE_SECRET_KEY");
-  if (!secret) return true;
-  if (!token) return false;
-  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ secret, response: token, remoteip: ip }),
-    signal: AbortSignal.timeout(8000),
-  });
-  const j = (await r.json().catch(() => null)) as { success?: boolean } | null;
-  return !!j?.success;
+  return (await verifyTurnstile(token, ip, "waitlist", env)) !== "fail";
 }
 
 async function join(b: { email?: string; role?: string | null; market?: string | null; source?: string | null; attribution?: unknown; turnstile?: string }, ip: string): Promise<Response> {

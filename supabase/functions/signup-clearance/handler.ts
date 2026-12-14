@@ -2,6 +2,7 @@
 // The database trigger enforce_signup_gate only requires the clearance when app_config.signup_turnstile = 'true'.
 // Without TURNSTILE_SECRET_KEY this returns enforced: false and writes nothing, so signup is unchanged.
 //   {"email","token"}
+import { verifyTurnstile } from "../_shared/turnstile";
 import { env, rpc } from "../_shared/db";
 
 const CORS = {
@@ -23,18 +24,10 @@ export async function handle(req: Request): Promise<Response> {
   }
   const email = (body.email ?? "").trim().toLowerCase();
   if (!EMAIL.test(email) || email.length > 254) return json({ error: "Enter a valid email." }, 400);
-  const secret = env("TURNSTILE_SECRET_KEY");
-  if (!secret) return json({ ok: true, enforced: false });
-  if (!body.token) return json({ error: "Confirm you're a person, then try again." }, 400);
   const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
-  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ secret, response: body.token, remoteip: ip }),
-    signal: AbortSignal.timeout(8000),
-  });
-  const verdict = (await r.json().catch(() => null)) as { success?: boolean } | null;
-  if (!verdict?.success) return json({ error: "Confirm you're a person, then try again." }, 400);
+  const result = await verifyTurnstile(body.token, ip, "signup", env);
+  if (result === "off") return json({ ok: true, enforced: false });
+  if (result !== "ok") return json({ error: "Confirm you're a person, then try again." }, 400);
   await rpc("record_signup_clearance", { p_email: email, p_minutes: 20 });
   return json({ ok: true, enforced: true });
 }

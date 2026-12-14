@@ -46,7 +46,7 @@
     else form.appendChild(box);
     function render() {
       if (!window.turnstile || box.getAttribute("data-widget-id")) return;
-      var id = window.turnstile.render(box, { sitekey: siteKey });
+      var id = window.turnstile.render(box, { sitekey: siteKey, action: "waitlist" });
       box.setAttribute("data-widget-id", String(id));
     }
     if (window.turnstile) render();

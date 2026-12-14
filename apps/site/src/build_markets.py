@@ -273,7 +273,7 @@ var lk=document.getElementById('lock');if(!locked){{lk.innerHTML='';return;}}
 if(lk.querySelector('form'))return;
 window.AcqCheck.step('calc_email_ask');
 lk.innerHTML='<form class="ck-email" novalidate><p class="date">Enter your email to see the max offer on '+window.AcqCheck.esc(filled.address)+'. You also get the full Acq.Desk app free until launch on January 1.</p><div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div><div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
-var f=lk.querySelector('form'),msg=f.querySelector('.ck-msg'),w=window.AcqCheck.widget(f.querySelector('.ck-ts'));
+var f=lk.querySelector('form'),msg=f.querySelector('.ck-msg'),w=window.AcqCheck.widget(f.querySelector('.ck-ts'),'waitlist');
 f.addEventListener('submit',function(ev){{ev.preventDefault();var e=f.email.value.trim();
 if(!/^\\S+@\\S+\\.\\S+$/.test(e)){{msg.className='ck-msg err';msg.textContent='Enter a valid email.';return;}}
 var t=w.token();if(window.ACQ&&window.ACQ.turnstileSiteKey&&!t){{msg.className='ck-msg err';msg.textContent="Confirm you're a person, then try again.";return;}}

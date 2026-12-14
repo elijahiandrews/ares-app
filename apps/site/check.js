@@ -41,9 +41,10 @@
       })();
     });
   }
-  function widget(box) {
+  // action must match the server: "check" for the address lookup, "waitlist" for the email unlock.
+  function widget(box, action) {
     var id = null;
-    whenTurnstile().then(function (t) { if (t && box && id === null) id = t.render(box, { sitekey: siteKey }); });
+    whenTurnstile().then(function (t) { if (t && box && id === null) id = t.render(box, { sitekey: siteKey, action: action || "check" }); });
     return {
       token: function () { return id !== null && window.turnstile ? window.turnstile.getResponse(id) || "" : ""; },
       reset: function () { if (id !== null && window.turnstile) window.turnstile.reset(id); },
@@ -150,7 +151,7 @@
       lock.innerHTML = '<form class="ck-email" novalidate><p>Enter your email to see the max offer on this house at your numbers. You also get the full Acq.Desk app free until launch on January 1.</p>' +
         '<div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div>' +
         '<div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
-      var f = lock.querySelector("form"), m = f.querySelector(".ck-msg"), w = widget(f.querySelector(".ck-ts"));
+      var f = lock.querySelector("form"), m = f.querySelector(".ck-msg"), w = widget(f.querySelector(".ck-ts"), "waitlist");
       f.addEventListener("submit", function (ev) {
         ev.preventDefault();
         var email = f.email.value.trim();
