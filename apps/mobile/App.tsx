@@ -188,12 +188,30 @@ function Plain({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** `?analyze` (or `?analyze=<address>`) on /app: open Analyze once signed in, then drop it from the address bar. */
+function captureAnalyzeLink(): string | null {
+  if (Platform.OS !== "web" || typeof window === "undefined") return null;
+  const q = new URLSearchParams(window.location.search);
+  if (!q.has("analyze")) return null;
+  const address = (q.get("analyze") ?? "").trim().slice(0, 120);
+  q.delete("analyze");
+  const rest = q.toString();
+  window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+  return address;
+}
+
 /** Signed in and onboarded: tabs at the bottom on phones, a sidebar on wide screens (the dashboard). */
 function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
   const { width } = useWindowDimensions();
   const wide = width >= 900;
-  // back from Stripe Checkout (?billing=success|cancel): open Plan & billing
-  const [route, setRoute] = useState<Route>(() => (captureBillingReturn() ? { tab: "billing" } : { tab: "home" }));
+  // back from Stripe Checkout (?billing=success|cancel): open Plan & billing.
+  // From the homepage's "Type an address and get the deal" link (?analyze, optionally =<address>): open Analyze.
+  const [route, setRoute] = useState<Route>(() => {
+    if (captureBillingReturn()) return { tab: "billing" };
+    const analyze = captureAnalyzeLink();
+    if (analyze !== null) return analyze ? { tab: "search", address: analyze } : { tab: "search" };
+    return { tab: "home" };
+  });
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [composeReq, setComposeReq] = useState<ComposeRequest | null>(null);
