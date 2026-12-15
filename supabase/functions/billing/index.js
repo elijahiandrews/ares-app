@@ -218,7 +218,7 @@ async function status(userId) {
 }
 async function checkout(userId, interval, plan) {
   if (interval === "annual") return json({ error: "Plans are monthly." }, 400);
-  if (plan === "home" || plan === "custom" || plan === "starter") return json({ error: "That plan isn't offered. Pick Desk or Desk Pro." }, 400);
+  if (plan === "home" || plan === "custom" || plan === "starter") return json({ error: "That plan isn't offered. Pick Acq.Desk or Acq.Desk Pro." }, 400);
   const [g, a, email] = await Promise.all([gate(), account(userId), userEmail(userId)]);
   if (isLiveStatus(a?.status)) return json({ error: "You're already subscribed. Manage your plan in Billing.", subscribed: true }, 409);
   const wl = await onWaitlist(email, g);

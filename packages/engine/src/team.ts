@@ -14,7 +14,7 @@ export function seatsLeft(seats: number, members: SeatMember[]): number {
 /** One line for the Team card. */
 export function seatLine(seats: number, members: SeatMember[]): string {
   const total = Math.max(1, Math.floor(seats || 1));
-  if (total <= 1) return "Your plan has one seat. Desk Pro adds 2 teammates (3 seats).";
+  if (total <= 1) return "Your plan has one seat. Acq.Desk Pro adds 2 teammates (3 seats).";
   const used = Math.min(total, 1 + members.length);
   const left = seatsLeft(total, members);
   return `${used} of ${total} seats used${left ? ` · ${left} free` : ""}`;
