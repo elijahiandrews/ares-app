@@ -1,7 +1,7 @@
 // Source for the `scout` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST {} with the user's token -> finds leads in the user's ZIPs and saves them to their leads (row-level security applies).
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
-import { deskIdFrom } from "../_shared/auth";
+import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 import { hasAccess, NO_ACCESS } from "../_shared/db";
 
@@ -23,6 +23,8 @@ export async function handle(req: Request): Promise<Response> {
   try {
     const who = await deskIdFrom(req);
     if (!who) return json({ error: "Sign in again to run Scout." }, 401);
+    const viewOnly = viewerRefusal(who);
+    if (viewOnly) return viewOnly;
     const userId = who.deskId; // a teammate scans for the desk they joined
     if (!(await hasAccess(userId))) return json({ error: NO_ACCESS }, 402);
     const p = await fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=markets`, { headers: h, signal: AbortSignal.timeout(5000) });

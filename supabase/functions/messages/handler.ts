@@ -1,7 +1,7 @@
 // Messages: give the user an Acq.Desk texting number (Telnyx) or connect their Dialpad, approve blasts,
 // send approved texts, and ask Envoy for a draft.
 // Signed-in users only (the gateway verifies the JWT). The send worker also runs here every minute.
-import { deskIdFrom } from "../_shared/auth";
+import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { MAX_TEXT, STOP_LINE, hasOptOut, keyword, withOptOut } from "../../../packages/engine/src/sms";
 import { e164, env, eq, hasAccess, insert, NO_ACCESS, remove, rpc, select, update } from "../_shared/db";
 import { DialpadError, checkKey, createWebhook, deleteSubscription, deleteWebhook, subscribeSms } from "../_shared/dialpad";
@@ -133,6 +133,11 @@ export async function handle(req: Request): Promise<Response> {
     // the texting line and its provider belong to the account owner
     if (who.deskId !== who.userId && ["get_number", "claim_number", "connect", "disconnect"].includes(action)) {
       return json({ error: "Only the account owner sets up the texting line." }, 403);
+    }
+    // a viewer reads the desk's conversations and changes nothing (migration 0046)
+    if (action !== "status") {
+      const viewOnly = viewerRefusal(who);
+      if (viewOnly) return viewOnly;
     }
 
     // The Messages screen: the user's line, and whether carriers will take texts from it yet.

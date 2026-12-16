@@ -38,6 +38,8 @@ export const nextStage = (s: string, mode: Mode = "investor") => {
 
 export interface DealRow {
   id: string;
+  /** The desk the deal belongs to (the account owner's id, also for teammates). */
+  user_id?: string;
   address: string;
   zip: string | null;
   stage: Stage;

@@ -55,13 +55,35 @@ function userIdFrom(req) {
 async function deskIdFrom(req) {
   const userId = userIdFrom(req);
   if (!userId) return null;
+  let deskId = userId;
   try {
     const owner = await rpc("desk_owner_of", { p_user: userId });
-    return { userId, deskId: owner || userId };
+    deskId = owner || userId;
   } catch (e) {
     if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
-    return { userId, deskId: userId };
   }
+  let role = deskId === userId ? "owner" : "acquisitions";
+  if (deskId !== userId) {
+    try {
+      const r = await rpc("desk_role_of", { p_user: userId });
+      if (r === "viewer" || r === "acquisitions") role = r;
+    } catch (e) {
+      if (!/desk_role_of|PGRST202|404/.test(String(e))) console.error("desk_role_of failed", String(e));
+    }
+  }
+  return { userId, deskId, role };
+}
+function viewerRefusal(who) {
+  if (who?.role !== "viewer") return null;
+  return new Response(JSON.stringify({ error: "You have view-only access to this desk. Ask the owner to make you Acquisitions." }), {
+    status: 403,
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Content-Type": "application/json"
+    }
+  });
 }
 
 // packages/engine/src/valuation.ts
@@ -392,6 +414,8 @@ async function handle(req) {
   if (req.method !== "POST") return json({ error: "Send a POST." }, 405);
   const who = await deskIdFrom(req);
   if (!who) return json({ error: "Sign in again to talk to your agents." }, 401);
+  const viewOnly = viewerRefusal(who);
+  if (viewOnly) return viewOnly;
   const userId = who.deskId;
   let b = {};
   try {

@@ -58,11 +58,15 @@ export interface TeamMember {
   id: string;
   email: string;
   status: "invited" | "active";
+  /** Since migration 0046; older rows read as acquisitions. */
+  role?: "acquisitions" | "viewer";
   invited_at: string;
   joined_at: string | null;
 }
 export interface Team {
   role: "owner" | "member";
+  /** The signed-in person's role on this desk (migration 0046): owner, acquisitions or viewer. */
+  my_role?: "owner" | "acquisitions" | "viewer";
   owner_id: string;
   owner_email: string | null;
   seats: number;

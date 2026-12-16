@@ -57,7 +57,7 @@ describe("plan decisions", () => {
     expect(ENTITLEMENTS.desk_pro.visible).toBe(true);
     expect(ENTITLEMENTS.home.visible).toBe(false);
     expect(ENTITLEMENTS.custom.visible).toBe(false);
-    expect(ENTITLEMENTS.desk_pro.seats).toBe(3);
+    expect(ENTITLEMENTS.desk_pro.seats).toBe(5);
     expect(ENTITLEMENTS.desk_pro.csvExport).toBe(true);
     expect(plansMode("shadow")).toBe("shadow");
     expect(plansMode("true")).toBe("enforce");

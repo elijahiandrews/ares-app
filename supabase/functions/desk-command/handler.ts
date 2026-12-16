@@ -1,7 +1,7 @@
 // Talk to your agents from the command center (the Talk panel). Signed-in users only, their own account only.
 // The same orders also arrive by voice (telnyx-voice) and by text (telnyx-hook); all run through _shared/commands.ts.
 // Kept apart from `agents` so the agent runtime never changes for this panel.
-import { deskIdFrom } from "../_shared/auth";
+import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { runCommand } from "../_shared/commands";
 import { eq, select } from "../_shared/db";
 
@@ -17,6 +17,8 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "Send a POST." }, 405);
   const who = await deskIdFrom(req);
   if (!who) return json({ error: "Sign in again to talk to your agents." }, 401);
+  const viewOnly = viewerRefusal(who);
+  if (viewOnly) return viewOnly;
   const userId = who.deskId; // a teammate talks to the desk they joined
   let b: { text?: string } = {};
   try {

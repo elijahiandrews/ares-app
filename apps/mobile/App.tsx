@@ -17,6 +17,7 @@ import Command from "./src/screens/web/Command";
 import AgentStatus from "./src/screens/web/AgentStatus";
 import TopBar from "./src/screens/web/TopBar";
 import NewBuildBanner from "./src/screens/NewBuildBanner";
+import ViewOnlyBanner from "./src/screens/ViewOnlyBanner";
 import Today from "./src/screens/phone/Today";
 import Leads from "./src/screens/Leads";
 import Deals from "./src/screens/Deals";
@@ -318,6 +319,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
           </View>
           <View style={{ flex: 1 }}>
             <NewBuildBanner />
+            <ViewOnlyBanner profile={profile} />
             <TopBar />
             {content}
           </View>
@@ -327,6 +329,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
         <View style={{ flex: 1 }}>
           {inbox}
           <NewBuildBanner />
+          <ViewOnlyBanner profile={profile} />
           {/* phone header: same on every tab, Analyze (type an address) always one tap away */}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
             <Pressable onPress={() => setRoute({ tab: "home" })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Command center">
