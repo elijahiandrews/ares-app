@@ -16,11 +16,11 @@ type Row = { id: string; user_id: string; kind: Memory["kind"]; content: string;
 type CalRow = { deal_id: string | null; metric: "rehab" | "arv" | "days"; estimate: number; actual: number; closed_at: string };
 
 const KIND_LABEL: Record<Memory["kind"], string> = {
-  order: "STANDING ORDERS",
-  decision: "DECISIONS IT REMEMBERS",
+  order: "YOUR RULES",
+  decision: "DEALS YOU DECIDED",
   pattern: "PATTERNS",
   voice: "HOW YOU WRITE",
-  relationship: "PEOPLE YOU WORK WITH",
+  relationship: "PEOPLE",
 };
 const ORDER: Memory["kind"][] = ["order", "decision", "pattern", "voice", "relationship"];
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -44,7 +44,7 @@ export default function Brain() {
       supabase.from("account_memory").select("id,user_id,kind,content,facts,created_at,edited_at").is("deleted_at", null).order("created_at", { ascending: false }).limit(500),
       supabase.from("account_calibration").select("deal_id,metric,estimate,actual,closed_at").order("closed_at", { ascending: false }).limit(100),
     ]);
-    if (m.error || c.error) return setErr("Couldn't load your brain. Try again in a minute.");
+    if (m.error || c.error) return setErr("Couldn't load this. Try again in a minute.");
     setRows((m.data ?? []) as Row[]);
     setCal((c.data ?? []) as CalRow[]);
   }
@@ -83,8 +83,8 @@ export default function Brain() {
     ]);
     setBusy(false);
     setConfirmReset(false);
-    if (a.error || b.error) return nav.toast("Couldn't reset everything. Try again.");
-    nav.toast("Your brain was reset.");
+    if (a.error || b.error) return nav.toast("Couldn't clear it. Try again.");
+    nav.toast("Cleared.");
     load();
   }
 
@@ -95,7 +95,7 @@ export default function Brain() {
       <Pressable onPress={() => nav.go({ tab: "me" })} hitSlop={10}>
         <Text style={{ color: C.gold, fontWeight: "700" }}>‹ Settings</Text>
       </Pressable>
-      <Text style={ui.h1}>What my brain knows</Text>
+      <Text style={ui.h1}>What Acq.Desk has learned</Text>
       <Text style={ui.note}>
         Your agents learn how you work from what you approve, pass on and tell them. Only your desk can see this. Edit or delete anything here; nothing on this page changes a max offer on its own.
       </Text>
@@ -105,22 +105,22 @@ export default function Brain() {
       {rows !== null && (
         <>
           <View style={ui.card}>
-            <Text style={ui.label}>YOUR TRACK RECORD</Text>
+            <Text style={ui.label}>YOUR REAL NUMBERS</Text>
             {calibration.length === 0 ? (
               <Text style={ui.note}>
                 {closedDeals === 0
-                  ? `After you close a deal, record what really happened on the deal screen. From ${MIN_OUTCOMES} closed deals on, your repairs and fixed-up values show how your real numbers compare to ours.`
-                  : `${closedDeals} closed deal${closedDeals === 1 ? "" : "s"} recorded. Your track record shows from ${MIN_OUTCOMES} on.`}
+                  ? `Close ${MIN_OUTCOMES} deals and tap "What really happened" on each. Then you'll see how your real costs compare to our estimates.`
+                  : `${closedDeals} of ${MIN_OUTCOMES} closed deals recorded.`}
               </Text>
             ) : (
               calibration.map((c) => (
                 <Text key={c.metric} style={ui.body}>
-                  {c.metric === "rehab" ? "Repairs" : c.metric === "arv" ? "Resale vs our fixed-up value" : "Days to close"}: your last {c.n} came in {pct(c.factor)}.
+                  {c.metric === "rehab" ? "Repairs" : c.metric === "arv" ? "Resale price" : "Days to close"}: your last {c.n} came in {pct(c.factor)}.
                 </Text>
               ))
             )}
             {calibration.some((c) => c.metric === "rehab") && (
-              <Text style={ui.note}>Your agents show your repairs next to ours as a separate line on each deal. Your max offer formula and your approval don't change.</Text>
+              <Text style={ui.note}>Your deals show this next to our estimate. Your max offer doesn't change.</Text>
             )}
           </View>
 
@@ -165,7 +165,7 @@ export default function Brain() {
                         <Text style={ui.note}>
                           {shortDate(r.created_at)}
                           {r.edited_at ? " · edited" : ""}
-                          {inactive.has(r.id) ? " · not followed: it breaks an Acq.Desk rule" : ""}
+                          {inactive.has(r.id) ? " · not followed (breaks an Acq.Desk rule)" : ""}
                         </Text>
                         <View style={ui.row}>
                           <Pressable style={ui.chip} onPress={() => setEditing({ id: r.id, text: r.content })} accessibilityRole="button">
@@ -193,10 +193,10 @@ export default function Brain() {
           {(memories.length > 0 || cal.length > 0) &&
             (confirmReset ? (
               <View style={[ui.card, { borderColor: C.red }]}>
-                <Text style={ui.body}>Reset deletes every memory and your track record. Your deals, leads and buy box stay.</Text>
+                <Text style={ui.body}>This clears everything on this page. Your deals and buy box stay.</Text>
                 <View style={ui.row}>
                   <Pressable style={[ui.chip, { borderColor: C.red }]} onPress={reset} disabled={busy} accessibilityRole="button">
-                    <Text style={[ui.chipText, { color: C.red }]}>{busy ? "RESETTING…" : "YES, RESET MY BRAIN"}</Text>
+                    <Text style={[ui.chipText, { color: C.red }]}>{busy ? "CLEARING…" : "YES, CLEAR IT"}</Text>
                   </Pressable>
                   <Pressable style={ui.chip} onPress={() => setConfirmReset(false)} accessibilityRole="button">
                     <Text style={ui.chipText}>KEEP IT</Text>
@@ -205,7 +205,7 @@ export default function Brain() {
               </View>
             ) : (
               <Pressable style={ui.ghost} onPress={() => setConfirmReset(true)} accessibilityRole="button">
-                <Text style={ui.ghostText}>RESET MY BRAIN</Text>
+                <Text style={ui.ghostText}>CLEAR ALL</Text>
               </Pressable>
             ))}
         </>

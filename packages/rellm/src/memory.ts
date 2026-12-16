@@ -53,7 +53,7 @@ export function calibratedRehab(estimate: number, cal: Calibration[]): { value: 
   const value = Math.floor((estimate * c.factor) / 500) * 500;
   return {
     value,
-    line: `Repairs ${money(value)} (our estimate ${money(estimate)}; your last ${c.n} rehabs ran ${pct(c.factor)})`,
+    line: `Your last ${c.n} repair bills ran ${pct(c.factor)} our estimate. At that rate: ${money(value)}`,
     deals: c.deals,
   };
 }
