@@ -4,6 +4,7 @@
   var RPC = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/join_waitlist";
   var FN = "https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/waitlist";
   var SEATS = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/founder_seats_left";
+  var WL_COUNT = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/waitlist_count";
   var CUSTOM = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/request_custom_plan";
   var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc";
   var SEEN = "acq_waitlist_seen";
@@ -139,6 +140,7 @@
         var payload = { p_email: email, p_role: form.role ? form.role.value : null, p_market: form.market ? form.market.value : null, p_source: source };
         var headers = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
         var emailed = false;
+        var spot = null;
         var r = null;
         try {
           r = await fetch(FN, {
@@ -155,15 +157,17 @@
           var body = await r.json().catch(function () { return {}; });
           if (!r.ok) throw new Error(body.error || String(r.status));
           emailed = !!body.emailed;
+          if (typeof body.spot === "number" && body.spot > 0) spot = body.spot;
         }
         store.set(SEEN, "joined");
         form.classList.add("wl-done");
         msg.className = "wl-msg ok";
-        msg.innerHTML = "You're in. Create your account with this email and use Acq.Desk free until launch on January 1. "
+        msg.innerHTML = (spot ? "You're #" + spot + " on the waitlist. " : "You're in. ") + "Create your account with this email and use Acq.Desk free until launch on January 1. "
           + '<a class="wl-open" href="/app">Open my desk &rarr;</a>';
         var open = msg.querySelector(".wl-open");
         if (open) open.addEventListener("click", function () { if (pageKind) window.acqStep(pageKind + "_open_desk"); });
         if (pageKind) window.acqStep(pageKind + "_joined");
+        loadWaitlistCount();
         try {
           if (window.fbq) {
             window.fbq("track", "Lead", { content_name: "Waitlist", content_category: (form.role && form.role.value) || "unspecified" });
@@ -197,6 +201,25 @@
   loadSeats();
   document.addEventListener("visibilitychange", function () { if (!document.hidden) loadSeats(); });
   setInterval(loadSeats, 60000);
+
+  // Live waitlist counter (Dec 15): the real number of people on the waitlist, from waitlist_count().
+  // Stays hidden until a real number loads, so the page never shows a made-up or zero count.
+  function loadWaitlistCount() {
+    var boxes = document.querySelectorAll(".wl-live");
+    if (!boxes.length || document.hidden) return;
+    fetch(WL_COUNT, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: "{}" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (n) {
+        if (typeof n !== "number" || n < 1) return;
+        document.querySelectorAll("[data-waitlist-count]").forEach(function (el) { el.textContent = n.toLocaleString("en-US"); });
+        document.querySelectorAll("[data-waitlist-label]").forEach(function (el) { el.textContent = n === 1 ? "person" : "people"; });
+        boxes.forEach(function (el) { el.hidden = false; });
+      })
+      .catch(function () {});
+  }
+  loadWaitlistCount();
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) loadWaitlistCount(); });
+  setInterval(loadWaitlistCount, 30000);
 
   document.querySelectorAll(".ct-form").forEach(function (form) {
     form.addEventListener("submit", async function (ev) {

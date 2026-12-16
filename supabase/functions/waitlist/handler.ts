@@ -4,6 +4,10 @@
 // RESEND_API_KEY is optional: without it the person is still added and emailed is false.
 //   {"action":"join", email, role?, market?, source?}
 //   POST ?action=unsubscribe&token=   (List-Unsubscribe one-click, or {"action":"unsubscribe","token"})
+//   {"action":"spot_notes"} with the x-cron-key header: one-time "your spot" email to members who joined before
+//   spots existed (welcome sent, no note yet). Each person gets it once (spot_note_sent_at).
+// Spots (migration 0043): every real sign-up gets the next number in join order; the welcome email and the
+// join answer carry it. Test rows (example domains, is_test) have no spot.
 import { PRICES, dollars } from "../../../packages/engine/src/billing";
 import { verifyTurnstile } from "../_shared/turnstile";
 import { env, eq, rpc, select, update } from "../_shared/db";
@@ -18,14 +22,16 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function welcome(email: string, token: string): { subject: string; text: string; html: string } {
+const spotLine = (spot: number | null) => (spot ? `You're #${spot} on the Acq.Desk waitlist.` : "You're on the Acq.Desk waitlist.");
+
+function welcome(email: string, token: string, spot: number | null = null): { subject: string; text: string; html: string } {
   const unsub = `https://acqdesk.app/unsubscribe?t=${token}`;
   const founder = dollars(PRICES.founder_monthly);
   const standard = dollars(PRICES.standard_monthly);
   const custom = dollars(PRICES.custom_annual);
-  const subject = "You're on the Acq.Desk waitlist";
+  const subject = spot ? `You're #${spot} on the Acq.Desk waitlist` : "You're on the Acq.Desk waitlist";
   const text = [
-    "You're on the Acq.Desk waitlist.",
+    spotLine(spot),
     "",
     "Waitlist members can create an account with this email, and can subscribe on January 1, 2027.",
     "Public signup and subscriptions open January 2, 2027.",
@@ -40,7 +46,7 @@ function welcome(email: string, token: string): { subject: string; text: string;
     "Acq.Desk · hello@acqdesk.app",
   ].join("\n");
   const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#121513;line-height:1.5;max-width:560px">
-<p>You're on the Acq.Desk waitlist.</p>
+<p>${spotLine(spot)}</p>
 <p>Waitlist members can create an account with this email, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2, 2027.</p>
 <p><b>Founder</b> is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. <b>Acq.Desk</b> is ${standard} a month. <b>Acq.Desk Pro</b> is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export and 3 seats. Every plan starts with 7 days free, then billed monthly. <b>Custom</b> markets start from ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
 <p>Nothing is sent, signed, or spent until you say yes.</p>
@@ -49,10 +55,39 @@ function welcome(email: string, token: string): { subject: string; text: string;
   return { subject, text, html };
 }
 
-async function sendWelcome(email: string, token: string): Promise<boolean> {
+/** The one-time note for people who joined before spots existed: their number, nothing else new. */
+function spotNote(email: string, token: string, spot: number): { subject: string; text: string; html: string } {
+  const unsub = `https://acqdesk.app/unsubscribe?t=${token}`;
+  const subject = `You're #${spot} on the Acq.Desk waitlist`;
+  const text = [
+    `You're #${spot} on the Acq.Desk waitlist.`,
+    "",
+    "Waitlist spots now have numbers, given in the order people joined. Yours is saved to this email, and nothing else about your place changes.",
+    "",
+    "Waitlist members can create an account with this email now, and can subscribe on January 1, 2027.",
+    "",
+    "Questions? Reply to this email or write hello@acqdesk.app.",
+    "",
+    `Unsubscribe: ${unsub}`,
+    "Acq.Desk · hello@acqdesk.app",
+  ].join("\n");
+  const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#121513;line-height:1.5;max-width:560px">
+<p style="font-size:20px;font-weight:700">You're #${spot} on the Acq.Desk waitlist.</p>
+<p>Waitlist spots now have numbers, given in the order people joined. Yours is saved to this email, and nothing else about your place changes.</p>
+<p>Waitlist members can create an account with this email now, and can subscribe on January 1, 2027.</p>
+<p>Questions? Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
+<p style="color:#5C625F;font-size:14px">You're receiving this because ${email} joined the waitlist at acqdesk.app. <a href="${unsub}">Unsubscribe</a>.</p>
+</div>`;
+  return { subject, text, html };
+}
+
+async function sendWelcome(email: string, token: string, spot: number | null = null): Promise<boolean> {
+  return await sendMail(email, token, welcome(email, token, spot));
+}
+
+async function sendMail(email: string, token: string, msg: { subject: string; text: string; html: string }): Promise<boolean> {
   const key = env("RESEND_API_KEY");
   if (!key) return false;
-  const msg = welcome(email, token);
   const oneClick = `https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/waitlist?action=unsubscribe&token=${token}`;
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -118,16 +153,49 @@ async function join(b: { email?: string; role?: string | null; market?: string |
     if (!/p_attribution|PGRST202/.test(String(e))) throw e;
     await rpc("join_waitlist", base);
   }
-  const [row] = await select<{ unsub_token: string; welcome_sent_at: string | null; unsubscribed_at: string | null }>(
+  // spot arrives with migration 0043; before that the select falls back to the old columns
+  const rows = await select<{ unsub_token: string; welcome_sent_at: string | null; unsubscribed_at: string | null; spot?: number | null }>(
+    `waitlist?email=${eq(email)}&select=unsub_token,welcome_sent_at,unsubscribed_at,spot`,
+  ).catch(() => select<{ unsub_token: string; welcome_sent_at: string | null; unsubscribed_at: string | null; spot?: number | null }>(
     `waitlist?email=${eq(email)}&select=unsub_token,welcome_sent_at,unsubscribed_at`,
-  );
-  if (!row?.unsub_token || row.unsubscribed_at || row.welcome_sent_at) return json({ ok: true, emailed: false });
-  const emailed = await sendWelcome(email, row.unsub_token).catch((e) => {
+  ));
+  const row = rows[0];
+  const spot = typeof row?.spot === "number" ? row.spot : null;
+  if (!row?.unsub_token || row.unsubscribed_at || row.welcome_sent_at) return json({ ok: true, emailed: false, spot });
+  const emailed = await sendWelcome(email, row.unsub_token, spot).catch((e) => {
     console.error("waitlist email error", e instanceof Error ? e.message : String(e));
     return false;
   });
-  if (emailed) await update("waitlist", `email=${eq(email)}`, { welcome_sent_at: new Date().toISOString() });
-  return json({ ok: true, emailed });
+  if (emailed) {
+    const now = new Date().toISOString();
+    // the welcome already carries the spot, so this person never needs the separate spot note
+    await update("waitlist", `email=${eq(email)}`, spot ? { welcome_sent_at: now, spot_note_sent_at: now } : { welcome_sent_at: now });
+  }
+  return json({ ok: true, emailed, spot });
+}
+
+async function cronOk(req: Request): Promise<boolean> {
+  const k = req.headers.get("x-cron-key") ?? "";
+  if (k.length < 16) return false;
+  const row = (await select<{ value: string }>(`app_config?key=eq.cron_token&select=value`))[0];
+  return !!row && row.value === k;
+}
+
+/** One-time spot note for members welcomed before spots existed. At most 50 per call; each person once. */
+async function spotNotes(): Promise<Response> {
+  const due = await select<{ email: string; unsub_token: string; spot: number }>(
+    `waitlist?is_test=eq.false&spot=not.is.null&welcome_sent_at=not.is.null&unsubscribed_at=is.null&spot_note_sent_at=is.null&select=email,unsub_token,spot&order=spot.asc&limit=50`,
+  );
+  const sent: number[] = [];
+  const failed: number[] = [];
+  for (const r of due) {
+    const ok = await sendMail(r.email, r.unsub_token, spotNote(r.email, r.unsub_token, r.spot)).catch(() => false);
+    if (ok) {
+      await update("waitlist", `email=${eq(r.email)}`, { spot_note_sent_at: new Date().toISOString() });
+      sent.push(r.spot);
+    } else failed.push(r.spot);
+  }
+  return json({ ok: true, sent, failed });
 }
 
 export async function handle(req: Request): Promise<Response> {
@@ -146,6 +214,10 @@ export async function handle(req: Request): Promise<Response> {
   const action = body.action || url.searchParams.get("action") || (raw.includes("List-Unsubscribe=One-Click") ? "unsubscribe" : "join");
   try {
     if (action === "unsubscribe") return await unsubscribe(body.token || url.searchParams.get("token"));
+    if (action === "spot_notes") {
+      if (!(await cronOk(req))) return json({ error: "Not allowed." }, 403);
+      return await spotNotes();
+    }
     const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
     return await join(body, ip);
   } catch (e) {
