@@ -344,6 +344,16 @@
   .hero .lede { margin-left: auto; margin-right: auto; max-width: 680px; }
   .hero .hero-cta { flex-direction: column; align-items: center; }
   .hero-fine { margin-top: 14px; color: var(--muted); font-size: 15px; font-weight: 500; }
+  /* live waitlist counter (Dec 15): hidden until the real number loads */
+  .wl-live { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .wl-live[hidden] { display: none; }
+  .wl-live b { color: var(--green-dk); font-variant-numeric: tabular-nums; }
+  .wl-live i { width: 8px; height: 8px; border-radius: 50%; background: #2F7D4E; animation: wl-pulse 2s ease-out infinite; }
+  @keyframes wl-pulse { 0% { box-shadow: 0 0 0 0 rgba(47,125,78,.45); } 100% { box-shadow: 0 0 0 9px rgba(47,125,78,0); } }
+  @media (prefers-reduced-motion: reduce) { .wl-live i { animation: none; box-shadow: 0 0 0 4px rgba(47,125,78,.16); } }
+  .cta .wl-live { color: #fff; justify-content: center; }
+  .cta .wl-live b { color: #fff; }
+  .cta .wl-live i { background: #CFE7D6; }
   .hero-tool { margin-top: 18px; font-size: 16px; font-weight: 600; }
   .hero-tool a { color: var(--green); text-decoration: none; border-bottom: 1px solid currentColor; }
   .hero-tool a:hover { color: var(--green-dk); }
@@ -526,6 +536,7 @@
         <p class="wl-msg" role="status" aria-live="polite"></p>
       </form>
       <p class="hero-fine">Use it free until launch on January 1.</p>
+      <p class="wl-live" hidden aria-live="polite"><i></i><span><b data-waitlist-count></b> <span data-waitlist-label>people</span> on the waitlist</span></p>
       </div>
       <div class="live-only hero-cta"><a class="pill glow big" href="/app">Open my desk</a><p class="hero-fine">Every plan starts with 7 days free.</p></div>
       <p class="hero-tool">Have a house in mind? <a href="/check">Check it free, no sign-up</a></p>
@@ -685,6 +696,7 @@
     <button class="pill light big" type="submit">Start free today</button>
     <p class="wl-msg" role="status" aria-live="polite"></p>
   </form>
+  <p class="wl-live pre-only" hidden><i></i><span><b data-waitlist-count></b> <span data-waitlist-label>people</span> on the waitlist</span></p>
   <a class="pill light big live-only" href="/app">Open my desk</a>
 </section>
 
