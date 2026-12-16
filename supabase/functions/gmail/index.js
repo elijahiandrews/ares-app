@@ -161,7 +161,7 @@ var CORS = {
 };
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 var site = () => env("SITE_URL") || "https://acqdesk.app";
-var redirectUri = () => `${env("SUPABASE_URL")}/functions/v1/gmail`;
+var redirectUri = () => env("GMAIL_REDIRECT_URI") || `${site()}/gmail`;
 var back = (result) => new Response(null, { status: 302, headers: { Location: `${site()}/app?gmail=${encodeURIComponent(result)}` } });
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function signedIn(req) {

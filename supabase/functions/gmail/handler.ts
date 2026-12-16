@@ -1,7 +1,7 @@
 // Source for the `gmail` Edge Function (Buyer Engine Spec §5-6 Phase 2b; migration 0049). Bundled into index.js.
 // Deploy with JWT verification OFF: Google's redirect back carries no Supabase token, so this function checks every
 // app call's token itself (Supabase Auth /user). Tokens are stored AES-GCM encrypted and never leave the server.
-// Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GMAIL_TOKEN_KEY (32 random bytes, base64). Optional SITE_URL.
+// Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GMAIL_TOKEN_KEY (32 random bytes, base64). Optional SITE_URL, GMAIL_REDIRECT_URI.
 import { GMAIL_SCOPES, GMAIL_SEND_GAP_MS, buyerReplyKind, findReply, gmailPlan, payloadText, rawEmail, type ThreadMessage } from "../../../packages/engine/src/index";
 import { fromCron } from "../_shared/cron";
 import { env, eq, insert, remove, rpc, select, update } from "../_shared/db";
@@ -13,7 +13,9 @@ const CORS = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const site = () => env("SITE_URL") || "https://acqdesk.app";
-const redirectUri = () => `${env("SUPABASE_URL")}/functions/v1/gmail`;
+// Google's redirect lands on acqdesk.app/gmail (a domain we own, as Google's verification requires), which forwards
+// the code and state here unchanged. GMAIL_REDIRECT_URI overrides it (e.g. for a test client).
+const redirectUri = () => env("GMAIL_REDIRECT_URI") || `${site()}/gmail`;
 const back = (result: string) => new Response(null, { status: 302, headers: { Location: `${site()}/app?gmail=${encodeURIComponent(result)}` } });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
