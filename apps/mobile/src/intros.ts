@@ -13,7 +13,7 @@ export interface IntroRow {
   name: string;
   subject: string;
   body: string;
-  status: "approved" | "sent" | "replied" | "cancelled";
+  status: "approved" | "queued" | "sent" | "replied" | "cancelled" | "failed";
   approved_at: string;
   sent_at: string | null;
   reply: string | null;

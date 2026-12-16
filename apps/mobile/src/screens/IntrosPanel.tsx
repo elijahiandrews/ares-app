@@ -8,6 +8,8 @@ import { useNav } from "../nav";
 import { useScreenshotMode } from "../privacy";
 import { deskPlan, type DeskPlan } from "../bulk";
 import { approveIntros, dealIntros, introContacts, markIntroSent, recordIntroReply, saveSender, stopUrl, type IntroRow } from "../intros";
+import { myGmail, queueGmail, type GmailStatus } from "../gmail";
+import { useVisiblePoll } from "../freshness";
 
 type Contact = IntroContact & { unsubToken: string };
 
@@ -32,9 +34,11 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
   const [replyFor, setReplyFor] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  const [gm, setGm] = useState<GmailStatus | null>(null);
 
   const load = useCallback(async () => {
-    const [p, c, i] = await Promise.all([deskPlan(), introContacts().catch(() => [] as Contact[]), dealIntros(deal.id)]);
+    const [p, c, i, g] = await Promise.all([deskPlan(), introContacts().catch(() => [] as Contact[]), dealIntros(deal.id), myGmail().catch(() => null)]);
+    setGm(g);
     setPlan(p);
     setContacts(c);
     setIntros(i);
@@ -42,6 +46,9 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
   useEffect(() => {
     load().catch(() => setPlan(null));
   }, [load]);
+  useVisiblePoll(() => {
+    if (intros.some((i) => i.status === "queued")) load().catch(() => {});
+  }, 5000, [intros]);
 
   const fee = nav.profile.min_fee || 0;
   const price = deal.assignment_price ?? (deal.contract_price != null ? deal.contract_price + fee : null);
@@ -114,7 +121,8 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
   }
 
   const canWrite = plan.role !== "viewer";
-  const waiting = intros.filter((i) => i.status === "approved");
+  const waiting = intros.filter((i) => i.status === "approved" || i.status === "failed");
+  const queued = intros.filter((i) => i.status === "queued");
   const sent = intros.filter((i) => i.status === "sent" || i.status === "replied");
   const blocked = ranked.filter((r) => r.blocked);
 
@@ -123,10 +131,31 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
       {waiting.length > 0 && (
         <View style={{ gap: 8 }}>
           <Text style={ui.label}>READY TO SEND · {waiting.length}</Text>
-          <Text style={ui.note}>Each one opens in your mail app, written and addressed. Send it there, then come back.</Text>
+          {gm?.connected && canWrite ? (
+            <Pressable
+              style={ui.button}
+              disabled={busy}
+              onPress={() =>
+                run(async () => {
+                  const n = await queueGmail(waiting.map((i) => i.id));
+                  setNote(`${n} intro${n === 1 ? "" : "s"} sending from ${gm.email}, one every 10 seconds.`);
+                  await load();
+                })
+              }
+              accessibilityRole="button"
+            >
+              <Text style={ui.buttonText}>SEND {waiting.length} FROM GMAIL</Text>
+            </Pressable>
+          ) : null}
+          <Text style={ui.note}>
+            {gm?.connected ? "Or open any one in your mail app." : "Each one opens in your mail app, written and addressed. Send it there, then come back. (Connect Gmail in Settings to send them all at once.)"}
+          </Text>
           {waiting.map((i) => (
             <View key={i.id} style={[ui.between, { gap: 8 }]}>
-              <Text style={[ui.body, { flex: 1 }]}>{hide ? "Buyer hidden" : i.name}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={ui.body}>{hide ? "Buyer hidden" : i.name}</Text>
+                {i.status === "failed" && <Text style={[ui.note, { color: C.red }]}>Gmail didn't send this one. Send it from your mail app or try Gmail again.</Text>}
+              </View>
               {canWrite && (
                 <Pressable
                   style={ui.chip}
@@ -147,6 +176,8 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
           ))}
         </View>
       )}
+
+      {queued.length > 0 && <Text style={ui.note}>Sending from Gmail now: {queued.length} left, one every 10 seconds.</Text>}
 
       {canWrite && ranked.some((r) => !r.blocked) && (
         <View style={{ gap: 8 }}>

@@ -6,6 +6,7 @@ import { useNav } from "../nav";
 import { signOutHere, supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
 import TeamCard from "./TeamCard";
+import GmailCard from "./GmailCard";
 
 const num = (s: string) => {
   const d = s.replace(/[^\d.]/g, "");
@@ -101,6 +102,8 @@ export default function Me() {
           <Text style={[ui.note, { color: C.gold }]}>Your rules, decisions and real numbers. Edit or delete any of it →</Text>
         </View>
       </Pressable>
+
+      <GmailCard />
 
       <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
         <View style={{ flex: 1, gap: 2 }}>

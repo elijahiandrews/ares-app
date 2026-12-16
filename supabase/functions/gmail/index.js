@@ -1,0 +1,428 @@
+// packages/engine/src/intros.ts
+var STOP = /\b(stop|unsubscribe|remove me|take me off|opt[\s-]?out|quit|end|revoke|cancel|do not (contact|email|send)|don'?t (contact|email|send))\b/i;
+var TEXT = /\b(text me|send (me )?a text|txt me|text (is|works) (better|best)|my cell is|you can text)\b/i;
+var NOT = /\b(not interested|no thanks|no thank you|pass(ing)?\b|i'?ll pass|not for me|too (far|high|much|expensive|rough)|out of my area|not my area|no interest)\b/i;
+var YES = /\b(interested|i'?ll take it|i want it|send (me )?(the )?(address|details|photos|pics|numbers)|can i (see|walk)|when can i|let'?s (walk|see|do)|still available|is it available|what'?s the lockbox|book a walk|walk ?through)\b/i;
+var MORE = /\b(send (me )?(more )?deals|keep me (posted|in mind)|add me|put me on your list|what else (do you have|you got)|anything else)\b/i;
+var BOX = /\b(i (only )?buy (in|around|under|over|between)|looking for|my (buy box|criteria|range)|only (in|under|over)|budget (is|of)|max (is|of)|up to \$?\d)/i;
+function buyerReplyKind(text) {
+  const t = String(text ?? "").trim();
+  if (!t) return "unclear";
+  if (STOP.test(t)) return "stop";
+  if (TEXT.test(t)) return "text_me";
+  if (NOT.test(t)) return "not_interested";
+  if (YES.test(t)) return "interested";
+  if (BOX.test(t)) return "change_buy_box";
+  if (MORE.test(t)) return "send_me_deals";
+  return "unclear";
+}
+
+// packages/engine/src/gmail.ts
+var GMAIL_SEND_GAP_MS = 1e4;
+var GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.readonly", "openid", "email"];
+var utf8 = (s) => new TextEncoder().encode(s);
+function b64(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+var base64url = (s) => b64(utf8(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function headerValue(v) {
+  const clean = v.replace(/[\r\n]+/g, " ").trim();
+  return /^[\x20-\x7e]*$/.test(clean) ? clean : `=?UTF-8?B?${b64(utf8(clean))}?=`;
+}
+function mailbox(name, email) {
+  const e = email.trim();
+  if (!/^[^@\s<>",;]+@[^@\s<>",;]+\.[^@\s<>",;]+$/.test(e)) throw new Error("That email address doesn't look right.");
+  if (!name?.trim()) return e;
+  const n = name.replace(/[\r\n"<>]+/g, " ").replace(/\s+/g, " ").trim();
+  return `${/^[\x20-\x7e]*$/.test(n) ? `"${n}"` : headerValue(n)} <${e}>`;
+}
+function rawEmail(m) {
+  const lines = [
+    `From: ${mailbox(m.fromName, m.fromEmail)}`,
+    `To: ${mailbox(m.toName ?? null, m.to)}`,
+    `Subject: ${headerValue(m.subject)}`,
+    "MIME-Version: 1.0",
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64"
+  ];
+  if (m.messageId) lines.push(`Message-ID: <${m.messageId}>`);
+  if (m.unsubscribeUrl) {
+    lines.push(`List-Unsubscribe: <${m.unsubscribeUrl}>, <mailto:${m.fromEmail.trim()}?subject=STOP>`);
+    lines.push("List-Unsubscribe-Post: List-Unsubscribe=One-Click");
+  }
+  const body = b64(utf8(m.body.replace(/\r?\n/g, "\r\n"))).replace(/(.{76})/g, "$1\r\n");
+  return base64url(`${lines.join("\r\n")}\r
+\r
+${body}`);
+}
+function gmailPlan(sentLast24h, dailyCap, windowMs, lastSentAt, now) {
+  const left = Math.max(0, dailyCap - sentLast24h);
+  const firstDelayMs = lastSentAt ? Math.max(0, lastSentAt + GMAIL_SEND_GAP_MS - now) : 0;
+  if (!left || firstDelayMs >= windowMs) return { count: 0, firstDelayMs };
+  const fit = 1 + Math.floor((windowMs - firstDelayMs - 1) / GMAIL_SEND_GAP_MS);
+  return { count: Math.min(left, Math.max(0, fit)), firstDelayMs };
+}
+var addressOf = (from) => (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase();
+function findReply(messages, ourMessageId, ourEmail) {
+  const ours = messages.find((m) => m.id === ourMessageId);
+  const after = ours ? ours.internalDate : 0;
+  const me = ourEmail.trim().toLowerCase();
+  const reply = messages.filter((m) => m.id !== ourMessageId && m.internalDate > after && addressOf(m.from) !== me).sort((a, b) => a.internalDate - b.internalDate)[0];
+  return reply ? { ...reply, text: stripQuoted(reply.text) } : null;
+}
+function stripQuoted(text) {
+  const out = [];
+  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+    if (/^On .{4,120} wrote:\s*$/.test(line.trim()) || /^-{2,}\s*Original Message/i.test(line.trim())) break;
+    if (line.trim().startsWith(">")) continue;
+    out.push(line);
+  }
+  return out.join("\n").trim();
+}
+function payloadText(payload) {
+  if (!payload) return "";
+  if (payload.mimeType === "text/plain" && payload.body?.data) {
+    const s = payload.body.data.replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(s + "===".slice((s.length + 3) % 4));
+    return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  }
+  for (const p of payload.parts ?? []) {
+    const t = payloadText(p);
+    if (t) return t;
+  }
+  return "";
+}
+
+// packages/engine/src/sources/cook.ts
+var HOST = "https://datacatalog.cookcountyil.gov/resource";
+var COOK = {
+  values: `${HOST}/uzyt-m557.json`,
+  addresses: `${HOST}/3723-97qp.json`,
+  universe: `${HOST}/nj4t-kc8j.json`,
+  sales: `${HOST}/wvhk-k5uv.json`
+};
+
+// supabase/functions/_shared/db.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key2 = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key2, Authorization: `Bearer ${key2}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function insert(table, rows, opts = {}) {
+  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
+  if (opts.upsert) prefer.push("resolution=merge-duplicates");
+  const q = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
+  const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
+  return opts.returning === false ? [] : await r.json();
+}
+async function update(table, filter, patch) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
+}
+async function remove(table, filter) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
+}
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
+// supabase/functions/_shared/cron.ts
+var token = null;
+async function fromCron(req) {
+  if ((req.headers.get("Authorization") ?? "") === `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`) return true;
+  const got = req.headers.get("x-cron-key") ?? "";
+  if (!got) return false;
+  if (!token) token = (await select("app_config?key=eq.cron_token&select=value"))[0]?.value ?? null;
+  if (!token || got.length !== token.length) return false;
+  let diff = 0;
+  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ token.charCodeAt(i);
+  return diff === 0;
+}
+
+// supabase/functions/gmail/handler.ts
+var CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
+};
+var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+var site = () => env("SITE_URL") || "https://acqdesk.app";
+var redirectUri = () => `${env("SUPABASE_URL")}/functions/v1/gmail`;
+var back = (result) => new Response(null, { status: 302, headers: { Location: `${site()}/app?gmail=${encodeURIComponent(result)}` } });
+var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function signedIn(req) {
+  const auth = req.headers.get("Authorization") ?? "";
+  if (!/^Bearer\s+\S+/.test(auth)) return null;
+  try {
+    const r = await fetch(`${env("SUPABASE_URL")}/auth/v1/user`, { headers: { Authorization: auth, apikey: env("SUPABASE_ANON_KEY") }, signal: AbortSignal.timeout(5e3) });
+    if (!r.ok) return null;
+    const u = await r.json();
+    return u.id ?? null;
+  } catch {
+    return null;
+  }
+}
+var keyP = null;
+function key() {
+  if (!keyP) {
+    const raw = Uint8Array.from(atob(env("GMAIL_TOKEN_KEY")), (c) => c.charCodeAt(0));
+    if (raw.length !== 32) throw new Error("GMAIL_TOKEN_KEY must be 32 bytes, base64");
+    keyP = crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+  }
+  return keyP;
+}
+async function seal(text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key(), new TextEncoder().encode(text)));
+  const all = new Uint8Array(iv.length + ct.length);
+  all.set(iv);
+  all.set(ct, iv.length);
+  let bin = "";
+  all.forEach((b) => bin += String.fromCharCode(b));
+  return btoa(bin);
+}
+async function open(sealed) {
+  const all = Uint8Array.from(atob(sealed), (c) => c.charCodeAt(0));
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, await key(), all.slice(12));
+  return new TextDecoder().decode(pt);
+}
+async function tokenCall(params) {
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), ...params }),
+    signal: AbortSignal.timeout(1e4)
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || `token ${r.status}`);
+  return body;
+}
+async function accessToken(a, force = false) {
+  if (!force && a.access_token_enc && a.access_expires_at && new Date(a.access_expires_at).getTime() > Date.now() + 6e4) return open(a.access_token_enc);
+  const t = await tokenCall({ grant_type: "refresh_token", refresh_token: await open(a.refresh_token_enc) });
+  const expires = new Date(Date.now() + (t.expires_in ?? 3600) * 1e3).toISOString();
+  const enc = await seal(t.access_token);
+  await update("gmail_accounts", `user_id=${eq(a.user_id)}`, { access_token_enc: enc, access_expires_at: expires, last_error: null });
+  a.access_token_enc = enc;
+  a.access_expires_at = expires;
+  return t.access_token;
+}
+async function gmail(a, path, init = {}) {
+  const call = async (force) => fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, {
+    ...init,
+    headers: { ...init.headers ?? {}, Authorization: `Bearer ${await accessToken(a, force)}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(15e3)
+  });
+  const r = await call(false);
+  return r.status === 401 ? call(true) : r;
+}
+async function connect(userId) {
+  if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET") || !env("GMAIL_TOKEN_KEY")) return json({ error: "Gmail isn't switched on yet." }, 503);
+  await remove("gmail_oauth_states", `created_at=lt.${new Date(Date.now() - 36e5).toISOString()}`).catch(() => {
+  });
+  const [s] = await insert("gmail_oauth_states", { user_id: userId });
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.search = new URLSearchParams({
+    client_id: env("GOOGLE_CLIENT_ID"),
+    redirect_uri: redirectUri(),
+    response_type: "code",
+    scope: GMAIL_SCOPES.join(" "),
+    access_type: "offline",
+    prompt: "consent",
+    include_granted_scopes: "true",
+    state: s.state
+  }).toString();
+  return json({ url: url.toString() });
+}
+async function callback(u) {
+  const state = u.searchParams.get("state") ?? "";
+  const code = u.searchParams.get("code") ?? "";
+  if (u.searchParams.get("error")) return back("cancelled");
+  if (!/^[0-9a-f-]{36}$/.test(state) || !code) return back("failed");
+  const [s] = await select(`gmail_oauth_states?state=${eq(state)}&select=user_id,created_at`);
+  await remove("gmail_oauth_states", `state=${eq(state)}`).catch(() => {
+  });
+  if (!s || Date.now() - new Date(s.created_at).getTime() > 15 * 6e4) return back("expired");
+  try {
+    const t = await tokenCall({ grant_type: "authorization_code", code, redirect_uri: redirectUri() });
+    if (!t.refresh_token || !t.access_token) return back("failed");
+    const claims = JSON.parse(atob((t.id_token ?? "..").split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (!claims.email) return back("failed");
+    await insert(
+      "gmail_accounts",
+      {
+        user_id: s.user_id,
+        email: claims.email.toLowerCase(),
+        refresh_token_enc: await seal(t.refresh_token),
+        access_token_enc: await seal(t.access_token),
+        access_expires_at: new Date(Date.now() + (t.expires_in ?? 3600) * 1e3).toISOString(),
+        connected_at: (/* @__PURE__ */ new Date()).toISOString(),
+        last_error: null
+      },
+      { upsert: "user_id", returning: false }
+    );
+    return back("connected");
+  } catch (e) {
+    console.error("gmail callback failed", e instanceof Error ? e.message : String(e));
+    return back("failed");
+  }
+}
+async function disconnect(userId) {
+  const [a] = await select(`gmail_accounts?user_id=${eq(userId)}&select=*`);
+  if (a) {
+    try {
+      await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(await open(a.refresh_token_enc))}`, { method: "POST", signal: AbortSignal.timeout(8e3) });
+    } catch {
+    }
+    await remove("gmail_accounts", `user_id=${eq(userId)}`);
+  }
+  await update("buyer_intros", `sent_by=${eq(userId)}&status=eq.queued`, { status: "approved", via: "mail_app" });
+  return json({ connected: false });
+}
+async function sendFor(senderId, rows, deadline) {
+  let sent = 0, failed = 0;
+  const [a] = await select(`gmail_accounts?user_id=${eq(senderId)}&select=*`);
+  if (!a) {
+    for (const r of rows) await update("buyer_intros", `id=${eq(r.id)}`, { status: "approved", via: "mail_app", send_error: "Gmail isn't connected" });
+    return { sent, failed: rows.length };
+  }
+  const cap = Number((await select(`app_config?key=eq.intros_daily&select=value`))[0]?.value ?? 100) || 100;
+  const since = new Date(Date.now() - 864e5).toISOString();
+  const last24 = (await select(`buyer_intros?sent_by=${eq(senderId)}&via=eq.gmail&sent_at=gt.${since}&select=id&limit=1000`)).length;
+  const plan = gmailPlan(last24, cap, deadline - Date.now(), a.last_sent_at ? new Date(a.last_sent_at).getTime() : null, Date.now());
+  if (plan.firstDelayMs) await sleep(plan.firstDelayMs);
+  const [desk] = await select(`profiles?id=${eq(rows[0].user_id)}&select=sender_name`);
+  for (const r of rows.slice(0, plan.count)) {
+    if (Date.now() > deadline) break;
+    if (!r.contact_id) {
+      await update("buyer_intros", `id=${eq(r.id)}`, { status: "cancelled" });
+      continue;
+    }
+    {
+      const [c] = await select(`buyer_contacts?id=${eq(r.contact_id)}&select=do_not_contact,unsub_token`);
+      if (c?.do_not_contact) {
+        await update("buyer_intros", `id=${eq(r.id)}`, { status: "cancelled" });
+        continue;
+      }
+      try {
+        const raw = rawEmail({ fromName: desk?.sender_name ?? null, fromEmail: a.email, to: r.email, toName: r.name, subject: r.subject, body: r.body, unsubscribeUrl: c ? `${site()}/stop?u=${c.unsub_token}` : null });
+        const res = await gmail(a, "messages/send", { method: "POST", body: JSON.stringify({ raw }) });
+        if (res.ok) {
+          const m = await res.json();
+          const now = (/* @__PURE__ */ new Date()).toISOString();
+          await update("buyer_intros", `id=${eq(r.id)}`, { status: "sent", sent_at: now, gmail_message_id: m.id, gmail_thread_id: m.threadId, send_error: null });
+          await update("buyer_contacts", `id=${eq(r.contact_id)}`, { last_contacted_at: now });
+          await update("gmail_accounts", `user_id=${eq(senderId)}`, { last_sent_at: now });
+          sent++;
+        } else {
+          const text = (await res.text()).slice(0, 300);
+          const fatal = res.status === 400 || res.status === 403;
+          await update("buyer_intros", `id=${eq(r.id)}`, {
+            send_tries: r.send_tries + 1,
+            send_error: res.status === 403 ? "Gmail refused the send (check the connection in Settings)" : `Gmail answered ${res.status}`,
+            ...fatal || r.send_tries + 1 >= 3 ? { status: "failed" } : {}
+          });
+          if (res.status === 403) await update("gmail_accounts", `user_id=${eq(senderId)}`, { last_error: text });
+          failed++;
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/invalid_grant/.test(msg)) {
+          await update("gmail_accounts", `user_id=${eq(senderId)}`, { last_error: "Google ended the connection. Reconnect Gmail in Settings." });
+          await update("buyer_intros", `sent_by=${eq(senderId)}&status=eq.queued`, { status: "failed", send_error: "Reconnect Gmail" });
+          return { sent, failed: failed + 1 };
+        }
+        await update("buyer_intros", `id=${eq(r.id)}`, { send_tries: r.send_tries + 1, send_error: "Couldn't reach Gmail", ...r.send_tries + 1 >= 3 ? { status: "failed" } : {} });
+        failed++;
+      }
+      await sleep(GMAIL_SEND_GAP_MS);
+    }
+  }
+  return { sent, failed };
+}
+async function syncReplies(deadline) {
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const rows = await select(
+    `buyer_intros?via=eq.gmail&status=eq.sent&sent_at=gt.${since}&gmail_thread_id=not.is.null&select=id,sent_by,gmail_thread_id,gmail_message_id&order=reply_checked_at.asc.nullsfirst&limit=40`
+  );
+  const accounts = /* @__PURE__ */ new Map();
+  let found = 0;
+  for (const r of rows) {
+    if (Date.now() > deadline) break;
+    if (!accounts.has(r.sent_by)) accounts.set(r.sent_by, (await select(`gmail_accounts?user_id=${eq(r.sent_by)}&select=*`))[0] ?? null);
+    const a = accounts.get(r.sent_by);
+    if (!a) continue;
+    try {
+      const res = await gmail(a, `threads/${encodeURIComponent(r.gmail_thread_id)}?format=full`);
+      if (res.ok) {
+        const t = await res.json();
+        const msgs = (t.messages ?? []).map((m) => ({
+          id: m.id,
+          internalDate: Number(m.internalDate),
+          from: m.payload?.headers?.find((h) => h.name.toLowerCase() === "from")?.value ?? "",
+          text: payloadText(m.payload)
+        }));
+        const reply = findReply(msgs, r.gmail_message_id, a.email);
+        if (reply && reply.text) {
+          await rpc("apply_intro_reply", { p_id: r.id, p_text: reply.text, p_kind: buyerReplyKind(reply.text) });
+          found++;
+        }
+      }
+    } catch (e) {
+      console.error("gmail reply check failed", e instanceof Error ? e.message : String(e));
+    }
+    await update("buyer_intros", `id=${eq(r.id)}`, { reply_checked_at: (/* @__PURE__ */ new Date()).toISOString() });
+  }
+  return found;
+}
+async function work() {
+  const deadline = Date.now() + 75e3;
+  const queued = await select(`buyer_intros?status=eq.queued&select=id,user_id,contact_id,email,name,subject,body,sent_by,send_tries&order=approved_at.asc&limit=300`);
+  const bySender = /* @__PURE__ */ new Map();
+  for (const q of queued) bySender.set(q.sent_by, [...bySender.get(q.sent_by) ?? [], q]);
+  const results = await Promise.all([...bySender].map(([s, rows]) => sendFor(s, rows, deadline)));
+  const replies = (/* @__PURE__ */ new Date()).getUTCMinutes() % 10 === 3 ? await syncReplies(deadline) : 0;
+  return json({ sent: results.reduce((n, r) => n + r.sent, 0), failed: results.reduce((n, r) => n + r.failed, 0), replies });
+}
+async function handle(req) {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const u = new URL(req.url);
+  if (req.method === "GET") return u.searchParams.has("state") || u.searchParams.has("error") ? callback(u) : json({ ok: true });
+  let b = {};
+  try {
+    b = await req.json();
+  } catch {
+    return json({ error: "Send JSON." }, 400);
+  }
+  try {
+    if (b.action === "work") {
+      if (!await fromCron(req)) return json({ error: "Not allowed." }, 403);
+      return await work();
+    }
+    const userId = await signedIn(req);
+    if (!userId) return json({ error: "Sign in again." }, 401);
+    if (b.action === "connect") return await connect(userId);
+    if (b.action === "disconnect") return await disconnect(userId);
+    return json({ error: "Unknown action." }, 400);
+  } catch (e) {
+    console.error("gmail failed", e instanceof Error ? e.message : String(e));
+    return json({ error: "Gmail didn't answer. Try again in a minute." }, 500);
+  }
+}
+
+// supabase/functions/gmail/entry.ts
+globalThis.Deno.serve(handle);

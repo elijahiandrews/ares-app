@@ -213,6 +213,8 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   // From the homepage's "Type an address and get the deal" link (?analyze, optionally =<address>): open Analyze.
   const [route, setRoute] = useState<Route>(() => {
     if (captureBillingReturn()) return { tab: "billing" };
+    // back from Google (?gmail=connected|cancelled|...): Settings, where the Gmail card reads and clears it
+    if (Platform.OS === "web" && typeof window !== "undefined" && /[?&]gmail=/.test(window.location.search)) return { tab: "me" };
     const analyze = captureAnalyzeLink();
     if (analyze !== null) return analyze ? { tab: "search", address: analyze } : { tab: "search" };
     return { tab: "home" };
