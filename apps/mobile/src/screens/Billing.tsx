@@ -27,7 +27,7 @@ const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " Central" : "soon";
 const STATUS: Record<string, string> = {
   active: "Active",
-  trialing: "Free trial: your card is charged when the 30 days end, unless you cancel in Manage billing",
+  trialing: "Free trial: your card is charged when the 7 days end, unless you cancel in Manage billing",
   past_due: "Payment past due: update your card in Manage billing",
   canceled: "Canceled",
   unpaid: "Unpaid",
@@ -37,8 +37,8 @@ const STATUS: Record<string, string> = {
 
 /**
  * PLAN & BILLING. Checkout is web only (Stripe Checkout; Stripe handles tax); the phone app has no buy button.
- * Dec 6: Desk ($149/mo, Founder $100/mo for the first 100) and Desk Pro ($300/mo), each with a 30-day free
- * trial (card at checkout, charged on day 31 unless cancelled; one trial per account). No free plan, Home or Custom.
+ * Dec 6: Desk ($149/mo, Founder $100/mo for the first 100) and Desk Pro ($300/mo), each with a 7-day free
+ * trial (card at checkout, charged on day 8 unless cancelled; one trial per account). No free plan, Home or Custom.
  */
 export default function Billing() {
   const nav = useNav();
@@ -95,7 +95,7 @@ export default function Billing() {
       {back && (
         <View style={[ui.card, { borderColor: back === "success" ? C.green : C.line, backgroundColor: C.tint }]}>
           <Text style={ui.body}>
-            {back === "success" ? "You're in. Stripe is confirming; your plan shows here within a minute. If you started a free trial, nothing is charged for 30 days." : "Checkout canceled. Nothing was charged."}
+            {back === "success" ? "You're in. Stripe is confirming; your plan shows here within a minute. If you started a free trial, nothing is charged for 7 days." : "Checkout canceled. Nothing was charged."}
           </Text>
         </View>
       )}
@@ -130,7 +130,7 @@ export default function Billing() {
         <View style={[ui.card, { gap: 10 }]}>
           <Text style={ui.label}>START YOUR 7-DAY FREE TRIAL</Text>
           <Text style={ui.note}>
-            Acq.Desk is the full eight-agent desk. Acq.Desk Pro adds priority agent runs, CSV export and 3 seats for {usd(s.prices.desk_pro_monthly ?? 30000)}/month. Both start with 30 days free: your card is taken at checkout and charged on day 31 unless you cancel.
+            Acq.Desk is the full eight-agent desk. Acq.Desk Pro adds priority agent runs, CSV export and 3 seats for {usd(s.prices.desk_pro_monthly ?? 30000)}/month. Both start with 7 days free: your card is taken at checkout and charged on day 8 unless you cancel.
           </Text>
           {founder ? (
             <Text style={ui.note}>
