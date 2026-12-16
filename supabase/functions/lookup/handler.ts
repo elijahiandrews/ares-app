@@ -1,11 +1,11 @@
 // Source for the `lookup` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
-import { answer, boxFromProfile, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type NetworkBuyer } from "../../../packages/engine/src/index";
+import { answer, boxFromProfile, bulkResult, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src/index";
 import { fetchDetroitSales, findDetroitParcel, normalizeAddress, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { deskIdFrom, userIdFrom } from "../_shared/auth";
-import { countyFetch } from "../_shared/countyCache";
+import { countyFetch, type CountyFetch } from "../_shared/countyCache";
 import { fromCron } from "../_shared/cron";
-import { rpc } from "../_shared/db";
+import { eq, rpc, select } from "../_shared/db";
 import { findMarketParcel, liveMarkets, marketForAddress, marketSalesNear, marketSource, valueOptionsFor } from "../_shared/markets";
 
 const CORS = {
@@ -162,6 +162,10 @@ export async function handle(req: Request): Promise<Response> {
   let warmZips: string[] = [];
   try {
     const b = (await req.json()) as { address?: unknown; rehabLevel?: unknown; warmZips?: unknown; action?: unknown; box?: Partial<BuyBoxProfile> };
+    if (b.action === "bulk_work") {
+      if (!(await fromCron(req))) return json({ error: "Not allowed." }, 403);
+      return await bulkWork();
+    }
     if (b.action === "box_preview" || b.action === "box_rescore") {
       try {
         return await buyBox(req, b.action, b.box);
@@ -216,30 +220,55 @@ export async function handle(req: Request): Promise<Response> {
   }
 
   const county = countyFetch(9000);
+  const out = await analyze(address, county, () => callerBox(req, level));
+  if (!out.ok) return json(out.body, out.status);
+  if (userId) {
+    await saveSearch(req, {
+      user_id: userId,
+      address: out.result.subject.address,
+      zip: out.result.subject.zip,
+      low_arv: out.result.valuation.lowArv,
+      high_arv: out.result.valuation.highArv,
+      max_offer: out.result.offer.maxOffer,
+      answer: out.result,
+    });
+  }
+  return json(out.payload);
+}
+
+type Analysis =
+  | { ok: true; result: DealAnswer; payload: Record<string, unknown> }
+  | { ok: false; status: number; body: { error: string; code?: string; countyDown?: boolean } };
+
+/**
+ * Value one address the way a single search does: find the parcel (Detroit, or a switched-on market), read the dated
+ * county sales near it, and answer with the buy box `boxFor` returns. Shared by the search and by bulk analyze.
+ */
+async function analyze(address: string, county: CountyFetch, boxFor: () => Promise<{ box: BuyBox; network: NetworkBuyer[] }>): Promise<Analysis> {
+  const fail = (status: number, error: string, extra: { code?: string; countyDown?: boolean } = {}): Analysis => ({ ok: false, status, body: { error, ...extra } });
   // An address with a ZIP outside Detroit goes to its own market, if that market is switched on.
   const other = marketForAddress(address);
   if (other) {
     const id = other.coverage.market?.id ?? null;
     if (!id || !(await liveMarkets()).has(id)) {
       const where = other.coverage.market?.name ?? other.coverage.state ?? "That area";
-      return json({ error: `${where} isn't open on Acq.Desk yet. Acq.Desk values Detroit houses today, with more markets coming.`, code: "market_closed" }, 404);
+      return fail(404, `${where} isn't open on Acq.Desk yet. Acq.Desk values Detroit houses today, with more markets coming.`, { code: "market_closed" });
     }
     try {
       const parcel = await findMarketParcel(id, address, other.zip);
-      if (!parcel) return json({ error: "We couldn't find a house at that address in the county's records (Acq.Desk values single-family houses). Check the house number, street and ZIP." }, 404);
-      if (!parcel.sqft) return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
-      const [{ box, network }, sales] = await Promise.all([callerBox(req, level), marketSalesNear(id, parcel.location, parcel.zip)]);
+      if (!parcel) return fail(404, "We couldn't find a house at that address in the county's records (Acq.Desk values single-family houses). Check the house number, street and ZIP.", { code: "not_found" });
+      if (!parcel.sqft) return fail(422, `The county has no size on file for ${parcel.address}, so it can't be priced yet.`, { code: "no_size" });
+      const [{ box, network }, sales] = await Promise.all([boxFor(), marketSalesNear(id, parcel.location, parcel.zip)]);
       const result = answer(
         { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? undefined, lat: parcel.location?.lat ?? null, lng: parcel.location?.lng ?? null, facts: parcel.facts },
         sales, box, new Date(), network, valueOptionsFor(id),
       );
-      await saveSearch(req, { user_id: userId, address: parcel.address, zip: parcel.zip, low_arv: result.valuation.lowArv, high_arv: result.valuation.highArv, max_offer: result.offer.maxOffer, answer: result });
-      return json({ ...result, source: marketSource(id), market: id, parcelId: parcel.parcelId, location: parcel.location, countyAsOf: null });
+      return { ok: true, result, payload: { ...result, source: marketSource(id), market: id, parcelId: parcel.parcelId, location: parcel.location, countyAsOf: null } };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (/No renovated county sales/.test(msg)) return json({ error: "Not enough renovated sales near this house yet to price it." }, 422);
+      if (/No renovated county sales/.test(msg)) return fail(422, "Not enough renovated sales near this house yet to price it.", { code: "no_sales" });
       console.error("lookup market failed", id, msg);
-      return json({ error: "The county's records aren't answering right now. Try again in a minute.", countyDown: true }, 502);
+      return fail(502, "The county's records aren't answering right now. Try again in a minute.", { countyDown: true });
     }
   }
   try {
@@ -250,55 +279,96 @@ export async function handle(req: Request): Promise<Response> {
       parcel = await parcelFromPastSearches(address);
       if (!parcel) throw e;
     }
-    if (!parcel) {
-      return json({ error: "Acq.Desk covers Detroit for now. Check the house number and street name, like 123 Main St." }, 404);
-    }
-    if (!parcel.sqft) {
-      return json({ error: `The county has no size on file for ${parcel.address}, so it can't be priced yet.` }, 422);
-    }
-    const [{ box, network }, sales] = await Promise.all([
-      callerBox(req, level),
-      fetchDetroitSales(parcel.zip, new Date(), county, parcel.location),
-    ]);
+    if (!parcel) return fail(404, "Acq.Desk covers Detroit for now. Check the house number and street name, like 123 Main St.", { code: "not_found" });
+    if (!parcel.sqft) return fail(422, `The county has no size on file for ${parcel.address}, so it can't be priced yet.`, { code: "no_size" });
+    const [{ box, network }, sales] = await Promise.all([boxFor(), fetchDetroitSales(parcel.zip, new Date(), county, parcel.location)]);
     const result = answer(
-      {
-        address: parcel.address,
-        zip: parcel.zip,
-        sqft: parcel.sqft,
-        yearBuilt: parcel.yearBuilt ?? undefined,
-        lat: parcel.location?.lat ?? null,
-        lng: parcel.location?.lng ?? null,
-      },
-      sales,
-      box,
-      new Date(),
-      network,
+      { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? undefined, lat: parcel.location?.lat ?? null, lng: parcel.location?.lng ?? null },
+      sales, box, new Date(), network,
     );
-    if (userId) {
-      await saveSearch(req, {
-        user_id: userId,
-        address: parcel.address,
-        zip: parcel.zip,
-        low_arv: result.valuation.lowArv,
-        high_arv: result.valuation.highArv,
-        max_offer: result.offer.maxOffer,
-        answer: result,
-      });
-    }
-    return json({
-      ...result,
-      source: "City of Detroit Office of the Assessor, property sales, last 12 months",
-      parcelId: parcel.parcelId,
-      location: parcel.location,
-      // set when the county didn't answer and saved county data was used instead
-      countyAsOf: county.staleSince(),
-    });
+    return {
+      ok: true,
+      result,
+      payload: {
+        ...result,
+        source: "City of Detroit Office of the Assessor, property sales, last 12 months",
+        parcelId: parcel.parcelId,
+        location: parcel.location,
+        // set when the county didn't answer and saved county data was used instead
+        countyAsOf: county.staleSince(),
+      },
+    };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    if (/No renovated county sales/.test(msg)) {
-      return json({ error: "Not enough renovated sales in this ZIP in the last year to price it." }, 422);
-    }
+    if (/No renovated county sales/.test(msg)) return fail(422, "Not enough renovated sales in this ZIP in the last year to price it.", { code: "no_sales" });
     console.error("lookup failed", msg);
-    return json({ error: "Detroit's county records aren't answering right now.", countyDown: true }, 502);
+    return fail(502, "Detroit's county records aren't answering right now.", { countyDown: true });
   }
+}
+
+interface BulkItem { id: string; run_id: string; user_id: string; address: string; zip: string | null; attempts: number }
+
+/** A desk's buy box and buyer list, read with the service role (the bulk worker has no user token). */
+async function deskBox(deskId: string, level: Level): Promise<{ box: BuyBox; network: NetworkBuyer[] }> {
+  const [p] = await select<BuyBoxProfile & { strategy: string | null }>(`profiles?id=${eq(deskId)}&select=${BOX_FIELDS}`);
+  const rows = await select<{ id: string; name: string; phone: string | null; email: string | null; zips: string[] | null; max_price: number | null; do_not_contact: boolean }>(
+    `buyer_contacts?user_id=${eq(deskId)}&select=id,name,phone,email,zips,max_price,do_not_contact`,
+  );
+  const network: NetworkBuyer[] = rows.map((b) => ({ id: b.id, name: b.name, phone: b.phone, email: b.email, zips: b.zips ?? [], maxPrice: b.max_price, doNotContact: b.do_not_contact }));
+  if (!p?.strategy) return { box: { ...DEFAULT_BOX, rehabPerSqft: DEFAULT_RATES[level], rehabLevel: level }, network };
+  return { box: boxFromProfile(p, level), network };
+}
+
+/**
+ * Bulk analyze worker (cron `bulk-work`, every minute; migration 0047). Claims up to 30 rows and values them 3 at a
+ * time with the desk's own buy box, until ~110 s have passed. County answers are shared through county_cache, so a
+ * list in one ZIP reads its sales once. A county outage puts the row back in line (3 tries); a house the county
+ * doesn't have, or one with too few sales, is saved as failed with the reason the user would see on a single search.
+ */
+async function bulkWork(): Promise<Response> {
+  const started = Date.now();
+  let done = 0, failed = 0, retried = 0;
+  const levels = new Map<string, Level>();
+  const boxes = new Map<string, Promise<{ box: BuyBox; network: NetworkBuyer[] }>>();
+  const county = countyFetch(15000);
+  while (Date.now() - started < 110_000) {
+    const batch = await rpc<BulkItem[]>("bulk_claim", { p_n: 30 });
+    if (!batch?.length) break;
+    const queue = [...batch];
+    const worker = async () => {
+      for (let item = queue.shift(); item; item = queue.shift()) {
+        if (Date.now() - started > 130_000) {
+          await rpc("bulk_save", { p_id: item.id, p_status: "retry", p_error: "Out of time; trying again" });
+          retried++;
+          continue;
+        }
+        try {
+          if (!levels.has(item.run_id)) {
+            const [run] = await select<{ rehab_level: Level }>(`bulk_runs?id=${eq(item.run_id)}&select=rehab_level`);
+            levels.set(item.run_id, run?.rehab_level ?? "medium");
+          }
+          const level = levels.get(item.run_id)!;
+          const key = `${item.user_id}|${level}`;
+          if (!boxes.has(key)) boxes.set(key, deskBox(item.user_id, level));
+          const out = await analyze(item.zip ? `${item.address}, ${item.zip}` : item.address, county, () => boxes.get(key)!);
+          if (out.ok) {
+            await rpc("bulk_save", { p_id: item.id, p_status: "done", p_result: bulkResult(out.result), p_answer: out.payload });
+            done++;
+          } else if (out.body.countyDown) {
+            await rpc("bulk_save", { p_id: item.id, p_status: "retry", p_error: out.body.error });
+            retried++;
+          } else {
+            await rpc("bulk_save", { p_id: item.id, p_status: "failed", p_error: out.body.error });
+            failed++;
+          }
+        } catch (e) {
+          console.error("bulk row failed", e instanceof Error ? e.message : String(e));
+          await rpc("bulk_save", { p_id: item.id, p_status: "retry", p_error: "Something went wrong; trying again" }).catch(() => {});
+          retried++;
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+  }
+  return json({ done, failed, retried, ms: Date.now() - started });
 }
