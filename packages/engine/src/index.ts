@@ -36,6 +36,7 @@ export { ENTITLEMENTS, effectivePlan, planDecision, planFromLookupKey, plansMode
 export { csvCell, toCsv, csvFileName, type CsvColumn } from "./csv";
 export * from "./team";
 export * from "./bulk";
+export * from "./intros";
 export {
   countyMarketValue, toLandParcel, groupDeals, rankDevelopers, holdingsOf, landSignals, landOffer, relationshipMap, buildLandLeads, sitesOf, isAnchorOwner, isOffLimitsUse,
   LAND_MIN_VALUE_DEFAULT, LAND_SIGNAL_LABEL, LAND_SIGNAL_POINTS, LARA_SEARCH,

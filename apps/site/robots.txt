@@ -2,6 +2,7 @@ User-agent: *
 Allow: /
 Disallow: /app
 Disallow: /confirm
+Disallow: /stop
 
 Sitemap: https://acqdesk.app/sitemap.xml
 Sitemap: https://acqdesk.app/sitemap-markets.xml

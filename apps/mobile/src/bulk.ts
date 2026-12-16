@@ -11,6 +11,8 @@ export interface DeskPlan {
   comped: boolean;
   csv_export: boolean;
   bulk_rows: number;
+  /** Buyer intros (migration 0048); undefined before it. */
+  buyer_intros?: boolean;
   seats: number;
   role: "owner" | "acquisitions" | "viewer";
 }
