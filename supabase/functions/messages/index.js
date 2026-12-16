@@ -262,6 +262,16 @@ async function makeDraft(t) {
   return { draft: r.text, ai: r.ai };
 }
 
+// packages/rellm/src/memory.ts
+function voiceEdit(draft, sent) {
+  const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  const before = draft.trim().slice(0, 600), after = sent.replace(/\s*Reply STOP to opt out\.?\s*$/i, "").trim().slice(0, 600);
+  if (!before || !after || norm(before) === norm(after)) return null;
+  if (/\$\s?\d/.test(before + after)) return null;
+  const clip = (s) => s.length > 160 ? `${s.slice(0, 157)}\u2026` : s;
+  return { content: `You rewrote a draft: "${clip(before)}" \u2192 "${clip(after)}"`, facts: { before, after } };
+}
+
 // supabase/functions/_shared/telnyx.ts
 var API2 = "https://api.telnyx.com/v2";
 var TelnyxError = class extends Error {
@@ -582,6 +592,15 @@ async function readiness(l) {
   return { canSend: true, note: null };
 }
 var one = (s, n = 80) => s == null ? null : String(s).trim().slice(0, n) || null;
+async function rememberVoice(deskId, threadId, sent, fromDraft) {
+  if (!fromDraft) return;
+  try {
+    const draft = (await select(`sms_messages?thread_id=${eq(threadId)}&status=eq.draft&agent=eq.envoy&select=id,body&order=created_at.desc&limit=1`))[0];
+    const v = draft ? voiceEdit(draft.body, sent) : null;
+    if (v) await insert("account_memory", { user_id: deskId, kind: "voice", content: v.content, facts: v.facts, source_table: "sms_messages", source_id: draft.id }, { returning: false });
+  } catch {
+  }
+}
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   let b = {};
@@ -727,6 +746,7 @@ async function handle(req) {
       if (why) return json({ error: why, needsTextOk: !thread.opted_out, threadId: thread.id }, 400);
       if (!await line(userId)) return json({ error: "Get your texting number first, in Messages." }, 400);
       const body = withOptOut(raw, await firstOut(thread.id));
+      await rememberVoice(userId, thread.id, raw, !!b.fromDraft);
       await remove("sms_messages", `thread_id=${eq(thread.id)}&status=eq.draft`).catch(() => null);
       await queueText(userId, thread.id, body, { agent: b.fromDraft ? "envoy" : null });
       const r = await work(userId, 5);
@@ -748,6 +768,7 @@ async function handle(req) {
       }
       if (!thread) return json({ error: "Conversation not found." }, 404);
       const now = (/* @__PURE__ */ new Date()).toISOString();
+      await rememberVoice(userId, thread.id, raw, !!b.fromDraft);
       await remove("sms_messages", `thread_id=${eq(thread.id)}&status=eq.draft`).catch(() => null);
       await insert("sms_messages", { user_id: userId, thread_id: thread.id, direction: "out", body: raw, status: "sent", sent_at: now, agent: b.fromDraft ? "envoy" : null }, { returning: false });
       await update("sms_threads", `id=${eq(thread.id)}`, { last_at: now, last_preview: raw.slice(0, 140) });

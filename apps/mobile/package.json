@@ -22,7 +22,8 @@
     "react-native": "0.88.1",
     "react-native-maps": "^1.29.11",
     "react-native-url-polyfill": "^2.0.0",
-    "react-native-web": "^0.21.4"
+    "react-native-web": "^0.21.4",
+    "@ares/rellm": "*"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

@@ -147,3 +147,17 @@ export function activeOrders(memories: Memory[]): Memory[] {
     .filter((m) => m.kind === "order" && !checkText(m.content))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
+
+/**
+ * Voice: when the user rewrites an Envoy draft before sending it, the brain keeps the before and after, so later drafts
+ * can start closer to how they write. Returns null when nothing meaningful changed (spacing, case or punctuation only),
+ * or when either text carries a dollar amount (prices are never learned from or reused in writing).
+ */
+export function voiceEdit(draft: string, sent: string): { content: string; facts: { before: string; after: string } } | null {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  const before = draft.trim().slice(0, 600), after = sent.replace(/\s*Reply STOP to opt out\.?\s*$/i, "").trim().slice(0, 600);
+  if (!before || !after || norm(before) === norm(after)) return null;
+  if (/\$\s?\d/.test(before + after)) return null;
+  const clip = (s: string) => (s.length > 160 ? `${s.slice(0, 157)}…` : s);
+  return { content: `You rewrote a draft: "${clip(before)}" → "${clip(after)}"`, facts: { before, after } };
+}
