@@ -1,5 +1,5 @@
 // One thin launch bar at the top of every site page: the launch countdown and the real Founder seats left
-// (founder_seats_left(), paid Founder subscribers only). It is the only urgency on the site.
+// (founder_seats_left(): paid Founder seats plus seats held by waitlist spots until public signup, migration 0044). It is the only urgency on the site.
 // It also makes the one main button say the same thing everywhere: "Join the waitlist" (→ /#waitlist)
 // before launch, "Open my desk" (→ /app) from window.ACQ.liveAt. ?live=1 previews the launch state.
 (function () {

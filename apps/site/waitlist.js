@@ -4,7 +4,6 @@
   var RPC = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/join_waitlist";
   var FN = "https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/waitlist";
   var SEATS = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/founder_seats_left";
-  var WL_COUNT = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/waitlist_count";
   var CUSTOM = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/request_custom_plan";
   var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc";
   var SEEN = "acq_waitlist_seen";
@@ -167,7 +166,7 @@
         var open = msg.querySelector(".wl-open");
         if (open) open.addEventListener("click", function () { if (pageKind) window.acqStep(pageKind + "_open_desk"); });
         if (pageKind) window.acqStep(pageKind + "_joined");
-        loadWaitlistCount();
+        loadSeats();
         try {
           if (window.fbq) {
             window.fbq("track", "Lead", { content_name: "Waitlist", content_category: (form.role && form.role.value) || "unspecified" });
@@ -202,24 +201,6 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) loadSeats(); });
   setInterval(loadSeats, 60000);
 
-  // Live waitlist counter (Dec 15): the real number of people on the waitlist, from waitlist_count().
-  // Stays hidden until a real number loads, so the page never shows a made-up or zero count.
-  function loadWaitlistCount() {
-    var boxes = document.querySelectorAll(".wl-live");
-    if (!boxes.length || document.hidden) return;
-    fetch(WL_COUNT, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: "{}" })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (n) {
-        if (typeof n !== "number" || n < 1) return;
-        document.querySelectorAll("[data-waitlist-count]").forEach(function (el) { el.textContent = n.toLocaleString("en-US"); });
-        document.querySelectorAll("[data-waitlist-label]").forEach(function (el) { el.textContent = n === 1 ? "person" : "people"; });
-        boxes.forEach(function (el) { el.hidden = false; });
-      })
-      .catch(function () {});
-  }
-  loadWaitlistCount();
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) loadWaitlistCount(); });
-  setInterval(loadWaitlistCount, 30000);
 
   document.querySelectorAll(".ct-form").forEach(function (form) {
     form.addEventListener("submit", async function (ev) {
