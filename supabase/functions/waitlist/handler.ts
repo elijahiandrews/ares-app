@@ -23,8 +23,10 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const spotLine = (spot: number | null) => (spot ? `You're #${spot} on the Acq.Desk waitlist.` : "You're on the Acq.Desk waitlist.");
+// Migration 0044: the first 100 spots each hold a Founder seat until public signup opens (Jan 2, 2027, 12:00 AM Central).
+const seatLine = () => `Your spot holds a Founder seat at ${dollars(PRICES.founder_monthly)} a month until public signup opens on January 2, 2027. Subscribe by then to keep it.`;
 
-function welcome(email: string, token: string, spot: number | null = null): { subject: string; text: string; html: string } {
+function welcome(email: string, token: string, spot: number | null = null, reserved = false): { subject: string; text: string; html: string } {
   const unsub = `https://acqdesk.app/unsubscribe?t=${token}`;
   const founder = dollars(PRICES.founder_monthly);
   const standard = dollars(PRICES.standard_monthly);
@@ -32,6 +34,7 @@ function welcome(email: string, token: string, spot: number | null = null): { su
   const subject = spot ? `You're #${spot} on the Acq.Desk waitlist` : "You're on the Acq.Desk waitlist";
   const text = [
     spotLine(spot),
+    ...(reserved ? [seatLine()] : []),
     "",
     "Waitlist members can create an account with this email, and can subscribe on January 1, 2027.",
     "Public signup and subscriptions open January 2, 2027.",
@@ -46,7 +49,7 @@ function welcome(email: string, token: string, spot: number | null = null): { su
     "Acq.Desk · hello@acqdesk.app",
   ].join("\n");
   const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#121513;line-height:1.5;max-width:560px">
-<p>${spotLine(spot)}</p>
+<p>${spotLine(spot)}${reserved ? ` ${seatLine()}` : ""}</p>
 <p>Waitlist members can create an account with this email, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2, 2027.</p>
 <p><b>Founder</b> is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. <b>Acq.Desk</b> is ${standard} a month. <b>Acq.Desk Pro</b> is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export and 3 seats. Every plan starts with 7 days free, then billed monthly. <b>Custom</b> markets start from ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
 <p>Nothing is sent, signed, or spent until you say yes.</p>
@@ -81,8 +84,8 @@ function spotNote(email: string, token: string, spot: number): { subject: string
   return { subject, text, html };
 }
 
-async function sendWelcome(email: string, token: string, spot: number | null = null): Promise<boolean> {
-  return await sendMail(email, token, welcome(email, token, spot));
+async function sendWelcome(email: string, token: string, spot: number | null = null, reserved = false): Promise<boolean> {
+  return await sendMail(email, token, welcome(email, token, spot, reserved));
 }
 
 async function sendMail(email: string, token: string, msg: { subject: string; text: string; html: string }): Promise<boolean> {
@@ -162,7 +165,9 @@ async function join(b: { email?: string; role?: string | null; market?: string |
   const row = rows[0];
   const spot = typeof row?.spot === "number" ? row.spot : null;
   if (!row?.unsub_token || row.unsubscribed_at || row.welcome_sent_at) return json({ ok: true, emailed: false, spot });
-  const emailed = await sendWelcome(email, row.unsub_token, spot).catch((e) => {
+  // before 0044 the rpc doesn't exist; then no seat line
+  const reserved = spot ? !!(await rpc("founder_seat_reserved", { p_email: email }).catch(() => false)) : false;
+  const emailed = await sendWelcome(email, row.unsub_token, spot, reserved).catch((e) => {
     console.error("waitlist email error", e instanceof Error ? e.message : String(e));
     return false;
   });
