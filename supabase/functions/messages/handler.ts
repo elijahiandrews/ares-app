@@ -6,6 +6,7 @@ import { MAX_TEXT, STOP_LINE, hasOptOut, keyword, withOptOut } from "../../../pa
 import { e164, env, eq, hasAccess, insert, NO_ACCESS, remove, rpc, select, update } from "../_shared/db";
 import { DialpadError, checkKey, createWebhook, deleteSubscription, deleteWebhook, subscribeSms } from "../_shared/dialpad";
 import { makeDraft } from "../_shared/drafts";
+import { voiceEdit } from "../../../packages/rellm/src/memory";
 import { allowed, firstOut, line, queueText, upsertThread, work, type Line, type Thread } from "../_shared/outbound";
 import { TelnyxError, assignCampaign, campaignAssignment, doctor, findNumber, messagingProfileId, numberHealth, orderNumber, ownedNumber, repairWebhook, telnyxReady } from "../_shared/telnyx";
 
@@ -62,6 +63,18 @@ async function readiness(l: Line) {
 }
 
 const one = (s: unknown, n = 80) => (s == null ? null : String(s).trim().slice(0, n) || null);
+
+/** Voice (RELLM §2a): if the user rewrote Envoy's pending draft, the desk's brain keeps the before and after. Never fails the send. */
+async function rememberVoice(deskId: string, threadId: string, sent: string, fromDraft: boolean) {
+  if (!fromDraft) return;
+  try {
+    const draft = (await select<{ id: string; body: string }>(`sms_messages?thread_id=${eq(threadId)}&status=eq.draft&agent=eq.envoy&select=id,body&order=created_at.desc&limit=1`))[0];
+    const v = draft ? voiceEdit(draft.body, sent) : null;
+    if (v) await insert("account_memory", { user_id: deskId, kind: "voice", content: v.content, facts: v.facts, source_table: "sms_messages", source_id: draft!.id }, { returning: false });
+  } catch {
+    // the brain is best-effort here; the text still goes out
+  }
+}
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -227,6 +240,7 @@ export async function handle(req: Request): Promise<Response> {
       if (why) return json({ error: why, needsTextOk: !thread.opted_out, threadId: thread.id }, 400);
       if (!(await line(userId))) return json({ error: "Get your texting number first, in Messages." }, 400);
       const body = withOptOut(raw, await firstOut(thread.id));
+      await rememberVoice(userId, thread.id, raw, !!b.fromDraft);
       // drop Envoy's pending draft in this thread: the user just sent their own version
       await remove("sms_messages", `thread_id=${eq(thread.id)}&status=eq.draft`).catch(() => null);
       await queueText(userId, thread.id, body, { agent: b.fromDraft ? "envoy" : null });
@@ -252,6 +266,7 @@ export async function handle(req: Request): Promise<Response> {
       }
       if (!thread) return json({ error: "Conversation not found." }, 404);
       const now = new Date().toISOString();
+      await rememberVoice(userId, thread.id, raw, !!b.fromDraft);
       await remove("sms_messages", `thread_id=${eq(thread.id)}&status=eq.draft`).catch(() => null);
       await insert("sms_messages", { user_id: userId, thread_id: thread.id, direction: "out", body: raw, status: "sent", sent_at: now, agent: b.fromDraft ? "envoy" : null }, { returning: false });
       await update("sms_threads", `id=${eq(thread.id)}`, { last_at: now, last_preview: raw.slice(0, 140) });

@@ -144,3 +144,14 @@ describe("coverage in the brain", () => {
     expect(gr.answer).toMatch(/Michigan publishes no sale prices outside Detroit/);
   });
 });
+
+describe("voice capture", () => {
+  it("keeps real rewrites and ignores cosmetic ones and prices", async () => {
+    const { voiceEdit } = await import("../src/memory");
+    expect(voiceEdit("Thanks for getting back to me. Would a quick call work?", "Thanks for getting back to me! Would a quick call work")).toBeNull();
+    const v = voiceEdit("Thanks for getting back to me. Would a quick call work?", "Hey, appreciate it. Got 5 min for a call today? Reply STOP to opt out.");
+    expect(v?.facts.after).toBe("Hey, appreciate it. Got 5 min for a call today?");
+    expect(v?.content).toMatch(/You rewrote a draft/);
+    expect(voiceEdit("Call me", "I can do $40,000 cash")).toBeNull();
+  });
+});

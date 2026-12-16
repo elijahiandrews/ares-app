@@ -30,6 +30,7 @@ import Composer, { type ComposeRequest } from "./src/screens/Composer";
 import PhoneInbox from "./src/screens/PhoneInbox";
 import DealPage from "./src/screens/DealPage";
 import Messages from "./src/screens/Messages";
+import Brain from "./src/screens/Brain";
 import { heartbeat } from "./src/phoneLink";
 import { countAppOpen } from "./src/usage";
 import type { Outcome } from "./src/compose";
@@ -266,6 +267,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   else if (route.tab === "buybox") screen = <BuyBox />;
   else if (route.tab === "billing") screen = <Billing />;
   else if (route.tab === "rentals") screen = <Rentals />;
+  else if (route.tab === "brain") screen = <Brain />;
   else screen = <Me />;
 
   const content = (

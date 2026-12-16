@@ -15,7 +15,9 @@ import {
   listParties,
   logEvent,
   money,
+  recordOutcome,
   removeParty,
+  trackRecord,
   setStage,
   shortDate,
   modeOf,
@@ -32,6 +34,7 @@ import {
 } from "../data";
 import { paperwork } from "../compose";
 import { analystVerdict, buyerBlast, offerRange } from "@ares/engine";
+import { calibratedRehab, calibrationFrom, type Outcome } from "@ares/rellm";
 import { saveCampaign } from "../messages";
 import { dealPageLink } from "../deal";
 import * as ImagePicker from "expo-image-picker";
@@ -493,7 +496,8 @@ export function NextAction({
     case "closed":
       return box(
         "CLOSED",
-        `Closed ${deal.closed_at ? shortDate(deal.closed_at) : ""}.${up ? ` ${up.label} ${money(up.amount)}.` : ""}${mode === "investor" && up ? " At your max offer, projected profit equals your buy-box profit target. It is not cash collected." : ""}`,
+        `Closed ${deal.closed_at ? shortDate(deal.closed_at) : ""}.${up ? ` ${up.label} ${money(up.amount)} (projected, not cash collected).` : ""}`,
+        <OutcomeForm deal={deal} />,
       );
     default:
       return box("DEAD", "This deal is off.", <Btn text="REOPEN" onPress={() => run(() => setStage(deal, "analyzing", {}, "auditor"))} />);
@@ -524,6 +528,7 @@ function Numbers({ deal, mode, onDeal }: { deal: DealRow; mode: Mode; onDeal: (d
         {a?.offer.math && <Text style={ui.note}>{a.offer.math}</Text>}
         <Line k={`Repairs (${deal.rehab_level ?? "medium"})`} v={money(deal.rehab)} />
         {a?.offer.rehabMath && <Text style={ui.note}>{a.offer.rehabMath}</Text>}
+        <RepairTrack estimate={deal.rehab} />
       </View>
       <View style={ui.divider}>
         <Line k="Your offer" v={money(deal.offer_price)} />
@@ -562,6 +567,66 @@ function Numbers({ deal, mode, onDeal }: { deal: DealRow; mode: Mode; onDeal: (d
         </Pressable>
       )}
     </Section>
+  );
+}
+
+/** Your track record on repairs (3+ closed deals), shown as its own line; the max offer above doesn't change. */
+function RepairTrack({ estimate }: { estimate: number | null }) {
+  const [outcomes, setOutcomes] = useState<Outcome[] | null>(null);
+  useEffect(() => {
+    trackRecord().then(setOutcomes).catch(() => setOutcomes([]));
+  }, []);
+  if (!estimate || !outcomes) return null;
+  const line = calibratedRehab(estimate, calibrationFrom(outcomes)).line;
+  return line ? <Text style={[ui.note, { color: C.ink }]}>{line}.</Text> : null;
+}
+
+/** After closing: record what really happened, so the brain learns this desk's real repairs and resale values. */
+function OutcomeForm({ deal }: { deal: DealRow }) {
+  const nav = useNav();
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ paid: deal.contract_price ? String(deal.contract_price) : "", rehab: "", resale: "", closedOn: (deal.closed_at ?? new Date().toISOString()).slice(0, 10) });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const n = (s: string) => {
+    const d = s.replace(/[^\d.]/g, "");
+    return d ? Number(d) : null;
+  };
+  async function save() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const saved = await recordOutcome(deal.id, { paid: n(f.paid), rehab: n(f.rehab), resale: n(f.resale), closedOn: f.closedOn });
+      setMsg(saved ? "Saved. Thanks." : "Saved. Add repairs or the sale price when you know them.");
+      nav.touch();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Couldn't save. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!open)
+    return (
+      <Pressable style={[ui.ghost, { marginTop: 6 }]} onPress={() => setOpen(true)} accessibilityRole="button">
+        <Text style={ui.ghostText}>WHAT REALLY HAPPENED?</Text>
+      </Pressable>
+    );
+  const field = (label: string, key: "paid" | "rehab" | "resale", hint: string) => (
+    <View style={{ gap: 4 }}>
+      <Text style={ui.note}>{label}</Text>
+      <TextInput style={ui.input} value={f[key]} onChangeText={(t) => setF({ ...f, [key]: t })} keyboardType="number-pad" placeholder={hint} placeholderTextColor={C.muted} />
+    </View>
+  );
+  return (
+    <View style={{ gap: 8, marginTop: 6 }}>
+      {field("What did the repairs really cost?", "rehab", deal.rehab ? `we estimated ${money(deal.rehab)}` : "e.g. 38000")}
+      {field("What did it sell for? (skip if not sold yet)", "resale", deal.arv_low ? `we estimated ${money(deal.arv_low)}` : "e.g. 185000")}
+      {!deal.contract_price && field("What did you pay?", "paid", "e.g. 62000")}
+      <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={save} disabled={busy || (!f.rehab && !f.resale && !f.paid)} accessibilityRole="button">
+        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
+      </Pressable>
+      {msg && <Text style={ui.note}>{msg}</Text>}
+    </View>
   );
 }
 

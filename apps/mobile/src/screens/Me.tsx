@@ -88,6 +88,13 @@ export default function Me() {
         </View>
       </Pressable>
 
+      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "brain" })} accessibilityRole="button">
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>WHAT ACQ.DESK HAS LEARNED</Text>
+          <Text style={[ui.note, { color: C.gold }]}>Your rules, decisions and real numbers. Edit or delete any of it →</Text>
+        </View>
+      </Pressable>
+
       <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={ui.label}>PLAN & BILLING</Text>

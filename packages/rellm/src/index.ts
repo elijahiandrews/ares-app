@@ -4,4 +4,4 @@ export { anthropicAdapter, type ModelAdapter, type ModelRun } from "./adapter";
 export { TOOLS, valueHouse, maxOfferTool, verdictTool, replyIntentTool, checkRules, accountBrainTool, type Tool, type ToolResult } from "./tools";
 export { checkText, dollarsIn, numbersBacked } from "./guardrails";
 export { replyIntent, INTENT_LABEL, type Intent } from "./intent";
-export { calibrationFrom, calibratedRehab, arvNote, isolate, suggestPatterns, standingOrder, activeOrders, MIN_OUTCOMES, type Calibration } from "./memory";
+export { calibrationFrom, calibratedRehab, arvNote, isolate, suggestPatterns, standingOrder, activeOrders, voiceEdit, MIN_OUTCOMES, type Calibration } from "./memory";

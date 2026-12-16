@@ -519,3 +519,19 @@ export const listRentals = () => rentalsCall<Rentals>({ action: "list" }, "Your 
 export const addRental = (address: string, zip?: string, note?: string) =>
   rentalsCall<{ rental: { id: string } }>({ action: "add", address, zip: zip || undefined, note: note || undefined }, "That rental didn't save. Try again in a moment.");
 export const removeRental = (id: string) => rentalsCall<{ removed: string }>({ action: "remove", id }, "That rental wasn't removed. Try again.");
+
+// ---------- RELLM phase 1b: outcomes and the account's track record ----------
+/** After closing: what was really paid, spent on repairs and resold for. Feeds the account brain's track record. */
+export async function recordOutcome(dealId: string, o: { paid: number | null; rehab: number | null; resale: number | null; closedOn: string }) {
+  const { data, error } = await supabase.rpc("record_outcome", { p_deal: dealId, p_paid: o.paid, p_rehab: o.rehab, p_resale: o.resale, p_closed: o.closedOn });
+  if (error) throw new Error(/not your deal/.test(error.message) ? "This deal belongs to another desk." : /closed first/.test(error.message) ? "Mark the deal closed first." : /future/.test(error.message) ? "The closing date can't be in the future." : "Couldn't save. Try again.");
+  return Number(data) || 0;
+}
+
+/** This desk's closed-deal estimates vs actuals (row-level security keeps it to the caller's desk). */
+export async function trackRecord() {
+  const { data } = await supabase.from("account_calibration").select("deal_id,metric,estimate,actual,closed_at").order("closed_at", { ascending: false }).limit(100);
+  return (data ?? []).map((c: { deal_id: string | null; metric: "rehab" | "arv" | "days"; estimate: number; actual: number; closed_at: string }) => ({
+    dealId: c.deal_id ?? "", metric: c.metric, estimate: Number(c.estimate), actual: Number(c.actual), closedAt: String(c.closed_at),
+  }));
+}
