@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { coverageFor } from "../src/coverage";
+import { augustaSalesUrl, augustaToSales, dekalbPageUrl, dekalbParcel, dekalbParcels, nextOffset } from "../src/sources/georgia";
+
+// Synthetic fixtures: no real names, addresses or parcel ids.
+const dk = (o: Record<string, any> = {}) => ({
+  attributes: {
+    PARCELID: "15 000 00 001", SITEADDRESS: "100 SAMPLE ST", ZIP: "30032-1111", CLASSCD: "R3", CLASSDSCRP: "RESIDENTIAL",
+    USEDSCRP: "SINGLE FAMILY", OWNERNME1: "SAMPLE HOLDINGS LLC", OWNERNME2: "", PSTLADDRESS: "1 TEST WAY STE 2",
+    PSTLCITY: "TESTVILLE", PSTLSTATE: "fl", PSTLZIP5: "33101", RESFLRAREA: 1320, RESYRBLT: 1958, LNDVALUE: 30000,
+    CNTASSDVAL: 56000, TOTAPR1: 140000, ACREAGE: 0.2, ZONING: "R-75", ...o,
+  },
+  centroid: { x: -84.25, y: 33.74 },
+});
+
+describe("Georgia: DeKalb parcels", () => {
+  it("maps owner, mailing, size and the county appraisal", () => {
+    const p = dekalbParcel(dk())!;
+    expect(p).toMatchObject({
+      parcelId: "15 000 00 001", zip: "30032", owner: "SAMPLE HOLDINGS LLC", ownerState: "FL", propertyClass: "RESIDENTIAL",
+      mailing: "1 TEST WAY STE 2, TESTVILLE, FL, 33101", yearBuilt: 1958, improved: true, market: "ga-dekalb", marketState: "GA",
+      lat: 33.74, lng: -84.25, marketValue: 140000,
+    });
+    expect(p.marketValueSource).toMatch(/DeKalb County appraisal \$140,000/);
+  });
+  it("skips rows with no owner, keeps residential only and counts condo footprints once", () => {
+    expect(dekalbParcel(dk({ OWNERNME1: "" }))).toBeNull();
+    const out = dekalbParcels([dk(), dk(), dk({ PARCELID: "2", CLASSCD: "C5", CLASSDSCRP: "COMMERCIAL" })]);
+    expect(out).toHaveLength(1);
+    expect(dekalbParcels([dk({ PARCELID: "2", CLASSCD: "C5", CLASSDSCRP: "COMMERCIAL" })], false)).toHaveLength(1);
+  });
+  it("builds page URLs and pages by rows returned", () => {
+    expect(dekalbPageUrl(4000)).toContain("resultOffset=4000");
+    expect(nextOffset(0, 2000, true, 2000)).toBe(2000);
+    expect(nextOffset(2000, 1000, true, 2000)).toBe(3000); // capped page, not done
+    expect(nextOffset(3000, 500, false, 2000)).toBeNull(); // short page, server says no more
+    expect(nextOffset(3500, 0)).toBeNull();
+  });
+});
+
+describe("Georgia: Augusta-Richmond sales", () => {
+  const r = (o: Record<string, any> = {}) => ({ PIN: "001-0-001-00-0", SALEDATE: Date.UTC(2026, 2, 3), SALEPRICE: 95000, GRANTEE: "BUYER ONE LLC", GRANTOR: "SELLER A", SALECLASS: "R", REASON: "", DEEDPAGE: "1", ...o });
+  it("keeps market sales with buyer and seller", () => {
+    const [s] = augustaToSales([r()]);
+    expect(s).toMatchObject({ saleDate: "2026-03-03", price: 95000, buyer: "BUYER ONE LLC", armsLength: true, parcelId: "001-0-001-00-0", sqft: null });
+  });
+  it("drops $0, marks nominal, non-market reasons and bundled deeds, and de-duplicates", () => {
+    expect(augustaToSales([r({ SALEPRICE: 0 })])).toHaveLength(0);
+    expect(augustaToSales([r({ SALEPRICE: 500 })])[0].armsLength).toBe(false);
+    expect(augustaToSales([r({ REASON: "FAMILY SALE" })])[0].armsLength).toBe(false);
+    expect(augustaToSales([r({ REASON: "FORECLOSURE" })])[0].armsLength).toBe(false);
+    const bundled = augustaToSales([r(), r({ PIN: "001-0-002-00-0" })]);
+    expect(bundled).toHaveLength(2);
+    expect(bundled.every((x) => !x.armsLength)).toBe(true);
+    expect(augustaToSales([r(), r()])).toHaveLength(1);
+  });
+  it("asks for sales since a date, paged", () => {
+    const u = augustaSalesUrl("2025-01-01", 1000);
+    expect(new URL(u).searchParams.get("where")).toBe("SALEDATE >= DATE '2025-01-01'");
+    expect(u).toContain("resultOffset=1000");
+  });
+});
+
+describe("Georgia coverage", () => {
+  it("explains why Georgia prices are VERIFY", () => {
+    expect(coverageFor("30303")).toMatchObject({ tier: "B", valuesHouses: false });
+    expect(coverageFor("30303").why).toMatch(/PT-61/);
+  });
+});
