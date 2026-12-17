@@ -7,7 +7,7 @@ import type { Sale } from "../../engine/src/types";
 import { arvNote, calibratedRehab, calibrationFrom, activeOrders, suggestPatterns } from "./memory";
 import { replyIntent, INTENT_LABEL } from "./intent";
 import { checkText } from "./guardrails";
-import type { BrainContext, CitedNumber, Suggestion, Verdict } from "./types";
+import type { BrainContext, CitedNumber, Principle, Suggestion, Verdict } from "./types";
 
 export interface ToolResult {
   data: Record<string, unknown>;
@@ -16,6 +16,7 @@ export interface ToolResult {
   usedMemory: string[];
   suggestions?: Suggestion[];
   verdict?: Verdict;
+  principles?: Principle[];
 }
 
 export interface Tool<I = Record<string, unknown>> {
@@ -54,7 +55,7 @@ export const valueHouse: Tool<HouseIn> = {
       const note = arvNote(calibrationFrom(ctx.brain.outcomes));
       if (note) caveats.push(note);
       return {
-        data: { lowArv: v.lowArv, highArv: v.highArv, comps, confidence: v.confidence, spread: v.spread ?? null, asIsMedian: v.asIsMedian },
+        data: { lowArv: v.lowArv, highArv: v.highArv, comps, confidence: v.confidence, spread: v.spread ?? null, asIsMedian: v.asIsMedian, asIsCount: v.asIsComps.length },
         numbers: [
           { label: "Fixed-up value (low)", value: v.lowArv, tool: "value_house", math: `lower quarter of ${comps} nearby renovated sales' $/sq ft (size-adjusted, closest weighted most), at least ${cushion}% under the high value, x ${i.sqft.toLocaleString("en-US")} sq ft`, source, asOf },
           { label: "Fixed-up value (high)", value: v.highArv, tool: "value_house", math: `weighted middle of ${comps} nearby renovated sales' $/sq ft (proven flips first, size-adjusted) x ${i.sqft.toLocaleString("en-US")} sq ft`, source, asOf },
@@ -117,6 +118,71 @@ export const verdictTool: Tool<{ comps: number; maxOffer: number | null; spread?
   },
 };
 
+type PrinciplesIn = { zip: string; comps: number; spread?: number | null; maxOffer: number | null; asIsMedian?: number | null; asIsCount?: number };
+
+/**
+ * Hestia's three deal principles (Hestia Spec §3a), each stated only from what the data measures.
+ * Lines, not filters: the max offer formula, the verdict and the user's approval are untouched.
+ */
+export const principlesTool: Tool<PrinciplesIn> = {
+  name: "deal_principles",
+  description:
+    "Three checks on a deal, each a measured line: (1) know the value: how many renovated sales back it and whether they agree; " +
+    "(2) the deal is made when you buy: the max offer against what unrenovated houses nearby sold for, with no future price rise counted; " +
+    "(3) look where others aren't: how many active cash buyers already buy in this ZIP, from deeds.",
+  input: {
+    type: "object",
+    properties: { zip: { type: "string" }, comps: { type: "number" }, spread: { type: "number" }, maxOffer: { type: "number" }, asIsMedian: { type: "number" }, asIsCount: { type: "number" } },
+    required: ["zip", "comps", "maxOffer"],
+  },
+  async run(i, ctx) {
+    const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+    const out: Principle[] = [];
+    const numbers: CitedNumber[] = [];
+    const today = ctx.today.toISOString().slice(0, 10);
+
+    // 1. Know the value
+    const agree = i.spread == null ? "" : i.spread <= VALUE_DEFAULTS.maxSpread ? `; they agree (spread ${i.spread.toFixed(1)}x)` : `; they disagree (spread ${i.spread.toFixed(1)}x), so see it before you offer`;
+    out.push({
+      key: "value",
+      title: "Know what it's worth",
+      line: i.comps ? `${i.comps} renovated county sale${i.comps === 1 ? "" : "s"} nearby back the value${agree}. The value uses past sales only; no future price rise is counted.` : "No renovated county sales back a value yet.",
+    });
+
+    // 2. The deal is made when you buy
+    if (i.maxOffer != null && i.maxOffer > 0 && i.asIsMedian && i.asIsMedian > 0 && (i.asIsCount ?? 0) >= 3) {
+      const pct = Math.round((i.maxOffer / i.asIsMedian) * 100);
+      numbers.push({ label: "Unrenovated sales nearby (median)", value: i.asIsMedian, tool: "deal_principles", math: `median of the ${i.asIsCount} closest unrenovated sales`, source: ctx.sourceFor?.(i.zip) ?? ctx.salesSource, asOf: null });
+      out.push({
+        key: "buy",
+        title: "The deal is made when you buy",
+        line: `Your max offer ${money(i.maxOffer)} is ${pct}% of what the ${i.asIsCount} closest unrenovated houses sold for (median ${money(i.asIsMedian)}). Your margin is set at this price, not by the market rising later.`,
+      });
+    } else {
+      out.push({
+        key: "buy",
+        title: "The deal is made when you buy",
+        line: i.maxOffer != null && i.maxOffer <= 0 ? "At your numbers there's no price that leaves room: repairs take the whole value." : "Too few unrenovated sales nearby to compare your max offer with: unknown.",
+      });
+    }
+
+    // 3. Look where others aren't
+    const crowd = ctx.buyersNear ? await ctx.buyersNear(i.zip).catch(() => null) : null;
+    if (crowd) {
+      numbers.push({ label: `Active cash buyers in ${i.zip}`, value: crowd.active, tool: "deal_principles", math: "buyers with 2+ market-rate buys in 12 months whose buy box covers this ZIP", source: crowd.source, asOf: today });
+      out.push({
+        key: "crowd",
+        title: "Look where others aren't",
+        line: `${crowd.active} active cash buyer${crowd.active === 1 ? "" : "s"} already buy in ${i.zip}, from deed records. That's how many compete for houses here, and how many could buy it from you.`,
+      });
+    } else {
+      out.push({ key: "crowd", title: "Look where others aren't", line: `No cash-buyer data for ${i.zip} yet: unknown.` });
+    }
+
+    return { data: { principles: out }, numbers, caveats: [], usedMemory: [], principles: out };
+  },
+};
+
 export const replyIntentTool: Tool<{ text: string }> = {
   name: "reply_intent",
   description: "What a seller's or buyer's reply means: stop, wrong_person, price_ask, not_now, interested or unclear.",
@@ -161,4 +227,4 @@ export const accountBrainTool: Tool<Record<string, never>> = {
   },
 };
 
-export const TOOLS = [valueHouse, maxOfferTool, verdictTool, replyIntentTool, checkRules, accountBrainTool] as Tool<any>[];
+export const TOOLS = [valueHouse, maxOfferTool, verdictTool, principlesTool, replyIntentTool, checkRules, accountBrainTool] as Tool<any>[];

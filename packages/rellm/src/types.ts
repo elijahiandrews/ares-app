@@ -19,6 +19,22 @@ export interface CitedNumber {
 
 export type Verdict = "GO" | "NEGOTIATE" | "VERIFY" | "PASS";
 
+/**
+ * Hestia's three deal principles (Hestia Spec §3a). Each is a measured line on a deal answer, never a filter:
+ * it never changes the max offer formula, the verdict or the user's approval.
+ * - value: know what it's worth (how many sales back the value, and whether they agree)
+ * - buy: the deal is made when you buy (the max offer against what unrenovated houses nearby sold for; no future price rise counted)
+ * - crowd: look where others aren't (how many active cash buyers already buy in this ZIP, from deeds)
+ */
+export type PrincipleKey = "value" | "buy" | "crowd";
+
+export interface Principle {
+  key: PrincipleKey;
+  title: string;
+  /** One plain line stating only what the data measures. */
+  line: string;
+}
+
 /** A rule the brain held to, and why. */
 export interface Refusal {
   rule: RuleKey;
@@ -44,6 +60,8 @@ export interface BrainAnswer {
   usedMemory: string[];
   /** Suggestions the user can accept (learned patterns). Never applied on their own. */
   suggestions: Suggestion[];
+  /** Hestia's three deal principles, on deal answers (Hestia Spec §3a). */
+  principles?: Principle[];
   refused?: Refusal;
   /** "rules" when the model switch is off (or the model's answer failed a check). */
   path: "rules" | "model";
@@ -112,6 +130,8 @@ export interface BrainContext {
   valueOptions?(zip: string): Partial<ValueOptions>;
   /** Source line for a ZIP's sales, when it differs by market. */
   sourceFor?(zip: string): string;
+  /** Active cash buyers whose buy box covers a ZIP, from deed records (Buyer Engine). Leave out where there are none loaded. */
+  buyersNear?(zip: string): Promise<{ active: number; source: string } | null>;
   /** Plain name of the sales source for citations. */
   salesSource: string;
   today: Date;

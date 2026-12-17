@@ -77,11 +77,24 @@ describe("brain", () => {
     const a = await ask({ task: "deal", subject }, ctxFor(ACCOUNT_B, BRAIN_B));
     expect(a.path).toBe("rules");
     expect(a.verdict).toBe("GO");
-    expect(a.numbers.map((n) => n.label)).toEqual(["Fixed-up value (low)", "Fixed-up value (high)", "Repairs", "Max offer"]);
+    expect(a.numbers.map((n) => n.label).slice(0, 4)).toEqual(["Fixed-up value (low)", "Fixed-up value (high)", "Repairs", "Max offer"]);
     expect(a.numbers.every((n) => n.source && n.tool)).toBe(true);
     const none = await ask({ task: "deal", subject: { ...subject, zip: "48201" } }, ctxFor(ACCOUNT_B, BRAIN_B));
     expect(none.verdict).toBe("VERIFY");
     expect(none.numbers).toEqual([]);
+  });
+  it("deal principles: three measured lines that never change the max offer or verdict", async () => {
+    const base = ctxFor(ACCOUNT_B, BRAIN_B);
+    const a = await ask({ task: "deal", subject }, base);
+    expect(a.principles?.map((p) => p.key)).toEqual(["value", "buy", "crowd"]);
+    expect(a.principles?.[0].line).toMatch(/no future price rise/);
+    expect(a.principles?.[2].line).toMatch(/unknown/); // no buyer data in this context
+    const withBuyers = await ask({ task: "deal", subject }, { ...base, buyersNear: async () => ({ active: 7, source: "county deed records" }) });
+    expect(withBuyers.principles?.[2].line).toMatch(/^7 active cash buyers already buy in 48224/);
+    const mo = (x: typeof a) => x.numbers.find((n) => n.label === "Max offer")?.value;
+    expect(mo(withBuyers)).toBe(mo(a));
+    expect(withBuyers.verdict).toBe(a.verdict);
+    for (const n of withBuyers.numbers) expect(n.tool && n.source).toBeTruthy();
   });
   it("reads replies", async () => {
     expect(replyIntent("STOP")).toBe("stop");
