@@ -122,6 +122,10 @@ export async function handle(req: Request): Promise<Response> {
           const id = coverageFor(zip).market?.id;
           return id && id !== "detroit" && live.has(id) ? marketSource(id) : "City of Detroit sales records";
         },
+        buyersNear: async (zip) => {
+          const rows = await select<{ active: boolean }>(`market_buyers?active=is.true&zips=cs.{${zip}}&select=active&limit=1000`);
+          return rows.length ? { active: rows.length, source: "county deed records" } : null;
+        },
         salesSource: "City of Detroit sales records",
         today: new Date(),
       },

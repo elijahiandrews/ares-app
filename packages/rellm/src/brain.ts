@@ -3,7 +3,7 @@
 // With it on, a model reasons over the same tools, and its answer must pass the same checks or the rules answer stands.
 import { checkText, numbersBacked } from "./guardrails";
 import { isolate } from "./memory";
-import { accountBrainTool, checkRules, maxOfferTool, replyIntentTool, TOOLS, valueHouse, verdictTool, type ToolResult } from "./tools";
+import { accountBrainTool, checkRules, maxOfferTool, principlesTool, replyIntentTool, TOOLS, valueHouse, verdictTool, type ToolResult } from "./tools";
 import type { BrainAnswer, BrainContext, BrainRequest } from "./types";
 import type { ModelAdapter } from "./adapter";
 
@@ -15,6 +15,7 @@ function merge(parts: ToolResult[]): Omit<BrainAnswer, "answer" | "path"> {
     caveats: [...new Set(parts.flatMap((p) => p.caveats))],
     usedMemory: [...new Set(parts.flatMap((p) => p.usedMemory))],
     suggestions: parts.flatMap((p) => p.suggestions ?? []),
+    principles: parts.flatMap((p) => p.principles ?? []),
     verdict: [...parts].reverse().find((p) => p.verdict)?.verdict,
   };
 }
@@ -29,9 +30,13 @@ async function dealAnswer(req: Extract<BrainRequest, { task: "deal" }>, ctx: Bra
   const lowArv = value.data.lowArv as number;
   const offer = await maxOfferTool.run({ lowArv, sqft: s.sqft, yearBuilt: s.yearBuilt }, ctx);
   const verdict = await verdictTool.run({ comps: value.data.comps as number, maxOffer: offer.data.maxOffer as number, spread: value.data.spread as number | null }, ctx);
+  const principles = await principlesTool.run(
+    { zip: s.zip, comps: value.data.comps as number, spread: value.data.spread as number | null, maxOffer: offer.data.maxOffer as number, asIsMedian: value.data.asIsMedian as number | null, asIsCount: value.data.asIsCount as number },
+    ctx,
+  );
   const brain = await accountBrainTool.run({}, ctx);
   // only the learned patterns ride along with a deal (as suggestions); orders don't change the numbers
-  const m = merge([value, offer, verdict, { ...brain, usedMemory: (brain.suggestions ?? []).flatMap((x) => x.from), caveats: [] }]);
+  const m = merge([value, offer, principles, verdict, { ...brain, usedMemory: (brain.suggestions ?? []).flatMap((x) => x.from), caveats: [] }]);
   return {
     ...m,
     answer:
@@ -76,6 +81,7 @@ const SYSTEM = `You are the reasoning engine behind Acq.Desk, an acquisitions ap
 Rules you never break:
 - Every number you state comes from a tool result. Never estimate, round up or invent a number.
 - No county data means VERIFY. Say so plainly.
+- Deal principles (deal_principles tool): know what it's worth; the deal is made when you buy, so never count on prices rising later to make a deal work; look where others aren't. State only what the data measures and say "unknown" otherwise. They are lines, never filters, and never change the max offer.
 - Max offer = fixed-up value x the user's MAO % - repairs (wholesalers also minus their assignment fee). The user approves every max offer.
 - Numbers go to sellers by phone only. Never put a price in a text or email to a seller.
 - Closer makes checklists only, never contracts. Not legal advice.

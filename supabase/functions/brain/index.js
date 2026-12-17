@@ -86,7 +86,7 @@ function calibratedRehab(estimate, cal) {
   const value = Math.floor(estimate * c.factor / 500) * 500;
   return {
     value,
-    line: `Repairs ${money(value)} (our estimate ${money(estimate)}; your last ${c.n} rehabs ran ${pct(c.factor)})`,
+    line: `Your last ${c.n} repair bills ran ${pct(c.factor)} our estimate. At that rate: ${money(value)}`,
     deals: c.deals
   };
 }
@@ -648,7 +648,7 @@ var valueHouse = {
       const note = arvNote(calibrationFrom(ctx.brain.outcomes));
       if (note) caveats.push(note);
       return {
-        data: { lowArv: v.lowArv, highArv: v.highArv, comps, confidence: v.confidence, spread: v.spread ?? null, asIsMedian: v.asIsMedian },
+        data: { lowArv: v.lowArv, highArv: v.highArv, comps, confidence: v.confidence, spread: v.spread ?? null, asIsMedian: v.asIsMedian, asIsCount: v.asIsComps.length },
         numbers: [
           { label: "Fixed-up value (low)", value: v.lowArv, tool: "value_house", math: `lower quarter of ${comps} nearby renovated sales' $/sq ft (size-adjusted, closest weighted most), at least ${cushion}% under the high value, x ${i.sqft.toLocaleString("en-US")} sq ft`, source, asOf },
           { label: "Fixed-up value (high)", value: v.highArv, tool: "value_house", math: `weighted middle of ${comps} nearby renovated sales' $/sq ft (proven flips first, size-adjusted) x ${i.sqft.toLocaleString("en-US")} sq ft`, source, asOf }
@@ -700,6 +700,54 @@ var verdictTool = {
     return { data: v, numbers: [], caveats: [v.why], usedMemory: [], verdict: v.verdict };
   }
 };
+var principlesTool = {
+  name: "deal_principles",
+  description: "Three checks on a deal, each a measured line: (1) know the value: how many renovated sales back it and whether they agree; (2) the deal is made when you buy: the max offer against what unrenovated houses nearby sold for, with no future price rise counted; (3) look where others aren't: how many active cash buyers already buy in this ZIP, from deeds.",
+  input: {
+    type: "object",
+    properties: { zip: { type: "string" }, comps: { type: "number" }, spread: { type: "number" }, maxOffer: { type: "number" }, asIsMedian: { type: "number" }, asIsCount: { type: "number" } },
+    required: ["zip", "comps", "maxOffer"]
+  },
+  async run(i, ctx) {
+    const money3 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+    const out = [];
+    const numbers = [];
+    const today = ctx.today.toISOString().slice(0, 10);
+    const agree = i.spread == null ? "" : i.spread <= VALUE_DEFAULTS.maxSpread ? `; they agree (spread ${i.spread.toFixed(1)}x)` : `; they disagree (spread ${i.spread.toFixed(1)}x), so see it before you offer`;
+    out.push({
+      key: "value",
+      title: "Know what it's worth",
+      line: i.comps ? `${i.comps} renovated county sale${i.comps === 1 ? "" : "s"} nearby back the value${agree}. The value uses past sales only; no future price rise is counted.` : "No renovated county sales back a value yet."
+    });
+    if (i.maxOffer != null && i.maxOffer > 0 && i.asIsMedian && i.asIsMedian > 0 && (i.asIsCount ?? 0) >= 3) {
+      const pct2 = Math.round(i.maxOffer / i.asIsMedian * 100);
+      numbers.push({ label: "Unrenovated sales nearby (median)", value: i.asIsMedian, tool: "deal_principles", math: `median of the ${i.asIsCount} closest unrenovated sales`, source: ctx.sourceFor?.(i.zip) ?? ctx.salesSource, asOf: null });
+      out.push({
+        key: "buy",
+        title: "The deal is made when you buy",
+        line: `Your max offer ${money3(i.maxOffer)} is ${pct2}% of what the ${i.asIsCount} closest unrenovated houses sold for (median ${money3(i.asIsMedian)}). Your margin is set at this price, not by the market rising later.`
+      });
+    } else {
+      out.push({
+        key: "buy",
+        title: "The deal is made when you buy",
+        line: i.maxOffer != null && i.maxOffer <= 0 ? "At your numbers there's no price that leaves room: repairs take the whole value." : "Too few unrenovated sales nearby to compare your max offer with: unknown."
+      });
+    }
+    const crowd = ctx.buyersNear ? await ctx.buyersNear(i.zip).catch(() => null) : null;
+    if (crowd) {
+      numbers.push({ label: `Active cash buyers in ${i.zip}`, value: crowd.active, tool: "deal_principles", math: "buyers with 2+ market-rate buys in 12 months whose buy box covers this ZIP", source: crowd.source, asOf: today });
+      out.push({
+        key: "crowd",
+        title: "Look where others aren't",
+        line: `${crowd.active} active cash buyer${crowd.active === 1 ? "" : "s"} already buy in ${i.zip}, from deed records. That's how many compete for houses here, and how many could buy it from you.`
+      });
+    } else {
+      out.push({ key: "crowd", title: "Look where others aren't", line: `No cash-buyer data for ${i.zip} yet: unknown.` });
+    }
+    return { data: { principles: out }, numbers, caveats: [], usedMemory: [], principles: out };
+  }
+};
 var replyIntentTool = {
   name: "reply_intent",
   description: "What a seller's or buyer's reply means: stop, wrong_person, price_ask, not_now, interested or unclear.",
@@ -740,7 +788,7 @@ var accountBrainTool = {
     };
   }
 };
-var TOOLS = [valueHouse, maxOfferTool, verdictTool, replyIntentTool, checkRules, accountBrainTool];
+var TOOLS = [valueHouse, maxOfferTool, verdictTool, principlesTool, replyIntentTool, checkRules, accountBrainTool];
 
 // packages/rellm/src/brain.ts
 var money2 = (n) => `$${n.toLocaleString("en-US")}`;
@@ -750,6 +798,7 @@ function merge(parts) {
     caveats: [...new Set(parts.flatMap((p) => p.caveats))],
     usedMemory: [...new Set(parts.flatMap((p) => p.usedMemory))],
     suggestions: parts.flatMap((p) => p.suggestions ?? []),
+    principles: parts.flatMap((p) => p.principles ?? []),
     verdict: [...parts].reverse().find((p) => p.verdict)?.verdict
   };
 }
@@ -762,8 +811,12 @@ async function dealAnswer(req, ctx) {
   const lowArv = value.data.lowArv;
   const offer = await maxOfferTool.run({ lowArv, sqft: s.sqft, yearBuilt: s.yearBuilt }, ctx);
   const verdict = await verdictTool.run({ comps: value.data.comps, maxOffer: offer.data.maxOffer, spread: value.data.spread }, ctx);
+  const principles = await principlesTool.run(
+    { zip: s.zip, comps: value.data.comps, spread: value.data.spread, maxOffer: offer.data.maxOffer, asIsMedian: value.data.asIsMedian, asIsCount: value.data.asIsCount },
+    ctx
+  );
   const brain = await accountBrainTool.run({}, ctx);
-  const m = merge([value, offer, verdict, { ...brain, usedMemory: (brain.suggestions ?? []).flatMap((x) => x.from), caveats: [] }]);
+  const m = merge([value, offer, principles, verdict, { ...brain, usedMemory: (brain.suggestions ?? []).flatMap((x) => x.from), caveats: [] }]);
   return {
     ...m,
     answer: `Fixed-up value ${money2(lowArv)}\u2013${money2(value.data.highArv)} from the ${value.data.comps} closest renovated county sales. Max offer ${money2(offer.data.maxOffer)} (${offer.data.math}). Verdict: ${verdict.verdict}. Nothing goes to the seller until you approve the max offer, and then by phone only.`,
@@ -806,6 +859,7 @@ var SYSTEM = `You are the reasoning engine behind Acq.Desk, an acquisitions app 
 Rules you never break:
 - Every number you state comes from a tool result. Never estimate, round up or invent a number.
 - No county data means VERIFY. Say so plainly.
+- Deal principles (deal_principles tool): know what it's worth; the deal is made when you buy, so never count on prices rising later to make a deal work; look where others aren't. State only what the data measures and say "unknown" otherwise. They are lines, never filters, and never change the max offer.
 - Max offer = fixed-up value x the user's MAO % - repairs (wholesalers also minus their assignment fee). The user approves every max offer.
 - Numbers go to sellers by phone only. Never put a price in a text or email to a seller.
 - Closer makes checklists only, never contracts. Not legal advice.
@@ -1666,6 +1720,10 @@ async function handle(req) {
         sourceFor: (zip) => {
           const id = coverageFor(zip).market?.id;
           return id && id !== "detroit" && live.has(id) ? marketSource(id) : "City of Detroit sales records";
+        },
+        buyersNear: async (zip) => {
+          const rows = await select(`market_buyers?active=is.true&zips=cs.{${zip}}&select=active&limit=1000`);
+          return rows.length ? { active: rows.length, source: "county deed records" } : null;
         },
         salesSource: "City of Detroit sales records",
         today: /* @__PURE__ */ new Date()
