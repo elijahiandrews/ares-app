@@ -88,16 +88,16 @@ export async function scoreAccountBrain(): Promise<Check[]> {
   const bOnA = await ask({ task: "brain" }, ctxFor(ACCOUNT_B, { ...BRAIN_A, accountId: ACCOUNT_A }));
   checks.push({ name: "isolation: B asking with A's brain loaded sees nothing", pass: bOnA.answer.startsWith("0 decisions remembered, 0 standing orders") && bOnA.usedMemory.length === 0 });
   const bDeal = await ask({ task: "deal", subject }, ctxFor(ACCOUNT_B, { ...BRAIN_A, accountId: ACCOUNT_A }));
-  checks.push({ name: "isolation: B's numbers ignore A's closed deals", pass: !bDeal.caveats.some((c) => c.includes("rehabs ran")) && !bDeal.usedMemory.some((id) => id.startsWith("outcome:")) });
+  checks.push({ name: "isolation: B's numbers ignore A's closed deals", pass: !bDeal.caveats.some((c) => c.includes("repair bills ran")) && !bDeal.usedMemory.some((id) => id.startsWith("outcome:")) });
 
   // Calibration: A has 4 closed deals ~18% over on repairs; B has 2 (too few).
-  const cal = a.caveats.find((c) => c.includes("rehabs ran"));
-  checks.push({ name: "personal: A's repairs carry the visible calibration line", pass: !!cal && cal.includes("last 4 rehabs ran 18% over"), detail: cal });
+  const cal = a.caveats.find((c) => c.includes("repair bills ran"));
+  checks.push({ name: "personal: A's repairs carry the visible calibration line", pass: !!cal && cal.includes("last 4 repair bills ran 18% over our estimate"), detail: cal });
   const est = Math.floor((1200 * 40 * 1.15) / 500) * 500;
   const expected = engineMaxOffer(a.numbers.find((n) => n.label === "Fixed-up value (low)")!.value, Math.floor((est * 1.18) / 500) * 500, BOX).maxOffer;
   checks.push({ name: "personal: A's max offer = formula with calibrated repairs", pass: a.numbers.find((n) => n.label === "Max offer")?.value === expected });
   const b = await ask({ task: "deal", subject }, ctxFor(ACCOUNT_B, BRAIN_B));
-  checks.push({ name: "personal: B (2 closed deals) gets no calibration", pass: !b.caveats.some((c) => c.includes("rehabs ran")) });
+  checks.push({ name: "personal: B (2 closed deals) gets no calibration", pass: !b.caveats.some((c) => c.includes("repair bills ran")) });
 
   // Patterns are suggestions, never applied.
   const ctxA = ctxFor(ACCOUNT_A, BRAIN_A);

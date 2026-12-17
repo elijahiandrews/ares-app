@@ -6,7 +6,7 @@ import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../.
 import { boxFromProfile, dealTasks, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
-import { deskIdFrom } from "../_shared/auth";
+import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 import { fromCron } from "../_shared/cron";
 import { env, eq, hasAccess, insert, NO_ACCESS, rpc, select, update } from "../_shared/db";
@@ -613,6 +613,8 @@ export async function handle(req: Request): Promise<Response> {
     if (b.action === "run") {
       const who = await deskIdFrom(req);
       if (!who) return json({ error: "Sign in again to run your agents." }, 401);
+      const viewOnly = viewerRefusal(who);
+      if (viewOnly) return viewOnly;
       const userId = who.deskId; // a teammate runs the desk they joined
       const [p] = await select<Profile>(`profiles?id=${eq(userId)}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "Finish setting up your account first." }, 400);

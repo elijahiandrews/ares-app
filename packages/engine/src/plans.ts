@@ -33,7 +33,7 @@ export const ENTITLEMENTS: Record<Plan, Entitlements> = {
   home: { plan: "home", analysesPerDay: 25, savedDeals: null, zipScans: 2, agents: false, scout: true, morningBrief: true, closingChecklists: true, maoTools: false, homebuyerOnly: true, priority: false, csvExport: false, seats: 1, visible: false },
   starter: { plan: "starter", analysesPerDay: 50, savedDeals: 25, zipScans: 5, agents: true, scout: true, morningBrief: true, closingChecklists: true, maoTools: true, homebuyerOnly: false, priority: false, csvExport: false, seats: 1, visible: false },
   desk: { plan: "desk", analysesPerDay: null, savedDeals: null, zipScans: null, agents: true, scout: true, morningBrief: true, closingChecklists: true, maoTools: true, homebuyerOnly: false, priority: false, csvExport: false, seats: 1, visible: true },
-  desk_pro: { plan: "desk_pro", analysesPerDay: null, savedDeals: null, zipScans: null, agents: true, scout: true, morningBrief: true, closingChecklists: true, maoTools: true, homebuyerOnly: false, priority: true, csvExport: true, seats: 3, visible: true },
+  desk_pro: { plan: "desk_pro", analysesPerDay: null, savedDeals: null, zipScans: null, agents: true, scout: true, morningBrief: true, closingChecklists: true, maoTools: true, homebuyerOnly: false, priority: true, csvExport: true, seats: 5, visible: true },
   custom: { plan: "custom", analysesPerDay: null, savedDeals: null, zipScans: null, agents: true, scout: true, morningBrief: true, closingChecklists: true, maoTools: true, homebuyerOnly: false, priority: true, csvExport: true, seats: 10, visible: false },
 };
 

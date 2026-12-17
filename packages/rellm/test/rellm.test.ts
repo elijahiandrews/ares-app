@@ -27,7 +27,7 @@ describe("calibration", () => {
   it("shows the line and rounds down to $500; the formula is untouched", () => {
     const r = calibratedRehab(32000, [{ metric: "rehab", factor: 1.18, n: 4, deals: [] }]);
     expect(r.value).toBe(37500);
-    expect(r.line).toBe("Repairs $37,500 (our estimate $32,000; your last 4 rehabs ran 18% over)");
+    expect(r.line).toBe("Your last 4 repair bills ran 18% over our estimate. At that rate: $37,500");
     expect(calibratedRehab(32000, []).line).toBeNull();
   });
   it("holds a wild track record between half and double", () => {
