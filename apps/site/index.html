@@ -249,10 +249,10 @@
     footer .links a { display: inline-flex; align-items: center; min-height: 44px; }
     footer .foot-r { flex-direction: row; justify-content: space-between; align-items: center; width: 100%; }
     footer .social a { width: 44px; height: 44px; }
-    .prices, html.show-later .prices { grid-template-columns: 1fr 1fr; }
+    .prices { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 700px) {
-    .demo-grid, .include, .prices, html.show-later .prices { grid-template-columns: 1fr; }
+    .demo-grid, .include, .prices { grid-template-columns: 1fr; }
     .new .phones { height: auto; max-width: 290px; }
     .new .phones .caption { position: static; display: block; margin-top: 14px; }
     .phone { position: relative; width: 270px; height: 584px; left: auto; right: auto; top: auto; margin: 0 auto; transform: none; }
@@ -421,18 +421,12 @@
   .prices { margin-top: 48px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
   .price { min-width: 0; }
   .prices.two { max-width: 860px; }
-  html.show-later .prices.two { max-width: 1180px; }
   @media (min-width: 701px) {
     .prices.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    html.show-later .prices.two { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   .price .trial { font-size: 14px; font-weight: 700; color: var(--green-dk); background: var(--green-tint); border-radius: 999px; padding: 6px 12px; align-self: flex-start; margin-top: auto; }
   .trial-note { margin-top: 18px; text-align: center; color: var(--muted); font-size: 15px; }
   #pricing .compare-scroll { max-width: 860px; }
-  html.show-later #pricing .compare-scroll { max-width: 1180px; }
-  .price.later-plan { display: none; }
-  html.show-later .price.later-plan { display: flex; }
-  html.show-later .prices { grid-template-columns: repeat(3, 1fr); }
   .compare-scroll { margin-top: 28px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .compare th:first-child, .compare td.feat { position: sticky; left: 0; background: var(--card); z-index: 1; }
   .compare-hint { display: none; margin: 10px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
@@ -441,8 +435,6 @@
   .compare tr:last-child th, .compare tr:last-child td { border-bottom: 0; }
   .compare th { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
   .compare td.feat { color: var(--muted); font-weight: 600; white-space: nowrap; }
-  .compare .later-plan { display: none; }
-  html.show-later .compare .later-plan { display: table-cell; }
   .price { background: var(--card); border: 1px solid var(--line); border-radius: 28px; padding: 28px; display: flex; flex-direction: column; gap: 12px; }
   .price.featured { border-color: var(--green); box-shadow: 0 0 0 4px var(--green-tint); }
   .price h3 { font-size: 22px; letter-spacing: -0.02em; }
@@ -467,10 +459,10 @@
   .cp-done input, .cp-done button { display: none; }
   @media (max-width: 560px) { .cd-box { min-width: 0; flex: 1; padding: 10px 4px 8px; } .cd-box b { font-size: 24px; } .founder-card { margin: 0 8px; width: auto; padding: 22px; border-radius: 26px; } }
   @media (max-width: 960px) {
-    .prices, html.show-later .prices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .prices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 700px) {
-    .demo-grid, .include, .prices, html.show-later .prices { grid-template-columns: minmax(0, 1fr); }
+    .demo-grid, .include, .prices { grid-template-columns: minmax(0, 1fr); }
     .wl-hero { flex-direction: column; align-items: stretch; }
     .wl-hero input, .wl-hero button { width: 100%; flex: 0 0 auto; height: 52px; }
   }
@@ -632,11 +624,6 @@
     <p class="sub">Two plans, both with 7 days free. Cancel anytime. Prices are before tax.</p>
   </div>
   <div class="wrap prices two">
-    <article class="price later-plan">
-      <h3>Starter</h3>
-      <p class="amt">$49<span> / month</span></p>
-      <p>For new investors. 50 analyses a day, 25 saved deals, and a daily scan of 5 ZIPs. Opens later in January.</p>
-    </article>
     <article class="price featured">
       <span class="badge">FIRST 100</span>
       <h3>Acq.Desk</h3>
@@ -653,7 +640,6 @@
     </article>
   </div>
   <p class="wrap trial-note">Both plans start with a 7-day free trial. Your card is taken at checkout and charged on day 8 unless you cancel. One free trial per account.</p>
-  <script>if (window.ACQ && window.ACQ.showLaterPlans) document.documentElement.classList.add("show-later");</script>
 </section>
 
 <section class="block" id="faq">
