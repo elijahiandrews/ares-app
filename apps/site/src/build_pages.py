@@ -10,6 +10,7 @@ import pathlib
 from posts import POSTS
 
 SITE = pathlib.Path(__file__).resolve().parent.parent
+ROOT = SITE.parent.parent
 BASE = "https://acqdesk.app"
 
 PIXEL = """<!-- Meta Pixel Code -->
@@ -73,7 +74,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 {body}
 <footer><div class="wrap">
   <span>© 2026 Acq.Desk</span>
-  <span class="links"><a href="/?home">Home</a><a href="/compare/propstream">vs. PropStream</a><a href="/compare/batchleads">vs. BatchLeads</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
+  <span class="links"><a href="/?home">Home</a><a href="/compare/propstream">vs. PropStream</a><a href="/compare/batchleads">vs. BatchLeads</a><a href="/compare/resimpli">vs. REsimpli</a><a href="/laws">Wholesaling laws</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
 </div></footer>
 <script src="/topbar.js" defer></script>
 <script src="/waitlist.js" defer></script>
@@ -98,10 +99,10 @@ ACQ = {
     "Monthly price": "Acq.Desk $149/month (the first 100 monthly subscribers pay $100/month for life while active); Acq.Desk Pro $300/month",
     "Annual billing": "Monthly only at launch",
     "Free trial": "7 days on both plans; card at checkout, one trial per account",
-    "Users": "Acq.Desk: 1; Acq.Desk Pro: 3 seats",
+    "Users": "Acq.Desk: 1; Acq.Desk Pro: 5 seats",
     "Markets": "Detroit, Michigan today; more markets coming",
     "Where the numbers come from": "Public county sales, deeds and parcel records; every value links to the dated sales behind it",
-    "Max offer": "Set from your buy box (MAO %, repairs and your profit or assignment fee) for every house",
+    "Max offer": "Set from your buy box (fixed-up value × your MAO %, minus repairs, minus your assignment fee in Wholesaler mode) for every house, and you approve it",
     "Texting": "Drafted in the app, sent by you from your own phone",
     "Available": "From January 1, 2027 (waitlist open now)",
 }
@@ -147,6 +148,27 @@ COMPARE = [
             "Available": "Now",
         },
     },
+    {
+        "slug": "resimpli",
+        "name": "REsimpli",
+        "source": "https://resimpli.com/pricing-/",
+        "checked": "2026-12-18",
+        "description": "Acq.Desk and REsimpli side by side: prices, trials, users and features, from each company's public pricing page.",
+        "intro": "REsimpli is an all-in-one CRM for real estate investors: lead management, calling and texting, list stacking, marketing and AI agents in one place, priced by team size. Acq.Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
+        "fits": "REsimpli runs the whole operation in one system: your leads from every channel, unlimited calling and texting under its fair use policy, drip campaigns, team seats and AI agents on every plan. If you want one CRM for a team across many markets, it's built for that.",
+        "rows": {
+            "What it is": "An all-in-one CRM for real estate investors with calling, texting, marketing and AI agents",
+            "Monthly price": "Solo $249/month billed annually; Team (5 users) and Business (15 users) priced on the page by team size",
+            "Annual billing": "The page shows prices billed annually",
+            "Free trial": "14 days",
+            "Users": "Solo: 1; Team: 5; Business: 15",
+            "Markets": "Works wherever your leads are",
+            "Where the numbers come from": "Your own lists and the data you bring or pull in",
+            "Max offer": "Not described on the pricing page",
+            "Texting": "Unlimited calling and texting under its fair use policy; AI calling billed per use",
+            "Available": "Now",
+        },
+    },
 ]
 
 
@@ -164,7 +186,7 @@ def compare_body(c):
     return f"""<main class="wrap">
   <article class="doc" style="margin-top:40px">
     <h1>Acq.Desk vs. {html.escape(c['name'])}</h1>
-    <p class="date">Checked {nice_date(CHECKED)}. Prices are before tax and can change; check each site for the latest.</p>
+    <p class="date">Checked {nice_date(c.get('checked', CHECKED))}. Prices are before tax and can change; check each site for the latest.</p>
     <p class="lede">{html.escape(c['intro'])}</p>
     <div style="overflow-x:auto;margin-top:24px">
     <table>
@@ -177,7 +199,46 @@ def compare_body(c):
     <h2>Where Acq.Desk fits</h2>
     <p>If you work one market and want the legwork done for you: owners found every day, every house valued from dated county sales, your max offer set from your own buy box, and every text drafted for you to approve. Acq.Desk covers Detroit today, with more markets coming.</p>
     <h2>Sources</h2>
-    <p>{html.escape(c['name'])}: <a href="{c['source']}" rel="nofollow noopener" target="_blank">{html.escape(c['source'].replace('https://', ''))}</a>, checked {nice_date(CHECKED)}.{also_src(c)} Acq.Desk: <a href="/?home#pricing">acqdesk.app pricing</a>. {html.escape(c['name'])} is a trademark of its owner; Acq.Desk is not affiliated with it.</p>
+    <p>{html.escape(c['name'])}: <a href="{c['source']}" rel="nofollow noopener" target="_blank">{html.escape(c['source'].replace('https://', '').rstrip('/'))}</a>, checked {nice_date(c.get('checked', CHECKED))}.{also_src(c)} Acq.Desk: <a href="/?home#pricing">acqdesk.app pricing</a>. {html.escape(c['name'])} is a trademark of its owner; Acq.Desk is not affiliated with it.</p>
+    {CTA}
+  </article>
+</main>"""
+
+
+def wholesale_rules():
+    """The dated, sourced state rules Closer uses (packages/engine/src/wholesaleRules.ts): one table for both."""
+    import re
+    src = (ROOT / "packages" / "engine" / "src" / "wholesaleRules.ts").read_text()
+    rows = re.findall(r'(\w\w): \{ state: "\w\w", rule: "([^"]+)", source: "([^"]+)", checked: "([\d-]+)" \}', src)
+    if not rows:
+        raise SystemExit("wholesaleRules.ts: no rules found")
+    return rows
+
+
+STATE_NAMES = {"CT": "Connecticut", "MO": "Missouri", "LA": "Louisiana", "OH": "Ohio", "OR": "Oregon", "IL": "Illinois", "MI": "Michigan"}
+
+
+def laws_body(rows):
+    checked = max(r[3] for r in rows)
+    trs = "\n".join(
+        f"      <tr><th>{html.escape(STATE_NAMES.get(st, st))}</th><td>{html.escape(rule[0].upper() + rule[1:])}.</td><td>{html.escape(source)}, checked {nice_date(day)}</td></tr>"
+        for st, rule, source, day in rows
+    )
+    return f"""<main class="wrap">
+  <article class="doc" style="margin-top:40px">
+    <h1>Wholesaling laws by state, 2026</h1>
+    <p class="date">Checked {nice_date(checked)}. Not legal advice: laws change, and your title company or a real estate attorney in your state has the final word.</p>
+    <p class="lede">Wholesaling is legal across the country. A growing number of states now regulate it: registration, written disclosures to the seller, cancellation rights or limits on how often you can assign a contract without a license. Here is what we've checked so far, state by state, with the source for each.</p>
+    <div style="overflow-x:auto;margin-top:24px">
+    <table>
+      <tr><th>State</th><th>What applies</th><th>Source</th></tr>
+{trs}
+    </table>
+    </div>
+    <h2>Every other state</h2>
+    <p>We haven't checked it yet. That doesn't mean there's no rule: ask your title company or a real estate attorney before you sign or assign a contract there, and check your state's real estate commission for licensing rules.</p>
+    <h2>How Acq.Desk uses this</h2>
+    <p>In Wholesaler mode, the closing checklist names the rule for your state, with its source and the date we checked it, and points you to your title company or attorney. Acq.Desk makes checklists only; it never drafts contracts or disclosures.</p>
     {CTA}
   </article>
 </main>"""
@@ -277,14 +338,18 @@ def build():
         path = f"/compare/{c['slug']}"
         (SITE / "compare").mkdir(exist_ok=True)
         (SITE / "compare" / f"{c['slug']}.html").write_text(page(path, f"Acq.Desk vs. {c['name']} · Acq.Desk", c["description"], compare_body(c)))
-        written.append((path, CHECKED))
+        written.append((path, c.get("checked", CHECKED)))
+
+    rules = wholesale_rules()
+    (SITE / "laws.html").write_text(page("/laws", "Wholesaling laws by state, 2026 · Acq.Desk", "Which states regulate real estate wholesaling in 2026, what each requires and the source for each. Dated, sourced, not legal advice.", laws_body(rules)))
+    written.append(("/laws", max(r[3] for r in rules)))
 
     urls = [("/", "2026-12-02"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written
     sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     sitemap += "".join(f"  <url><loc>{BASE}{u}</loc><lastmod>{d}</lastmod></url>\n" for u, d in urls)
     sitemap += "</urlset>\n"
     (SITE / "sitemap.xml").write_text(sitemap)
-    (SITE / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /confirm\n\nSitemap: {BASE}/sitemap.xml\nSitemap: {BASE}/sitemap-markets.xml\n")
+    (SITE / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /confirm\nDisallow: /stop\nDisallow: /gmail\n\nSitemap: {BASE}/sitemap.xml\nSitemap: {BASE}/sitemap-markets.xml\n")
     print("\n".join(u for u, _ in urls))
 
 
