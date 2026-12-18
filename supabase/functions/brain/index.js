@@ -1060,6 +1060,13 @@ function salesPageUrl(zip, fromIso, toIso, offset = 0) {
   });
   return `${DETROIT.sales}?${p}`;
 }
+function nearbySalesPageUrl(lat, lng, fromIso, toIso, offset = 0, miles2 = 1) {
+  const u = new URL(nearbySalesQueryUrl(lat, lng, fromIso, miles2));
+  u.searchParams.set("where", `sale_date>=DATE '${fromIso}' AND sale_date<DATE '${toIso}'`);
+  u.searchParams.set("orderByFields", "sale_date,parcel_id");
+  u.searchParams.set("resultOffset", String(offset));
+  return u.toString();
+}
 function salesQuarters(sinceIso2, today) {
   const out = [];
   const s = /* @__PURE__ */ new Date(`${sinceIso2}T00:00:00Z`);
@@ -1079,21 +1086,23 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   const since = new Date(today);
   since.setUTCMonth(since.getUTCMonth() - months);
   const sinceIso2 = isoDate(since.getTime());
-  const quarter = async (q) => {
+  const pages2 = async (url) => {
     const rows2 = [];
     for (let page = 0; page < 20; page++) {
-      const b = await getJson(salesPageUrl(zip, q.from, q.to, rows2.length), fetchImpl);
+      const b = await getJson(url(rows2.length), fetchImpl);
       if (!b.features) throw new Error("Detroit sales service returned no rows");
       rows2.push(...b.features.map((f) => f.attributes));
       if (!b.exceededTransferLimit || b.features.length === 0) break;
     }
     return rows2;
   };
-  const [zipRows, nearBody] = await Promise.all([
-    Promise.all(salesQuarters(sinceIso2, today).map(quarter)).then((r) => r.flat()),
-    near ? getJson(nearbySalesQueryUrl(near.lat, near.lng, sinceIso2), fetchImpl).catch(() => ({ features: [] })) : Promise.resolve({ features: [] })
+  const quarters = salesQuarters(sinceIso2, today);
+  const [zipRows, nearRows] = await Promise.all([
+    Promise.all(quarters.map((q) => pages2((o) => salesPageUrl(zip, q.from, q.to, o)))).then((r) => r.flat()),
+    // sales within a mile across ZIP lines, also a quarter at a time; a slow or failed quarter only drops those
+    near ? Promise.all(quarters.map((q) => pages2((o) => nearbySalesPageUrl(near.lat, near.lng, q.from, q.to, o)).catch(() => []))).then((r) => r.flat()) : Promise.resolve([])
   ]);
-  const rows = [...zipRows, ...(nearBody.features ?? []).map((f) => f.attributes)];
+  const rows = [...zipRows, ...nearRows];
   const ids = [...new Set(rows.map((r) => r.parcel_id))];
   const floorArea = {};
   const facts2 = /* @__PURE__ */ new Map();
