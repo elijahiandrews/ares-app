@@ -3,7 +3,7 @@
 // have waited longest. A signed-in user can also call {"action":"run"} to run their own agents now.
 // Agents find, price, match, draft and remind. They never send, sign or spend: every text waits for the user.
 import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
-import { boxFromProfile, DEFAULT_REPAIR_LEVEL, dealTasks, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
+import { boxFromProfile, DEFAULT_REPAIR_LEVEL, dealTasks, OWNERS_TASK_KEY, ownersTaskBody, pickForPipeline, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
@@ -90,37 +90,23 @@ async function addTasks(userId: string, tasks: (AgentTask & { deal_id?: string |
   return added;
 }
 
-/** A deal in the pipeline (stage "lead") for a lead that fits the buy box. When the address is already a deal, returns that one. */
-interface PipelineDeal {
-  address: string; zip: string; lat: number | null; lng: number | null; sqft: number; yearBuilt: number | null;
-  lowArv: number; highArv: number; rehab: number; maxOffer: number;
-  /** The full answer with comps, when this run priced it; null when the value came from the shared table (the deal page fetches comps on open). */
-  answer: DealAnswer | null;
+/** Keep one open owner-outreach task with the current count of Lead-stage deals; close the old per-lead ones. */
+async function rollOwnersTask(userId: string): Promise<void> {
+  const leads = (await select<{ id: string }>(`deals?user_id=${eq(userId)}&stage=eq.lead&select=id`)).length;
+  const body = ownersTaskBody(leads);
+  const open = await select<{ id: string; body: string }>(`deal_events?user_id=${eq(userId)}&kind=eq.followup&task_key=eq.${OWNERS_TASK_KEY}&done_at=is.null&select=id,body&limit=1`);
+  const now = new Date().toISOString();
+  if (!body) {
+    if (open[0]) await update("deal_events", `id=${eq(open[0].id)}`, { done_at: now });
+  } else if (open[0]) {
+    if (open[0].body !== body) await update("deal_events", `id=${eq(open[0].id)}`, { body });
+  } else {
+    await insert("deal_events", { user_id: userId, agent: "offer", kind: "followup", body, task_key: OWNERS_TASK_KEY, due_at: now }, { returning: false });
+  }
+  // the per-lead tasks this replaces (they named mailing addresses)
+  await update("deal_events", `user_id=${eq(userId)}&kind=eq.followup&done_at=is.null&task_key=like.lead-offer:*`, { done_at: now });
 }
-async function addToPipeline(userId: string, d: PipelineDeal, fee: number, address: string): Promise<{ id: string; created: boolean } | null> {
-  const existing = await select<{ id: string }>(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
-  if (existing.length) return { id: existing[0].id, created: false };
-  const [row] = await insert<{ id: string }>("deals", {
-    user_id: userId,
-    address: d.address,
-    zip: d.zip,
-    lat: d.lat,
-    lng: d.lng,
-    sqft: d.sqft,
-    year_built: d.yearBuilt,
-    arv_low: d.lowArv,
-    arv_high: d.highArv,
-    rehab: d.rehab,
-    rehab_level: DEFAULT_REPAIR_LEVEL,
-    max_offer: d.maxOffer,
-    buyer_price: d.maxOffer + fee,
-    answer: d.answer,
-    priced_at: new Date().toISOString(),
-    stage: "lead",
-    next_step: `Reach the owner: offer up to ${money(d.maxOffer)}`,
-  });
-  return row?.id ? { id: row.id, created: true } : null;
-}
+
 
 /** A row of the shared `parcel_values` table (one per house, for every account). */
 interface ParcelValue {
@@ -365,15 +351,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           if (v.buyersNearby && v.topBuyer) {
             await log(p.id, "matchmaker", "match", `${v.buyersNearby} cash buyer${v.buyersNearby === 1 ? "" : "s"} bought near ${l.address}, led by ${v.topBuyer}`, { lead_id: l.id });
           }
-          // OFFER puts the deal in the pipeline with its numbers (and comps, when this run fetched them), ready for the user to reach the owner.
-          const deal = await addToPipeline(p.id, { address: v.address, zip: v.zip, lat, lng, sqft: v.sqft, yearBuilt: v.yearBuilt ?? null, lowArv: v.lowArv, highArv: v.highArv, rehab: o.rehab, maxOffer: o.maxOffer, answer: a }, o.fee, l.address);
-          const dealId = deal?.id ?? null;
-          if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
-          if (deal?.created) {
-            added++;
-            await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(v.lowArv)}–${money(v.highArv)}, offer up to ${money(o.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
-          }
-          await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money(o.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
+          // OFFER: fitting leads join the pipeline below, best upside first and a few a day (rank, don't flood)
         }
       } catch (e) {
         s.pricerError = String(e).slice(0, 200);
@@ -386,13 +364,16 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         while (queue.length && left() > 35_000 && misses < 4) await priceLead(queue.shift()!);
       }),
     );
-    // OFFER: leads that fit after a buy box change (re-checked from the Buy box screen) join the pipeline too
-    if (left() > 30_000) {
-      const fitting = await select<{ id: string; address: string; zip: string | null; lat: number | null; lng: number | null; sqft: number | null; arv_low: number | null; arv_high: number | null; rehab: number | null; max_offer: number | null; owner_mailing: string | null }>(
-        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,owner_mailing&order=score.desc&limit=20`,
+    // OFFER: fitting leads join the pipeline, best projected upside first, at most PIPELINE_ADDS_PER_DAY a day
+    // (Command request 20261205-rank-not-flood); the rest wait for tomorrow. Covers new fits and buy box changes.
+    if (left() > 30_000 && gate.mao !== false) {
+      const fitting = await select<{ id: string; address: string; zip: string | null; lat: number | null; lng: number | null; sqft: number | null; arv_low: number | null; arv_high: number | null; rehab: number | null; max_offer: number | null; score: number | null }>(
+        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`,
       );
-      for (const l of fitting) {
-        if (gate.mao === false) break;
+      const addedToday = fitting.length
+        ? (await select<{ id: string }>(`deal_events?user_id=${eq(p.id)}&agent=eq.offer&kind=eq.stage&created_at=gt.${new Date(Date.now() - 24 * HOUR).toISOString()}&select=id`)).length
+        : 0;
+      for (const l of pickForPipeline(fitting, addedToday)) {
         if (left() < 25_000) break;
         const existing = await select<{ id: string }>(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
         let dealId = existing[0]?.id ?? null;
@@ -406,13 +387,14 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           dealId = d?.id ?? null;
           if (dealId) {
             added++;
-            await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: it fits your new buy box, offer up to ${money(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
+            await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(l.arv_low ?? 0)}–${money(l.arv_high ?? l.arv_low ?? 0)}, offer up to ${money(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
           }
         }
         await update("leads", `id=${eq(l.id)}`, { status: "deal" });
-        await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money(l.max_offer ?? 0)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
       }
     }
+    // one rolling "reach the owners" task per account instead of one per lead (Command request 20261201-rolling-owner-task)
+    if (left() > 15_000) await rollOwnersTask(p.id);
     s.priced = priced;
     s.reused = reused;
     s.fits = fits;
