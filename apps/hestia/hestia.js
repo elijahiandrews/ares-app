@@ -90,7 +90,7 @@
         ],
       },
     },
-    files: [{ address: "500 Sample Ave, 48200 (1,000 sq ft, built 1948)", ready: 7, total: 8, missing: ["Closing: Pick the title company or attorney who will close it."], token: "sample", madeAt: "2026-12-18T12:00:00Z", quotes: [{ kind: "lender", company: "Example Lending", name: "Lee Sample", email: "lee@example.com", amount: 90000, rate: 10, points: 2, months: 6 }, { kind: "lender", company: "Sample Capital", name: "Sam Example", email: "sam@example.com", amount: 90000, rate: 12, points: 1, months: 12 }] }],
+    files: [{ address: "500 Sample Ave, 48200 (1,000 sq ft, built 1948)", ready: 7, total: 8, missing: ["Closing: Pick the title company or attorney who will close it."], token: "sample", id: "sample", open: true, state: "MI", madeAt: "2026-12-18T12:00:00Z", quotes: [{ listed: true, kind: "lender", company: "Example Lending", name: "Lee Sample", email: "lee@example.com", amount: 90000, rate: 10, points: 2, months: 6 }, { kind: "lender", company: "Sample Capital", name: "Sam Example", email: "sam@example.com", amount: 90000, rate: 12, points: 1, months: 12 }] }],
   };
 
   function bidCard(b) {
@@ -154,34 +154,97 @@
     });
   }
 
-  // ---- buy: a cash buyer confirms their own buy box ----
+  // ---- buy: a cash buyer confirms their own buy box, with no account ----
+  // Three ways in: the form (one confirmation email), ?c=<token> from that email, ?m=<token> to change it later.
+  // Someone signed in to Acq.Desk can also save a box on their account.
   function buy() {
-    var form = $("box-form"), msg = $("box-msg");
-    function fill(b) {
+    var form = $("box-form"), msg = $("box-msg"), sent = $("box-sent"), widget = turnstile($("ts"));
+    var manage = q.get("m") || "", signed = !SAMPLE && !manage && !q.get("c") && session();
+    function fill(b, note) {
       if (!b) return;
+      $("email-row").hidden = true;
       $("b-company").value = b.company || "";
       $("b-zips").value = (b.zips || []).join(", ");
       $("b-min").value = b.price_min == null ? "" : b.price_min;
       $("b-max").value = b.price_max == null ? "" : b.price_max;
       $("b-funds").value = b.funds || "cash";
       $("b-asis").checked = b.as_is !== false;
-      $("box-state").textContent = b.active === false ? "Paused: you aren't counted as a buyer right now." : "Saved. You count as a confirmed buyer in " + (b.zips || []).length + " ZIP" + ((b.zips || []).length === 1 ? "" : "s") + ".";
+      var n = (b.zips || []).length;
+      $("box-state").textContent = note || (b.active === false ? "Paused: you aren't counted as a buyer right now." : "Confirmed. You count as a buyer in " + n + " ZIP" + (n === 1 ? "" : "s") + ".");
       $("box-pause").hidden = false;
       $("box-pause").textContent = b.active === false ? "Turn back on" : "Pause my buy box";
       $("box-pause").dataset.next = b.active === false ? "1" : "0";
+      $("box-remove").hidden = !manage;
     }
+    var fields = function () { return { company: $("b-company").value, zips: $("b-zips").value, priceMin: $("b-min").value, priceMax: $("b-max").value, funds: $("b-funds").value, asIs: $("b-asis").checked }; };
+
     if (SAMPLE) fill({ company: "Sample Homes LLC", zips: ["48200", "48201"], price_min: 40000, price_max: 90000, funds: "cash", as_is: true, active: true });
-    else call({ action: "box" }, true).then(function (r) { fill(r.box); }).catch(function (e) { fail(msg, e); });
+    else if (q.get("c")) {
+      call({ action: "buyer_confirm", token: q.get("c") }).then(function (r) {
+        manage = r.manage;
+        history.replaceState(null, "", "/hestia/buy.html?m=" + encodeURIComponent(manage));
+        fill(r.box, "Confirmed. Bookmark this page: it's how you change or remove your buy box.");
+      }).catch(function (e) { fail(msg, e); });
+    } else if (manage) call({ action: "buyer_box", manage: manage }).then(function (r) { fill(r.box); }).catch(function (e) { fail(msg, e); });
+    else if (signed) call({ action: "box" }, true).then(function (r) { if (r.box) fill(r.box); else { $("email-row").hidden = true; $("box-state").textContent = "You're signed in to Acq.Desk, so this saves to your account. No email needed."; } }).catch(function (e) { fail(msg, e); });
+    else call({ action: "state" }).then(function (st) { if (st.live.indexOf("buyers") < 0) { $("box-closed").hidden = false; form.hidden = true; } }).catch(function () { $("box-closed").hidden = false; form.hidden = true; });
+
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       if (SAMPLE) return say(msg, "Sample only: nothing was saved.", "good");
-      busy(form.querySelector("button"), true);
-      call({ action: "box_save", company: $("b-company").value, zips: $("b-zips").value, priceMin: $("b-min").value, priceMax: $("b-max").value, funds: $("b-funds").value, asIs: $("b-asis").checked }, true)
-        .then(function (r) { fill(r.box); say(msg, "Saved.", "good"); }).catch(function (e2) { fail(msg, e2); }).then(function () { busy(form.querySelector("button"), false); });
+      var btn = $("box-save");
+      busy(btn, true);
+      var done = function () { busy(btn, false); };
+      if (manage) return call(Object.assign({ action: "buyer_save", manage: manage }, fields())).then(function (r) { fill(r.box); say(msg, "Saved.", "good"); }).catch(function (e2) { fail(msg, e2); }).then(done);
+      if (signed) return call(Object.assign({ action: "box_save" }, fields()), true).then(function (r) { fill(r.box); say(msg, "Saved.", "good"); }).catch(function (e2) { fail(msg, e2); }).then(done);
+      call(Object.assign({ action: "buyer_join", email: $("b-email").value, turnstile: widget.token() }, fields())).then(function (r) {
+        form.hidden = true;
+        sent.hidden = false;
+        sent.innerHTML = r.emailed
+          ? "<h2>Check your email</h2><p>We sent one link to " + esc($("b-email").value.trim()) + ". Open it to confirm, and you're counted. If it isn't there in a few minutes, look in spam.</p>"
+          : "<h2>We couldn't send the email</h2><p>Your buy box isn't confirmed yet. Please try again in a little while.</p>";
+      }).catch(function (e2) { widget.reset(); fail(msg, e2); }).then(done);
     });
     $("box-pause").addEventListener("click", function () {
       if (SAMPLE) return;
-      call({ action: "box_pause", active: $("box-pause").dataset.next === "1" }, true).then(function (r) { fill(r.box); }).catch(function (e) { fail(msg, e); });
+      var on = $("box-pause").dataset.next === "1";
+      (manage ? call({ action: "buyer_pause", manage: manage, active: on }) : call({ action: "box_pause", active: on }, true)).then(function (r) { fill(r.box); }).catch(function (e) { fail(msg, e); });
+    });
+    $("box-remove").addEventListener("click", function () {
+      if (!manage || !confirm("Remove your buy box? You'll stop being counted as a buyer.")) return;
+      call({ action: "buyer_remove", manage: manage }).then(function () { form.hidden = true; sent.hidden = false; sent.innerHTML = "<h2>Removed</h2><p>Your buy box and your email are deleted.</p>"; }).catch(function (e) { fail(msg, e); });
+    });
+  }
+
+  // ---- lenders: a lender or title company lists itself, then sees the deals opened to it ----
+  function lenders() {
+    var form = $("fund-form"), msg = $("fund-msg"), sent = $("fund-sent"), widget = turnstile($("ts"));
+    function kind() { $("f-loans").hidden = $("f-kind").value !== "lender"; }
+    $("f-kind").addEventListener("change", kind); kind();
+    function inbox(r, token, sample) {
+      form.hidden = true;
+      $("inbox").hidden = false;
+      $("inbox-me").textContent = r.me.company;
+      $("inbox-state").textContent = r.status === "waiting" ? "Your email is confirmed. A person at Acq.Desk checks every listing before it sees a deal; this page fills in once yours is approved." : r.status === "paused" ? "Your listing is paused." : (r.me.kind === "lender" ? "Lender" : "Title company") + " in " + r.me.states.join(", ") + ".";
+      $("inbox-out").innerHTML = (sample ? sampleTag : "") + (r.files.length ? '<ul class="plain">' + r.files.map(function (f) {
+        var url = "/hestia/file.html?t=" + encodeURIComponent(f.token) + "&f=" + encodeURIComponent(token) + (sample ? "&sample=1" : "");
+        return "<li><div class=\"sec-head\"><b>" + esc(f.house) + '</b><span class="pill">' + f.ready + " of " + f.total + ' ready</span></div><span class="src">Opened ' + day(f.openedAt) + (f.contractPrice ? " · seller accepted " + money(f.contractPrice) : "") + '</span><div class="actions"><a class="btn ghost" href="' + esc(url) + '">Read the file and send terms</a></div></li>';
+      }).join("") + "</ul>" : '<p class="muted">' + (r.status === "open" ? "No deals are open in your states right now." : "Nothing to show yet.") + "</p>");
+    }
+    if (SAMPLE) inbox({ status: "open", me: { kind: "lender", company: "Example Lending", states: ["MI"] }, files: [{ token: "sample", house: "500 Sample Ave, 48200 (1,000 sq ft, built 1948)", ready: 7, total: 8, openedAt: "2026-12-18T12:00:00Z", contractPrice: 30000 }] }, "sample", true);
+    else if (q.get("c")) call({ action: "funder_confirm", token: q.get("c") }).then(function (r) { location.replace("/hestia/lenders.html?i=" + encodeURIComponent(r.inbox)); }).catch(function (e) { fail(msg, e); });
+    else if (q.get("i")) call({ action: "funder_inbox", token: q.get("i") }).then(function (r) { inbox(r, q.get("i"), false); }).catch(function (e) { fail(msg, e); });
+    else call({ action: "state" }).then(function (st) { if (st.live.indexOf("lenders") < 0) { $("fund-closed").hidden = false; form.hidden = true; } }).catch(function () { $("fund-closed").hidden = false; form.hidden = true; });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var btn = form.querySelector("button");
+      busy(btn, true);
+      call({ action: "funder_join", kind: $("f-kind").value, company: $("f-company").value, name: $("f-name").value, email: $("f-email").value, states: $("f-states").value, loanMin: $("f-min").value, loanMax: $("f-max").value, note: $("f-note").value, turnstile: widget.token() })
+        .then(function (r) {
+          form.hidden = true;
+          sent.hidden = false;
+          sent.innerHTML = r.emailed ? "<h2>Check your email</h2><p>We sent one link to " + esc($("f-email").value.trim()) + ". Open it to confirm your listing.</p>" : "<h2>We couldn't send the email</h2><p>Your listing isn't confirmed yet. Please try again in a little while.</p>";
+        }).catch(function (e2) { widget.reset(); fail(msg, e2); }).then(function () { busy(btn, false); });
     });
   }
 
@@ -219,12 +282,20 @@
       $("files-out").innerHTML = (sample ? sampleTag : "") + (list.length ? '<ul class="plain">' + list.map(function (f) {
         var url = location.origin + "/hestia/file.html?t=" + encodeURIComponent(f.token) + (sample ? "&sample=1" : "");
         var quotes = (f.quotes || []).map(function (x) {
-          return '<span class="src">' + esc(x.company) + " (" + esc(x.name) + ", " + esc(x.email) + "): " + (x.kind === "lender" ? money(x.amount) + " at " + x.rate + "%" + (x.points != null ? ", " + x.points + (Number(x.points) === 1 ? " point" : " points") : "") + (x.months ? ", " + x.months + " months" : "") : "closing fee " + money(x.fee)) + "</span>";
+          return '<span class="src">' + (x.listed ? '<span class="pill">Checked by Acq.Desk</span> ' : "") + esc(x.company) + " (" + esc(x.name) + ", " + esc(x.email) + "): " + (x.kind === "lender" ? money(x.amount) + " at " + x.rate + "%" + (x.points != null ? ", " + x.points + (Number(x.points) === 1 ? " point" : " points") : "") + (x.months ? ", " + x.months + " months" : "") : "closing fee " + money(x.fee)) + "</span>";
         }).join("");
-        return "<li><div class=\"sec-head\"><b>" + esc(f.address) + '</b><span class="pill' + (f.ready === f.total ? "" : " no") + '">' + f.ready + " of " + f.total + ' ready</span></div><span class="src">Made ' + day(f.madeAt) + (f.missing && f.missing.length ? ". Still missing: " + esc(f.missing.join(" ")) : "") + '</span><div class="actions"><a class="btn ghost" href="' + esc(url) + '">Open the file</a><button class="ghost" data-copy="' + esc(url) + '">Copy the link</button></div>' + (quotes ? '<p class="kicker" style="margin-top:12px">Terms sent back, cheapest first</p>' + quotes : "") + "</li>";
+        return "<li><div class=\"sec-head\"><b>" + esc(f.address) + '</b><span class="pill' + (f.ready === f.total ? "" : " no") + '">' + f.ready + " of " + f.total + ' ready</span></div><span class="src">Made ' + day(f.madeAt) + (f.missing && f.missing.length ? ". Still missing: " + esc(f.missing.join(" ")) : "") + '</span><div class="actions"><a class="btn ghost" href="' + esc(url) + '">Open the file</a><button class="ghost" data-copy="' + esc(url) + '">Copy the link</button>' + (f.id ? '<button class="ghost" data-open="' + esc(f.id) + '" data-on="' + (f.open ? "0" : "1") + '">' + (f.open ? "Close to lenders" : "Open to lenders") + "</button>" : "") + "</div>" + (f.open ? '<span class="src">Open to checked lenders and title companies in ' + esc(f.state || "this state") + ".</span>" : "") + (quotes ? '<p class="kicker" style="margin-top:12px">Terms sent back, cheapest first</p>' + quotes : "") + "</li>";
       }).join("") + "</ul>" : '<p class="muted">No deal files yet. Make one from a deal that is under contract.</p>');
     }
+    var openNote = "";
     document.addEventListener("click", function (e) {
+      var id = e.target && e.target.getAttribute && e.target.getAttribute("data-open");
+      if (id && !SAMPLE) {
+        var on = e.target.getAttribute("data-on") === "1";
+        if (on && !confirm(openNote || "Open this file to checked lenders in this house's state?")) return;
+        call({ action: "file_open", id: id, open: on }, true).then(loadFiles).catch(function (e2) { $("file-msg").className = "msg" + (e2.notOpen ? "" : " bad"); $("file-msg").textContent = e2.notOpen ? "Opening files to lenders isn't switched on yet." : e2.message; });
+        return;
+      }
       var u = e.target && e.target.getAttribute && e.target.getAttribute("data-copy");
       if (!u) return;
       (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { e.target.textContent = "Copied"; }, function () { prompt("Copy this link:", u); });
@@ -239,7 +310,7 @@
     var s = session();
     if (!s) { $("signin").hidden = false; return; }
     call({ action: "requests" }, true).then(function (r) { showRequests(r.requests, false); }).catch(function (e) { $("req-out").innerHTML = '<p class="muted">' + esc(e.message) + "</p>"; });
-    function loadFiles() { return call({ action: "files" }, true).then(function (r) { showFiles(r.files, false); }).catch(function (e) { $("files-out").innerHTML = '<p class="muted">' + esc(e.message) + "</p>"; }); }
+    function loadFiles() { return call({ action: "files" }, true).then(function (r) { openNote = r.openNote || ""; showFiles(r.files, false); }).catch(function (e) { $("files-out").innerHTML = '<p class="muted">' + esc(e.message) + "</p>"; }); }
     loadFiles();
     call({ action: "me" }, true).then(function (r) { $("me-out").innerHTML = "<p>" + esc(r.record.line) + '</p><span class="src">Source: ' + esc(r.record.source) + "</span>"; }).catch(function () {});
     // the desk's deals that are under contract or later, read with the user's own token (row-level security applies)
@@ -261,14 +332,16 @@
 
   // ---- file: a deal file by its private link, and terms sent back ----
   function file() {
-    var out = $("file-out"), msg = $("file-msg"), t = q.get("t") || "";
+    var out = $("file-out"), msg = $("file-msg"), t = q.get("t") || "", funder = q.get("f") || "";
     function show(r, sample) {
       var f = r.file;
       out.innerHTML = (sample ? sampleTag : "") + '<div class="card"><p class="kicker">Deal file · ' + (f.mode === "wholesaler" ? "wholesale" : "investor purchase") + '</p><p class="big">' + f.ready + " of " + f.total + ' sections ready</p><p class="muted small">Made ' + day(f.madeOn) + " · fingerprint " + esc(f.fingerprint) + " · " + (r.intact ? "unchanged since it was made" : "<b>changed since it was made: don't rely on it</b>") + "</p></div>" +
         f.sections.map(function (s) {
           return '<div class="card"><div class="sec-head"><h2>' + esc(s.title) + '</h2><span class="pill' + (s.ready ? "" : " no") + '">' + (s.ready ? "Ready" : "Missing") + "</span></div>" + (s.lines.length ? '<ul class="plain">' + s.lines.map(function (l) { return "<li>" + esc(l.text) + (l.source ? '<span class="src">Source: ' + esc(l.source) + (l.date ? ", " + day(l.date) : "") + "</span>" : "") + "</li>"; }).join("") + "</ul>" : "") + (s.ready ? "" : '<p class="muted small">' + esc(s.missing || "") + "</p>") + "</div>";
         }).join("") + '<p class="note">' + esc(f.note) + "</p>";
-      $("quote-card").hidden = !r.quotesOpen;
+      // a listed lender arrives from their own page (?f=): their company, name and email are already on file
+      $("quote-card").hidden = !(r.quotesOpen || (r.lendersOpen && funder));
+      if (funder) { $("q-who").hidden = true; $("q-mail").hidden = true; }
     }
     if (SAMPLE) show(S.file, true);
     else call({ action: "file", token: t }).then(function (r) { show(r, false); }).catch(function (e) { fail(msg, e); });
@@ -279,11 +352,11 @@
       e.preventDefault();
       if (SAMPLE) return say(qmsg, "Sample only: nothing was sent.", "good");
       busy(form.querySelector("button"), true);
-      call({ action: "quote", token: t, kind: $("q-kind").value, company: $("q-company").value, name: $("q-name").value, email: $("q-email").value, amount: $("q-amount").value, rate: $("q-rate").value, points: $("q-points").value, months: $("q-months").value, fee: $("q-fee").value, note: $("q-note").value, turnstile: widget.token() })
+      call({ action: "quote", token: t, funder: funder || undefined, kind: $("q-kind").value, company: $("q-company").value, name: $("q-name").value, email: $("q-email").value, amount: $("q-amount").value, rate: $("q-rate").value, points: $("q-points").value, months: $("q-months").value, fee: $("q-fee").value, note: $("q-note").value, turnstile: widget.token() })
         .then(function () { form.hidden = true; say(qmsg, "Sent. They'll see your terms beside any others and answer you by email. Nothing is agreed until you both sign with the title company.", "good"); })
         .catch(function (e2) { widget.reset(); fail(qmsg, e2); }).then(function () { busy(form.querySelector("button"), false); });
     });
   }
 
-  ({ home: home, sell: sell, stop: stop, buy: buy, desk: desk, file: file })[page]();
+  ({ home: home, sell: sell, stop: stop, buy: buy, lenders: lenders, desk: desk, file: file })[page]();
 })();

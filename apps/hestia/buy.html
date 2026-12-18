@@ -19,14 +19,19 @@
 <header class="top">
   <a class="brand" href="/hestia/"><img src="/logo-512.png" alt="" /><span><strong>Hestia</strong><small>the market behind Acq.Desk</small></span></a>
 </header>
-<nav class="tabs" aria-label="Hestia"><a href="/hestia/">How it works</a><a href="/hestia/sell.html">Owners</a><a href="/hestia/buy.html" aria-current="page">Cash buyers</a><a href="/hestia/desk.html">My desk</a></nav>
+<nav class="tabs" aria-label="Hestia"><a href="/hestia/">How it works</a><a href="/hestia/sell.html">Owners</a><a href="/hestia/buy.html" aria-current="page">Cash buyers</a><a href="/hestia/lenders.html">Lenders</a><a href="/hestia/desk.html">My desk</a></nav>
 <main>
-
 <h1>Say what you buy.</h1>
-<p class="lede">Confirm your buy box and you count as a buyer in those ZIPs. You're counted, never listed: nobody sees your name, and nothing is sent to you from here.</p>
+<p class="lede">Confirm your buy box and you count as a buyer in those ZIPs. No account needed. You're counted, never listed: nobody is given your name or email.</p>
+<div id="box-closed" class="card" hidden>
+  <h2>Not open yet</h2>
+  <p>Buyer sign-up isn't switched on yet. If you already confirmed a buy box, use the link in your confirmation email to change it.</p>
+</div>
+<div id="box-sent" class="card" hidden aria-live="polite"></div>
 <form id="box-form" class="card" novalidate>
   <h2>Your buy box</h2>
-  <p id="box-state" class="muted small">Sign in with your Acq.Desk account to save it.</p>
+  <p id="box-state" class="muted small">We'll email you one link to confirm it's you. That email is the only one you get.</p>
+  <div id="email-row"><label for="b-email">Email</label><input id="b-email" type="email" autocomplete="email" /></div>
   <label for="b-company">Company (optional)</label>
   <input id="b-company" type="text" maxlength="100" autocomplete="organization" />
   <label for="b-zips">ZIPs you buy in</label>
@@ -38,7 +43,8 @@
   <label for="b-funds">How you close</label>
   <select id="b-funds"><option value="cash">Cash</option><option value="hard_money">Hard money</option><option value="either">Either</option></select>
   <label class="check"><input id="b-asis" type="checkbox" checked /><span>I buy houses as-is (needing repairs)</span></label>
-  <div class="actions"><button type="submit">Save my buy box</button><button id="box-pause" type="button" class="ghost" hidden>Pause my buy box</button></div>
+  <div id="ts"></div>
+  <div class="actions"><button id="box-save" type="submit">Save my buy box</button><button id="box-pause" type="button" class="ghost" hidden>Pause my buy box</button><button id="box-remove" type="button" class="ghost" hidden>Remove it</button></div>
   <p id="box-msg" class="msg" role="status"></p>
 </form>
 <div class="card">
@@ -47,6 +53,7 @@
     <li>Your ZIPs add you to the buyer count wholesalers and investors see for a house there.</li>
     <li>Your price range never moves the bid. The bid comes only from prices recorded on deeds.</li>
     <li>Deals reach you only if a wholesaler you know sends you one. Hestia never contacts buyers.</li>
+    <li>Pause or remove your buy box any time from the link in your email.</li>
   </ul>
 </div>
 </main>
@@ -54,6 +61,7 @@
   <p>Hestia is part of <a href="/">Acq.Desk</a>. Numbers come from public county records and name their source. Not an appraisal, an offer or legal advice.</p>
 </footer>
 </div>
+<script src="/config.js"></script>
 <script src="/hestia/hestia.js"></script>
 </body>
 </html>

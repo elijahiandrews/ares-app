@@ -688,18 +688,130 @@ export function deskRecord(closed: { closedAt: string | null }[], today = new Da
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Buyers and lenders without an Acq.Desk account
+// ---------------------------------------------------------------------------------------------------------------
+
+/** An email address worth sending one confirmation to, lowercased; null when it isn't one. */
+export function cleanEmail(v: unknown): string | null {
+  const e = String(v ?? "").trim().toLowerCase();
+  return EMAIL.test(e) && e.length <= 160 ? e : null;
+}
+
+/**
+ * The one email Hestia sends to someone without an account: a link that proves the address is theirs. Sent only to
+ * the address typed into the form, once per request. Nothing else is ever emailed to a buyer or a lender from here.
+ */
+export function confirmEmail(kind: "buyer" | "lender", link: string): { subject: string; text: string } {
+  const what = kind === "buyer" ? "your buy box" : "your listing as a lender or title company";
+  const then = kind === "buyer"
+    ? "Once you confirm, you count as a cash buyer in the ZIPs you chose. You're counted, never listed, and nobody is given your name or email."
+    : "Once you confirm, your listing waits for a person at Acq.Desk to check it. After that you can see the deals investors have opened to lenders in your states.";
+  return {
+    subject: kind === "buyer" ? "Confirm your buy box on Hestia" : "Confirm your Hestia listing",
+    text: `Someone, hopefully you, asked to save ${what} on Hestia, the market behind Acq.Desk.\n\nConfirm it here:\n${link}\n\n${then}\n\nKeep this email: the link is also how you change or remove it later. If you didn't ask for this, ignore it and nothing is saved.\n\nAcq.Desk · hello@acqdesk.app`,
+  };
+}
+
+// a plain string, so bundles that never list a lender don't carry it (a top-level Set can't be tree-shaken)
+const STATES = " AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY ";
+const isState = (x: string) => /^[A-Z]{2}$/.test(x) && STATES.includes(` ${x} `);
+
+export interface FunderInput {
+  kind?: unknown;
+  company?: unknown;
+  name?: unknown;
+  email?: unknown;
+  states?: unknown;
+  loanMin?: unknown;
+  loanMax?: unknown;
+  note?: unknown;
+}
+export interface FunderClean {
+  kind: "lender" | "title";
+  company: string;
+  name: string;
+  email: string;
+  /** Two-letter states they lend or close in. */
+  states: string[];
+  loanMin: number | null;
+  loanMax: number | null;
+  note: string | null;
+}
+
+/** Checks a lender's or title company's listing. */
+export function cleanFunder(input: FunderInput): FunderClean | { problem: string } {
+  const kind = input.kind === "title" ? "title" : input.kind === "lender" ? "lender" : null;
+  if (!kind) return { problem: "Say whether you're a lender or a title company." };
+  const company = String(input.company ?? "").trim().slice(0, 100);
+  const name = String(input.name ?? "").trim().slice(0, 80);
+  const email = cleanEmail(input.email);
+  if (company.length < 2) return { problem: "Add your company's name." };
+  if (name.length < 2) return { problem: "Add your name." };
+  if (!email) return { problem: "Add a work email." };
+  const raw = Array.isArray(input.states) ? input.states : String(input.states ?? "").split(/[\s,;]+/);
+  const states = [...new Set(raw.map((x) => String(x).trim().toUpperCase()).filter(isState))];
+  if (!states.length) return { problem: "Add at least one state you work in, like MI or OH." };
+  const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Math.round(Number(String(v).replace(/[$,\s]/g, ""))));
+  const loanMin = kind === "lender" ? num(input.loanMin) : null;
+  const loanMax = kind === "lender" ? num(input.loanMax) : null;
+  if ((loanMin !== null && !(loanMin >= 0)) || (loanMax !== null && !(loanMax > 0))) return { problem: "Loan sizes need to be dollar amounts." };
+  if (loanMin !== null && loanMax !== null && loanMin > loanMax) return { problem: "The smallest loan is above the largest." };
+  return { kind, company, name, email, states, loanMin, loanMax, note: String(input.note ?? "").trim().slice(0, 600) || null };
+}
+
+/**
+ * Whether a listed lender or title company sees a deal file in their inbox: their email is confirmed, a person at
+ * Acq.Desk approved the listing, they aren't paused, the desk opened this file to lenders, and the house is in one
+ * of their states. A lender's loan range, when given, must cover the contract price.
+ */
+export function funderSees(
+  f: { kind: "lender" | "title"; states: string[]; confirmed: boolean; approved: boolean; paused?: boolean; loanMin?: number | null; loanMax?: number | null },
+  file: { open: boolean; state: string | null; contractPrice?: number | null },
+): boolean {
+  if (!f.confirmed || !f.approved || f.paused || !file.open || !file.state || !f.states.includes(file.state)) return false;
+  if (f.kind === "lender" && file.contractPrice) {
+    if (f.loanMin != null && file.contractPrice < f.loanMin) return false;
+    if (f.loanMax != null && file.contractPrice > f.loanMax) return false;
+  }
+  return true;
+}
+
+/** What a desk agrees to when it opens a deal file to listed lenders. Shown beside the switch. */
+export const OPEN_TO_LENDERS_NOTE =
+  "Opening this file lets lenders and title companies that Acq.Desk has checked, in this house's state, see the whole file: the address, the accepted price and every number in it. They can send terms. Nothing is agreed until you choose one and sign with them. You can close it again at any time.";
+
+/**
+ * When a buyer who confirmed their own buy box is the same company as a buyer found in the deeds (their claim was
+ * checked by a person), count them once: the deed buyer is marked confirmed instead of adding a second buyer.
+ */
+export function mergeConfirmed(deed: BidBuyer[], confirmed: (BidBuyer & { claimKey?: string | null; claimVerified?: boolean })[]): BidBuyer[] {
+  const out = deed.map((b) => ({ ...b }));
+  for (const c of confirmed) {
+    const same = c.claimVerified && c.claimKey ? out.find((b) => b.key === c.claimKey) : undefined;
+    if (same) {
+      same.confirmed = true;
+      same.zips = [...new Set([...same.zips, ...c.zips])];
+    } else out.push({ key: c.key, active: c.active, zips: c.zips, confirmed: true, priceMin: c.priceMin, priceMax: c.priceMax });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The switches
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Parts of Hestia that reach the public or outside parties. Each stays off until Elijah switches it on (`app_config.hestia_live`). */
-export const HESTIA_PARTS = ["bids", "sellers", "files", "quotes", "records"] as const;
+export const HESTIA_PARTS = ["bids", "sellers", "files", "quotes", "records", "buyers", "lenders"] as const;
 export type HestiaPart = (typeof HESTIA_PARTS)[number];
 
 /** Reads `app_config.hestia_live` ("bids,files"). Unknown words are ignored; empty means everything is off. */
 export function hestiaLive(value: string | null | undefined): Set<HestiaPart> {
   const on = new Set<HestiaPart>();
   for (const w of String(value ?? "").split(/[\s,]+/)) if ((HESTIA_PARTS as readonly string[]).includes(w)) on.add(w as HestiaPart);
-  // quotes come back on a deal file, so they can't be on without files
-  if (!on.has("files")) on.delete("quotes");
+  // quotes and the lender inbox both work through deal files, so neither can be on without files
+  if (!on.has("files")) {
+    on.delete("quotes");
+    on.delete("lenders");
+  }
   return on;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BID_NOTE, DEAL_FILE_NOTE, SELLER_CONSENT, SELLER_CONSENT_VERSION, TWINS_NOTE,
   buildDealFile, cleanBox, cleanQuote, cleanSellerRequest, dealFileIntact, dealFileStageOk, dealTwins, deskRecord, fingerprint, flipPairs,
-  hestiaLive, quoteCost, routeSellerRequest, sortQuotes, standingBid, trackRecord, twinLine, zipBidPublic,
+  OPEN_TO_LENDERS_NOTE, cleanEmail, cleanFunder, confirmEmail, funderSees, mergeConfirmed, hestiaLive, quoteCost, routeSellerRequest, sortQuotes, standingBid, trackRecord, twinLine, zipBidPublic,
   type BidBuyer, type DealFileInput,
 } from "../src/marketLoop";
 import type { Sale, Subject } from "../src/types";
@@ -246,6 +246,53 @@ describe("track records", () => {
   });
 });
 
+describe("buyers and lenders without an account", () => {
+  it("writes one confirmation email that says what happens and how to undo it", () => {
+    expect(cleanEmail(" Pat@Example.com ")).toBe("pat@example.com");
+    expect(cleanEmail("nope")).toBeNull();
+    const b = confirmEmail("buyer", "https://acqdesk.app/hestia/buy.html?c=x");
+    expect(b.subject).toBe("Confirm your buy box on Hestia");
+    expect(b.text).toContain("https://acqdesk.app/hestia/buy.html?c=x");
+    expect(b.text).toMatch(/counted, never listed/);
+    expect(b.text).toMatch(/If you didn't ask for this, ignore it/);
+    expect(confirmEmail("lender", "L").text).toMatch(/waits for a person at Acq.Desk to check it/);
+  });
+  it("checks a lender's listing", () => {
+    const base = { kind: "lender", company: "Example Lending", name: "Lee Sample", email: "lee@example.com", states: "mi, oh zz" };
+    expect(cleanFunder({ ...base, loanMin: "$50,000", loanMax: "500000" })).toMatchObject({ states: ["MI", "OH"], loanMin: 50000, loanMax: 500000 });
+    expect(cleanFunder({ ...base, states: "zz" })).toEqual({ problem: "Add at least one state you work in, like MI or OH." });
+    expect(cleanFunder({ ...base, loanMin: 9, loanMax: 5 })).toHaveProperty("problem");
+    expect(cleanFunder({ ...base, kind: "title", loanMin: 5 })).toMatchObject({ kind: "title", loanMin: null });
+    expect(cleanFunder({ ...base, email: "x" })).toEqual({ problem: "Add a work email." });
+  });
+  it("shows a file only to a confirmed, approved lender in the house's state, once the desk opened it", () => {
+    const f = { kind: "lender" as const, states: ["MI"], confirmed: true, approved: true, loanMin: 20000, loanMax: 200000 };
+    const file = { open: true, state: "MI", contractPrice: 30000 };
+    expect(funderSees(f, file)).toBe(true);
+    expect(funderSees({ ...f, approved: false }, file)).toBe(false);
+    expect(funderSees({ ...f, confirmed: false }, file)).toBe(false);
+    expect(funderSees({ ...f, paused: true }, file)).toBe(false);
+    expect(funderSees(f, { ...file, open: false })).toBe(false);
+    expect(funderSees(f, { ...file, state: "OH" })).toBe(false);
+    expect(funderSees(f, { ...file, state: null })).toBe(false);
+    expect(funderSees(f, { ...file, contractPrice: 10000 })).toBe(false);
+    expect(funderSees({ ...f, kind: "title" }, { ...file, contractPrice: 10000 })).toBe(true);
+    expect(OPEN_TO_LENDERS_NOTE).toMatch(/the address, the accepted price/);
+  });
+  it("counts a buyer once when their checked claim matches a deed buyer", () => {
+    const deed = [buyer("a", [50000]), buyer("b", [60000])];
+    const merged = mergeConfirmed(deed, [
+      { key: "box:1", active: false, confirmed: true, zips: ["48224", "48236"], claimKey: "a", claimVerified: true },
+      { key: "box:2", active: false, confirmed: true, zips: ["48224"], claimKey: "b", claimVerified: false },
+      { key: "box:3", active: false, confirmed: true, zips: ["48224"] },
+    ]);
+    expect(merged.map((m) => m.key)).toEqual(["a", "b", "box:2", "box:3"]);
+    expect(merged[0].confirmed).toBe(true);
+    expect(merged[0].zips).toEqual(["48224", "48236"]);
+    expect(deed[0].confirmed).toBeUndefined();
+  });
+});
+
 describe("switches", () => {
   it("is all off by default and ignores unknown words", () => {
     expect([...hestiaLive("")]).toEqual([]);
@@ -255,5 +302,7 @@ describe("switches", () => {
   it("never has quotes on without files", () => {
     expect(hestiaLive("quotes").has("quotes")).toBe(false);
     expect(hestiaLive("files,quotes").has("quotes")).toBe(true);
+    expect(hestiaLive("lenders,buyers").has("lenders")).toBe(false);
+    expect([...hestiaLive("lenders,buyers,files")].sort()).toEqual(["buyers", "files", "lenders"]);
   });
 });

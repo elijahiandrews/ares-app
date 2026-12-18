@@ -30,12 +30,12 @@
   <form id="quote-form" novalidate>
     <label for="q-kind">You are a</label>
     <select id="q-kind"><option value="lender">Lender</option><option value="title">Title company or closing attorney</option></select>
-    <div class="row">
+    <div id="q-who" class="row">
       <div><label for="q-company">Company</label><input id="q-company" type="text" maxlength="100" autocomplete="organization" /></div>
       <div><label for="q-name">Your name</label><input id="q-name" type="text" maxlength="80" autocomplete="name" /></div>
     </div>
-    <label for="q-email">Work email</label>
-    <input id="q-email" type="email" autocomplete="email" />
+    <div id="q-mail"><label for="q-email">Work email</label>
+    <input id="q-email" type="email" autocomplete="email" /></div>
     <div id="lender-fields">
       <div class="row">
         <div><label for="q-amount">Loan amount</label><input id="q-amount" type="text" inputmode="numeric" /></div>

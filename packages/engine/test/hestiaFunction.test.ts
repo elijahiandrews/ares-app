@@ -12,11 +12,15 @@ const buyer = (key: string, prices: number[]): Row => ({
 });
 
 /** A tiny stand-in for PostgREST and Auth: answers by table name and records every write. */
-function mockDb(o: { live?: string; buyers?: Row[]; desks?: Row[]; access?: Record<string, boolean>; routes?: Row[]; user?: string | null }) {
-  const writes: { table: string; body: unknown }[] = [];
+function mockDb(o: { live?: string; buyers?: Row[]; desks?: Row[]; access?: Record<string, boolean>; routes?: Row[]; user?: string | null; boxes?: Row[]; funders?: Row[]; files?: Row[]; deals?: Row[]; mail?: boolean }) {
+  const writes: { table: string; body: unknown; method?: string }[] = [];
   const f = vi.fn(async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    if (u.includes("api.resend.com")) {
+      writes.push({ table: "email", body: JSON.parse(String(init?.body)) });
+      return o.mail === false ? new Response("{}", { status: 500 }) : ok({ id: "m1" });
+    }
     if (u.includes("/auth/v1/user")) return o.user ? ok({ id: o.user }) : new Response("{}", { status: 401 });
     if (u.includes("/rpc/rate_allow")) return ok(true);
     if (u.includes("/rpc/has_agent_access")) return ok(o.access?.[JSON.parse(String(init?.body)).uid] ?? true);
@@ -24,21 +28,34 @@ function mockDb(o: { live?: string; buyers?: Row[]; desks?: Row[]; access?: Reco
     if (u.includes("/rpc/stop_seller_request")) return ok(true);
     const table = u.split("/rest/v1/")[1]?.split("?")[0] ?? "";
     if (init?.method === "POST") {
-      writes.push({ table, body: JSON.parse(String(init.body)) });
-      return ok(table === "seller_requests" ? [{ id: "req-1", stop_token: "30000000-0000-0000-0000-000000000001" }] : []);
+      const body = JSON.parse(String(init.body));
+      writes.push({ table, body });
+      if (table === "seller_requests") return ok([{ id: "req-1", stop_token: "30000000-0000-0000-0000-000000000001" }]);
+      if (table === "buyer_boxes" || table === "funders") return ok([{ id: "new-1", confirmed_at: null, approved_at: null, confirm_token: CONFIRM, manage_token: MANAGE, inbox_token: INBOX, ...body }]);
+      return ok([]);
     }
+    if (init?.method === "PATCH" || init?.method === "DELETE") {
+      writes.push({ table, body: init.body ? JSON.parse(String(init.body)) : null, method: init.method });
+      return ok([]);
+    }
+    if (table === "buyer_boxes" && u.includes("zips=cs.")) return ok([]);
+    if (table === "buyer_boxes") return ok(o.boxes ?? []);
+    if (table === "funders") return ok(o.funders ?? []);
+    if (table === "deal_files") return ok(o.files ?? []);
+    if (table === "deal_file_quotes") return ok([]);
+    if (table === "deals" && o.deals) return ok(o.deals);
     if (table === "app_config") return ok([{ value: o.live ?? "" }]);
     if (table === "market_buyers") return ok(o.buyers ?? []);
-    if (table === "buyer_boxes") return ok([]);
     if (table === "profiles") return ok(o.desks ?? []);
     if (table === "seller_request_routes") return ok(o.routes ?? []);
     if (table === "deals") return ok([{ closed_at: `${year}-01-05T00:00:00Z` }]);
     return ok([]);
   });
   vi.stubGlobal("fetch", f);
-  vi.stubGlobal("Deno", { env: { get: (k: string) => ({ SUPABASE_URL: "https://db.example", SUPABASE_SERVICE_ROLE_KEY: "service", SUPABASE_ANON_KEY: "anon" })[k] } });
+  vi.stubGlobal("Deno", { env: { get: (k: string) => ({ SUPABASE_URL: "https://db.example", SUPABASE_SERVICE_ROLE_KEY: "service", SUPABASE_ANON_KEY: "anon", RESEND_API_KEY: "re_test" })[k] } });
   return writes;
 }
+const CONFIRM = "50000000-0000-0000-0000-000000000001", MANAGE = "50000000-0000-0000-0000-000000000002", INBOX = "50000000-0000-0000-0000-000000000003", FILE = "60000000-0000-0000-0000-000000000001";
 const post = (body: Row, token?: string) =>
   handle(new Request("https://fn.example/hestia", { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: JSON.stringify(body) }));
 const read = async (r: Response) => ({ status: r.status, body: (await r.json()) as Row });
@@ -107,5 +124,93 @@ describe("hestia function: public answers", () => {
     const writes = mockDb({ live: "sellers", desks: [] });
     expect((await read(await post(request))).body.investors).toBe(0);
     expect(writes.map((w) => w.table)).toEqual(["seller_requests"]);
+  });
+});
+
+describe("hestia function: buyers and lenders without an account", () => {
+  const join = { action: "buyer_join", email: "Pat@Example.com", zips: "48224, 48236", priceMin: 40000, priceMax: 90000 };
+  it("is off by default, and sends exactly one email to the address typed when on", async () => {
+    let writes = mockDb({ live: "" });
+    expect((await read(await post(join))).status).toBe(403);
+    expect(writes).toEqual([]);
+    writes = mockDb({ live: "buyers" });
+    expect((await read(await post(join))).body).toEqual({ ok: true, emailed: true });
+    const mail = writes.filter((w) => w.table === "email");
+    expect(mail).toHaveLength(1);
+    expect((mail[0].body as Row).to).toEqual(["pat@example.com"]);
+    expect(String((mail[0].body as Row).text)).toContain(`/hestia/buy.html?c=${CONFIRM}`);
+    expect((writes.find((w) => w.table === "buyer_boxes")?.body as Row).zips).toEqual(["48224", "48236"]);
+  });
+  it("never changes a confirmed buyer from the open form, and answers the same way", async () => {
+    const writes = mockDb({ live: "buyers", boxes: [{ id: "b1", email: "pat@example.com", zips: ["48201"], confirmed_at: "2026-12-01T00:00:00Z", confirm_token: CONFIRM, manage_token: MANAGE }] });
+    expect((await read(await post(join))).body).toEqual({ ok: true, emailed: true });
+    expect(writes.filter((w) => w.table === "buyer_boxes")).toEqual([]);
+    expect(String((writes.find((w) => w.table === "email")?.body as Row).text)).toContain(`/hestia/buy.html?m=${MANAGE}`);
+  });
+  it("says so when the email couldn't be sent, and refuses a bad box before writing", async () => {
+    let writes = mockDb({ live: "buyers", mail: false });
+    expect((await read(await post(join))).body).toEqual({ ok: true, emailed: false });
+    writes = mockDb({ live: "buyers" });
+    expect((await read(await post({ ...join, zips: "" }))).status).toBe(400);
+    expect((await read(await post({ ...join, email: "nope" }))).status).toBe(400);
+    expect(writes).toEqual([]);
+  });
+  it("lets a buyer confirm, pause and leave from their links even with everything off", async () => {
+    const box = { id: "b1", email: "pat@example.com", company: null, zips: ["48224"], price_min: null, price_max: null, as_is: true, funds: "cash", active: true, confirmed_at: null, confirm_token: CONFIRM, manage_token: MANAGE, claim: "none" };
+    let writes = mockDb({ live: "", boxes: [box] });
+    const c = await read(await post({ action: "buyer_confirm", token: CONFIRM }));
+    expect(c.body.manage).toBe(MANAGE);
+    expect((writes[0].body as Row).confirmed_at).toBeTruthy();
+    writes = mockDb({ live: "", boxes: [{ ...box, confirmed_at: "2026-12-18T00:00:00Z" }] });
+    expect((await read(await post({ action: "buyer_pause", manage: MANAGE, active: false }))).status).toBe(200);
+    expect((writes[0].body as Row).active).toBe(false);
+    expect((await read(await post({ action: "buyer_remove", manage: MANAGE }))).body.removed).toBe(true);
+    expect(writes.at(-1)?.method).toBe("DELETE");
+    mockDb({ live: "", boxes: [] });
+    expect((await read(await post({ action: "buyer_box", manage: MANAGE }))).status).toBe(404);
+  });
+
+  const funder = { id: "f1", kind: "lender", company: "Example Lending", name: "Lee Sample", email: "lee@example.com", states: ["MI"], loan_min: 20000, loan_max: 200000, confirm_token: CONFIRM, inbox_token: INBOX, confirmed_at: "2026-12-18T00:00:00Z", approved_at: null, paused: false };
+  const openFile = { id: "df1", token: FILE, file: { sections: [{ key: "house", lines: [{ text: "500 Sample Ave, 48224" }] }], ready: 7, total: 8 }, fingerprint: "f", created_at: "2026-12-18T00:00:00Z", expires_at: "2099-01-01T00:00:00Z", revoked_at: null, market_state: "MI", contract_price: 30000, market_open_at: "2026-12-18T01:00:00Z" };
+  it("shows a lender nothing until a person approved the listing", async () => {
+    mockDb({ live: "files,lenders", funders: [funder], files: [openFile] });
+    const waiting = await read(await post({ action: "funder_inbox", token: INBOX }));
+    expect(waiting.body).toMatchObject({ status: "waiting", files: [] });
+    mockDb({ live: "files,lenders", funders: [{ ...funder, approved_at: "2026-12-18T02:00:00Z" }], files: [openFile, { ...openFile, token: "x", contract_price: 900000 }] });
+    const open = await read(await post({ action: "funder_inbox", token: INBOX }));
+    expect(open.body.status).toBe("open");
+    // the $900,000 deal is past this lender's largest loan
+    expect((open.body.files as Row[]).map((f) => f.token)).toEqual([FILE]);
+    mockDb({ live: "files", funders: [funder] });
+    expect((await read(await post({ action: "funder_inbox", token: INBOX }))).status).toBe(403);
+  });
+  it("takes terms from an approved, listed lender while open quotes are off, under the listing's own name", async () => {
+    const terms = { action: "quote", token: FILE, funder: INBOX, company: "Someone Else", name: "X", email: "x@example.com", amount: 30000, rate: 11, points: 2, months: 6 };
+    let writes = mockDb({ live: "files,lenders", funders: [{ ...funder, approved_at: "2026-12-18T02:00:00Z" }], files: [openFile] });
+    expect((await read(await post(terms))).body).toEqual({ ok: true });
+    expect(writes.find((w) => w.table === "deal_file_quotes")?.body).toMatchObject({ funder_id: "f1", company: "Example Lending", email: "lee@example.com", rate: 11 });
+    writes = mockDb({ live: "files,lenders", funders: [funder], files: [openFile] });
+    expect((await read(await post(terms))).status).toBe(403); // not approved
+    expect(writes).toEqual([]);
+  });
+  it("lets a desk open a file to lenders only while the switch is on, and always lets it close one", async () => {
+    let writes = mockDb({ live: "files", user: "u1", files: [{ id: FILE, market_state: "MI" }] });
+    expect((await read(await post({ action: "file_open", id: FILE, open: true }, "t"))).status).toBe(403);
+    expect((await read(await post({ action: "file_open", id: FILE, open: false }, "t"))).body).toEqual({ ok: true, open: false });
+    writes = mockDb({ live: "files,lenders", user: "u1", files: [{ id: FILE, market_state: "MI" }] });
+    expect((await read(await post({ action: "file_open", id: FILE, open: true }, "t"))).body.open).toBe(true);
+    expect((writes[0].body as Row).market_open_at).toBeTruthy();
+    mockDb({ live: "files,lenders", user: "u1", files: [{ id: FILE, market_state: null }] });
+    expect((await read(await post({ action: "file_open", id: FILE, open: true }, "t"))).status).toBe(409);
+  });
+  it("gives the deal screen the bid and says unknown rather than guessing", async () => {
+    mockDb({ live: "", user: "u1", buyers: three, deals: [{ id: FILE, user_id: "u1", address: "500 SAMPLE", zip: "48224", stage: "lead", sqft: null, lat: null, lng: null }] });
+    const r = await read(await post({ action: "house", deal_id: FILE }, "t"));
+    expect((r.body.bid as Row).status).toBe("bid");
+    expect(r.body.twins).toEqual([]);
+    mockDb({ live: "", user: "u1", buyers: [], deals: [{ id: FILE, user_id: "u1", address: "500 SAMPLE", zip: "48224", stage: "lead", sqft: null, lat: null, lng: null }] });
+    expect(((await read(await post({ action: "house", deal_id: FILE }, "t"))).body.bid as Row).status).toBe("unknown");
+    mockDb({ live: "", user: "u1", deals: [] });
+    expect((await read(await post({ action: "house", deal_id: FILE }, "t"))).status).toBe(404);
   });
 });
