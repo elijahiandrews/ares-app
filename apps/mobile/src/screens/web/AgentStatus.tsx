@@ -11,7 +11,7 @@ const EVERY_MIN = 15; // each account's agents check in this often (see the agen
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 /** WEB SIDEBAR: when the agents last checked in, when they check in next, today's actions, and a Run-now button. */
-export default function AgentStatus() {
+export default function AgentStatus({ compact = false }: { compact?: boolean }) {
   const nav = useNav();
   const [ranAt, setRanAt] = useState<string | null>(null);
   const [today, setToday] = useState<number | null>(null);
@@ -63,6 +63,18 @@ export default function AgentStatus() {
 
   const next = ranAt ? new Date(ranAt).getTime() + EVERY_MIN * 60000 - Date.now() : null;
   const nextText = running ? "Working now…" : next == null ? "Starting up" : next <= 60000 ? "Next check-in any minute" : `Next check-in in ${Math.ceil(next / 60000)} min`;
+
+  // collapsed sidebar: the online dot, today's actions and a play button, same data and same run
+  if (compact)
+    return (
+      <View style={{ alignItems: "center", gap: 8, marginVertical: 12 }} accessibilityLabel={`Your agents: 8 online, ${today ?? 0} actions today. ${nextText}`}>
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.green }} />
+        <Text style={{ color: C.hot, fontSize: 18, fontWeight: "800" }}>{today ?? "—"}</Text>
+        <Pressable onPress={run} disabled={running} style={[ui.button, { width: 40, height: 40, paddingVertical: 0, paddingHorizontal: 0, opacity: running ? 0.7 : 1 }]} accessibilityRole="button" accessibilityLabel="Run agents now">
+          {running ? <ActivityIndicator size="small" color={C.bg} /> : <Feather name="play" size={15} color={C.bg} />}
+        </Pressable>
+      </View>
+    );
 
   return (
     <View style={[ui.card, { margin: 12, padding: 14, gap: 8 }]}>
