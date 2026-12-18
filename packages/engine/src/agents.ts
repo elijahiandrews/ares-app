@@ -404,3 +404,39 @@ export function scoreBuyBox(rows: BoxLead[], p: BuyBoxProfile) {
       .map(({ id, max_offer, fits_box, price_note }) => ({ id, max_offer, fits_box, price_note })),
   };
 }
+
+// ---------- rank, don't flood (Command request 20261205-rank-not-flood) ----------
+
+/** Most deals Offer adds to one account's pipeline in a day. The rest wait, best first, for the next day. */
+export const PIPELINE_ADDS_PER_DAY = 5;
+
+export interface PipelineCandidate {
+  id: string;
+  arv_low: number | null;
+  arv_high: number | null;
+  rehab: number | null;
+  max_offer: number | null;
+  score?: number | null;
+}
+/** Projected room in a fitting lead: low fixed-up value - repairs - max offer (what the deal leaves after buying and fixing). */
+export const candidateUpside = (c: PipelineCandidate) => Math.max(0, (c.arv_low ?? 0) - (c.rehab ?? 0) - (c.max_offer ?? 0));
+
+/** Which fitting leads join the pipeline today: best upside first (then lead score), no more than the day's room. */
+export function pickForPipeline<T extends PipelineCandidate>(fitting: T[], addedToday: number, cap = PIPELINE_ADDS_PER_DAY): T[] {
+  const room = Math.max(0, cap - Math.max(0, addedToday));
+  return fitting
+    .filter((c) => (c.max_offer ?? 0) > 0)
+    .map((c, n) => ({ c, n }))
+    .sort((a, b) => candidateUpside(b.c) - candidateUpside(a.c) || (b.c.score ?? 0) - (a.c.score ?? 0) || a.n - b.n)
+    .slice(0, room)
+    .map((p) => p.c);
+}
+
+/** The one rolling task per account for Lead-stage deals (no addresses or mailing details in the text). */
+export const OWNERS_TASK_KEY = "reach-owners";
+export function ownersTaskBody(leadDeals: number): string | null {
+  if (leadDeals <= 0) return null;
+  return leadDeals === 1
+    ? "Reach the owner of the deal in Lead: open it for the call script and the owner's details"
+    : `Reach the owners of ${leadDeals} deals in Lead: start with the top one in your pipeline`;
+}

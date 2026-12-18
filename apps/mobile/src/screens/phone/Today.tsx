@@ -14,7 +14,9 @@ type Due = DealEvent & { deals: { address: string } | null };
 /** Agent task text without owner mailing addresses (kept off screen so screenshots stay private). */
 const clean = (b: string | null | undefined) => (b ?? "").replace(/\s*\(mails to [^)]*\)/gi, "");
 /** One reminder per new lead (Offer's "reach the owner") collapses into a single card. */
-const isLeadReach = (f: Due) => (f.task_key ?? "").startsWith("lead-offer:");
+// the rolling "reach the owners" task (and the per-lead ones it replaced) share one card that opens Deals
+const isLeadReach = (f: Due) => f.task_key === "reach-owners" || (f.task_key ?? "").startsWith("lead-offer:");
+const isRolling = (f: Due) => f.task_key === "reach-owners";
 const SHOW = 8;
 
 /**
@@ -67,8 +69,8 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
   const shown = all ? rest : rest.slice(0, SHOW);
   // the grouped card opens the deal when there's one, else Deals (fitting leads are Lead-stage deals), else Leads
   const openReach = () =>
-    leadReach.length === 1 ? open(leadReach[0]) : leadReach.some((f) => f.deal_id) ? nav.go({ tab: "deals" }) : nav.go({ tab: "leads" });
-  const reachBtn = leadReach.length === 1 ? (leadReach[0].deal_id ? "OPEN DEAL" : "OPEN LEADS") : leadReach.some((f) => f.deal_id) ? "OPEN DEALS" : "OPEN LEADS";
+    leadReach.some(isRolling) ? nav.go({ tab: "deals" }) : leadReach.length === 1 ? open(leadReach[0]) : leadReach.some((f) => f.deal_id) ? nav.go({ tab: "deals" }) : nav.go({ tab: "leads" });
+  const reachBtn = leadReach.some(isRolling) ? "OPEN DEALS" : leadReach.length === 1 ? (leadReach[0].deal_id ? "OPEN DEAL" : "OPEN LEADS") : leadReach.some((f) => f.deal_id) ? "OPEN DEALS" : "OPEN LEADS";
 
   // agent tasks can be about a lead (no deal yet): those open Leads
   const open = (f: Due) => (f.deal_id ? nav.go({ tab: "deals", dealId: f.deal_id }) : nav.go({ tab: "leads" }));

@@ -487,6 +487,17 @@ function morningBrief(counts, newLeads, fits, dueToday, drafts) {
   if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);
   return parts.length ? `Morning brief: ${parts.join(", ")}.` : "Morning brief: a quiet night. Your agents are watching your markets.";
 }
+var PIPELINE_ADDS_PER_DAY = 5;
+var candidateUpside = (c) => Math.max(0, (c.arv_low ?? 0) - (c.rehab ?? 0) - (c.max_offer ?? 0));
+function pickForPipeline(fitting, addedToday, cap = PIPELINE_ADDS_PER_DAY) {
+  const room = Math.max(0, cap - Math.max(0, addedToday));
+  return fitting.filter((c) => (c.max_offer ?? 0) > 0).map((c, n) => ({ c, n })).sort((a, b) => candidateUpside(b.c) - candidateUpside(a.c) || (b.c.score ?? 0) - (a.c.score ?? 0) || a.n - b.n).slice(0, room).map((p) => p.c);
+}
+var OWNERS_TASK_KEY = "reach-owners";
+function ownersTaskBody(leadDeals) {
+  if (leadDeals <= 0) return null;
+  return leadDeals === 1 ? "Reach the owner of the deal in Lead: open it for the call script and the owner's details" : `Reach the owners of ${leadDeals} deals in Lead: start with the top one in your pipeline`;
+}
 
 // packages/engine/src/sms.ts
 function keyword(text) {
@@ -1213,29 +1224,19 @@ async function addTasks(userId, tasks) {
   }
   return added;
 }
-async function addToPipeline(userId, d, fee, address) {
-  const existing = await select(`deals?user_id=${eq(userId)}&address=ilike.${encodeURIComponent(address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
-  if (existing.length) return { id: existing[0].id, created: false };
-  const [row] = await insert("deals", {
-    user_id: userId,
-    address: d.address,
-    zip: d.zip,
-    lat: d.lat,
-    lng: d.lng,
-    sqft: d.sqft,
-    year_built: d.yearBuilt,
-    arv_low: d.lowArv,
-    arv_high: d.highArv,
-    rehab: d.rehab,
-    rehab_level: DEFAULT_REPAIR_LEVEL,
-    max_offer: d.maxOffer,
-    buyer_price: d.maxOffer + fee,
-    answer: d.answer,
-    priced_at: (/* @__PURE__ */ new Date()).toISOString(),
-    stage: "lead",
-    next_step: `Reach the owner: offer up to ${money4(d.maxOffer)}`
-  });
-  return row?.id ? { id: row.id, created: true } : null;
+async function rollOwnersTask(userId) {
+  const leads = (await select(`deals?user_id=${eq(userId)}&stage=eq.lead&select=id`)).length;
+  const body = ownersTaskBody(leads);
+  const open = await select(`deal_events?user_id=${eq(userId)}&kind=eq.followup&task_key=eq.${OWNERS_TASK_KEY}&done_at=is.null&select=id,body&limit=1`);
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  if (!body) {
+    if (open[0]) await update("deal_events", `id=${eq(open[0].id)}`, { done_at: now });
+  } else if (open[0]) {
+    if (open[0].body !== body) await update("deal_events", `id=${eq(open[0].id)}`, { body });
+  } else {
+    await insert("deal_events", { user_id: userId, agent: "offer", kind: "followup", body, task_key: OWNERS_TASK_KEY, due_at: now }, { returning: false });
+  }
+  await update("deal_events", `user_id=${eq(userId)}&kind=eq.followup&done_at=is.null&task_key=like.lead-offer:*`, { done_at: now });
 }
 var SHARED_FRESH_MS = 7 * 24 * HOUR2;
 var SHAREABLE_NOTE = /^(Not found in Detroit parcel records|The county has no size on file|Not enough renovated sales in this ZIP to price it)$/;
@@ -1449,14 +1450,6 @@ async function runUser(p, deadline) {
           if (v.buyersNearby && v.topBuyer) {
             await log(p.id, "matchmaker", "match", `${v.buyersNearby} cash buyer${v.buyersNearby === 1 ? "" : "s"} bought near ${l.address}, led by ${v.topBuyer}`, { lead_id: l.id });
           }
-          const deal = await addToPipeline(p.id, { address: v.address, zip: v.zip, lat, lng, sqft: v.sqft, yearBuilt: v.yearBuilt ?? null, lowArv: v.lowArv, highArv: v.highArv, rehab: o.rehab, maxOffer: o.maxOffer, answer: a }, o.fee, l.address);
-          const dealId = deal?.id ?? null;
-          if (deal) await update("leads", `id=${eq(l.id)}`, { status: "deal" });
-          if (deal?.created) {
-            added++;
-            await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(v.lowArv)}\u2013${money4(v.highArv)}, offer up to ${money4(o.maxOffer)}`, { deal_id: dealId, lead_id: l.id });
-          }
-          await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money4(o.maxOffer)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
         }
       } catch (e) {
         s.pricerError = String(e).slice(0, 200);
@@ -1469,12 +1462,12 @@ async function runUser(p, deadline) {
         while (queue.length && left() > 35e3 && misses < 4) await priceLead(queue.shift());
       })
     );
-    if (left() > 3e4) {
+    if (left() > 3e4 && gate.mao !== false) {
       const fitting = await select(
-        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,owner_mailing&order=score.desc&limit=20`
+        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`
       );
-      for (const l of fitting) {
-        if (gate.mao === false) break;
+      const addedToday = fitting.length ? (await select(`deal_events?user_id=${eq(p.id)}&agent=eq.offer&kind=eq.stage&created_at=gt.${new Date(Date.now() - 24 * HOUR2).toISOString()}&select=id`)).length : 0;
+      for (const l of pickForPipeline(fitting, addedToday)) {
         if (left() < 25e3) break;
         const existing = await select(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
         let dealId = existing[0]?.id ?? null;
@@ -1498,13 +1491,13 @@ async function runUser(p, deadline) {
           dealId = d?.id ?? null;
           if (dealId) {
             added++;
-            await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: it fits your new buy box, offer up to ${money4(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
+            await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(l.arv_low ?? 0)}\u2013${money4(l.arv_high ?? l.arv_low ?? 0)}, offer up to ${money4(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
           }
         }
         await update("leads", `id=${eq(l.id)}`, { status: "deal" });
-        await addTasks(p.id, [{ key: `lead-offer:${l.id}`, agent: "offer", body: `Reach the owner of ${l.address}${l.owner_mailing ? ` (mails to ${l.owner_mailing})` : ""}: your max offer is ${money4(l.max_offer ?? 0)}`, dueInDays: 0, lead_id: l.id, deal_id: dealId }]);
       }
     }
+    if (left() > 15e3) await rollOwnersTask(p.id);
     s.priced = priced;
     s.reused = reused;
     s.fits = fits;
