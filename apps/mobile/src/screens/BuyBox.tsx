@@ -224,7 +224,7 @@ export default function BuyBox() {
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
             {chip("investor", "Investor", "Flip or rent. Max offer = fixed-up value × your % − repairs.")}
             {chip("wholesaler", "Wholesaler", "Assign it to a cash buyer. Max offer = fixed-up value × your buyers' % − repairs − your fee.")}
-            {chip("homebuyer", "First-time homebuyer", "Buying a home to live in. Offers stay at or under fair value and inside your budget.")}
+            {/* First-time homebuyer mode removed Dec 6 (Elijah); an old homebuyer profile still loads and can switch here. */}
           </View>
 
           {f.mode !== "homebuyer" ? (
