@@ -53,7 +53,7 @@ const vacantClass = (c: string) => /^(402|102|202|302|602|702)$/.test(c);
  * its state. Returns null when no 2-letter state + ZIP ends the string.
  */
 export function mailingState(mailing: string): string | null {
-  const m = clean(mailing).toUpperCase().match(/\b([A-Z]{2})\s*,?\s*\d{5}(-\d{4})?$/);
+  const m = clean(mailing).toUpperCase().match(/\b([A-Z]{2})(?:, ?| )\d{5}(?:-\d{4})?$/);
   return m ? m[1] : null;
 }
 
