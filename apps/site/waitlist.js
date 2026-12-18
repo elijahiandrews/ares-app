@@ -30,7 +30,10 @@
     ATTR_KEYS.forEach(function (k) { var v = q.get(k); if (v) out[k] = v.slice(0, 200); });
     return out;
   }
-  var source = ["utm_source", "utm_medium", "utm_campaign"].map(function (k) { return q.get(k); }).filter(Boolean).join(" / ")
+  // ?ref=<spot> from a member's welcome email (a spot number only; nothing personal)
+  var ref = (q.get("ref") || "").match(/^\d{1,6}$/) ? "ref " + q.get("ref") : "";
+  if (ref) store.set("acq_ref", ref); else ref = store.get("acq_ref") || "";
+  var source = ref || ["utm_source", "utm_medium", "utm_campaign"].map(function (k) { return q.get(k); }).filter(Boolean).join(" / ")
     || (document.referrer && document.referrer.indexOf(location.host) < 0 ? document.referrer.replace(/^https?:\/\//, "").split("/")[0] : "")
     || "direct";
   var siteKey = window.ACQ && window.ACQ.turnstileSiteKey;

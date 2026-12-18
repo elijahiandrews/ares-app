@@ -81,6 +81,8 @@ var EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var spotLine = (spot) => spot ? `You're #${spot} on the Acq.Desk waitlist.` : "You're on the Acq.Desk waitlist.";
 var seatLine = () => `Your spot holds a Founder seat at ${dollars(PRICES.founder_monthly)} a month until public signup opens on January 2, 2027. Subscribe by then to keep it.`;
+var referUrl = (spot) => `https://acqdesk.app/?ref=${spot}`;
+var referLine = (spot) => `Know a wholesaler or investor who'd want this? Send them ${referUrl(spot)} so we know you sent them.`;
 function welcome(email, token, spot = null, reserved = false) {
   const unsub = `https://acqdesk.app/unsubscribe?t=${token}`;
   const founder = dollars(PRICES.founder_monthly);
@@ -95,10 +97,11 @@ function welcome(email, token, spot = null, reserved = false) {
     "Public signup and subscriptions open January 2, 2027.",
     "",
     `Founder pricing is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only.`,
-    `Acq.Desk is ${standard} a month. Acq.Desk Pro is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export and 3 seats. Every plan starts with 7 days free, then billed monthly.`,
+    `Acq.Desk is ${standard} a month. Acq.Desk Pro is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export, bulk analyze and 5 seats. Every plan starts with 7 days free, then billed monthly.`,
     `Custom markets start from ${custom} a year. Reply to this email or write hello@acqdesk.app.`,
     "",
     "Nothing is sent, signed, or spent until you say yes.",
+    ...spot ? ["", referLine(spot)] : [],
     "",
     `Unsubscribe: ${unsub}`,
     "Acq.Desk \xB7 hello@acqdesk.app"
@@ -106,8 +109,9 @@ function welcome(email, token, spot = null, reserved = false) {
   const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#121513;line-height:1.5;max-width:560px">
 <p>${spotLine(spot)}${reserved ? ` ${seatLine()}` : ""}</p>
 <p>Waitlist members can create an account with this email, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2, 2027.</p>
-<p><b>Founder</b> is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. <b>Acq.Desk</b> is ${standard} a month. <b>Acq.Desk Pro</b> is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export and 3 seats. Every plan starts with 7 days free, then billed monthly. <b>Custom</b> markets start from ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
-<p>Nothing is sent, signed, or spent until you say yes.</p>
+<p><b>Founder</b> is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. <b>Acq.Desk</b> is ${standard} a month. <b>Acq.Desk Pro</b> is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export, bulk analyze and 5 seats. Every plan starts with 7 days free, then billed monthly. <b>Custom</b> markets start from ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
+<p>Nothing is sent, signed, or spent until you say yes.</p>${spot ? `
+<p>${referLine(spot).replace(referUrl(spot), `<a href="${referUrl(spot)}">${referUrl(spot).replace("https://", "")}</a>`)}</p>` : ""}
 <p style="color:#5C625F;font-size:14px">You're receiving this because ${email} joined the waitlist at acqdesk.app. <a href="${unsub}">Unsubscribe</a>.</p>
 </div>`;
   return { subject, text, html };
