@@ -4,8 +4,10 @@
 //   {"action":"status"}                          -> gate, seats left, prices, your billing state
 //   {"action":"checkout","interval":"monthly"}   -> { url } of a Stripe Checkout page (Founder while seats last). Annual is refused.
 //   {"action":"portal"}                          -> { url } of the Stripe billing portal
+//   {"action":"pause","months":1-3}               -> pause instead of cancel: billing and agents stop, price and seat kept
+//   {"action":"resume"}                           -> end a pause now
 //   {"action":"health"} + x-cron-key header      -> which secrets are set, key mode, prices and portals found (no values)
-import { PRICES, SEAT_HOLD_MINUTES, checkoutGate, earnedHeadStart, isLiveStatus, lookupKey, trialDaysFor, type Gate, type Tier } from "../../../packages/engine/src/billing";
+import { PRICES, SEAT_HOLD_MINUTES, checkoutGate, pauseEnd, pauseProblem, earnedHeadStart, isLiveStatus, lookupKey, trialDaysFor, type Gate, type Tier } from "../../../packages/engine/src/billing";
 import { PLAN_LOOKUP_KEYS } from "../../../packages/engine/src/plans";
 import { userIdFrom } from "../_shared/auth";
 import { env, eq, insert, rpc, select, update } from "../_shared/db";
@@ -89,6 +91,7 @@ async function status(userId: string) {
     status: a?.status ?? null,
     founder: a?.is_founder ?? false,
     comped: comp[0]?.comped ?? false,
+    pausedUntil: a?.status === "paused" ? ((await select<{ paused_until: string | null }>(`subscriptions?user_id=${eq(userId)}&paused_until=not.is.null&select=paused_until&order=updated_at.desc&limit=1`).catch(() => []))[0]?.paused_until ?? null) : null,
     plan: (await select<{ plan: string }>(`profiles?id=${eq(userId)}&select=plan`).catch(() => []))[0]?.plan ?? null,
   };
 }
@@ -165,6 +168,35 @@ async function portal(userId: string) {
   return json({ url: s.url });
 }
 
+type SubRow = { stripe_subscription_id: string; status: string; paused_until: string | null };
+async function currentSub(userId: string): Promise<SubRow | null> {
+  return (await select<SubRow>(`subscriptions?user_id=${eq(userId)}&status=in.(active,trialing,past_due)&select=stripe_subscription_id,status,paused_until&order=updated_at.desc&limit=1`))[0] ?? null;
+}
+
+/** Pause instead of cancel (approved Dec 5): Stripe stops collecting until the date; the subscription, price and seat stay. */
+async function pause(userId: string, months: number) {
+  const sub = await currentSub(userId);
+  const now = new Date();
+  const why = pauseProblem(sub?.status, sub?.paused_until, now);
+  if (why || !sub) return json({ error: why ?? "There's no active plan to pause." }, 400);
+  const until = pauseEnd(now, months);
+  if (!until) return json({ error: "Pick 1, 2 or 3 months." }, 400);
+  await stripe("POST", `subscriptions/${sub.stripe_subscription_id}`, { pause_collection: { behavior: "void", resumes_at: Math.floor(until.getTime() / 1000) } });
+  // the webhook records it too; this makes the agents stop now rather than on the webhook's arrival
+  await update("subscriptions", `stripe_subscription_id=${eq(sub.stripe_subscription_id)}`, { paused_until: until.toISOString(), updated_at: now.toISOString() });
+  await rpc("refresh_billing_status", { p_user: userId });
+  return json({ ok: true, pausedUntil: until.toISOString() });
+}
+
+async function resume(userId: string) {
+  const sub = await currentSub(userId);
+  if (!sub?.paused_until) return json({ error: "Your plan isn't paused." }, 400);
+  await stripe("POST", `subscriptions/${sub.stripe_subscription_id}`, { pause_collection: "" });
+  await update("subscriptions", `stripe_subscription_id=${eq(sub.stripe_subscription_id)}`, { paused_until: null, updated_at: new Date().toISOString() });
+  await rpc("refresh_billing_status", { p_user: userId });
+  return json({ ok: true });
+}
+
 /** True when the request carries the server-only cron key (app_config.cron_token), as pg_cron jobs do. */
 async function cronOk(req: Request): Promise<boolean> {
   const k = req.headers.get("x-cron-key") ?? "";
@@ -232,7 +264,7 @@ async function health() {
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  let b: { action?: string; interval?: string; plan?: string } = {};
+  let b: { action?: string; interval?: string; plan?: string; months?: number } = {};
   try {
     b = await req.json();
   } catch {
@@ -248,6 +280,8 @@ export async function handle(req: Request): Promise<Response> {
     if (b.action === "status") return json(await status(userId));
     if (b.action === "checkout") return await checkout(userId, b.interval === "annual" ? "annual" : "monthly", b.plan);
     if (b.action === "portal") return await portal(userId);
+    if (b.action === "pause") return await pause(userId, Number(b.months));
+    if (b.action === "resume") return await resume(userId);
     return json({ error: "Unknown action." }, 400);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

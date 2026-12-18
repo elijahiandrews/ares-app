@@ -157,3 +157,52 @@ export function signupAllowed(input: {
   if (!Number.isNaN(pub) && input.now.getTime() >= pub) return true;
   return input.onWaitlist || input.invited;
 }
+
+// ---------- pause instead of cancel, and dunning notices (Command request 20261205-pause-not-cancel) ----------
+
+/** Approved Dec 5: a pause lasts up to 3 months; the price and any Founder seat are kept; the agents stop. */
+export const PAUSE_MAX_MONTHS = 3;
+
+/** When a pause of `months` started at `now` ends (same day of the month, clamped to the month's last day), or null if not allowed. */
+export function pauseEnd(now: Date, months: number): Date | null {
+  if (!Number.isInteger(months) || months < 1 || months > PAUSE_MAX_MONTHS) return null;
+  const y = now.getUTCFullYear(), m = now.getUTCMonth() + months, d = now.getUTCDate();
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d, last), now.getUTCHours(), now.getUTCMinutes()));
+}
+
+/** Why this subscription can't be paused right now, or null. Only a paid, active subscription pauses (not a trial). */
+export function pauseProblem(status: string | null | undefined, pausedUntil: string | null | undefined, now: Date): string | null {
+  if (pausedUntil && Date.parse(pausedUntil) > now.getTime()) return "Your plan is already paused.";
+  if (status === "trialing") return "Your free trial can't be paused. Cancel before day 8 if you don't want to continue.";
+  if (status === "past_due") return "Update your card first; a plan with a failed payment can't be paused.";
+  if (status !== "active") return "There's no active plan to pause.";
+  return null;
+}
+
+const day = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
+
+/** The line Billing shows for a paused plan. */
+export const pausedLine = (until: string, founder: boolean) =>
+  `Paused until ${day(new Date(until))}. Your agents are stopped and you aren't billed. Your ${founder ? "Founder price and seat are" : "price is"} kept. Billing picks up again on that day, or resume any time.`;
+
+/**
+ * The billing notice sent when a payment fails (one per failed attempt; a billing notice, never marketing).
+ * `next` is Stripe's next retry time, or null when Stripe has stopped retrying.
+ */
+export function dunningEmail(p: { amountCents: number; attempt: number; next: Date | null; founder: boolean }): { subject: string; text: string } {
+  const amount = `$${(p.amountCents / 100).toFixed(2)}`;
+  const fix = "Update your card: open acqdesk.app/app, then Settings → Plan & billing → MANAGE BILLING.";
+  const keep = p.founder ? " Your Founder price stays yours while your subscription stays active." : "";
+  const subject = p.next ? "Your Acq.Desk payment didn't go through" : "Last notice: your Acq.Desk payment didn't go through";
+  const when = p.next
+    ? `We'll try again on ${day(p.next)}.`
+    : "We won't try again, so your subscription will end unless the card is updated.";
+  const text = [
+    `Your payment of ${amount} for Acq.Desk didn't go through${p.attempt > 1 ? ` (try ${p.attempt})` : ""}. ${when}`,
+    `${fix}${keep}`,
+    "Questions? Reply to this email.",
+    "Acq.Desk · hello@acqdesk.app · This is a billing notice about your account.",
+  ].join("\n\n");
+  return { subject, text };
+}
