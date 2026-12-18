@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
 import {
-  analystVerdict, callGate, callScript, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, mailtoLink, normalizePhone, outreachAllowed, ownerRoutes,
+  analystVerdict, callGate, callScript, currentApproval, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, mailtoLink, normalizePhone, outreachAllowed, ownerRoutes,
   sellerEmails, senderMissing, sentLine, sequenceState, SELLER_TOUCH_DAYS, STOPPED_LINE, type OutreachLead,
 } from "@ares/engine";
 import { C, ui } from "../theme";
@@ -12,9 +12,7 @@ import { nicePhone } from "../format";
 
 /** The ceiling the user approved on this deal (the last dollar figure in the latest approval), or null. */
 export function approvedCeiling(events: DealEvent[]): number | null {
-  const approval = [...events]
-    .sort((x, y) => y.created_at.localeCompare(x.created_at))
-    .find((e) => e.kind === "offer" && (e.body?.startsWith("Max offer approved") || e.body?.startsWith("Offer range approved")));
+  const approval = currentApproval(events);
   const m = [...(approval?.body ?? "").matchAll(/\$([\d,]+)/g)].pop();
   return m ? parseInt(m[1].replace(/,/g, ""), 10) : null;
 }

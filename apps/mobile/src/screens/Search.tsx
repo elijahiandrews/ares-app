@@ -16,7 +16,8 @@ type Level = "light" | "medium" | "heavy";
 export default function Search({ initialAddress }: { initialAddress?: string }) {
   const nav = useNav();
   const [address, setAddress] = useState(initialAddress ?? "");
-  const [level, setLevel] = useState<Level>("medium");
+  // full gut until you've seen it (set light or medium on the deal after a walkthrough or photos)
+  const [level, setLevel] = useState<Level>("heavy");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cap, setCap] = useState<string | null>(null);

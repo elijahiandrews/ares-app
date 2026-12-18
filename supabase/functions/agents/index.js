@@ -399,7 +399,8 @@ function fitsBuyBox(n, box) {
   return { fits: true, why: `Max offer ${money(max)} fits your buy box` };
 }
 var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
-function boxFromProfile(p, level = "medium") {
+var DEFAULT_REPAIR_LEVEL = "heavy";
+function boxFromProfile(p, level = DEFAULT_REPAIR_LEVEL) {
   const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
   const mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
   const strategy = mode === "wholesaler" ? "wholesale" : p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
@@ -1188,7 +1189,7 @@ var PRICE_AT_ONCE = 3;
 var DEALS_PER_RUN = 2;
 var ACTIVE = "(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
 var money4 = (n) => "$" + Math.round(n).toLocaleString("en-US");
-var boxFor = (p, level = "medium") => boxFromProfile(p, level);
+var boxFor = (p, level = DEFAULT_REPAIR_LEVEL) => boxFromProfile(p, level);
 var toNetwork = (cs) => cs.map((c) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, zips: c.zips ?? [], maxPrice: c.max_price, doNotContact: c.do_not_contact }));
 async function log(userId, agent, kind, body, ref = {}) {
   await insert("deal_events", { user_id: userId, agent, kind, body, deal_id: ref.deal_id ?? null, lead_id: ref.lead_id ?? null }, { returning: false });
@@ -1226,7 +1227,7 @@ async function addToPipeline(userId, d, fee, address) {
     arv_low: d.lowArv,
     arv_high: d.highArv,
     rehab: d.rehab,
-    rehab_level: "medium",
+    rehab_level: DEFAULT_REPAIR_LEVEL,
     max_offer: d.maxOffer,
     buyer_price: d.maxOffer + fee,
     answer: d.answer,
@@ -1488,7 +1489,7 @@ async function runUser(p, deadline) {
             arv_low: l.arv_low,
             arv_high: l.arv_high,
             rehab: l.rehab,
-            rehab_level: "medium",
+            rehab_level: DEFAULT_REPAIR_LEVEL,
             max_offer: l.max_offer,
             buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee),
             stage: "lead",
@@ -1522,7 +1523,7 @@ async function runUser(p, deadline) {
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15e3) break;
       try {
-        const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? "medium"), network, countyFetch(12e3));
+        const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? DEFAULT_REPAIR_LEVEL), network, countyFetch(12e3));
         const now = (/* @__PURE__ */ new Date()).toISOString();
         if ("note" in r) {
           await update("deals", `id=${eq(d.id)}`, { priced_at: now });

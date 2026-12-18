@@ -28,7 +28,7 @@ export function answer(
   const network = matchNetwork(networkBuyers, subject, offer.maxOffer + offer.fee);
   return { subject, valuation, offer, buyers, network };
 }
-export { buyerBlast, fitsBuyBox, boxFromProfile, offerFromShared, sharedFromAnswer, closingChecklist, dealUpside, sameCalendarMonth, analystVerdict, offerRange, scoreBuyBox, missReason, type BoxLead, type Verdict, type ChecklistItem, type LeadNumbers, type BuyBoxProfile, type SharedValue } from "./agents";
+export { buyerBlast, fitsBuyBox, boxFromProfile, DEFAULT_REPAIR_LEVEL, offerFromShared, sharedFromAnswer, closingChecklist, dealUpside, sameCalendarMonth, analystVerdict, offerRange, scoreBuyBox, missReason, type BoxLead, type Verdict, type ChecklistItem, type LeadNumbers, type BuyBoxProfile, type SharedValue } from "./agents";
 export { constantTimeEqual, DNC_WARNING } from "./sms";
 export { quotaAllows, signedInUserId } from "./access";
 export { pickFocus, isUserAction, FOCUS_STAGES, type FocusCandidate } from "./focus";
@@ -54,3 +54,4 @@ export { zipTrend, trendLine, buyersNear, toBuyerLite, rentalValue, rentalsCap, 
 export * from "./sellerOutreach";
 export * from "./ownerResearch";
 export * from "./closerPicks";
+export * from "./rehabCondition";

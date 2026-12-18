@@ -55,8 +55,14 @@ export interface BuyBoxProfile {
 
 const opt = (v: number | null | undefined) => (v == null || !(Number(v) > 0) ? undefined : Number(v));
 
+/**
+ * Repairs are priced as a full gut until the user has walked the house or has photos (from the retired desk;
+ * Elijah Dec 7). The user sets light or medium on the deal once they've seen it (engine rehabCondition.ts).
+ */
+export const DEFAULT_REPAIR_LEVEL = "heavy" as const;
+
 /** One buy box from a profile: the agents, the search and the Buy box screen all use this. */
-export function boxFromProfile(p: BuyBoxProfile, level: "light" | "medium" | "heavy" = "medium"): BuyBox {
+export function boxFromProfile(p: BuyBoxProfile, level: "light" | "medium" | "heavy" = DEFAULT_REPAIR_LEVEL): BuyBox {
   const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
   const mode: Mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
   const strategy = mode === "wholesaler" ? "wholesale" : p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";

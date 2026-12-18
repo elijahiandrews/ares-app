@@ -398,7 +398,8 @@ function fitsBuyBox(n, box) {
   return { fits: true, why: `Max offer ${money(max)} fits your buy box` };
 }
 var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
-function boxFromProfile(p, level = "medium") {
+var DEFAULT_REPAIR_LEVEL = "heavy";
+function boxFromProfile(p, level = DEFAULT_REPAIR_LEVEL) {
   const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
   const mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
   const strategy = mode === "wholesaler" ? "wholesale" : p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
@@ -1506,7 +1507,7 @@ async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
   let address = "";
-  let level = "medium";
+  let level = DEFAULT_REPAIR_LEVEL;
   let warmZips = [];
   try {
     const b = await req.json();
