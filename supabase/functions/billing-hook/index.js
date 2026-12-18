@@ -30,6 +30,21 @@ function seatChange(event, subscriptionStatus, paid = true) {
   if (ended) return paid ? "lapse" : "release";
   return "keep";
 }
+var day = (d) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
+function dunningEmail(p) {
+  const amount = `$${(p.amountCents / 100).toFixed(2)}`;
+  const fix = "Update your card: open acqdesk.app/app, then Settings \u2192 Plan & billing \u2192 MANAGE BILLING.";
+  const keep = p.founder ? " Your Founder price stays yours while your subscription stays active." : "";
+  const subject = p.next ? "Your Acq.Desk payment didn't go through" : "Last notice: your Acq.Desk payment didn't go through";
+  const when = p.next ? `We'll try again on ${day(p.next)}.` : "We won't try again, so your subscription will end unless the card is updated.";
+  const text = [
+    `Your payment of ${amount} for Acq.Desk didn't go through${p.attempt > 1 ? ` (try ${p.attempt})` : ""}. ${when}`,
+    `${fix}${keep}`,
+    "Questions? Reply to this email.",
+    "Acq.Desk \xB7 hello@acqdesk.app \xB7 This is a billing notice about your account."
+  ].join("\n\n");
+  return { subject, text };
+}
 
 // supabase/functions/_shared/db.ts
 var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
@@ -157,6 +172,8 @@ async function syncSubscription(sub, eventType) {
       founder_seat_no: seat,
       current_period_end: periodEnd ? new Date(periodEnd * 1e3).toISOString() : null,
       cancel_at_period_end: !!sub.cancel_at_period_end,
+      // pause instead of cancel (0054): Stripe's pause_collection, cleared when it resumes
+      paused_until: sub.pause_collection?.resumes_at ? new Date(sub.pause_collection.resumes_at * 1e3).toISOString() : null,
       updated_at: (/* @__PURE__ */ new Date()).toISOString(),
       // active (not trialing) means a real invoice was paid; never set it back to false here
       ...sub.status === "active" ? { paid: true } : {}
@@ -172,6 +189,29 @@ async function syncSubscription(sub, eventType) {
   if (plan && isLiveStatus(sub.status)) {
     await update("profiles", `id=${eq(userId)}`, { plan }).catch((e) => console.error("billing-hook: plan not saved", String(e).slice(0, 200)));
   }
+}
+async function dunning(inv) {
+  if (!inv.customer_email || !(inv.amount_due > 0)) return;
+  const [a] = await select(`billing_accounts?stripe_customer_id=${eq(inv.customer)}&select=user_id,is_founder`);
+  try {
+    await insert("dunning_notices", { invoice_id: inv.id, attempt: inv.attempt_count || 1, user_id: a?.user_id ?? null }, { returning: false });
+  } catch {
+    return;
+  }
+  const key = env("RESEND_API_KEY");
+  if (!key) return console.error("billing-hook: RESEND_API_KEY not set; dunning notice not sent", inv.id);
+  const msg = dunningEmail({ amountCents: inv.amount_due, attempt: inv.attempt_count || 1, next: inv.next_payment_attempt ? new Date(inv.next_payment_attempt * 1e3) : null, founder: !!a?.is_founder });
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `dunning-${inv.id}-${inv.attempt_count || 1}` },
+    body: JSON.stringify({ from: "Acq.Desk <hello@acqdesk.app>", to: [inv.customer_email], reply_to: "hello@acqdesk.app", subject: msg.subject, text: msg.text }),
+    signal: AbortSignal.timeout(8e3)
+  });
+  if (!r.ok) {
+    await remove("dunning_notices", `invoice_id=${eq(inv.id)}&attempt=eq.${inv.attempt_count || 1}`).catch(() => null);
+    throw new Error(`Resend ${r.status}`);
+  }
+  await update("dunning_notices", `invoice_id=${eq(inv.id)}&attempt=eq.${inv.attempt_count || 1}`, { sent: true });
 }
 async function apply(ev) {
   const obj = ev.data.object;
@@ -203,7 +243,7 @@ async function apply(ev) {
       return;
     }
     case "invoice.payment_failed":
-      console.log("billing-hook:", ev.type, obj.id);
+      await dunning(obj);
       return;
     default:
       return;

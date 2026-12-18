@@ -3,7 +3,7 @@
 // Keeps `subscriptions`, `billing_accounts` and the Founder seats in step with Stripe.
 // Each event is applied once (event ids in `stripe_events`); if handling fails, the id is removed and
 // Stripe's retry gets another go.
-import { isFounderKey, isLiveStatus, seatChange } from "../../../packages/engine/src/billing";
+import { dunningEmail, isFounderKey, isLiveStatus, seatChange } from "../../../packages/engine/src/billing";
 import { planFromLookupKey } from "../../../packages/engine/src/plans";
 import { env, eq, insert, remove, rpc, select, update } from "../_shared/db";
 import { stripe, verifyStripeSignature } from "../_shared/stripe";
@@ -14,6 +14,7 @@ type Sub = {
   status: string;
   cancel_at_period_end: boolean;
   current_period_end?: number;
+  pause_collection?: { behavior: string; resumes_at: number | null } | null;
   metadata: Record<string, string>;
   items: { data: { price: { lookup_key: string | null }; current_period_end?: number }[] };
 };
@@ -52,6 +53,8 @@ async function syncSubscription(sub: Sub, eventType: string) {
       founder_seat_no: seat,
       current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
       cancel_at_period_end: !!sub.cancel_at_period_end,
+      // pause instead of cancel (0054): Stripe's pause_collection, cleared when it resumes
+      paused_until: sub.pause_collection?.resumes_at ? new Date(sub.pause_collection.resumes_at * 1000).toISOString() : null,
       updated_at: new Date().toISOString(),
       // active (not trialing) means a real invoice was paid; never set it back to false here
       ...(sub.status === "active" ? { paid: true } : {}),
@@ -68,6 +71,42 @@ async function syncSubscription(sub: Sub, eventType: string) {
   if (plan && isLiveStatus(sub.status)) {
     await update("profiles", `id=${eq(userId)}`, { plan }).catch((e) => console.error("billing-hook: plan not saved", String(e).slice(0, 200)));
   }
+}
+
+type Invoice = {
+  id: string;
+  customer: string;
+  customer_email: string | null;
+  amount_due: number;
+  attempt_count: number;
+  next_payment_attempt: number | null;
+  billing_reason?: string | null;
+};
+
+/** One billing notice per failed attempt: what failed, when Stripe tries again, how to fix it. Never marketing. */
+async function dunning(inv: Invoice) {
+  if (!inv.customer_email || !(inv.amount_due > 0)) return;
+  const [a] = await select<{ user_id: string; is_founder: boolean }>(`billing_accounts?stripe_customer_id=${eq(inv.customer)}&select=user_id,is_founder`);
+  try {
+    await insert("dunning_notices", { invoice_id: inv.id, attempt: inv.attempt_count || 1, user_id: a?.user_id ?? null }, { returning: false });
+  } catch {
+    return; // already handled this attempt
+  }
+  const key = env("RESEND_API_KEY");
+  if (!key) return console.error("billing-hook: RESEND_API_KEY not set; dunning notice not sent", inv.id);
+  const msg = dunningEmail({ amountCents: inv.amount_due, attempt: inv.attempt_count || 1, next: inv.next_payment_attempt ? new Date(inv.next_payment_attempt * 1000) : null, founder: !!a?.is_founder });
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `dunning-${inv.id}-${inv.attempt_count || 1}` },
+    body: JSON.stringify({ from: "Acq.Desk <hello@acqdesk.app>", to: [inv.customer_email], reply_to: "hello@acqdesk.app", subject: msg.subject, text: msg.text }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!r.ok) {
+    // free the attempt so Stripe's retry of this event sends it (Resend's idempotency key stops a double send)
+    await remove("dunning_notices", `invoice_id=${eq(inv.id)}&attempt=eq.${inv.attempt_count || 1}`).catch(() => null);
+    throw new Error(`Resend ${r.status}`);
+  }
+  await update("dunning_notices", `invoice_id=${eq(inv.id)}&attempt=eq.${inv.attempt_count || 1}`, { sent: true });
 }
 
 async function apply(ev: Event) {
@@ -101,8 +140,8 @@ async function apply(ev: Event) {
       return;
     }
     case "invoice.payment_failed":
-      // Status changes arrive as customer.subscription.updated; this is logged only.
-      console.log("billing-hook:", ev.type, (obj as { id?: string }).id);
+      // Status changes arrive as customer.subscription.updated; this sends the billing notice (dunning).
+      await dunning(obj as unknown as Invoice);
       return;
     default:
       return;

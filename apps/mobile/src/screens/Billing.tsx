@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
-import { billingStatus, openPortal, startCheckout, type BillingStatus } from "../billing";
+import { billingStatus, openPortal, pausePlan, resumePlan, startCheckout, type BillingStatus } from "../billing";
+import { PAUSE_MAX_MONTHS, pausedLine } from "@ares/engine/src/billing";
 import { track } from "../pixel";
 
 /** Set once when the web app loads with ?billing=success|cancel (Stripe's return), then cleared from the URL. */
@@ -47,6 +48,21 @@ export default function Billing() {
   const [busy, setBusy] = useState(false);
   const [back] = useState(returnedFrom);
   const web = Platform.OS === "web";
+  const [months, setMonths] = useState<1 | 2 | 3 | null>(null);
+  const reload = () => billingStatus().then(setS).catch(() => null);
+  async function act(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setErr(null);
+    try {
+      await fn();
+      setMonths(null);
+      await reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "That didn't go through. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     returnedFrom = null;
@@ -116,6 +132,34 @@ export default function Billing() {
           ) : (
             <Text style={ui.note}>Manage your plan on the web at acqdesk.app.</Text>
           )}
+          {s.status === "active" && (
+            <View style={{ gap: 6, marginTop: 6 }}>
+              <Text style={ui.label}>NEED A BREAK? PAUSE INSTEAD OF CANCELING</Text>
+              <Text style={ui.note}>Pause for up to {PAUSE_MAX_MONTHS} months. You aren't billed and your agents stop; your {s.founder ? "Founder price and seat are" : "price is"} kept. Resume any time.</Text>
+              <View style={[ui.row, { gap: 6 }]}>
+                {([1, 2, 3] as const).map((m) => (
+                  <Pressable key={m} onPress={() => setMonths(m)} style={[ui.ghost, ui.small, { flex: 1 }, months === m && { borderColor: C.green, backgroundColor: C.green }]} accessibilityRole="radio" accessibilityState={{ selected: months === m }}>
+                    <Text style={[ui.ghostText, months === m && { color: C.bg }]}>{m} MONTH{m > 1 ? "S" : ""}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              {months && (
+                <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => act(() => pausePlan(months))} disabled={busy} accessibilityRole="button">
+                  {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>PAUSE FOR {months} MONTH{months > 1 ? "S" : ""}</Text>}
+                </Pressable>
+              )}
+            </View>
+          )}
+        </View>
+      )}
+
+      {s && s.status === "paused" && (
+        <View style={[ui.card, { gap: 8 }]}>
+          <Text style={ui.label}>YOUR PLAN IS PAUSED</Text>
+          <Text style={ui.body}>{s.pausedUntil ? pausedLine(s.pausedUntil, s.founder) : "Your plan is paused. Your agents are stopped and you aren't billed."}</Text>
+          <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => act(resumePlan)} disabled={busy} accessibilityRole="button">
+            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>RESUME NOW</Text>}
+          </Pressable>
         </View>
       )}
 
@@ -126,7 +170,7 @@ export default function Billing() {
         </View>
       )}
 
-      {s && !s.subscribed && !s.comped && (
+      {s && !s.subscribed && !s.comped && s.status !== "paused" && (
         <View style={[ui.card, { gap: 10 }]}>
           <Text style={ui.label}>START YOUR 7-DAY FREE TRIAL</Text>
           <Text style={ui.note}>
