@@ -70,6 +70,17 @@ function findIndex(dir) {
   }
   return null;
 }
+// `import "https://raw.githubusercontent.com/elijahiandrews/ares-app/<40-hex commit>/supabase/functions/<slug>/index.js";`
+// and nothing else but comments: the live code is that commit's committed bundle for the same function.
+const PINNED = /^(?:\s*\/\/[^\n]*\n)*\s*import\s+"(https:\/\/raw\.githubusercontent\.com\/elijahiandrews\/ares-app\/([0-9a-f]{40})\/supabase\/functions\/([a-z0-9-]+)\/index\.js)";?\s*$/;
+async function resolvePinned(code, slug, fetchImpl = fetch) {
+  const m = code.match(PINNED);
+  if (!m || m[3] !== slug) return { code, pinned: null };
+  const res = await fetchImpl(m[1]);
+  if (!res.ok) throw new Error(`pinned bundle ${m[1]}: ${res.status}`);
+  return { code: await res.text(), pinned: m[2].slice(0, 7) };
+}
+
 let cliOk = false;
 if (token) { try { execFileSync("supabase", ["--version"], { stdio: "ignore" }); cliOk = true; } catch { /* no CLI */ } }
 for (const f of liveFunctions.filter((x) => repoFns.includes(x.slug))) {
@@ -79,8 +90,11 @@ for (const f of liveFunctions.filter((x) => repoFns.includes(x.slug))) {
     execFileSync("supabase", ["functions", "download", f.slug, "--project-ref", ref, "--use-api"], { cwd: work, stdio: "ignore", env: { ...process.env, SUPABASE_ACCESS_TOKEN: token } });
     const live = findIndex(work);
     if (!live) { rows.push([f.slug, `v${f.version}`, "not compared (no index.js in the download)"]); continue; }
-    const same = normalizeBundle(readFileSync(live, "utf8")) === normalizeBundle(readFileSync(join(FUNCTIONS_DIR, f.slug, "index.js"), "utf8"));
-    rows.push([f.slug, `v${f.version}`, same ? "same as this branch" : "**different**"]);
+    // A deploy may be a one-line pinned import of this repo's own committed bundle (Dec 18: deploys made through the
+    // Supabase MCP, which takes file contents inline). Compare the file it pins, not the one-line stub.
+    const liveCode = await resolvePinned(readFileSync(live, "utf8"), f.slug);
+    const same = normalizeBundle(liveCode.code) === normalizeBundle(readFileSync(join(FUNCTIONS_DIR, f.slug, "index.js"), "utf8"));
+    rows.push([f.slug, `v${f.version}`, (same ? "same as this branch" : "**different**") + (liveCode.pinned ? ` (pinned import of ${liveCode.pinned})` : "")]);
     if (!same) problems.push(`Function **${f.slug}** v${f.version} live differs from this branch's bundle. Either the live code isn't on this branch (merge it) or this branch has changes not yet deployed (deploy under fn--${f.slug}).`);
   } catch (e) {
     rows.push([f.slug, `v${f.version}`, "not compared (download failed)"]);

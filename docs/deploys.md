@@ -14,6 +14,8 @@ Production (acqdesk.app and the Expo preview) deploys from the `foundations` bra
 
 `.github/workflows/guards.yml` runs `tools/guards` (see its README): migration numbers and fresh function bundles on every PR (job `files`), and live Supabase against `foundations` on every push, nightly and by hand (job `drift`, needs the repository secret `SUPABASE_ACCESS_TOKEN`). Before deploying a function or applying a migration from a chat session, run `node tools/guards/predeploy.mjs <function>`.
 
+Deploying through the Supabase MCP (which takes file contents inline): instead of pasting an 80 KB bundle, deploy a one-line `index.js` that imports this repo's committed bundle at a full commit hash, e.g. `import "https://raw.githubusercontent.com/elijahiandrews/ares-app/<40-hex commit>/supabase/functions/<slug>/index.js";` (the repo is public). Check first that the file at that URL is byte-identical to a fresh `npm run build:functions` at that commit. The drift check resolves such a pinned import and compares the file it points to. Only full hashes of this repo count; a branch name or another repo is compared as-is and fails.
+
 ## Settings this repo cannot change
 
 In GitHub → Settings, for this repository:
