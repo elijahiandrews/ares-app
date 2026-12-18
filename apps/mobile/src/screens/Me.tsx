@@ -13,6 +13,11 @@ const num = (s: string) => {
   return d ? Number(d) : null;
 };
 
+/** A small heading between Settings groups (simplification, Dec 18: Your desk, Tools, Connections, Account). */
+function Group({ title }: { title: string }) {
+  return <Text style={[ui.label, { marginTop: 10, color: C.muted }]}>{title.toUpperCase()}</Text>;
+}
+
 /** Local repair prices, phone link and account. The buy box has its own screen (BuyBox). */
 export default function Me() {
   const hide = useScreenshotMode();
@@ -86,6 +91,7 @@ export default function Me() {
       {member && <TeamCard />}
 
       {!member && (<>
+      <Group title="Your desk" />
       <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "buybox" })} accessibilityRole="button">
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={ui.label}>YOUR BUY BOX</Text>
@@ -95,38 +101,6 @@ export default function Me() {
           <Text style={[ui.note, { color: C.gold }]}>Edit what your agents look for →</Text>
         </View>
       </Pressable>
-
-      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "bulk" })} accessibilityRole="button">
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>BULK ANALYZE</Text>
-          <Text style={[ui.note, { color: C.gold }]}>Value a whole list of addresses at once →</Text>
-        </View>
-      </Pressable>
-
-      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "rentals" })} accessibilityRole="button">
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>MY RENTALS</Text>
-          <Text style={[ui.note, { color: C.gold }]}>What your rentals are worth today, from county sales →</Text>
-        </View>
-      </Pressable>
-
-      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "brain" })} accessibilityRole="button">
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>WHAT ACQ.DESK HAS LEARNED</Text>
-          <Text style={[ui.note, { color: C.gold }]}>Your rules, decisions and real numbers. Edit or delete any of it →</Text>
-        </View>
-      </Pressable>
-
-      <GmailCard />
-
-      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>PLAN & BILLING</Text>
-          <Text style={[ui.note, { color: C.gold }]}>See your plan, Founder seats and billing →</Text>
-        </View>
-      </Pressable>
-
-      <TeamCard />
 
       <View style={ui.card}>
         <Text style={ui.label}>YOUR LOCAL REPAIR PRICES ($ PER SQ FT)</Text>
@@ -150,7 +124,36 @@ export default function Me() {
           {field("Phone or email", "lenderContact")}
         </View>
       </View>}
+
+      <TeamCard />
       </>)}
+
+      {!member && (<>
+      <Group title="Tools" />
+      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "brain" })} accessibilityRole="button">
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>WHAT ACQ.DESK HAS LEARNED</Text>
+          <Text style={[ui.note, { color: C.gold }]}>Your rules, decisions and real numbers. Edit or delete any of it →</Text>
+        </View>
+      </Pressable>
+
+      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "bulk" })} accessibilityRole="button">
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>BULK ANALYZE</Text>
+          <Text style={[ui.note, { color: C.gold }]}>Value a whole list of addresses at once →</Text>
+        </View>
+      </Pressable>
+
+      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "rentals" })} accessibilityRole="button">
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>MY RENTALS</Text>
+          <Text style={[ui.note, { color: C.gold }]}>What your rentals are worth today, from county sales →</Text>
+        </View>
+      </Pressable>
+      </>)}
+
+      <Group title="Connections" />
+      {!member && <GmailCard />}
 
       <View style={ui.card}>
         <Text style={ui.label}>PHONE LINK</Text>
@@ -166,6 +169,16 @@ export default function Me() {
           own number and email when you tap send.
         </Text>
       </View>
+
+      <Group title="Account" />
+      {!member && (<>
+      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>PLAN & BILLING</Text>
+          <Text style={[ui.note, { color: C.gold }]}>See your plan, Founder seats and billing →</Text>
+        </View>
+      </Pressable>
+      </>)}
 
       <Pressable style={[ui.card, ui.between]} onPress={() => setScreenshotMode(!hide)} accessibilityRole="switch" accessibilityState={{ checked: hide }}>
         <View style={{ flex: 1, gap: 2 }}>

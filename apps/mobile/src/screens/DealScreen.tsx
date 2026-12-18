@@ -33,7 +33,8 @@ import {
   type Party,
 } from "../data";
 import { paperwork } from "../compose";
-import { allowedLevel, analystVerdict, buyerBlast, callGate, conditionSeen, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, type RepairLevel } from "@ares/engine";
+import { dealPanels, morePanels, PANEL_NAME, type DealPanel } from "@ares/engine";
+import { allowedLevel, analystVerdict,buyerBlast, callGate, conditionSeen, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, type RepairLevel } from "@ares/engine";
 import { calibratedRehab, calibrationFrom, type Outcome } from "@ares/rellm";
 import { saveCampaign } from "../messages";
 import { dealPageLink } from "../deal";
@@ -89,6 +90,36 @@ export default function DealScreen({ id }: { id: string }) {
   const mode = modeOf(nav.profile);
   const stages = stagesFor(mode);
   const stageIndex = stages.findIndex((s) => s.key === stageKey(deal.stage, mode));
+  // each panel shows when this stage needs it; the rest waits behind "More on this deal" (engine dealPanels, tested)
+  const placed = dealPanels({
+    stage: deal.stage,
+    mode,
+    taxColumns: "tax_status" in deal,
+    taxRecorded: !!(deal as DealRow & { tax_status?: string | null }).tax_status,
+    fileCount: (deal.contract_path ? 1 : 0) + (deal.photo_paths?.length ?? 0),
+  });
+  const more = morePanels(placed);
+  const owner = (
+    <Section title="REACH THE OWNER" agent="ENVOY">
+      <OwnerPanel deal={deal} parties={parties} events={events} mode={mode} reload={reload} />
+    </Section>
+  );
+  const taxes = (
+    <Section title="TAXES AND LIENS" agent="CLOSER">
+      <TaxesPanel deal={deal} mode={mode} onDeal={onDeal} />
+    </Section>
+  );
+  const documents = (
+    <Section title="DOCUMENTS" agent="CLOSER">
+      <DealPackage deal={deal} onDeal={onDeal} />
+    </Section>
+  );
+  const intros = (
+    <Section title="BUYER INTROS" agent="ENVOY">
+      <IntrosPanel deal={deal} />
+    </Section>
+  );
+  const panel: Record<DealPanel, React.ReactNode> = { owner, taxes, documents, intros };
 
   return (
     <View style={{ gap: 14 }}>
@@ -115,26 +146,18 @@ export default function DealScreen({ id }: { id: string }) {
       <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>
         <View style={{ flex: 1, gap: 14, width: "100%" }}>
           <Numbers deal={deal} mode={mode} events={events} onDeal={onDeal} />
-          {mode !== "homebuyer" && ["lead", "analyzing", "offer_sent"].includes(stageKey(deal.stage, mode)) && (
-            <Section title="REACH THE OWNER" agent="ENVOY">
-              <OwnerPanel deal={deal} parties={parties} events={events} mode={mode} reload={reload} />
-            </Section>
-          )}
-          {deal.stage !== "dead" && deal.stage !== "closed" && "tax_status" in deal && (
-            <Section title="TAXES AND LIENS" agent="CLOSER">
-              <TaxesPanel deal={deal} mode={mode} onDeal={onDeal} />
-            </Section>
-          )}
-          <Section title="DOCUMENTS" agent="CLOSER">
-            <DealPackage deal={deal} onDeal={onDeal} />
-          </Section>
+          {placed.owner === "show" && owner}
+          {placed.taxes === "show" && taxes}
+          {placed.documents === "show" && documents}
           <Section title={mode === "homebuyer" ? "WHAT NEIGHBORS PAID" : mode === "wholesaler" ? "BUYERS FOR THIS DEAL" : "WHO BOUGHT CLOSEST"} agent="MATCHMAKER">
             <Buyers deal={deal} mode={mode} />
           </Section>
-          {mode === "wholesaler" && (
-            <Section title="BUYER INTROS" agent="ENVOY">
-              <IntrosPanel deal={deal} />
-            </Section>
+          {placed.intros === "show" && intros}
+          {/* what this stage doesn't need yet, one tap away (simplification, Dec 18) */}
+          {more.length > 0 && (
+            <MoreOnThisDeal names={more.map((k) => PANEL_NAME[k])}>
+              {more.map((k) => <View key={k}>{panel[k]}</View>)}
+            </MoreOnThisDeal>
           )}
         </View>
         <View style={{ flex: 1, gap: 14, width: "100%" }}>
@@ -239,6 +262,28 @@ function Section({ title, agent, children }: { title: string; agent?: string; ch
         {agent && <Text style={ui.agent}>{agent}</Text>}
       </View>
       {children}
+    </View>
+  );
+}
+
+/** The panels this stage doesn't need yet, folded into one row; one tap opens them. Nothing is removed. */
+function MoreOnThisDeal({ names, children }: { names: string[]; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: 14 }}>
+      <Pressable
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        style={[ui.card, ui.between, { paddingVertical: 12 }]}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>MORE ON THIS DEAL</Text>
+          <Text style={ui.note} numberOfLines={1}>{names.join(" · ")}</Text>
+        </View>
+        <Feather name={open ? "chevron-up" : "chevron-down"} size={18} color={C.gold} />
+      </Pressable>
+      {open && children}
     </View>
   );
 }

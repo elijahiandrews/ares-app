@@ -35,6 +35,8 @@ import Messages from "./src/screens/Messages";
 import Brain from "./src/screens/Brain";
 import { heartbeat } from "./src/phoneLink";
 import { countAppOpen } from "./src/usage";
+import { deskPlan } from "./src/bulk";
+import { extraTabs } from "@ares/engine";
 import type { Outcome } from "./src/compose";
 
 type TabDef = { key: Tab; label: string; icon: keyof typeof Feather.glyphMap };
@@ -48,9 +50,9 @@ const WEB_TABS: TabDef[] = [
   { key: "messages", label: "Messages", icon: "message-square" },
   { key: "buyers", label: "Contacts", icon: "users" },
   { key: "leads", label: "Leads", icon: "radio" },
-  // Bulk analyze (Acq.Desk Pro, Dec 16): on the web sidebar; on phones it opens from Settings
+  // Bulk analyze (Acq.Desk Pro, Dec 16) and My rentals (Scale Plan 10M, Dec 9): in the sidebar only for desks that
+  // use them (simplification, Dec 18: engine extraTabs); everyone reaches both from Settings, phones too
   { key: "bulk", label: "Bulk analyze", icon: "list" },
-  // My rentals (Scale Plan 10M, Elijah Dec 9): on the web sidebar; on phones it opens from Settings
   { key: "rentals", label: "My rentals", icon: "home" },
   { key: "me", label: "Settings", icon: "settings" },
 ];
@@ -230,6 +232,25 @@ function useSidebarCollapsed(): [boolean, (v: boolean) => void] {
   return [collapsed, save];
 }
 
+/** Whether this desk uses Bulk analyze (its plan has bulk rows) and My rentals (it has a rental). Rechecked on tab changes. */
+function useExtraTabs(userId: string, tab: Tab) {
+  const [bulkRows, setBulkRows] = useState<number | null>(null);
+  const [rentals, setRentals] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    deskPlan().then((p) => live && setBulkRows(p?.bulk_rows ?? 0)).catch(() => {});
+    supabase
+      .from("user_rentals")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .then(({ count }) => live && setRentals(count ?? 0));
+    return () => {
+      live = false;
+    };
+  }, [userId, tab]);
+  return extraTabs({ bulkRows, rentals });
+}
+
 /** Signed in and onboarded: tabs at the bottom on phones, a sidebar on wide screens (the dashboard). */
 // Rank, don't flood (Command request 20261205-rank-not-flood): onboarding ends on one deal, not a pile of leads.
 // Right after FINISH the app opens Analyze with one line; the agents fill the pipeline a few deals a day from there.
@@ -251,6 +272,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     return { tab: "home" };
   });
   const [collapsed, setCollapsed] = useSidebarCollapsed();
+  const extras = useExtraTabs(profile.id, route.tab);
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(() => {
     if (!justOnboarded) return null;
@@ -368,7 +390,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
                 <Feather name={collapsed ? "chevrons-right" : "chevrons-left"} size={16} color={C.muted} />
               </Pressable>
             </View>
-            {WEB_TABS.map((t) => tabButton(t, true))}
+            {WEB_TABS.filter((t) => (t.key !== "bulk" && t.key !== "rentals") || extras[t.key] || route.tab === t.key).map((t) => tabButton(t, true))}
             <View style={{ flex: 1 }} />
             <AgentStatus compact={collapsed} />
           </View>
