@@ -10,12 +10,18 @@ Production (acqdesk.app and the Expo preview) deploys from the `foundations` bra
 - Jobs `update` and `web` publish to Expo and to the Cloudflare Pages **production** branch only when the event is not a pull request.
 - Job `preview` publishes a pull request to a Pages branch named `pr-<number>`. The URL is on `*.pages.dev`, not acqdesk.app. It runs only when the `CLOUDFLARE_API_TOKEN` secret is available to that pull request (pull requests from forks do not get secrets).
 
+## Guards (Operating Rules checked by CI)
+
+`.github/workflows/guards.yml` runs `tools/guards` (see its README): migration numbers and fresh function bundles on every PR (job `files`), and live Supabase against `foundations` on every push, nightly and by hand (job `drift`, needs the repository secret `SUPABASE_ACCESS_TOKEN`). Before deploying a function or applying a migration from a chat session, run `node tools/guards/predeploy.mjs <function>`.
+
+Deploying through the Supabase MCP (which takes file contents inline): instead of pasting an 80 KB bundle, deploy a one-line `index.js` that imports this repo's committed bundle at a full commit hash, e.g. `import "https://raw.githubusercontent.com/elijahiandrews/ares-app/<40-hex commit>/supabase/functions/<slug>/index.js";` (the repo is public). Check first that the file at that URL is byte-identical to a fresh `npm run build:functions` at that commit. The drift check resolves such a pinned import and compares the file it points to. Only full hashes of this repo count; a branch name or another repo is compared as-is and fails.
+
 ## Settings this repo cannot change
 
 In GitHub → Settings, for this repository:
 
 1. **General → Default branch:** set it to `foundations` until `main` actually contains the app. Merging the app into `main` and switching the default branch is a later decision. The workflow already builds `main` if something is pushed there, but production today is `foundations`.
-2. **Rules → Branch ruleset** on `foundations`: require the status check named `test` before merging. Also require a pull request. The workflow file cannot turn that on.
+2. **Rules → Branch ruleset** on `foundations`: require the status checks named `test` and `files` (workflow Guards) before merging. Also require a pull request. The workflow file cannot turn that on.
 3. **Actions → General:** allow GitHub Actions to create pull request previews. The Cloudflare token must be a repository secret (`CLOUDFLARE_API_TOKEN`), which already deploys production.
 
 Leaked-password protection is a Supabase Auth setting, not a migration: Authentication → Providers → Email → **Leaked password protection** (HaveIBeenPwned). Turn it on.
