@@ -1,0 +1,59 @@
+name: Guards
+# Code-enforced Operating Rules (Part 1, rules for code). Gap 3 of the Dec 18 plan: the rules are checked by CI
+# instead of relying on every session to remember them.
+#   files  — every PR and push: migration numbers (no reuse, no duplicates, new ones above the base) and function
+#            bundles equal to a fresh build of their source. No secrets needed. Make "files" a required check.
+#   drift  — pushes to foundations, nightly and by hand: live Supabase (migrations, functions, function code)
+#            against foundations. Needs the SUPABASE_ACCESS_TOKEN repository secret; skips with a notice without it.
+on:
+  pull_request:
+  push:
+    branches: [foundations]
+  schedule:
+    - cron: "13 10 * * *" # 4:13 AM Central, after Atlas (1:23) and the nightly site build (3:37)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Migration numbers
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node tools/guards/migrations.mjs --base "origin/${{ github.base_ref }}"
+          else
+            node tools/guards/migrations.mjs
+          fi
+      - name: Function bundles match their source
+        run: node tools/guards/bundles.mjs
+
+  drift:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: hnonwatsxxmhwypbjtzt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: foundations
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v1
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        with:
+          version: latest
+      - name: Live vs foundations
+        run: node tools/guards/drift.mjs

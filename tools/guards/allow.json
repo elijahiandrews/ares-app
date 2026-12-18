@@ -1,0 +1,20 @@
+{
+  "_about": "Known, explained exceptions for tools/guards. Every entry needs a reason. Remove an entry as soon as it is no longer true. Anything not listed here fails the guard.",
+  "duplicateNumbers": {
+    "0015": "Two 0015 files from Nov 29: 0015_cleanup_superseded was never applied (superseded by 0015_scale_guards). No new duplicates allowed."
+  },
+  "notApplied": {
+    "0015_cleanup_superseded": "Superseded, never apply (see the file's first line).",
+    "0028_trial_and_pro": "On hold: its Explore/Home/Custom lines wait on the on-hold pricing decision (CLAUDE.md, Billing)."
+  },
+  "appliedNotInRepo": {
+    "0015b_inbound_photo_body": "Applied Nov 29 as a follow-up to texting reliability; the repo carries the same change in 0018_texting_reliability (CLAUDE.md, Messages).",
+    "0029b_calls_read_grant": "Applied Dec 6 as a follow-up to 0029_voice; the repo's 0029_voice.sql carries the calls read grant.",
+    "create_public_social_bucket": "Storage bucket for marketing images, created Dec 4 outside a numbered migration."
+  },
+  "renamedLive": {
+    "texting_reliability": "Repo 0018_texting_reliability was applied live as 0015_texting_reliability (same content)."
+  },
+  "functionsNotDeployed": {},
+  "functionsNotInRepo": {}
+}
