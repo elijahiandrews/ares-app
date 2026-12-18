@@ -9,6 +9,9 @@ const LIVE = new Set(["active", "trialing", "past_due"]);
 
 /** Who may export: Desk Pro and Custom (ENTITLEMENTS.csvExport), plus comped staff accounts. */
 export async function canExportCsv(): Promise<boolean> {
+  // the desk's plan, so a teammate on an Acq.Desk Pro desk can export too (migration 0047)
+  const { data: dp, error: dpErr } = await supabase.rpc("my_desk_plan");
+  if (!dpErr && dp) return !!(dp as { csv_export?: boolean }).csv_export;
   const { data: u } = await supabase.auth.getUser();
   const id = u.user?.id;
   if (!id) return false;

@@ -26,6 +26,7 @@ import Network from "./src/screens/Network";
 import Me from "./src/screens/Me";
 import BuyBox from "./src/screens/BuyBox";
 import Rentals from "./src/screens/Rentals";
+import Bulk from "./src/screens/Bulk";
 import Billing, { captureBillingReturn } from "./src/screens/Billing";
 import Composer, { type ComposeRequest } from "./src/screens/Composer";
 import PhoneInbox from "./src/screens/PhoneInbox";
@@ -46,6 +47,8 @@ const WEB_TABS: TabDef[] = [
   { key: "messages", label: "Messages", icon: "message-square" },
   { key: "buyers", label: "Contacts", icon: "users" },
   { key: "leads", label: "Leads", icon: "radio" },
+  // Bulk analyze (Acq.Desk Pro, Dec 16): on the web sidebar; on phones it opens from Settings
+  { key: "bulk", label: "Bulk analyze", icon: "list" },
   // My rentals (Scale Plan 10M, Elijah Dec 9): on the web sidebar; on phones it opens from Settings
   { key: "rentals", label: "My rentals", icon: "home" },
   { key: "me", label: "Settings", icon: "settings" },
@@ -268,6 +271,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   else if (route.tab === "buybox") screen = <BuyBox />;
   else if (route.tab === "billing") screen = <Billing />;
   else if (route.tab === "rentals") screen = <Rentals />;
+  else if (route.tab === "bulk") screen = <Bulk />;
   else if (route.tab === "brain") screen = <Brain />;
   else screen = <Me />;
 

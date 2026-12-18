@@ -81,6 +81,13 @@ export default function Me() {
         </View>
       </Pressable>
 
+      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "bulk" })} accessibilityRole="button">
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>BULK ANALYZE</Text>
+          <Text style={[ui.note, { color: C.gold }]}>Value a whole list of addresses at once →</Text>
+        </View>
+      </Pressable>
+
       <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "rentals" })} accessibilityRole="button">
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={ui.label}>MY RENTALS</Text>
