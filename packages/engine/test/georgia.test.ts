@@ -23,6 +23,14 @@ describe("Georgia: DeKalb parcels", () => {
     });
     expect(p.marketValueSource).toMatch(/DeKalb County appraisal \$140,000/);
   });
+  it("reads the class code from CLASSDSCRP (as DeKalb publishes it) and finds a point from the ring", () => {
+    const f = { attributes: { ...dk().attributes, CLASSCD: null, CLASSDSCRP: "R3" }, geometry: { rings: [[[-84.3, 33.7], [-84.2, 33.7], [-84.2, 33.8], [-84.3, 33.8], [-84.3, 33.7]]] } };
+    const p = dekalbParcel(f)!;
+    expect(p.propertyClass).toBe("RESIDENTIAL");
+    expect(p.lat).toBeCloseTo(33.75);
+    expect(dekalbParcels([{ attributes: { ...dk().attributes, CLASSCD: null, CLASSDSCRP: "C3" } }])).toHaveLength(0);
+    expect(new URL(dekalbPageUrl(0)).searchParams.get("where")).toBe("CLASSDSCRP LIKE 'R%'");
+  });
   it("skips rows with no owner, keeps residential only and counts condo footprints once", () => {
     expect(dekalbParcel(dk({ OWNERNME1: "" }))).toBeNull();
     const out = dekalbParcels([dk(), dk(), dk({ PARCELID: "2", CLASSCD: "C5", CLASSDSCRP: "COMMERCIAL" })]);
@@ -31,7 +39,7 @@ describe("Georgia: DeKalb parcels", () => {
   });
   it("builds page URLs and pages by rows returned", () => {
     expect(dekalbPageUrl(4000)).toContain("resultOffset=4000");
-    expect(nextOffset(0, 2000, true, 2000)).toBe(2000);
+    expect(nextOffset(0, 1000, true, 1000)).toBe(1000);
     expect(nextOffset(2000, 1000, true, 2000)).toBe(3000); // capped page, not done
     expect(nextOffset(3000, 500, false, 2000)).toBeNull(); // short page, server says no more
     expect(nextOffset(3500, 0)).toBeNull();

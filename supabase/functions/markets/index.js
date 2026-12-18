@@ -589,7 +589,7 @@ var GEORGIA_SOURCES = {
   dekalbParcels: "https://dcgis.dekalbcountyga.gov/hosted/rest/services/PropertyAppraisal/Parcels_IASWorld/FeatureServer/0/query",
   augustaSales: "https://gismap.augustaga.gov/arcgis/rest/services/QueryLayers/MapServer/4/query"
 };
-var GEORGIA_PAGE = { dekalb: 2e3, augusta: 1e3 };
+var GEORGIA_PAGE = { dekalb: 1e3, augusta: 1e3 };
 var num4 = (v) => {
   const n2 = Number(v);
   return Number.isFinite(n2) && n2 > 0 ? n2 : null;
@@ -632,11 +632,14 @@ var DEKALB_FIELDS = [
 ];
 function dekalbPageUrl(offset, limit = GEORGIA_PAGE.dekalb) {
   const p = new URLSearchParams({
-    where: "1=1",
+    // DeKalb keeps the digest class code (R3 = residential) in CLASSDSCRP; CLASSCD is empty. Filter server-side and
+    // send generalized shapes: full polygons for 1,000+ parcels ran the function out of memory.
+    where: "CLASSDSCRP LIKE 'R%'",
     outFields: DEKALB_FIELDS.join(","),
     returnGeometry: "true",
-    returnCentroid: "true",
     outSR: "4326",
+    maxAllowableOffset: "0.0002",
+    geometryPrecision: "5",
     orderByFields: "OBJECTID",
     resultOffset: String(offset),
     resultRecordCount: String(limit),
@@ -645,7 +648,17 @@ function dekalbPageUrl(offset, limit = GEORGIA_PAGE.dekalb) {
   return `${GEORGIA_SOURCES.dekalbParcels}?${p}`;
 }
 function dekalbResidential(a) {
-  return /^R/i.test(clean2(a.CLASSCD)) || /RESID/i.test(clean2(a.CLASSDSCRP));
+  const code = clean2(a.CLASSCD) || clean2(a.CLASSDSCRP);
+  return /^R\d?$/i.test(code) || /RESID/i.test(clean2(a.CLASSDSCRP));
+}
+function pointOf(f) {
+  if (f.centroid) return f.centroid;
+  const g = f.geometry;
+  if (g?.x != null && g?.y != null) return { x: g.x, y: g.y };
+  const ring = g?.rings?.[0];
+  if (!ring?.length) return null;
+  const pts = ring.length > 1 ? ring.slice(0, -1) : ring;
+  return { x: pts.reduce((t, p) => t + p[0], 0) / pts.length, y: pts.reduce((t, p) => t + p[1], 0) / pts.length };
 }
 function dekalbParcel(f) {
   const a = f.attributes;
@@ -655,7 +668,7 @@ function dekalbParcel(f) {
   const st = clean2(a.PSTLSTATE).toUpperCase();
   const mailing = [clean2(a.PSTLADDRESS), clean2(a.PSTLCITY), st, clean2(a.PSTLZIP5)].filter(Boolean).join(", ");
   const appr = num4(a.TOTAPR1);
-  const pt = f.centroid ?? (f.geometry?.x != null && f.geometry?.y != null ? { x: f.geometry.x, y: f.geometry.y } : null);
+  const pt = pointOf(f);
   const res = dekalbResidential(a);
   return {
     parcelId: id,
@@ -665,8 +678,8 @@ function dekalbParcel(f) {
     careOf: null,
     mailing: mailing || null,
     ownerState: st.length === 2 ? st : null,
-    propertyClass: res ? "RESIDENTIAL" : clean2(a.CLASSDSCRP).toUpperCase() || "UNKNOWN",
-    use: clean2(a.USEDSCRP) || (a.USECD != null ? `DeKalb use ${clean2(a.USECD)}` : null),
+    propertyClass: res ? "RESIDENTIAL" : (clean2(a.CLASSCD) || clean2(a.CLASSDSCRP)).toUpperCase() || "UNKNOWN",
+    use: clean2(a.USEDSCRP) || (clean2(a.CLASSDSCRP) ? `DeKalb class ${clean2(a.CLASSDSCRP)}` : null),
     zoning: clean2(a.ZONING) || null,
     improved: num4(a.RESFLRAREA) != null || appr != null && num4(a.LNDVALUE) != null && appr > (num4(a.LNDVALUE) ?? 0),
     acres: num4(a.ACREAGE) ?? 0,
