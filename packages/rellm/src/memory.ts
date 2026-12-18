@@ -1,4 +1,4 @@
-// The account brain (RELLM Spec §2a): each account's memory, calibration and standing orders.
+// The account brain (Hestia Spec §2a): each account's memory, calibration and standing orders.
 // Pure functions: the `brain` function loads one account's rows and passes them in.
 import type { AccountBrain, DecisionFacts, Memory, Outcome, Suggestion } from "./types";
 import { checkText } from "./guardrails";

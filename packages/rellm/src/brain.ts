@@ -1,4 +1,4 @@
-// The brain (RELLM Spec §2): one entry point every agent and the app call.
+// The brain (Hestia Spec §2): one entry point every agent and the app call.
 // With the model switch off (the default), it answers from rules and the engine alone.
 // With it on, a model reasons over the same tools, and its answer must pass the same checks or the rules answer stands.
 import { checkText, numbersBacked } from "./guardrails";

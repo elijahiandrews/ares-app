@@ -1,4 +1,4 @@
-// Live markets beyond Detroit (project doc "RELLM Spec" §9): each market loads its county house sales into the shared
+// Live markets beyond Detroit (project doc "Hestia Spec" §9): each market loads its county house sales into the shared
 // `market_sales` table (the `markets` function, daily) and finds a typed-in house in its own parcel records, so
 // `lookup` and the brain value it from the same comps RE-Bench graded. Free, keyless public sources only.
 // Which markets customers can use is a switch (app_config `markets_live`), since going live is Elijah's OK per market.

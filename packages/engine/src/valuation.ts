@@ -51,7 +51,7 @@ function miles(a: { lat?: number | null; lng?: number | null }, b: { lat?: numbe
   return 3958.8 * 2 * Math.asin(Math.sqrt(h));
 }
 
-/** How the comps are picked and weighed. The defaults are what RE-Bench scored best (RELLM Spec §8). */
+/** How the comps are picked and weighed. The defaults are what RE-Bench scored best (Hestia Spec §8). */
 export interface ValueOptions {
   /** Only sales recorded before this ISO date count (backtests forbid look-ahead). Default: every sale given. */
   before?: string;

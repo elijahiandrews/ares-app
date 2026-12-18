@@ -64,7 +64,7 @@ async function readiness(l: Line) {
 
 const one = (s: unknown, n = 80) => (s == null ? null : String(s).trim().slice(0, n) || null);
 
-/** Voice (RELLM §2a): if the user rewrote Envoy's pending draft, the desk's brain keeps the before and after. Never fails the send. */
+/** Voice (Hestia Spec §2a): if the user rewrote Envoy's pending draft, the desk's brain keeps the before and after. Never fails the send. */
 async function rememberVoice(deskId: string, threadId: string, sent: string, fromDraft: boolean) {
   if (!fromDraft) return;
   try {

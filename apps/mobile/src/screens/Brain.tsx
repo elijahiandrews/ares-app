@@ -7,7 +7,7 @@ import { supabase } from "../supabase";
 import { C, ui } from "../theme";
 
 /**
- * Settings → What my brain knows (RELLM phase 1b, project doc "RELLM Spec" §2a). Everything this desk's brain holds:
+ * Settings → What my brain knows (Hestia phase 1b, project doc "Hestia Spec" §2a). Everything this desk's brain holds:
  * standing orders, decisions it remembers, the track record from closed deals, and patterns it noticed. Each line can be
  * edited or deleted, and the whole brain can be reset. Calibration is shown, never hidden, and only applies at 3+ closed
  * deals; patterns are suggestions the user may act on in the Buy box, never applied on their own.

@@ -12,7 +12,7 @@ Acq.Desk is eight AI agents that run the acquisitions side of a real estate busi
 - iPhone, Android and web from one Expo app. Phone builds ship by EAS update; no store build yet.
 - Plans: Acq.Desk and Acq.Desk Pro, with a 7-day free trial. Founder pricing for the first 100 subscribers.
 
-> Internal names: this repo, the Supabase project, the Expo slug and the bundle id `com.ares.app` keep the old "ares" name on purpose (store ids can't change after the first release). The package `packages/rellm` and the "RELLM bench" workflow are Hestia's code under its earlier name. "A.R.E.S." and "RELLM" are retired and never appear in anything users see.
+> Internal names: this repo, the Supabase project, the Expo slug and the bundle id `com.ares.app` keep the old "ares" name on purpose (store ids can't change after the first release). The package `packages/rellm` is Hestia's code under its earlier name (the identifier stays; its bench workflow is "Hestia bench"). "A.R.E.S." and "RELLM" are retired and never appear in anything users see.
 
 ---
 
@@ -76,7 +76,7 @@ Not a separate model per user: the user's own memory and calibration, read by th
 Rules: calibration needs 3+ closed deals, is always shown as a visible line ("your last 4 rehabs ran 18% over") and never changes the max-offer formula; patterns are suggestions, never silent filters; a standing order that breaks a rule is never followed; each brain is isolated by row-level security (tested at 100%); Pro seats share their account's brain. Users see, edit, delete or reset everything in **Settings → What my brain knows**.
 
 ### RE-Bench: how "best" is measured
-`packages/rellm/bench`, run in CI by the "RELLM bench" workflow on PRs, on `foundations` and weekly.
+`packages/rellm/bench`, run in CI by the "Hestia bench" workflow on PRs, on `foundations` and weekly.
 
 | Gate (must hold) | Rules-only baseline |
 | --- | --- |
