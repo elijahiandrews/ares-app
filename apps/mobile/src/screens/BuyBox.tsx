@@ -21,7 +21,7 @@ const int = (s: string) => (digits(s) ? Number(digits(s)) : null);
 const show = (n: number | null | undefined) => (n == null ? "" : String(n));
 
 /**
- * BUY BOX: what the agents look for. Investor mode works out MAO from your % and profit target; wholesaler mode
+ * BUY BOX: what the agents look for. Investor mode works out MAO from your % (no profit target since Dec 7); wholesaler mode
  * the same with your assignment fee;
  * homebuyer mode keeps offers at or under fair value and inside your budget. Saving re-checks every lead.
  */
@@ -54,7 +54,8 @@ export default function BuyBox() {
       ...p,
       mode: f.mode,
       buyer_percent_of_arv: pct && pct > 1 && pct <= 100 ? pct / 100 : p.buyer_percent_of_arv,
-      min_fee: int(f.profit) ?? 0,
+      // investors have no profit target (Dec 7); min_fee only carries a wholesaler's assignment fee
+      min_fee: f.mode === "wholesaler" ? (int(f.profit) ?? 0) : 0,
       price_min: int(f.priceMin),
       price_max: int(f.priceMax),
       max_budget: int(f.budget),
@@ -221,7 +222,7 @@ export default function BuyBox() {
       <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>
         <View style={{ flex: 1.5, gap: 14, alignSelf: "stretch" }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-            {chip("investor", "Investor", "Flip or rent. Max offer = fixed-up value × your % − repairs − your profit.")}
+            {chip("investor", "Investor", "Flip or rent. Max offer = fixed-up value × your % − repairs.")}
             {chip("wholesaler", "Wholesaler", "Assign it to a cash buyer. Max offer = fixed-up value × your buyers' % − repairs − your fee.")}
             {chip("homebuyer", "First-time homebuyer", "Buying a home to live in. Offers stay at or under fair value and inside your budget.")}
           </View>
@@ -231,12 +232,12 @@ export default function BuyBox() {
               <Text style={ui.label}>YOUR NUMBERS</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                 {field(f.mode === "wholesaler" ? "Buyers' % of fixed-up value" : "Max offer % of fixed-up value", "pct", "70")}
-                {field(f.mode === "wholesaler" ? "Your assignment fee per deal" : "Your profit per deal", "profit", "10000", "$")}
+                {f.mode === "wholesaler" && field("Your assignment fee per deal", "profit", "10000", "$")}
               </View>
               <Text style={ui.note}>
                 {f.mode === "wholesaler"
                   ? "The 70% rule is common with cash buyers. Your max offer leaves your fee on top of what they pay."
-                  : "The 70% rule is common. Lower it, or raise your profit, to be pickier."}
+                  : "The 70% rule is common. The rest of the fixed-up value covers your profit and costs; lower the % to be pickier."}
               </Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                 {field("Lowest price you'll pay", "priceMin", "No minimum", "$")}

@@ -301,10 +301,11 @@ describe("agents", () => {
 });
 
 describe("buy box", () => {
-  it("investor MAO subtracts the profit target for every strategy", () => {
-    const o = maxOffer(200000, 50000, { strategy: "flip", buyerPercentOfArv: 0.7, minFee: 20000 });
-    expect(o.maxOffer).toBe(70000); // 140,000 - 50,000 - 20,000
-    expect(o.math).toContain("your profit $20,000");
+  it("investor MAO has no profit target: fixed-up value x MAO % - repairs (Dec 7)", () => {
+    const o = maxOffer(200000, 50000, { strategy: "flip", mode: "investor", buyerPercentOfArv: 0.7, minFee: 20000 });
+    expect(o.maxOffer).toBe(90000); // 140,000 - 50,000; a leftover min_fee is ignored
+    expect(o.fee).toBe(0);
+    expect(o.math).not.toMatch(/profit/);
   });
   it("homebuyer offer is the as-is value, capped at the budget", () => {
     expect(maxOffer(200000, 50000, { strategy: "flip", mode: "homebuyer", buyerPercentOfArv: 0.7, minFee: 20000 }).maxOffer).toBe(150000);

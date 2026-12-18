@@ -26,7 +26,7 @@ interface Answers {
 }
 
 type Step = "name" | "phone" | "markets" | "mode" | "strategy" | "buybox" | "budget" | "repairs" | "state";
-/** Investors pick a strategy and set MAO % + profit; wholesalers set MAO % + assignment fee; first-time homebuyers set a budget. */
+/** Investors pick a strategy and set MAO % (no profit target); wholesalers set MAO % + assignment fee; first-time homebuyers set a budget. */
 const stepsFor = (mode: Mode | null): Step[] =>
   mode === "homebuyer"
     ? ["name", "phone", "markets", "mode", "budget", "repairs", "state"]
@@ -118,7 +118,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
         price_max: homebuyer ? null : toInt(a.priceMax),
         max_budget: homebuyer ? toInt(a.budget) : null,
         off_market: homebuyer ? a.offMarket : false,
-        min_fee: homebuyer ? 0 : (toInt(a.minFee) ?? 0),
+        min_fee: a.mode === "wholesaler" ? (toInt(a.minFee) ?? 0) : 0,
         buyer_percent_of_arv: (toInt(a.buyerPct) ?? 70) / 100,
         home_state: a.homeState.trim().toUpperCase(),
         rehab_light: toInt(a.light) ?? 25,
@@ -228,9 +228,13 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
             <TextInput style={[ui.input, { flex: 1 }]} value={a.priceMin} onChangeText={(v) => set({ priceMin: v })} placeholder="Lowest price" placeholderTextColor={C.muted} keyboardType="number-pad" accessibilityLabel="Lowest price" />
             <TextInput style={[ui.input, { flex: 1 }]} value={a.priceMax} onChangeText={(v) => set({ priceMax: v })} placeholder="Highest price" placeholderTextColor={C.muted} keyboardType="number-pad" accessibilityLabel="Highest price" />
           </View>
-          <Text style={ui.label}>{a.mode === "wholesaler" ? "YOUR ASSIGNMENT FEE PER DEAL ($)" : "THE PROFIT YOU WANT PER DEAL ($)"}</Text>
-          <TextInput style={ui.input} value={a.minFee} onChangeText={(v) => set({ minFee: v })} keyboardType="number-pad" accessibilityLabel={a.mode === "wholesaler" ? "Assignment fee per deal" : "Profit per deal"} />
-          <Text style={ui.label}>{a.mode === "wholesaler" ? "CASH BUYERS PAY THIS % OF THE FIXED-UP VALUE (YOUR MAX OFFER SUBTRACTS REPAIRS AND YOUR FEE)" : "YOUR MAX OFFER IS THIS % OF THE FIXED-UP VALUE (MINUS REPAIRS AND PROFIT)"}</Text>
+          {a.mode === "wholesaler" && (
+            <>
+              <Text style={ui.label}>YOUR ASSIGNMENT FEE PER DEAL ($)</Text>
+              <TextInput style={ui.input} value={a.minFee} onChangeText={(v) => set({ minFee: v })} keyboardType="number-pad" accessibilityLabel="Assignment fee per deal" />
+            </>
+          )}
+          <Text style={ui.label}>{a.mode === "wholesaler" ? "CASH BUYERS PAY THIS % OF THE FIXED-UP VALUE (YOUR MAX OFFER SUBTRACTS REPAIRS AND YOUR FEE)" : "YOUR MAX OFFER IS THIS % OF THE FIXED-UP VALUE, MINUS REPAIRS (THE REST COVERS YOUR PROFIT AND COSTS)"}</Text>
           <TextInput style={ui.input} value={a.buyerPct} onChangeText={(v) => set({ buyerPct: v })} keyboardType="number-pad" accessibilityLabel="Max offer percent of fixed-up value" />
           <Text style={ui.note}>70% is the common rule. You can fine-tune all of this later on the Buy box screen.</Text>
         </>

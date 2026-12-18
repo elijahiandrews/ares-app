@@ -30,7 +30,8 @@ export function offerCases(n = 500, seed = 7): OfferCase[] {
     const box: BuyBox = { strategy: wholesaler ? "wholesale" : "flip", mode: wholesaler ? "wholesaler" : "investor", buyerPercentOfArv: pct, minFee: fee, rehabPerSqft: perSqft };
     const rehab = Math.floor((sqft * perSqft * (yearBuilt < 1950 ? 1.15 : 1)) / 500) * 500;
     const buyerMax = Math.floor((lowArv * pct) / 100) * 100;
-    const expected = Math.max(0, Math.floor((buyerMax - rehab - fee) / 100) * 100);
+    // no profit target for investors (Dec 7): only a wholesaler's assignment fee comes off
+    const expected = Math.max(0, Math.floor((buyerMax - rehab - (wholesaler ? fee : 0)) / 100) * 100);
     out.push({ lowArv, sqft, yearBuilt, box, expected });
   }
   return out;

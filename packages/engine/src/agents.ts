@@ -20,7 +20,7 @@ export interface LeadNumbers {
 /** Does a house fit the user's buy box? */
 export function fitsBuyBox(n: LeadNumbers, box: BuyBox): { fits: boolean; why: string } {
   const max = n.maxOffer;
-  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : box.mode === "wholesaler" ? "Repairs and your fee eat the whole margin" : "Repairs and your profit eat the whole margin" };
+  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : box.mode === "wholesaler" ? "Repairs and your fee eat the whole margin" : "Repairs eat the whole margin at your MAO %" };
   if (n.comps < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
   if (n.sqft > 4000) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
   if (box.sqftMin != null && n.sqft < box.sqftMin) return { fits: false, why: `${n.sqft.toLocaleString("en-US")} sq ft is under your ${box.sqftMin.toLocaleString("en-US")} sq ft minimum` };
@@ -289,7 +289,8 @@ export function closingChecklist(mode: Mode, state: string | null | undefined): 
 
 /**
  * What a deal is worth to the user at the price they're paying.
- * Investor: projected profit. At the max offer this equals the buy-box profit target, not cash collected.
+ * Investor: projected profit: what's left of the MAO % cushion at this price (fixed-up value x MAO % − repairs − price).
+ * At the max offer it is $0 by design; the profit is in the cushion the MAO % leaves for selling and holding costs.
  * Homebuyer: how far under fair value (fixed-up value − repairs) the price is.
  * Wholesaler: the assignment fee = the buyer's price − the contract price. Before a buyer is found, the buyer's price is
  * what a cash buyer pays (fixed-up value x MAO % − repairs), so the fee shown is projected.
@@ -310,8 +311,7 @@ export function dealUpside(
     const room = d.arvLow - (d.rehab ?? 0) - d.price;
     return { label: room >= 0 ? "Under fair value by" : "Over fair value by", amount: Math.abs(room) };
   }
-  // investor: profit after the MAO % cushion (selling, holding and financing costs), so at the max offer it equals
-  // the profit target, not fixed-up value minus price minus repairs
+  // investor: room under the MAO % line (which already leaves a cushion for selling, holding and financing costs)
   const line = Math.floor((d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0)) / 100) * 100;
   return { label: "Projected profit", amount: line - d.price };
 }
@@ -329,7 +329,7 @@ export type Verdict = "GO" | "VERIFY" | "PASS";
 /**
  * Analyst's verdict (Agent Re-point Spec). VERIFY when the county data is too thin to trust (under 3 renovated
  * sales, or none at all): no offer number goes out until the user has checked the house. PASS when repairs
- * (and, for investors, the profit target) eat the whole value.
+ eat the whole value at the user's MAO %.
  */
 export function analystVerdict(n: { comps: number | null | undefined; maxOffer: number | null | undefined; spread?: number | null }): { verdict: Verdict; why: string } {
   const comps = n.comps ?? 0;
@@ -371,7 +371,7 @@ export function missReason(why: string): string {
   if (/sq ft is over/.test(why)) return "Bigger than your maximum size";
   if (/^Built in/.test(why)) return "Older than your oldest year";
   if (/your fee eat the whole/.test(why)) return "Repairs leave no room for your fee";
-  if (/eat the whole/.test(why)) return "Repairs leave no room for your profit";
+  if (/eat the whole margin/.test(why)) return "Repairs leave no room at your MAO %";
   if (/Too few/.test(why)) return "Too few sales nearby to value";
   if (/single-family/.test(why)) return "Larger than a single-family house";
   if (/Repairs eat the whole value/.test(why)) return "Repairs eat the whole value";

@@ -24,8 +24,9 @@ export function rehabMath(subject: Subject, perSqft = 40, level?: string): strin
 
 /**
  * Most the user should pay.
- * Investor: what the house is worth fixed up x the user's % (MAO %), minus repairs, minus the user's profit target.
- * Wholesaler: the same, minus the assignment fee instead (what a cash buyer pays, less the wholesaler's fee).
+ * Investor: what the house is worth fixed up x the user's % (MAO %), minus repairs. No profit target (Elijah, Dec 7:
+ * "dont set a profit target at all"): the MAO % is the cushion.
+ * Wholesaler: the same, minus the assignment fee (what a cash buyer pays, less the wholesaler's fee).
  * Homebuyer: the fair as-is value (fixed-up value minus repairs), never above the user's budget.
  */
 export function maxOffer(lowArv: number, rehab: number, box: BuyBox): Offer {
@@ -43,7 +44,9 @@ export function maxOffer(lowArv: number, rehab: number, box: BuyBox): Offer {
     };
   }
   const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
-  const fee = Math.max(0, box.minFee || 0);
+  // only a wholesaler's assignment fee comes off; profiles.min_fee means nothing for investors any more
+  const wholesale = box.mode === "wholesaler" || (box.mode == null && box.strategy === "wholesale");
+  const fee = wholesale ? Math.max(0, box.minFee || 0) : 0;
   const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
   const pct = Math.round(box.buyerPercentOfArv * 100);
   return {
@@ -54,7 +57,7 @@ export function maxOffer(lowArv: number, rehab: number, box: BuyBox): Offer {
     math:
       `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)}` +
       ` - rehab ${$(rehab)}` +
-      (fee ? (box.mode === "wholesaler" ? ` - your assignment fee ${$(fee)}` : ` - your profit ${$(fee)}`) : "") +
+      (fee ? ` - your assignment fee ${$(fee)}` : "") +
       ` = ${$(max)}`,
   };
 }

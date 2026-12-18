@@ -556,7 +556,7 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
         {wholesale && <Line k="Buyer's price" v={money(deal.assignment_price)} />}
         {up && <Line k={up.label} v={money(up.amount)} strong />}
         {mode === "investor" && up && (
-          <Text style={ui.note}>Projected profit. At your max offer this equals your buy-box profit target, not cash already collected.</Text>
+          <Text style={ui.note}>How far under your max offer this price is. Your MAO % already leaves room for profit and costs; this is extra, not cash collected.</Text>
         )}
       </View>
       {edit ? (

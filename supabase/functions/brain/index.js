@@ -448,7 +448,8 @@ function maxOffer(lowArv, rehab, box) {
     };
   }
   const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
-  const fee = Math.max(0, box.minFee || 0);
+  const wholesale = box.mode === "wholesaler" || box.mode == null && box.strategy === "wholesale";
+  const fee = wholesale ? Math.max(0, box.minFee || 0) : 0;
   const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
   const pct2 = Math.round(box.buyerPercentOfArv * 100);
   return {
@@ -456,7 +457,7 @@ function maxOffer(lowArv, rehab, box) {
     buyerMaxPrice,
     rehab,
     fee,
-    math: `${pct2}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? box.mode === "wholesaler" ? ` - your assignment fee ${$(fee)}` : ` - your profit ${$(fee)}` : "") + ` = ${$(max)}`
+    math: `${pct2}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? ` - your assignment fee ${$(fee)}` : "") + ` = ${$(max)}`
   };
 }
 

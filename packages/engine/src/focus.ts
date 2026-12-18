@@ -21,7 +21,7 @@ export function pickFocus<T extends FocusCandidate>(deals: T[], workedToday: Rea
   if (n <= 0) return { picks: [], worked: 0 };
   const open = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead");
   // Closest to money first (an offer out beats a lead), then the most it's worth to the user, then the bigger deal.
-  // At the max offer, investor profit equals the flat profit target on every deal, so upside alone can't rank them.
+  // At the max offer, investor room under the line is $0 on every deal, so upside alone can't rank them.
   const stageRank = (s: string) => Math.max(0, (FOCUS_STAGES as readonly string[]).indexOf(s));
   const byValue = (a: T, b: T) =>
     stageRank(b.stage) - stageRank(a.stage) ||

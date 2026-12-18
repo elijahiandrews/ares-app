@@ -300,7 +300,8 @@ function maxOffer(lowArv, rehab, box) {
     };
   }
   const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
-  const fee = Math.max(0, box.minFee || 0);
+  const wholesale = box.mode === "wholesaler" || box.mode == null && box.strategy === "wholesale";
+  const fee = wholesale ? Math.max(0, box.minFee || 0) : 0;
   const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
   const pct = Math.round(box.buyerPercentOfArv * 100);
   return {
@@ -308,7 +309,7 @@ function maxOffer(lowArv, rehab, box) {
     buyerMaxPrice,
     rehab,
     fee,
-    math: `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? box.mode === "wholesaler" ? ` - your assignment fee ${$(fee)}` : ` - your profit ${$(fee)}` : "") + ` = ${$(max)}`
+    math: `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? ` - your assignment fee ${$(fee)}` : "") + ` = ${$(max)}`
   };
 }
 
@@ -388,7 +389,7 @@ var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 var k = (n) => n >= 1e3 ? `$${Math.round(n / 1e3)}k` : money(n);
 function fitsBuyBox(n, box) {
   const max = n.maxOffer;
-  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : box.mode === "wholesaler" ? "Repairs and your fee eat the whole margin" : "Repairs and your profit eat the whole margin" };
+  if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : box.mode === "wholesaler" ? "Repairs and your fee eat the whole margin" : "Repairs eat the whole margin at your MAO %" };
   if (n.comps < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
   if (n.sqft > 4e3) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
   if (box.sqftMin != null && n.sqft < box.sqftMin) return { fits: false, why: `${n.sqft.toLocaleString("en-US")} sq ft is under your ${box.sqftMin.toLocaleString("en-US")} sq ft minimum` };
