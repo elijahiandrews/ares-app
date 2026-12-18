@@ -2,6 +2,8 @@
 // Scheduler only (x-cron-key or service role). Keeps the shared market tables (0032) filled from free county data:
 //   POST {"action":"cook_refresh"}  continues the Cook County refresh where it left off, for up to ~110 s per call;
 //                                    once every page is saved it rests for 7 days.
+//   POST {"action":"ga_refresh"}    Georgia: DeKalb residential parcels (market_parcels "ga-dekalb"), then the last
+//                                    SALES_MONTHS of Augusta-Richmond sales (market_deals "ga-augusta"); rests 30 days.
 //   POST {"action":"status"}        row counts and refresh progress.
 // Florida statewide rows are loaded from the CI job's files (tools/ingest/florida_dor.py), not here.
 import { fetchCookDealsPage, fetchCookParcelsPage } from "../../../packages/engine/src/sources/cook";
@@ -10,6 +12,8 @@ import { fromCron } from "../_shared/cron";
 import { insert, select } from "../_shared/db";
 import { LIVE_MARKETS, toMarketRows } from "../../../packages/engine/src/markets";
 import { SALES_MONTHS } from "../../../packages/engine/src/sources/detroit";
+import { fetchAugustaSalesPage, fetchDekalbPage } from "../../../packages/engine/src/sources/georgia";
+import type { Sale } from "../../../packages/engine/src/types";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -67,6 +71,61 @@ async function cookRefresh(now = new Date()) {
     await setProgress(p);
   }
   return { phase: p.phase, offset: p.offset, pages, saved: p.saved, seconds: Math.round((Date.now() - t0) / 1000) };
+}
+
+// ---------- Georgia: DeKalb parcels (market_parcels "ga-dekalb") and Augusta-Richmond sales (market_deals "ga-augusta") ----------
+interface GaProgress { phase: "dekalb" | "augusta" | "rest"; offset: number; noDateFilter?: boolean; started: string; finished?: string; parcels: number; sales: number }
+const GA_REST_DAYS = 30;
+
+async function gaProgress(): Promise<GaProgress | null> {
+  const r = await select<{ value: string }>("app_config?key=eq.ga_refresh&select=value");
+  try { return r[0] ? (JSON.parse(r[0].value) as GaProgress) : null; } catch { return null; }
+}
+const setGaProgress = (p: GaProgress) => insert("app_config", [{ key: "ga_refresh", value: JSON.stringify(p) }], { upsert: "key", returning: false });
+
+const gaParcelRow = (p: LandParcel, asOf: string) => ({
+  market: "ga-dekalb", parcel_id: p.parcelId, value: Math.round(p.marketValue ?? 0), owner: p.owner || null, zip: p.zip || null,
+  use_kind: p.propertyClass, year_built: p.yearBuilt ?? null, data: p, source_as_of: asOf, updated_at: new Date().toISOString(),
+});
+/** Augusta sales as deed rows: buyers-by-deed and "last sold for"; armsLength false rows are kept but flagged in data. */
+const gaSaleRow = (s: Sale, asOf: string) => ({
+  market: "ga-augusta", deal_key: `${s.parcelId}|${s.saleDate}|${s.price}`, sale_date: s.saleDate, price: s.price, buyer: s.buyer || "",
+  zip: null, data: { ...s, source: "Augusta-Richmond County sales (Augusta GIS)" }, source_as_of: asOf, updated_at: new Date().toISOString(),
+});
+
+export async function gaRefresh(now = new Date()) {
+  const t0 = Date.now();
+  let p = await gaProgress();
+  if (!p || (p.phase === "rest" && p.finished && now.getTime() - Date.parse(p.finished) > GA_REST_DAYS * 864e5)) {
+    p = { phase: "dekalb", offset: 0, started: now.toISOString(), parcels: 0, sales: 0 };
+  }
+  if (p.phase === "rest") return { resting: true, finished: p.finished, parcels: p.parcels, sales: p.sales };
+  const asOf = now.toISOString().slice(0, 10);
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - SALES_MONTHS, 1)).toISOString().slice(0, 10);
+  let pages = 0;
+  while (Date.now() - t0 < BUDGET_MS && p.phase !== "rest") {
+    if (p.phase === "dekalb") {
+      const page = await fetchDekalbPage(p.offset);
+      await saveBatches("market_parcels", page.parcels.map((x) => gaParcelRow(x, asOf)), "market,parcel_id");
+      p.parcels += page.parcels.length;
+      if (page.next == null) { p.phase = "augusta"; p.offset = 0; } else p.offset = page.next;
+    } else {
+      let page;
+      try { page = await fetchAugustaSalesPage(since, p.offset, !p.noDateFilter); }
+      catch (e) {
+        if (p.noDateFilter || p.offset > 0) throw e;
+        p.noDateFilter = true; // the table refused the date filter: page it whole and filter here
+        page = await fetchAugustaSalesPage(since, 0, false);
+      }
+      const rows = new Map(page.sales.map((s) => [`${s.parcelId}|${s.saleDate}|${s.price}`, s] as const));
+      await saveBatches("market_deals", [...rows.values()].map((s) => gaSaleRow(s, asOf)), "market,deal_key");
+      p.sales += rows.size;
+      if (page.next == null) { p.phase = "rest"; p.finished = new Date().toISOString(); } else p.offset = page.next;
+    }
+    pages++;
+    await setGaProgress(p);
+  }
+  return { phase: p.phase, offset: p.offset, pages, parcels: p.parcels, sales: p.sales, seconds: Math.round((Date.now() - t0) / 1000) };
 }
 
 // ---------- house sales for live markets (market_sales) ----------
@@ -129,6 +188,7 @@ export async function handle(req: Request): Promise<Response> {
   const body = (await req.json().catch(() => ({}))) as { action?: string };
   try {
     if (body.action === "cook_refresh") return json(await cookRefresh());
+    if (body.action === "ga_refresh") return json(await gaRefresh());
     if (body.action === "load_sales") return json(await loadSales((body as { market?: string }).market));
     if (body.action === "status") {
       const [progress, parcels, deals] = await Promise.all([

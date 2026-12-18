@@ -584,6 +584,193 @@ function toMarketRows(market, sales) {
   return out;
 }
 
+// packages/engine/src/sources/georgia.ts
+var GEORGIA_SOURCES = {
+  dekalbParcels: "https://dcgis.dekalbcountyga.gov/hosted/rest/services/PropertyAppraisal/Parcels_IASWorld/FeatureServer/0/query",
+  augustaSales: "https://gismap.augustaga.gov/arcgis/rest/services/QueryLayers/MapServer/4/query"
+};
+var GEORGIA_PAGE = { dekalb: 2e3, augusta: 1e3 };
+var num4 = (v) => {
+  const n2 = Number(v);
+  return Number.isFinite(n2) && n2 > 0 ? n2 : null;
+};
+var clean2 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var iso2 = (v) => {
+  if (v == null || v === "") return null;
+  const t = typeof v === "number" ? v : Date.parse(String(v));
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
+};
+var usd2 = (v) => `$${Math.round(v).toLocaleString("en-US")}`;
+function nextOffset(offset, returned, exceeded, asked) {
+  if (returned <= 0) return null;
+  if (exceeded === false && asked != null && returned < asked) return null;
+  return offset + returned;
+}
+var DEKALB_FIELDS = [
+  "PARCELID",
+  "SITEADDRESS",
+  "ZIP",
+  "CITY",
+  "CLASSCD",
+  "CLASSDSCRP",
+  "USECD",
+  "USEDSCRP",
+  "OWNERNME1",
+  "OWNERNME2",
+  "PSTLADDRESS",
+  "PSTLCITY",
+  "PSTLSTATE",
+  "PSTLZIP5",
+  "RESFLRAREA",
+  "RESYRBLT",
+  "CONDITION",
+  "LNDVALUE",
+  "CNTASSDVAL",
+  "TOTAPR1",
+  "ACREAGE",
+  "ZONING"
+];
+function dekalbPageUrl(offset, limit = GEORGIA_PAGE.dekalb) {
+  const p = new URLSearchParams({
+    where: "1=1",
+    outFields: DEKALB_FIELDS.join(","),
+    returnGeometry: "true",
+    returnCentroid: "true",
+    outSR: "4326",
+    orderByFields: "OBJECTID",
+    resultOffset: String(offset),
+    resultRecordCount: String(limit),
+    f: "json"
+  });
+  return `${GEORGIA_SOURCES.dekalbParcels}?${p}`;
+}
+function dekalbResidential(a) {
+  return /^R/i.test(clean2(a.CLASSCD)) || /RESID/i.test(clean2(a.CLASSDSCRP));
+}
+function dekalbParcel(f) {
+  const a = f.attributes;
+  const id = clean2(a.PARCELID);
+  const owner = [clean2(a.OWNERNME1), clean2(a.OWNERNME2)].filter(Boolean).join(" & ");
+  if (!id || !owner) return null;
+  const st = clean2(a.PSTLSTATE).toUpperCase();
+  const mailing = [clean2(a.PSTLADDRESS), clean2(a.PSTLCITY), st, clean2(a.PSTLZIP5)].filter(Boolean).join(", ");
+  const appr = num4(a.TOTAPR1);
+  const pt = f.centroid ?? (f.geometry?.x != null && f.geometry?.y != null ? { x: f.geometry.x, y: f.geometry.y } : null);
+  const res = dekalbResidential(a);
+  return {
+    parcelId: id,
+    address: clean2(a.SITEADDRESS),
+    zip: clean2(a.ZIP).replace(/\D/g, "").slice(0, 5),
+    owner,
+    careOf: null,
+    mailing: mailing || null,
+    ownerState: st.length === 2 ? st : null,
+    propertyClass: res ? "RESIDENTIAL" : clean2(a.CLASSDSCRP).toUpperCase() || "UNKNOWN",
+    use: clean2(a.USEDSCRP) || (a.USECD != null ? `DeKalb use ${clean2(a.USECD)}` : null),
+    zoning: clean2(a.ZONING) || null,
+    improved: num4(a.RESFLRAREA) != null || appr != null && num4(a.LNDVALUE) != null && appr > (num4(a.LNDVALUE) ?? 0),
+    acres: num4(a.ACREAGE) ?? 0,
+    assessed: num4(a.CNTASSDVAL) ?? 0,
+    landValue: num4(a.LNDVALUE) ?? 0,
+    taxable: (num4(a.CNTASSDVAL) ?? 0) > 0,
+    lastSaleDate: null,
+    lastSalePrice: null,
+    floodZone: null,
+    historicDistrict: null,
+    nez: null,
+    relatedParcelId: null,
+    lat: pt ? pt.y : null,
+    lng: pt ? pt.x : null,
+    ...appr ? { marketValue: appr, marketValueSource: `DeKalb County appraisal ${usd2(appr)} (current tax digest)` } : {},
+    market: "ga-dekalb",
+    marketState: "GA",
+    yearBuilt: num4(a.RESYRBLT)
+  };
+}
+function dekalbParcels(features, residentialOnly = true) {
+  const out = /* @__PURE__ */ new Map();
+  for (const f of features) {
+    if (residentialOnly && !dekalbResidential(f.attributes)) continue;
+    const p = dekalbParcel(f);
+    if (p && !out.has(p.parcelId)) out.set(p.parcelId, p);
+  }
+  return [...out.values()];
+}
+function augustaSalesUrl(sinceIso, offset, limit = GEORGIA_PAGE.augusta) {
+  const p = new URLSearchParams({
+    where: sinceIso ? `SALEDATE >= DATE '${sinceIso}'` : "1=1",
+    outFields: "PIN,SALEDATE,SALEPRICE,GRANTEE,GRANTOR,SALECLASS,REASON,DEEDPAGE,MKTVAL",
+    orderByFields: "SALEDATE",
+    resultOffset: String(offset),
+    resultRecordCount: String(limit),
+    f: "json"
+  });
+  return `${GEORGIA_SOURCES.augustaSales}?${p}`;
+}
+var NON_MARKET = /FAMIL|RELAT|GIFT|LOVE|AFFECTION|ESTATE|EXECUT|PROBATE|DIVORCE|FORECL|SHERIFF|TAX\s*SALE|BANK|LENDER|REO|QUIT|QC|GOV|HUD|VA\b|EXEMPT|PARTIAL|INTEREST|MULTI|ASSEMB|CORRECT|LEASE|TRADE|EXCHANGE|CHURCH|LAND\s*BANK|UNQUAL|NOT\s*QUAL|INVALID/i;
+function augustaToSales(rows) {
+  const seen = /* @__PURE__ */ new Set();
+  const uniq = [];
+  for (const r of rows) {
+    const k = `${clean2(r.PIN)}|${iso2(r.SALEDATE)}|${num4(r.SALEPRICE) ?? 0}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    uniq.push(r);
+  }
+  const bundle = /* @__PURE__ */ new Map();
+  for (const r of uniq) {
+    const k = `${iso2(r.SALEDATE)}|${num4(r.SALEPRICE) ?? 0}|${clean2(r.GRANTEE).toUpperCase()}`;
+    bundle.set(k, (bundle.get(k) ?? 0) + 1);
+  }
+  const out = [];
+  for (const r of uniq) {
+    const date = iso2(r.SALEDATE), price = num4(r.SALEPRICE);
+    if (!date || !price) continue;
+    const why = `${clean2(r.REASON)} ${clean2(r.SALECLASS)}`;
+    const bundled = (bundle.get(`${date}|${price}|${clean2(r.GRANTEE).toUpperCase()}`) ?? 1) > 1;
+    out.push({
+      address: clean2(r.PIN),
+      zip: "",
+      saleDate: date,
+      price,
+      sqft: null,
+      buyer: clean2(r.GRANTEE),
+      seller: clean2(r.GRANTOR),
+      armsLength: price >= 1e4 && !NON_MARKET.test(why) && !bundled,
+      condition: "unknown",
+      parcelId: clean2(r.PIN)
+    });
+  }
+  return out;
+}
+async function getArc(url, fetchImpl) {
+  let last;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetchImpl(url, { signal: AbortSignal.timeout(45e3) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = await r.json();
+      if (j?.error) throw new Error(j.error.message ?? "ArcGIS error");
+      return j;
+    } catch (e) {
+      last = e;
+      await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
+    }
+  }
+  throw new Error(`Georgia county service failed: ${last instanceof Error ? last.message : String(last)}`);
+}
+async function fetchDekalbPage(offset, fetchImpl = fetch) {
+  const j = await getArc(dekalbPageUrl(offset), fetchImpl);
+  const feats = j.features ?? [];
+  return { parcels: dekalbParcels(feats), rows: feats.length, next: nextOffset(offset, feats.length, j.exceededTransferLimit ?? false, GEORGIA_PAGE.dekalb) };
+}
+async function fetchAugustaSalesPage(sinceIso, offset, dateFilter = true, fetchImpl = fetch) {
+  const j = await getArc(augustaSalesUrl(dateFilter ? sinceIso : null, offset), fetchImpl);
+  const rows = (j.features ?? []).map((f) => f.attributes);
+  const sales = augustaToSales(rows).filter((s) => s.saleDate >= sinceIso);
+  return { sales, rows: rows.length, next: nextOffset(offset, rows.length, j.exceededTransferLimit ?? false, GEORGIA_PAGE.augusta) };
+}
+
 // supabase/functions/markets/handler.ts
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 var MIN_VALUE = 2e6;
@@ -665,13 +852,87 @@ async function cookRefresh(now = /* @__PURE__ */ new Date()) {
   }
   return { phase: p.phase, offset: p.offset, pages, saved: p.saved, seconds: Math.round((Date.now() - t0) / 1e3) };
 }
-var iso2 = (d) => d.toISOString().slice(0, 10);
+var GA_REST_DAYS = 30;
+async function gaProgress() {
+  const r = await select("app_config?key=eq.ga_refresh&select=value");
+  try {
+    return r[0] ? JSON.parse(r[0].value) : null;
+  } catch {
+    return null;
+  }
+}
+var setGaProgress = (p) => insert("app_config", [{ key: "ga_refresh", value: JSON.stringify(p) }], { upsert: "key", returning: false });
+var gaParcelRow = (p, asOf) => ({
+  market: "ga-dekalb",
+  parcel_id: p.parcelId,
+  value: Math.round(p.marketValue ?? 0),
+  owner: p.owner || null,
+  zip: p.zip || null,
+  use_kind: p.propertyClass,
+  year_built: p.yearBuilt ?? null,
+  data: p,
+  source_as_of: asOf,
+  updated_at: (/* @__PURE__ */ new Date()).toISOString()
+});
+var gaSaleRow = (s, asOf) => ({
+  market: "ga-augusta",
+  deal_key: `${s.parcelId}|${s.saleDate}|${s.price}`,
+  sale_date: s.saleDate,
+  price: s.price,
+  buyer: s.buyer || "",
+  zip: null,
+  data: { ...s, source: "Augusta-Richmond County sales (Augusta GIS)" },
+  source_as_of: asOf,
+  updated_at: (/* @__PURE__ */ new Date()).toISOString()
+});
+async function gaRefresh(now = /* @__PURE__ */ new Date()) {
+  const t0 = Date.now();
+  let p = await gaProgress();
+  if (!p || p.phase === "rest" && p.finished && now.getTime() - Date.parse(p.finished) > GA_REST_DAYS * 864e5) {
+    p = { phase: "dekalb", offset: 0, started: now.toISOString(), parcels: 0, sales: 0 };
+  }
+  if (p.phase === "rest") return { resting: true, finished: p.finished, parcels: p.parcels, sales: p.sales };
+  const asOf = now.toISOString().slice(0, 10);
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - SALES_MONTHS, 1)).toISOString().slice(0, 10);
+  let pages = 0;
+  while (Date.now() - t0 < BUDGET_MS && p.phase !== "rest") {
+    if (p.phase === "dekalb") {
+      const page = await fetchDekalbPage(p.offset);
+      await saveBatches("market_parcels", page.parcels.map((x) => gaParcelRow(x, asOf)), "market,parcel_id");
+      p.parcels += page.parcels.length;
+      if (page.next == null) {
+        p.phase = "augusta";
+        p.offset = 0;
+      } else p.offset = page.next;
+    } else {
+      let page;
+      try {
+        page = await fetchAugustaSalesPage(since, p.offset, !p.noDateFilter);
+      } catch (e) {
+        if (p.noDateFilter || p.offset > 0) throw e;
+        p.noDateFilter = true;
+        page = await fetchAugustaSalesPage(since, 0, false);
+      }
+      const rows = new Map(page.sales.map((s) => [`${s.parcelId}|${s.saleDate}|${s.price}`, s]));
+      await saveBatches("market_deals", [...rows.values()].map((s) => gaSaleRow(s, asOf)), "market,deal_key");
+      p.sales += rows.size;
+      if (page.next == null) {
+        p.phase = "rest";
+        p.finished = (/* @__PURE__ */ new Date()).toISOString();
+      } else p.offset = page.next;
+    }
+    pages++;
+    await setGaProgress(p);
+  }
+  return { phase: p.phase, offset: p.offset, pages, parcels: p.parcels, sales: p.sales, seconds: Math.round((Date.now() - t0) / 1e3) };
+}
+var iso3 = (d) => d.toISOString().slice(0, 10);
 function saleQuarters(now = /* @__PURE__ */ new Date(), months = SALES_MONTHS) {
   const s = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1));
   let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
   const out = [];
   while (Date.UTC(y, q * 3, 1) <= now.getTime()) {
-    out.push({ from: iso2(new Date(Date.UTC(y, q * 3, 1))), to: iso2(new Date(Date.UTC(y, q * 3 + 3, 1))) });
+    out.push({ from: iso3(new Date(Date.UTC(y, q * 3, 1))), to: iso3(new Date(Date.UTC(y, q * 3 + 3, 1))) });
     if (++q === 4) {
       q = 0;
       y++;
@@ -726,6 +987,7 @@ async function handle(req) {
   const body = await req.json().catch(() => ({}));
   try {
     if (body.action === "cook_refresh") return json(await cookRefresh());
+    if (body.action === "ga_refresh") return json(await gaRefresh());
     if (body.action === "load_sales") return json(await loadSales(body.market));
     if (body.action === "status") {
       const [progress, parcels, deals] = await Promise.all([

@@ -58,6 +58,7 @@ describe("Georgia: Augusta-Richmond sales", () => {
     const u = augustaSalesUrl("2025-01-01", 1000);
     expect(new URL(u).searchParams.get("where")).toBe("SALEDATE >= DATE '2025-01-01'");
     expect(u).toContain("resultOffset=1000");
+    expect(new URL(augustaSalesUrl(null, 0)).searchParams.get("where")).toBe("1=1");
   });
 });
 
@@ -65,5 +66,30 @@ describe("Georgia coverage", () => {
   it("explains why Georgia prices are VERIFY", () => {
     expect(coverageFor("30303")).toMatchObject({ tier: "B", valuesHouses: false });
     expect(coverageFor("30303").why).toMatch(/PT-61/);
+  });
+});
+
+describe("Georgia fetchers (mocked county servers)", () => {
+  const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+  it("pages DeKalb by rows returned", async () => {
+    const { fetchDekalbPage } = await import("../src/sources/georgia");
+    const feats = Array.from({ length: 3 }, (_, i) => ({ attributes: { PARCELID: `P${i}`, OWNERNME1: "SAMPLE LLC", CLASSCD: "R3" } }));
+    const page = await fetchDekalbPage(0, (() => ok({ features: feats, exceededTransferLimit: true })) as typeof fetch);
+    expect(page).toMatchObject({ rows: 3, next: 3 });
+    expect(page.parcels).toHaveLength(3);
+    const last = await fetchDekalbPage(3, (() => ok({ features: [] })) as typeof fetch);
+    expect(last.next).toBeNull();
+  });
+  it("keeps only Augusta sales on or after the date when paging the whole table", async () => {
+    const { fetchAugustaSalesPage } = await import("../src/sources/georgia");
+    const rows = [
+      { attributes: { PIN: "A", SALEDATE: Date.UTC(2026, 0, 2), SALEPRICE: 90000, GRANTEE: "X LLC" } },
+      { attributes: { PIN: "B", SALEDATE: Date.UTC(2019, 0, 2), SALEPRICE: 50000, GRANTEE: "Y LLC" } },
+    ];
+    let asked = "";
+    const page = await fetchAugustaSalesPage("2025-01-01", 0, false, ((u: string) => { asked = u; return ok({ features: rows }); }) as unknown as typeof fetch);
+    expect(new URL(asked).searchParams.get("where")).toBe("1=1");
+    expect(page.sales.map((s) => s.parcelId)).toEqual(["A"]);
+    expect(page.next).toBeNull();
   });
 });

@@ -123,9 +123,9 @@ export function dekalbParcels(features: ArcFeature[], residentialOnly = true): L
 
 // ---------- Augusta-Richmond ----------
 
-export function augustaSalesUrl(sinceIso: string, offset: number, limit: number = GEORGIA_PAGE.augusta): string {
+export function augustaSalesUrl(sinceIso: string | null, offset: number, limit: number = GEORGIA_PAGE.augusta): string {
   const p = new URLSearchParams({
-    where: `SALEDATE >= DATE '${sinceIso}'`,
+    where: sinceIso ? `SALEDATE >= DATE '${sinceIso}'` : "1=1",
     outFields: "PIN,SALEDATE,SALEPRICE,GRANTEE,GRANTOR,SALECLASS,REASON,DEEDPAGE,MKTVAL",
     orderByFields: "SALEDATE", resultOffset: String(offset), resultRecordCount: String(limit), f: "json",
   });
@@ -168,4 +168,41 @@ export function augustaToSales(rows: Record<string, any>[]): Sale[] {
     });
   }
   return out;
+}
+
+// ---------- fetching (used by the `markets` function's ga_refresh) ----------
+
+async function getArc(url: string, fetchImpl: typeof fetch): Promise<{ features?: ArcFeature[]; exceededTransferLimit?: boolean; error?: { message?: string } }> {
+  let last: unknown;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetchImpl(url, { signal: AbortSignal.timeout(45_000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = await r.json();
+      if (j?.error) throw new Error(j.error.message ?? "ArcGIS error");
+      return j;
+    } catch (e) {
+      last = e;
+      await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
+    }
+  }
+  throw new Error(`Georgia county service failed: ${last instanceof Error ? last.message : String(last)}`);
+}
+
+/** One DeKalb page: residential parcels, rows the server returned, and the next offset (null when done). */
+export async function fetchDekalbPage(offset: number, fetchImpl: typeof fetch = fetch) {
+  const j = await getArc(dekalbPageUrl(offset), fetchImpl);
+  const feats = j.features ?? [];
+  return { parcels: dekalbParcels(feats), rows: feats.length, next: nextOffset(offset, feats.length, j.exceededTransferLimit ?? false, GEORGIA_PAGE.dekalb) };
+}
+
+/**
+ * One Augusta-Richmond sales page since a date. If the table won't take a date filter (SALEDATE stored as text),
+ * pages the whole table (dateFilter false) and keeps sales on or after the date here.
+ */
+export async function fetchAugustaSalesPage(sinceIso: string, offset: number, dateFilter = true, fetchImpl: typeof fetch = fetch) {
+  const j = await getArc(augustaSalesUrl(dateFilter ? sinceIso : null, offset), fetchImpl);
+  const rows = (j.features ?? []).map((f) => f.attributes);
+  const sales = augustaToSales(rows).filter((s) => s.saleDate >= sinceIso);
+  return { sales, rows: rows.length, next: nextOffset(offset, rows.length, j.exceededTransferLimit ?? false, GEORGIA_PAGE.augusta) };
 }
