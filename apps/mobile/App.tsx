@@ -38,11 +38,12 @@ import { countAppOpen } from "./src/usage";
 import type { Outcome } from "./src/compose";
 
 type TabDef = { key: Tab; label: string; icon: keyof typeof Feather.glyphMap };
-// web: the command center's sidebar, top to bottom (Elijah, Dec 6). Analyze has no sidebar tab: the top bar's
+// web: the command center's sidebar, top to bottom (Elijah, Dec 6; Dec 18: Command center moved to the top, it's
+// what the app opens on and the one tab people come back to). Analyze has no sidebar tab: the top bar's
 // address search and the Analyze buttons on leads and deals still open it.
 const WEB_TABS: TabDef[] = [
-  { key: "buybox", label: "Buy box", icon: "crosshair" },
   { key: "home", label: "Command center", icon: "grid" },
+  { key: "buybox", label: "Buy box", icon: "crosshair" },
   { key: "deals", label: "Deals", icon: "layers" },
   { key: "messages", label: "Messages", icon: "message-square" },
   { key: "buyers", label: "Contacts", icon: "users" },
@@ -56,8 +57,8 @@ const WEB_TABS: TabDef[] = [
 // phone: the bottom bar in the same order as the web sidebar (Elijah, Dec 6). Analyze is the search button in
 // the phone header, so a new address is still one tap away.
 const PHONE_TABS: TabDef[] = [
-  { key: "buybox", label: "Buy box", icon: "crosshair" },
   { key: "home", label: "Command", icon: "grid" },
+  { key: "buybox", label: "Buy box", icon: "crosshair" },
   { key: "deals", label: "Deals", icon: "layers" },
   { key: "messages", label: "Messages", icon: "message-square" },
   { key: "buyers", label: "Contacts", icon: "users" },
@@ -205,6 +206,30 @@ function captureAnalyzeLink(): string | null {
   return address;
 }
 
+// web sidebar widths: open, and collapsed to an icon rail (Elijah, Dec 18: "lets make this collapseable")
+const SIDEBAR_OPEN = 220;
+const SIDEBAR_COLLAPSED = 64;
+const SIDEBAR_KEY = "acqdesk.sidebar.collapsed";
+
+/** The sidebar's open/collapsed choice, remembered in this browser (storage can be missing or throw: then it just isn't kept). */
+function useSidebarCollapsed(): [boolean, (v: boolean) => void] {
+  const [collapsed, set] = useState(() => {
+    if (Platform.OS !== "web") return false;
+    try {
+      return window.localStorage.getItem(SIDEBAR_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const save = (v: boolean) => {
+    set(v);
+    try {
+      window.localStorage.setItem(SIDEBAR_KEY, v ? "1" : "0");
+    } catch {}
+  };
+  return [collapsed, save];
+}
+
 /** Signed in and onboarded: tabs at the bottom on phones, a sidebar on wide screens (the dashboard). */
 function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
   const { width } = useWindowDimensions();
@@ -219,6 +244,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     if (analyze !== null) return analyze ? { tab: "search", address: analyze } : { tab: "search" };
     return { tab: "home" };
   });
+  const [collapsed, setCollapsed] = useSidebarCollapsed();
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [composeReq, setComposeReq] = useState<ComposeRequest | null>(null);
@@ -250,7 +276,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     [route, profile, setProfile, version, wide],
   );
   const toast = toastMsg ? (
-    <Pressable onPress={() => setToastMsg(null)} style={{ position: "absolute", left: wide ? 240 : 16, right: 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, padding: 14 }}>
+    <Pressable onPress={() => setToastMsg(null)} style={{ position: "absolute", left: wide ? (collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_OPEN) + 20 : 16, right: 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, padding: 14 }}>
       <Text style={{ color: C.ink, fontSize: 14 }}>{toastMsg}</Text>
     </Pressable>
   ) : null;
@@ -290,17 +316,19 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
 
   const tabButton = (t: TabDef, side: boolean) => {
     const on = route.tab === t.key;
+    const label = t.key === "buyers" && profile.mode === "wholesaler" ? "Buyers" : t.label;
     return (
       <Pressable
         key={t.key}
         onPress={() => setRoute({ tab: t.key })}
         accessibilityRole="tab"
         accessibilityState={{ selected: on }}
-        style={side ? { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: on ? C.tint : "transparent", borderLeftWidth: 3, borderLeftColor: on ? C.gold : "transparent" } : { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: 8, paddingHorizontal: 1, gap: 3 }}
+        accessibilityLabel={label}
+        style={side ? { flexDirection: "row", alignItems: "center", justifyContent: collapsed ? "center" : "flex-start", gap: 12, paddingVertical: 12, paddingHorizontal: collapsed ? 0 : 16, backgroundColor: on ? C.tint : "transparent", borderLeftWidth: 3, borderLeftColor: on ? C.gold : "transparent" } : { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: 8, paddingHorizontal: 1, gap: 3 }}
       >
         <Feather name={t.icon} size={side ? 18 : 20} color={on ? C.gold : C.muted} />
         {/* phone: 7 tabs share the width, so labels are title case, one line, and shrink to fit on small phones */}
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: on ? C.gold : C.muted, fontSize: side ? 14 : 10, fontWeight: "700", letterSpacing: side ? 1 : 0 }}>{t.key === "buyers" && profile.mode === "wholesaler" ? "Buyers" : t.label}</Text>
+        {!(side && collapsed) && <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: on ? C.gold : C.muted, fontSize: side ? 14 : 10, fontWeight: "700", letterSpacing: side ? 1 : 0 }}>{label}</Text>}
       </Pressable>
     );
   };
@@ -309,19 +337,30 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     <NavContext.Provider value={nav}>
       {wide ? (
         <View style={{ flex: 1, flexDirection: "row" }}>
-          <View style={{ width: 220, borderRightColor: C.line, borderRightWidth: 1, paddingTop: 24, gap: 4 }}>
-            {/* the wordmark opens the homepage, signed in (Elijah, Dec 6: no need to sign out to see it) */}
-            <Pressable
-              onPress={() => { if (typeof window !== "undefined") window.location.href = "/?home"; }}
-              accessibilityRole="link"
-              accessibilityLabel="Acq.Desk homepage"
-              style={{ paddingHorizontal: 16, marginBottom: 18 }}
-            >
-              <Wordmark size={24} />
-            </Pressable>
+          <View style={{ width: collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_OPEN, borderRightColor: C.line, borderRightWidth: 1, paddingTop: 24, gap: 4 }}>
+            {/* collapsed: the mark sits above the expand button; open: the wordmark with the collapse button beside it */}
+            <View style={{ flexDirection: collapsed ? "column" : "row", alignItems: "center", justifyContent: collapsed ? "center" : "space-between", gap: collapsed ? 10 : 0, paddingLeft: collapsed ? 0 : 16, paddingRight: collapsed ? 0 : 8, marginBottom: 18 }}>
+              {/* the wordmark opens the homepage, signed in (Elijah, Dec 6: no need to sign out to see it) */}
+              <Pressable
+                onPress={() => { if (typeof window !== "undefined") window.location.href = "/?home"; }}
+                accessibilityRole="link"
+                accessibilityLabel="Acq.Desk homepage"
+              >
+                <Wordmark size={24} markOnly={collapsed} />
+              </Pressable>
+              <Pressable
+                onPress={() => setCollapsed(!collapsed)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 6, borderColor: C.line, borderWidth: 1 }}
+              >
+                <Feather name={collapsed ? "chevrons-right" : "chevrons-left"} size={16} color={C.muted} />
+              </Pressable>
+            </View>
             {WEB_TABS.map((t) => tabButton(t, true))}
             <View style={{ flex: 1 }} />
-            <AgentStatus />
+            <AgentStatus compact={collapsed} />
           </View>
           <View style={{ flex: 1 }}>
             <NewBuildBanner />
