@@ -789,6 +789,49 @@ function coverageFor(zip) {
 var marketById = (id) => MARKETS.find((m) => m.id === id) ?? null;
 var valueOptionsFor = (marketId) => marketId ? marketById(marketId)?.value ?? {} : {};
 
+// packages/engine/src/principles.ts
+var money3 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+function dealPrinciples(i) {
+  const out = [];
+  const disagree = i.spread != null && i.spread > VALUE_DEFAULTS.maxSpread;
+  const agree = i.spread == null ? "" : disagree ? `; they disagree (spread ${i.spread.toFixed(1)}x), so see it before you offer` : `; they agree (spread ${i.spread.toFixed(1)}x)`;
+  out.push({
+    key: "value",
+    title: "Know what it's worth",
+    line: i.comps ? `${i.comps} renovated county sale${i.comps === 1 ? "" : "s"} nearby back the value${agree}. The value uses past sales only; no future price rise is counted.` : "No renovated county sales back a value yet.",
+    tone: !i.comps ? "unknown" : i.comps >= 3 && !disagree ? "good" : "watch"
+  });
+  if (i.maxOffer != null && i.maxOffer > 0 && i.asIsMedian && i.asIsMedian > 0 && (i.asIsCount ?? 0) >= 3) {
+    const pct2 = Math.round(i.maxOffer / i.asIsMedian * 100);
+    out.push({
+      key: "buy",
+      title: "The deal is made when you buy",
+      line: `Your max offer ${money3(i.maxOffer)} is ${pct2}% of what the ${i.asIsCount} closest unrenovated houses sold for (median ${money3(i.asIsMedian)}). Your margin is set at this price, not by the market rising later.`,
+      tone: pct2 <= 100 ? "good" : "watch"
+    });
+  } else {
+    const none = i.maxOffer != null && i.maxOffer <= 0;
+    out.push({
+      key: "buy",
+      title: "The deal is made when you buy",
+      line: none ? "At your numbers there's no price that leaves room: repairs take the whole value." : "Too few unrenovated sales nearby to compare your max offer with: unknown.",
+      tone: none ? "watch" : "unknown"
+    });
+  }
+  if (i.zip && i.buyersActive != null) {
+    out.push({
+      key: "crowd",
+      title: "Look where others aren't",
+      line: `${i.buyersActive} active cash buyer${i.buyersActive === 1 ? "" : "s"} already buy in ${i.zip}, from deed records. That's how many compete for houses here, and how many could buy it from you.`,
+      // a count is a fact, not good or bad on its own: competition and exit move together
+      tone: "fact"
+    });
+  } else {
+    out.push({ key: "crowd", title: "Look where others aren't", line: `No cash-buyer data for ${i.zip ?? "this ZIP"} yet: unknown.`, tone: "unknown" });
+  }
+  return out;
+}
+
 // packages/engine/src/sms.ts
 function keyword(text) {
   const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();
@@ -902,42 +945,14 @@ var principlesTool = {
     required: ["zip", "comps", "maxOffer"]
   },
   async run(i, ctx) {
-    const money4 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
-    const out = [];
     const numbers = [];
     const today2 = ctx.today.toISOString().slice(0, 10);
-    const agree = i.spread == null ? "" : i.spread <= VALUE_DEFAULTS.maxSpread ? `; they agree (spread ${i.spread.toFixed(1)}x)` : `; they disagree (spread ${i.spread.toFixed(1)}x), so see it before you offer`;
-    out.push({
-      key: "value",
-      title: "Know what it's worth",
-      line: i.comps ? `${i.comps} renovated county sale${i.comps === 1 ? "" : "s"} nearby back the value${agree}. The value uses past sales only; no future price rise is counted.` : "No renovated county sales back a value yet."
-    });
-    if (i.maxOffer != null && i.maxOffer > 0 && i.asIsMedian && i.asIsMedian > 0 && (i.asIsCount ?? 0) >= 3) {
-      const pct2 = Math.round(i.maxOffer / i.asIsMedian * 100);
-      numbers.push({ label: "Unrenovated sales nearby (median)", value: i.asIsMedian, tool: "deal_principles", math: `median of the ${i.asIsCount} closest unrenovated sales`, source: ctx.sourceFor?.(i.zip) ?? ctx.salesSource, asOf: null });
-      out.push({
-        key: "buy",
-        title: "The deal is made when you buy",
-        line: `Your max offer ${money4(i.maxOffer)} is ${pct2}% of what the ${i.asIsCount} closest unrenovated houses sold for (median ${money4(i.asIsMedian)}). Your margin is set at this price, not by the market rising later.`
-      });
-    } else {
-      out.push({
-        key: "buy",
-        title: "The deal is made when you buy",
-        line: i.maxOffer != null && i.maxOffer <= 0 ? "At your numbers there's no price that leaves room: repairs take the whole value." : "Too few unrenovated sales nearby to compare your max offer with: unknown."
-      });
-    }
     const crowd = ctx.buyersNear ? await ctx.buyersNear(i.zip).catch(() => null) : null;
-    if (crowd) {
+    const out = dealPrinciples({ zip: i.zip, comps: i.comps, spread: i.spread, maxOffer: i.maxOffer, asIsMedian: i.asIsMedian, asIsCount: i.asIsCount, buyersActive: crowd?.active ?? null });
+    if (i.maxOffer != null && i.maxOffer > 0 && i.asIsMedian && i.asIsMedian > 0 && (i.asIsCount ?? 0) >= 3)
+      numbers.push({ label: "Unrenovated sales nearby (median)", value: i.asIsMedian, tool: "deal_principles", math: `median of the ${i.asIsCount} closest unrenovated sales`, source: ctx.sourceFor?.(i.zip) ?? ctx.salesSource, asOf: null });
+    if (crowd)
       numbers.push({ label: `Active cash buyers in ${i.zip}`, value: crowd.active, tool: "deal_principles", math: "buyers with 2+ market-rate buys in 12 months whose buy box covers this ZIP", source: crowd.source, asOf: today2 });
-      out.push({
-        key: "crowd",
-        title: "Look where others aren't",
-        line: `${crowd.active} active cash buyer${crowd.active === 1 ? "" : "s"} already buy in ${i.zip}, from deed records. That's how many compete for houses here, and how many could buy it from you.`
-      });
-    } else {
-      out.push({ key: "crowd", title: "Look where others aren't", line: `No cash-buyer data for ${i.zip} yet: unknown.` });
-    }
     return { data: { principles: out }, numbers, caveats: [], usedMemory: [], principles: out };
   }
 };
@@ -984,7 +999,7 @@ var accountBrainTool = {
 var TOOLS = [valueHouse, maxOfferTool, verdictTool, principlesTool, replyIntentTool, checkRules, accountBrainTool];
 
 // packages/rellm/src/brain.ts
-var money3 = (n) => `$${n.toLocaleString("en-US")}`;
+var money4 = (n) => `$${n.toLocaleString("en-US")}`;
 function merge(parts) {
   return {
     numbers: parts.flatMap((p) => p.numbers),
@@ -1012,7 +1027,7 @@ async function dealAnswer(req, ctx) {
   const m = merge([value, offer, principles, verdict, { ...brain, usedMemory: (brain.suggestions ?? []).flatMap((x) => x.from), caveats: [] }]);
   return {
     ...m,
-    answer: `Fixed-up value ${money3(lowArv)}\u2013${money3(value.data.highArv)} from the ${value.data.comps} closest renovated county sales. Max offer ${money3(offer.data.maxOffer)} (${offer.data.math}). Verdict: ${verdict.verdict}. Nothing goes to the seller until you approve the max offer, and then by phone only.`,
+    answer: `Fixed-up value ${money4(lowArv)}\u2013${money4(value.data.highArv)} from the ${value.data.comps} closest renovated county sales. Max offer ${money4(offer.data.maxOffer)} (${offer.data.math}). Verdict: ${verdict.verdict}. Nothing goes to the seller until you approve the max offer, and then by phone only.`,
     path: "rules"
   };
 }
