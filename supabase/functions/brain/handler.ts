@@ -3,16 +3,19 @@
 //    using only this desk's brain (memories and closed-deal track record). Read-only: it never sends, signs or spends.
 //  - memory (signed in): this desk's memories, newest first, for Settings -> What my brain knows (phase 1b).
 //  - health (anyone): whether the model path is on. It stays off until app_config.brain_model_enabled = 'true',
-//    app_config.brain_model names a model and the ANTHROPIC_API_KEY secret is set (Phase 2; Elijah sets the budget).
-// No agent calls this yet (phase 1a); rewiring Analyst, Envoy and Auditor is Phase 2.
-import { ask, anthropicAdapter, type AccountBrain, type BrainRequest, type Memory, type Outcome } from "../../../packages/rellm/src";
+//    app_config.brain_model names a model, app_config.brain_model_price has its price, app_config.brain_model_budget_usd
+//    is above $0 and the ANTHROPIC_API_KEY secret is set (Phase 2; Elijah sets the budget).
+// Every model call first reserves its worst-case cost under the monthly budget (brain_reserve, migration 0050), and
+// is settled at its real token cost afterwards. Past the budget or the desk's daily allowance, answers come from rules.
+// No agent calls this yet; rewiring Analyst, Envoy and Auditor is Phase 2.
+import { ask, anthropicAdapter, costUsd, parsePrice, worstCaseUsd, type AccountBrain, type BrainRequest, type Memory, type ModelPrice, type Outcome } from "../../../packages/rellm/src";
 import { boxFromProfile, type BuyBoxProfile } from "../../../packages/engine/src/agents";
 import { fetchDetroitSales } from "../../../packages/engine/src/sources/detroit";
 import { deskIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 import { liveMarkets, marketSalesNear, marketSource, valueOptionsFor } from "../_shared/markets";
 import { coverageFor } from "../../../packages/engine/src/coverage";
-import { env, eq, select } from "../_shared/db";
+import { env, eq, rpc, select } from "../_shared/db";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -25,11 +28,25 @@ const PROFILE_COLS = "id,strategy,mode,buyer_percent_of_arv,min_fee,price_min,pr
 /** ZIPs with county sales we can read today (City of Detroit). Elsewhere a deal answer is VERIFY. */
 const DETROIT_ZIP = /^482\d{2}$/;
 
-async function config(): Promise<{ enabled: boolean; model: string | null }> {
-  const rows = await select<{ key: string; value: string }>("app_config?key=in.(brain_model_enabled,brain_model)&select=key,value");
-  const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  return { enabled: v.brain_model_enabled === "true", model: v.brain_model || null };
+interface BrainConfig {
+  enabled: boolean;
+  model: string | null;
+  price: ModelPrice | null;
+  budgetUsd: number;
 }
+
+async function config(): Promise<BrainConfig> {
+  const rows = await select<{ key: string; value: string }>(
+    "app_config?key=in.(brain_model_enabled,brain_model,brain_model_price,brain_model_budget_usd)&select=key,value",
+  );
+  const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  return { enabled: v.brain_model_enabled === "true", model: v.brain_model || null, price: parsePrice(v.brain_model_price), budgetUsd: Number(v.brain_model_budget_usd) || 0 };
+}
+
+/** The model runs only with every piece in place: switch, model, price, a budget above $0 and the key. */
+const modelReady = (c: BrainConfig) => c.enabled && !!c.model && !!c.price && c.budgetUsd > 0 && !!env("ANTHROPIC_API_KEY");
+const MAX_STEPS = 5;
+const MAX_TOKENS = 800;
 
 async function loadBrain(deskId: string): Promise<AccountBrain> {
   const [mem, cal] = await Promise.all([
@@ -78,8 +95,8 @@ export async function handle(req: Request): Promise<Response> {
   }
 
   if (b.action === "health") {
-    const c = await config().catch(() => ({ enabled: false, model: null }));
-    return json({ ok: true, model: c.enabled && !!c.model && !!env("ANTHROPIC_API_KEY") ? "on" : "off" });
+    const c = await config().catch(() => null);
+    return json({ ok: true, model: c && modelReady(c) ? "on" : "off" });
   }
 
   const who = await deskIdFrom(req);
@@ -102,8 +119,17 @@ export async function handle(req: Request): Promise<Response> {
     ]);
     const county = countyFetch(12000);
     const live = await liveMarkets();
-    const key = env("ANTHROPIC_API_KEY");
-    const model = cfg.enabled && cfg.model && key ? anthropicAdapter({ apiKey: key, model: cfg.model }) : null;
+    // Model only for open questions, and only with room under the budget (reserved at its worst case first).
+    let reservation: string | null = null;
+    if (request.task === "question" && modelReady(cfg)) {
+      reservation = await rpc<string | null>("brain_reserve", {
+        p_user: who.deskId,
+        p_task: request.task,
+        p_model: cfg.model,
+        p_worst_usd: worstCaseUsd(cfg.price!, { maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS }),
+      }).catch(() => null);
+    }
+    const model = reservation ? anthropicAdapter({ apiKey: env("ANTHROPIC_API_KEY"), model: cfg.model!, maxSteps: MAX_STEPS }) : null;
     const answer = await ask(
       request,
       {
@@ -131,7 +157,15 @@ export async function handle(req: Request): Promise<Response> {
       },
       { model },
     );
-    return json({ ...answer, countyAsOf: county.staleSince() });
+    const { modelUsage, ...shown } = answer;
+    if (reservation) {
+      // No usage back (the call failed before any reply) settles at $0; the reservation stays counted if this fails.
+      const u = modelUsage ?? { inputTokens: 0, outputTokens: 0, calls: 0 };
+      await rpc("brain_settle", {
+        p_id: reservation, p_input: u.inputTokens, p_output: u.outputTokens, p_calls: u.calls, p_cost: costUsd(u, cfg.price!), p_path: answer.path,
+      }).catch((e) => console.error("brain settle", String(e)));
+    }
+    return json({ ...shown, countyAsOf: county.staleSince() });
   } catch (e) {
     console.error("brain", String(e));
     return json({ error: "The brain couldn't answer just now. Try again in a minute." }, 500);

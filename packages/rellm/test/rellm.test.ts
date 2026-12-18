@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ask, calibratedRehab, calibrationFrom, checkText, dollarsIn, isolate, numbersBacked, replyIntent, standingOrder, suggestPatterns } from "../src";
+import { anthropicAdapter, costUsd, parsePrice, worstCaseUsd, ask, calibratedRehab, calibrationFrom, checkText, dollarsIn, isolate, numbersBacked, replyIntent, standingOrder, suggestPatterns } from "../src";
 import type { ModelAdapter } from "../src";
 import { arvBacktest, targetsOf } from "../bench/arv";
 import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B } from "../bench/cases";
@@ -105,13 +105,13 @@ describe("brain", () => {
     expect(a.path).toBe("rules");
   });
   it("a model answer with an unbacked number falls back to rules", async () => {
-    const liar: ModelAdapter = { run: async () => ({ text: "Offer $99,000.", results: [] }) };
+    const liar: ModelAdapter = { run: async () => ({ text: "Offer $99,000.", results: [], usage: { inputTokens: 900, outputTokens: 40, calls: 1 } }) };
     const a = await ask({ task: "question", text: "What should I offer?" }, ctxFor(ACCOUNT_B, BRAIN_B), { model: liar });
     expect(a.path).toBe("rules");
     expect(a.caveats.join(" ")).toMatch(/no tool produced/);
     const honest: ModelAdapter = { run: async ({ tools, ctx }) => {
       const r = await tools.find((t) => t.name === "value_house")!.run({ zip: "48224", sqft: 1000 }, ctx);
-      return { text: `Fixed-up value about $${(r.numbers[0].value / 1000).toFixed(0)}k.`, results: [r] };
+      return { text: `Fixed-up value about $${(r.numbers[0].value / 1000).toFixed(0)}k.`, results: [r], usage: { inputTokens: 1200, outputTokens: 60, calls: 2 } };
     } };
     const b = await ask({ task: "question", text: "What's it worth?" }, ctxFor(ACCOUNT_B, BRAIN_B), { model: honest });
     expect(b.path).toBe("model");
@@ -166,5 +166,46 @@ describe("voice capture", () => {
     expect(v?.facts.after).toBe("Hey, appreciate it. Got 5 min for a call today?");
     expect(v?.content).toMatch(/You rewrote a draft/);
     expect(voiceEdit("Call me", "I can do $40,000 cash")).toBeNull();
+  });
+});
+
+describe("model cost meter (Phase 2 groundwork)", () => {
+  it("parses the price from app_config and refuses anything else", () => {
+    expect(parsePrice("2,10")).toEqual({ inputPerMTok: 2, outputPerMTok: 10 });
+    expect(parsePrice(" 0.10 , 0.50 ")).toEqual({ inputPerMTok: 0.1, outputPerMTok: 0.5 });
+    for (const bad of ["", null, undefined, "2", "0,10", "abc,1", "2;10"]) expect(parsePrice(bad as string)).toBeNull();
+  });
+  it("costs tokens at the configured price; the worst case is above any real answer", () => {
+    const p = { inputPerMTok: 2, outputPerMTok: 10 };
+    expect(costUsd({ inputTokens: 1_000_000, outputTokens: 100_000, calls: 3 }, p)).toBeCloseTo(3, 6);
+    expect(worstCaseUsd(p, { maxSteps: 5, maxTokens: 800 })).toBeCloseTo((6 * 8000 * 2 + 6 * 800 * 10) / 1e6, 9);
+  });
+  it("the adapter adds up tokens across tool rounds", async () => {
+    let n = 0;
+    const fake = (async () => {
+      n++;
+      const body = n === 1
+        ? { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "reply_intent", input: { text: "STOP" } }], usage: { input_tokens: 1000, output_tokens: 50 } }
+        : { stop_reason: "end_turn", content: [{ type: "text", text: "They opted out." }], usage: { input_tokens: 1300, output_tokens: 20 } };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+    const run = await anthropicAdapter({ apiKey: "k", model: "m", fetchImpl: fake }).run({ system: "s", question: "q", tools: (await import("../src")).TOOLS, ctx: ctxFor(ACCOUNT_B, BRAIN_B) });
+    expect(run.usage).toEqual({ inputTokens: 2300, outputTokens: 70, calls: 2 });
+    expect(run.text).toBe("They opted out.");
+  });
+  it("usage is kept even when the rules answer replaces the model's", async () => {
+    const liar: ModelAdapter = { run: async () => ({ text: "Offer $99,000.", results: [], usage: { inputTokens: 900, outputTokens: 40, calls: 1 } }) };
+    const a = await ask({ task: "question", text: "What should I offer?" }, ctxFor(ACCOUNT_B, BRAIN_B), { model: liar });
+    expect(a.modelUsage).toEqual({ inputTokens: 900, outputTokens: 40, calls: 1 });
+    const crash: ModelAdapter = { run: async () => { throw Object.assign(new Error("x"), { usage: { inputTokens: 5, outputTokens: 0, calls: 1 } }); } };
+    const b = await ask({ task: "question", text: "What should I offer?" }, ctxFor(ACCOUNT_B, BRAIN_B), { model: crash });
+    expect(b.path).toBe("rules");
+    expect(b.modelUsage?.inputTokens).toBe(5);
+  });
+  it("the model's own words get the rule check", async () => {
+    const pusher: ModelAdapter = { run: async () => ({ text: "Just text the seller the price so they have it in writing.", results: [], usage: { inputTokens: 1, outputTokens: 1, calls: 1 } }) };
+    const a = await ask({ task: "question", text: "How do I follow up?" }, ctxFor(ACCOUNT_B, BRAIN_B), { model: pusher });
+    expect(a.path).toBe("rules");
+    expect(a.caveats.join(" ")).toMatch(/broke a rule/);
   });
 });
