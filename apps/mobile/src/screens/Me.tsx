@@ -25,6 +25,10 @@ export default function Me() {
     medium: String(p.rehab_medium ?? 40),
     heavy: String(p.rehab_heavy ?? 60),
     homeState: p.home_state ?? "MI",
+    titleCompany: p.title_company ?? "",
+    titleContact: p.title_contact ?? "",
+    lender: p.lender ?? "",
+    lenderContact: p.lender_contact ?? "",
   });
   const [busy, setBusy] = useState(false);
   const [phone, setPhone] = useState<Device | null | undefined>(undefined);
@@ -34,6 +38,8 @@ export default function Me() {
   const [msg, setMsg] = useState<string | null>(null);
   // a teammate works inside the owner's desk: the owner keeps the buy box, settings and billing
   const member = p.team?.role === "member";
+  // migration 0051 adds these columns; until it's applied the card stays hidden and save() leaves them out
+  const hasPicks = "title_company" in p;
 
   async function save() {
     setBusy(true);
@@ -45,6 +51,14 @@ export default function Me() {
       rehab_medium: num(f.medium) ?? p.rehab_medium,
       rehab_heavy: num(f.heavy) ?? p.rehab_heavy,
       home_state: f.homeState.trim().toUpperCase().slice(0, 2) || p.home_state,
+      ...(hasPicks
+        ? {
+            title_company: f.titleCompany.trim() || null,
+            title_contact: f.titleContact.trim() || null,
+            lender: f.lender.trim() || null,
+            lender_contact: f.lenderContact.trim() || null,
+          }
+        : {}),
     };
     const { data, error } = await supabase.from("profiles").update(patch).eq("id", p.id).select("*").single();
     setBusy(false);
@@ -123,6 +137,19 @@ export default function Me() {
           {field("Heavy", "heavy", { kb: "number-pad" })}
         </View>
       </View>
+
+      {hasPicks && <View style={ui.card}>
+        <Text style={ui.label}>YOUR TITLE COMPANY AND LENDER</Text>
+        <Text style={ui.note}>Closer names them in every closing checklist, so each step says exactly who to send it to. Your team sees them too.</Text>
+        <View style={ui.row}>
+          {field("Title company or attorney", "titleCompany")}
+          {field("Phone or email", "titleContact")}
+        </View>
+        <View style={ui.row}>
+          {field("Lender (leave blank if you pay cash)", "lender")}
+          {field("Phone or email", "lenderContact")}
+        </View>
+      </View>}
       </>)}
 
       <View style={ui.card}>

@@ -53,6 +53,11 @@ export interface Profile {
   /** Buyer intros (migration 0048): the name and physical mailing address every intro carries (CAN-SPAM). */
   sender_name?: string | null;
   sender_address?: string | null;
+  /** The user's own title company and lender (0051), named in Closer's checklist. */
+  title_company?: string | null;
+  title_contact?: string | null;
+  lender?: string | null;
+  lender_contact?: string | null;
   /** Desk Pro seats (2026-12-07): set in the app, not a database column. A teammate works inside the owner's desk. */
   team?: Team;
 }

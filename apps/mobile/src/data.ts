@@ -2,7 +2,7 @@ import { nice, niceRuns, timeoutSignal } from "./format";
 import type { LiveAnswer } from "./api";
 import { planLimitFrom } from "./limits";
 import { supabase } from "./supabase";
-import { closingChecklist, dealUpside } from "@ares/engine";
+import { closingChecklist, dealUpside, withPicks, type CloserPicks, type TaxStatus } from "@ares/engine";
 
 /** Investor and first-time homebuyer: the user is the buyer. */
 export const STAGES = [
@@ -67,6 +67,11 @@ export interface DealRow {
   closed_at: string | null;
   created_at: string;
   updated_at: string;
+  /** Back taxes and liens as the user found them (0051); null until checked. */
+  tax_status?: TaxStatus | null;
+  tax_owed?: number | null;
+  tax_source?: string | null;
+  tax_checked_at?: string | null;
 }
 
 export interface Party {
@@ -158,8 +163,9 @@ export const upsideShort = (d: Parameters<typeof upside>[0], mode: Mode, pct?: n
 };
 
 /** Closer's closing checklist, added as follow-ups when an offer is accepted. Each step is added once per deal. */
-export async function addClosingChecklist(dealId: string, mode: Mode, state: string | null) {
-  const items = closingChecklist(mode, state);
+export async function addClosingChecklist(dealId: string, mode: Mode, state: string | null, deal?: Pick<DealRow, "tax_status" | "tax_owed"> | null) {
+  const picks = await closerPicks().catch(() => ({}) as CloserPicks);
+  const items = withPicks(closingChecklist(mode, state), { ...picks, taxStatus: deal?.tax_status ?? null, taxOwed: deal?.tax_owed ?? null });
   let added = 0;
   for (const i of items) {
     const due = new Date();
@@ -169,6 +175,14 @@ export async function addClosingChecklist(dealId: string, mode: Mode, state: str
     if (!error) added++;
   }
   return added;
+}
+
+/** The desk's title company and lender (the owner's picks; teammates read them too). Before 0051 is applied: none. */
+export async function closerPicks(): Promise<CloserPicks> {
+  const { data, error } = await supabase.rpc("desk_closer_picks");
+  const r = (Array.isArray(data) ? data[0] : data) as { title_company: string | null; title_contact: string | null; lender: string | null; lender_contact: string | null } | null;
+  if (error || !r) return {};
+  return { titleCompany: r.title_company, titleContact: r.title_contact, lender: r.lender, lenderContact: r.lender_contact };
 }
 
 /** County data arrives in ALL CAPS; make it read like normal text before any screen or message uses it. */

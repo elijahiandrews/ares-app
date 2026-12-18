@@ -53,3 +53,4 @@ export { buildBuyerProfiles, inferBuyBox, buyBoxCard, buyerFit, buyerKind, isAct
 export { zipTrend, trendLine, buyersNear, toBuyerLite, rentalValue, rentalsCap, zipPublicStats, calculatorMaxOffer, calculatorRehab, RENTALS_FREE, REHAB_RATES, TREND_MIN_SALES, PUBLIC_MIN_SALES, type ZipTrend, type BuyerLite, type BuyersNear, type RentalValue, type CompLine, type ZipPublicStats } from "./market";
 export * from "./sellerOutreach";
 export * from "./ownerResearch";
+export * from "./closerPicks";

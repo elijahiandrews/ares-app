@@ -43,6 +43,7 @@ import DealPackage from "./DealPackage";
 import Buyers from "./Buyers";
 import IntrosPanel from "./IntrosPanel";
 import OwnerPanel from "./OwnerPanel";
+import TaxesPanel from "./TaxesPanel";
 import { stageColor } from "./Deals";
 
 const toInt = (s: string) => {
@@ -117,6 +118,11 @@ export default function DealScreen({ id }: { id: string }) {
           {mode !== "homebuyer" && ["lead", "analyzing", "offer_sent"].includes(stageKey(deal.stage, mode)) && (
             <Section title="REACH THE OWNER" agent="ENVOY">
               <OwnerPanel deal={deal} parties={parties} events={events} mode={mode} reload={reload} />
+            </Section>
+          )}
+          {deal.stage !== "dead" && deal.stage !== "closed" && "tax_status" in deal && (
+            <Section title="TAXES AND LIENS" agent="CLOSER">
+              <TaxesPanel deal={deal} mode={mode} onDeal={onDeal} />
             </Section>
           )}
           <Section title="DOCUMENTS" agent="CLOSER">
@@ -451,7 +457,7 @@ export function NextAction({
                 const v = toInt(amount) ?? deal.offer_price;
                 if (!v) throw new Error("Enter the price the seller accepted.");
                 const d = await setStage(deal, "under_contract", { contract_price: v }, "closer");
-                await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null);
+                await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null, deal);
                 await logEvent(deal.id, { kind: "note", agent: "closer", body: wholesale ? "Wholesale checklist ready: your title company or attorney handles the contract and the assignment" : "Closing checklist ready: your title company or attorney prepares the purchase agreement" });
                 return d;
               })
@@ -478,7 +484,7 @@ export function NextAction({
           {sendToTitle}
           {!followups.some((f) => f.task_key?.startsWith("close:")) && (
             <Btn text="MAKE CLOSER'S CHECKLIST" onPress={() => run(async () => {
-                await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null);
+                await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null, deal);
                 reload();
               })} />
           )}
@@ -498,7 +504,7 @@ export function NextAction({
           {sendToTitle}
           {!followups.some((f) => f.task_key?.startsWith("close:")) && (
             <Btn text="MAKE CLOSER'S CHECKLIST" onPress={() => run(async () => {
-                await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null);
+                await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null, deal);
                 reload();
               })} />
           )}
