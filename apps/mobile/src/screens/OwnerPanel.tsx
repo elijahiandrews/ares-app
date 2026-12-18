@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
 import {
-  analystVerdict, callScript, mailtoLink, outreachAllowed, sellerEmails, senderMissing, sentLine, sequenceState, SELLER_TOUCH_DAYS, STOPPED_LINE,
-  type OutreachLead,
+  analystVerdict, callGate, callScript, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, mailtoLink, normalizePhone, outreachAllowed, ownerRoutes,
+  sellerEmails, senderMissing, sentLine, sequenceState, SELLER_TOUCH_DAYS, STOPPED_LINE, type OutreachLead,
 } from "@ares/engine";
 import { C, ui } from "../theme";
-import { addFollowup, leadForDeal, logEvent, type DealEvent, type DealRow, type Mode, type Party } from "../data";
+import { addFollowup, addParty, leadForDeal, logEvent, type DealEvent, type DealRow, type Mode, type Party } from "../data";
 import { saveSender } from "../intros";
 import { useNav } from "../nav";
+import { nicePhone } from "../format";
 
 /** The ceiling the user approved on this deal (the last dollar figure in the latest approval), or null. */
 export function approvedCeiling(events: DealEvent[]): number | null {
@@ -24,8 +25,9 @@ export function approvedCeiling(events: DealEvent[]): number | null {
  */
 export default function OwnerPanel({ deal, parties, events, mode, reload }: { deal: DealRow; parties: Party[]; events: DealEvent[]; mode: Mode; reload: () => void }) {
   const nav = useNav();
-  const [tab, setTab] = useState<"call" | "email">("call");
-  const [lead, setLead] = useState<OutreachLead | null>(null);
+  const [tab, setTab] = useState<"call" | "email" | "find">("call");
+  const [lead, setLead] = useState<(OutreachLead & { mailing?: string | null }) | null>(null);
+  const [found, setFound] = useState({ phone: "", source: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [senderName, setSenderName] = useState(nav.profile.sender_name ?? nav.profile.full_name ?? "");
@@ -35,7 +37,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
   const seller = parties.find((p) => p.role === "seller") ?? null;
   useEffect(() => {
     leadForDeal(deal.address)
-      .then((l) => setLead({ address: deal.address, owner: l?.owner ?? null, signals: l?.signals ?? [], sellerName: seller?.name ?? null }))
+      .then((l) => setLead({ address: deal.address, owner: l?.owner ?? null, mailing: l?.owner_mailing ?? null, signals: l?.signals ?? [], sellerName: seller?.name ?? null }))
       .catch(() => setLead({ address: deal.address, sellerName: seller?.name ?? null }));
   }, [deal.address, seller?.name]);
 
@@ -46,6 +48,8 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
   const ceiling = approvedCeiling(events);
   const script = callScript(lead, { mode: outreachMode, approvedMax: ceiling, verdict: verdict === "VERIFY" && !verified ? "VERIFY" : verdict, callerName: savedSender.name ?? nav.profile.full_name });
 
+  const routes = ownerRoutes({ owner: lead.owner ?? null, ownerMailing: lead.mailing ?? null, address: deal.address, city: null, state: nav.profile.home_state ?? "MI" });
+  const foundPhones = [...new Set(events.map((e) => (e.body ?? "").match(/^Owner number found \([^)]*\): (\+1\d{10})/)?.[1]).filter((x): x is string => !!x))];
   const allowed = outreachAllowed(lead);
   const sender = { name: savedSender.name, phone: nav.profile.phone, address: savedSender.address };
   const missing = senderMissing(sender);
@@ -65,7 +69,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
       setBusy(false);
     }
   };
-  const Tab = ({ k, label }: { k: "call" | "email"; label: string }) => (
+  const Tab = ({ k, label }: { k: "call" | "email" | "find"; label: string }) => (
     <Pressable onPress={() => setTab(k)} style={[ui.chip, tab === k && { backgroundColor: C.gold }]} accessibilityRole="button">
       <Text style={[ui.chipText, tab === k && { color: C.bg }]}>{label}</Text>
     </Pressable>
@@ -81,9 +85,58 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
       <View style={{ flexDirection: "row", gap: 6 }}>
         <Tab k="call" label="CALL SCRIPT" />
         <Tab k="email" label={`EMAILS${state.sent ? ` · ${state.sent}/4` : ""}`} />
+        <Tab k="find" label="FIND THE OWNER" />
       </View>
 
-      {tab === "call" ? (
+      {tab === "find" ? (
+        <View style={{ gap: 8 }}>
+          <Text style={ui.note}>Free routes only. {lead.owner ? `Owner on the county record: ${lead.owner}.` : "No owner on file for this house yet: Scout's lead has it when the house came from a scan."}</Text>
+          {routes.map((r) => (
+            <View key={r.label} style={{ gap: 2 }}>
+              {r.url ? (
+                <Pressable onPress={() => Linking.openURL(r.url!).catch(() => setErr("Couldn't open that link."))} accessibilityRole="link">
+                  <Text style={[ui.body, { color: C.gold, fontWeight: "700" }]}>{r.label} ↗</Text>
+                </Pressable>
+              ) : (
+                <Text style={[ui.body, { fontWeight: "700" }]}>{r.label}: {r.value}</Text>
+              )}
+              <Text style={ui.note}>{r.why}</Text>
+            </View>
+          ))}
+          <Text style={ui.label}>FOUND A NUMBER?</Text>
+          <TextInput style={ui.input} placeholder="Phone" placeholderTextColor={C.muted} keyboardType="phone-pad" value={found.phone} onChangeText={(t) => setFound({ ...found, phone: t })} />
+          <TextInput style={ui.input} placeholder="Where you found it (e.g. company website)" placeholderTextColor={C.muted} value={found.source} onChangeText={(t) => setFound({ ...found, source: t })} />
+          <Btn
+            text="SAVE THE NUMBER"
+            onPress={() =>
+              run(async () => {
+                if (!normalizePhone(found.phone)) throw new Error("Type a 10-digit U.S. phone number.");
+                if (!found.source.trim()) throw new Error("Say where you found it, so the record shows its source.");
+                await logEvent(deal.id, { kind: "note", agent: "envoy", party: lead.owner ?? null, body: foundNumberLine(found.phone, found.source.trim()) });
+                if (!parties.some((p) => p.role === "seller" && normalizePhone(p.phone ?? "") === normalizePhone(found.phone)))
+                  await addParty(deal.id, { role: "seller", name: seller?.name ?? lead.owner ?? "Owner", phone: normalizePhone(found.phone), email: null });
+                setFound({ phone: "", source: "" });
+              })
+            }
+          />
+          <Text style={ui.note}>A number you find is never consent to text. Before you call it, check it on the Do Not Call registry; calling stays locked until you do.</Text>
+          {foundPhones.map((ph) => {
+            const g = callGate(ph, events);
+            return (
+              <View key={ph} style={{ gap: 4, borderTopWidth: 1, borderColor: C.line, paddingTop: 6 }}>
+                <Text style={ui.body}>{nicePhone(ph)} · {g.ok ? "DNC checked: clear, you can call" : g.why}</Text>
+                {!g.ok && g.why === "DNC not checked" && (
+                  <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+                    <Btn text="Open the DNC registry ↗" quiet onPress={() => Linking.openURL(DNC_BUSINESS_URL).catch(() => {})} />
+                    <Btn text="Checked: not on it" quiet onPress={() => run(() => logEvent(deal.id, { kind: "note", agent: "envoy", body: dncClearLine(ph) }))} />
+                    <Btn text="Checked: it's listed" quiet onPress={() => run(() => logEvent(deal.id, { kind: "note", agent: "envoy", body: dncListedLine(ph) }))} />
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      ) : tab === "call" ? (
         <View style={{ gap: 8 }}>
           <Text style={[ui.body, { fontWeight: "700" }]}>Goal: {script.goal}</Text>
           <Text style={ui.note}>{script.numberRule}</Text>

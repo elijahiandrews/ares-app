@@ -33,7 +33,7 @@ import {
   type Party,
 } from "../data";
 import { paperwork } from "../compose";
-import { analystVerdict, buyerBlast, offerRange } from "@ares/engine";
+import { analystVerdict, buyerBlast, callGate, offerRange } from "@ares/engine";
 import { calibratedRehab, calibrationFrom, type Outcome } from "@ares/rellm";
 import { saveCampaign } from "../messages";
 import { dealPageLink } from "../deal";
@@ -107,7 +107,7 @@ export default function DealScreen({ id }: { id: string }) {
         ))}
       </View>
 
-      {!nav.wide && <QuickBar deal={deal} parties={parties} onDeal={onDeal} reload={reload} />}
+      {!nav.wide && <QuickBar deal={deal} parties={parties} events={events} onDeal={onDeal} reload={reload} />}
 
       <NextAction deal={deal} parties={parties} followups={followups} events={events} mode={mode} onDeal={onDeal} reload={reload} />
 
@@ -133,7 +133,7 @@ export default function DealScreen({ id }: { id: string }) {
         </View>
         <View style={{ flex: 1, gap: 14, width: "100%" }}>
           <Followups deal={deal} items={followups} reload={reload} />
-          <Parties deal={deal} parties={parties} reload={reload} />
+          <Parties deal={deal} parties={parties} events={events} reload={reload} />
           <Activity deal={deal} events={events} reload={reload} />
         </View>
       </View>
@@ -148,7 +148,7 @@ export default function DealScreen({ id }: { id: string }) {
 }
 
 /** PHONE: the things you do standing in front of the house or on the phone with the seller. */
-function QuickBar({ deal, parties, onDeal, reload }: { deal: DealRow; parties: Party[]; onDeal: (d: DealRow) => void; reload: () => void }) {
+function QuickBar({ deal, parties, events, onDeal, reload }: { deal: DealRow; parties: Party[]; events: DealEvent[]; onDeal: (d: DealRow) => void; reload: () => void }) {
   const nav = useNav();
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -182,6 +182,8 @@ function QuickBar({ deal, parties, onDeal, reload }: { deal: DealRow; parties: P
       <View style={[ui.row, { gap: 8 }]}>
         {btn("phone", seller ? "CALL SELLER" : "NO SELLER #", async () => {
           if (!seller) return;
+          const gate = callGate(seller.phone, events);
+          if (!gate.ok) return nav.toast(`${gate.why}. Check this number on the Do Not Call registry first (REACH THE OWNER → FIND THE OWNER).`);
           const o = await nav.compose({ channel: "call", toName: seller.name, toAddress: seller.phone!, body: "", dealId: deal.id, agent: "logger" });
           if (o.note && o.status === "logged") nav.toast(o.note);
           if (o.ok) {
@@ -699,13 +701,16 @@ function Followups({ deal, items, reload }: { deal: DealRow; items: DealEvent[];
 const ROLES: Party["role"][] = ["seller", "title", "attorney", "lender", "agent", "other"];
 
 /** Everyone on the deal. Call, text or email from here (LOGGER records it); send paperwork in one tap (CLOSER). */
-function Parties({ deal, parties, reload }: { deal: DealRow; parties: Party[]; reload: () => void }) {
+function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Party[]; events: DealEvent[]; reload: () => void }) {
   const nav = useNav();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState<{ role: Party["role"]; name: string; phone: string; email: string }>({ role: "seller", name: "", phone: "", email: "" });
   const [err, setErr] = useState<string | null>(null);
 
   const call = async (p: Party) => {
+    // a number found through owner research needs a clear Do Not Call check first
+    const gate = callGate(p.phone, events);
+    if (!gate.ok) return nav.toast(`${gate.why}. Check this number on the Do Not Call registry first (REACH THE OWNER → FIND THE OWNER).`);
     const o = await nav.compose({ channel: "call", toName: p.name, toAddress: p.phone!, body: "", dealId: deal.id, agent: "logger" });
     if (o.note) nav.toast(o.note);
     if (!o.ok || o.status === "copied") return;
@@ -760,6 +765,7 @@ function Parties({ deal, parties, reload }: { deal: DealRow; parties: Party[]; r
               <Pressable
                 style={[ui.chip, { flex: 1, alignItems: "center" }]}
                 onPress={async () => {
+                  if (callGate(p.phone, events).found) return nav.toast("A number you found isn't consent to text. Call first, and text only if they say it's OK.");
                   const o = await nav.compose({ channel: "text", toName: p.name, toAddress: p.phone!, body: "", dealId: deal.id, agent: "logger" });
                   if (o.note) nav.toast(o.note);
                   if (!o.ok || o.status === "copied") return;
