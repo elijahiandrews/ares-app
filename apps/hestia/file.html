@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hestia · Deal file</title>
+<meta name="description" content="A cited deal file made by Hestia." />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#366948" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/hestia/hestia.css" />
+</head>
+<body data-page="file">
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/hestia/"><img src="/logo-512.png" alt="" /><span><strong>Hestia</strong><small>the market behind Acq.Desk</small></span></a>
+</header>
+
+<main>
+
+<p id="file-msg" class="msg" role="status"></p>
+<div id="file-out" aria-live="polite"></div>
+<div id="quote-card" class="card" hidden>
+  <h2>Send your terms</h2>
+  <p class="muted">For lenders and title companies. Your terms go to the person who shared this file. Nothing is agreed here.</p>
+  <form id="quote-form" novalidate>
+    <label for="q-kind">You are a</label>
+    <select id="q-kind"><option value="lender">Lender</option><option value="title">Title company or closing attorney</option></select>
+    <div class="row">
+      <div><label for="q-company">Company</label><input id="q-company" type="text" maxlength="100" autocomplete="organization" /></div>
+      <div><label for="q-name">Your name</label><input id="q-name" type="text" maxlength="80" autocomplete="name" /></div>
+    </div>
+    <label for="q-email">Work email</label>
+    <input id="q-email" type="email" autocomplete="email" />
+    <div id="lender-fields">
+      <div class="row">
+        <div><label for="q-amount">Loan amount</label><input id="q-amount" type="text" inputmode="numeric" /></div>
+        <div><label for="q-rate">Rate, %</label><input id="q-rate" type="text" inputmode="decimal" /></div>
+      </div>
+      <div class="row">
+        <div><label for="q-points">Points</label><input id="q-points" type="text" inputmode="decimal" /></div>
+        <div><label for="q-months">Term, months</label><input id="q-months" type="text" inputmode="numeric" /></div>
+      </div>
+    </div>
+    <div id="title-fields" hidden>
+      <label for="q-fee">Closing fee</label><input id="q-fee" type="text" inputmode="numeric" />
+    </div>
+    <label for="q-note">Conditions or notes (optional)</label>
+    <textarea id="q-note" maxlength="600"></textarea>
+    <div id="ts"></div>
+    <div class="actions"><button type="submit">Send my terms</button></div>
+  </form>
+  <p id="quote-msg" class="msg" role="status"></p>
+</div>
+</main>
+<footer>
+  <p>Hestia is part of <a href="/">Acq.Desk</a>. Numbers come from public county records and name their source. Not an appraisal, an offer or legal advice.</p>
+</footer>
+</div>
+<script src="/config.js"></script>
+<script src="/hestia/hestia.js"></script>
+</body>
+</html>

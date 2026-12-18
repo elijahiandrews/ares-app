@@ -6,6 +6,8 @@ set -euo pipefail
 OUT="${1:-dist}"
 mv "$OUT/index.html" "$OUT/app.html"
 ( cd ../site && tar --exclude=./src --exclude=./build.sh -cf - . ) | ( cd "$OUT" && tar -xf - )
+# Hestia, the market behind Acq.Desk (apps/hestia): its own small app, served at /hestia/.
+mkdir -p "$OUT/hestia" && cp ../hestia/*.html ../hestia/*.css ../hestia/*.js "$OUT/hestia/"
 printf '/app/*  /app.html  200\n' > "$OUT/_redirects"
 # Open tabs compare this with the build they run (apps/mobile/src/freshness.ts) and offer a reload.
 printf '{"build":"%s","at":"%s"}\n' "${EXPO_PUBLIC_BUILD:-}" "${EXPO_PUBLIC_BUILD_AT:-}" > "$OUT/version.json"
@@ -30,5 +32,7 @@ cat > "$OUT/_headers" <<'EOF'
 /analytics.js
   Cache-Control: no-cache
 /markets/data.json
+  Cache-Control: no-cache
+/hestia/*
   Cache-Control: no-cache
 EOF
