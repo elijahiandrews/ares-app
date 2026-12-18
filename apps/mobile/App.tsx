@@ -152,7 +152,7 @@ function Main() {
   } else if (!session) {
     body = <Auth />;
   } else if (!profile?.onboarded_at) {
-    body = <Plain><Onboarding userId={session.user.id} email={session.user.email ?? ""} onDone={setProfile} /></Plain>;
+    body = <Plain><Onboarding userId={session.user.id} email={session.user.email ?? ""} onDone={(p) => { justOnboarded = true; setProfile(p); }} /></Plain>;
   } else {
     body = <Shell profile={profile} setProfile={setProfile} />;
   }
@@ -231,6 +231,11 @@ function useSidebarCollapsed(): [boolean, (v: boolean) => void] {
 }
 
 /** Signed in and onboarded: tabs at the bottom on phones, a sidebar on wide screens (the dashboard). */
+// Rank, don't flood (Command request 20261205-rank-not-flood): onboarding ends on one deal, not a pile of leads.
+// Right after FINISH the app opens Analyze with one line; the agents fill the pipeline a few deals a day from there.
+let justOnboarded = false;
+const FIRST_DEAL_NOTE = "You're set. Start with one deal: type an address in your market and see what it's worth and what to offer.";
+
 function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
   const { width } = useWindowDimensions();
   const wide = width >= 900;
@@ -242,11 +247,16 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     if (Platform.OS === "web" && typeof window !== "undefined" && /[?&]gmail=/.test(window.location.search)) return { tab: "me" };
     const analyze = captureAnalyzeLink();
     if (analyze !== null) return analyze ? { tab: "search", address: analyze } : { tab: "search" };
+    if (justOnboarded) return { tab: "search" };
     return { tab: "home" };
   });
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const [version, setVersion] = useState(0);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(() => {
+    if (!justOnboarded) return null;
+    justOnboarded = false;
+    return FIRST_DEAL_NOTE;
+  });
   const [composeReq, setComposeReq] = useState<ComposeRequest | null>(null);
   const resolver = useRef<((o: Outcome) => void) | null>(null);
   const compose = (r: ComposeRequest) =>
