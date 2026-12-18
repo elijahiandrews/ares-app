@@ -56,3 +56,4 @@ export * from "./ownerResearch";
 export * from "./closerPicks";
 export * from "./rehabCondition";
 export * from "./wholesaleRules";
+export * from "./simplify";

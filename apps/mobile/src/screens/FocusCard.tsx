@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { isUserAction, pickFocus } from "@ares/engine";
+import { isUserAction, pickFocus, quietLine } from "@ares/engine";
 import { useNav } from "../nav";
 import { supabase } from "../supabase";
 import { useVisiblePoll } from "../freshness";
@@ -38,7 +38,13 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
   const mode = modeOf(nav.profile);
   const pct = nav.profile.buyer_percent_of_arv;
 
-  const load = useCallback(async () => setWorked(await workedToday().catch(() => new Set<string>())), []);
+  // what the desk's brain has learned, shown as one line so it isn't buried in Settings
+  const [learned, setLearned] = useState(0);
+  const load = useCallback(async () => {
+    setWorked(await workedToday().catch(() => new Set<string>()));
+    const { count } = await supabase.from("account_memory").select("id", { count: "exact", head: true }).is("deleted_at", null);
+    setLearned(count ?? 0);
+  }, []);
   useEffect(() => {
     load();
   }, [load, nav.version, deals]); // the deal list reloads after each action, so progress follows it
@@ -51,7 +57,27 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
     return { picks: r.picks, done: r.worked };
   }, [deals, worked, mode, pct]);
 
-  if (!deals || !worked || picks.length === 0) return null;
+  if (!deals || !worked) return null;
+  // a quiet day says so, instead of disappearing or inventing busywork (simplification, Dec 18)
+  if (picks.length === 0) {
+    const open = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead").length;
+    const q = quietLine({ zips: nav.profile.markets ?? [], openDeals: open });
+    const noZips = (nav.profile.markets ?? []).length === 0;
+    return (
+      <View style={[ui.card, { gap: 10, borderColor: C.gold, borderWidth: 1 }]}>
+        <Text style={ui.label}>{q.title.toUpperCase()}</Text>
+        <Text style={ui.body}>{q.body}</Text>
+        <Pressable
+          style={[ui.ghost, ui.small, { alignSelf: "flex-start" }]}
+          onPress={() => nav.go(noZips && nav.profile.team?.role !== "member" ? { tab: "buybox" } : { tab: "search" })}
+          accessibilityRole="button"
+        >
+          <Text style={ui.ghostText}>{noZips && nav.profile.team?.role !== "member" ? "SET YOUR BUY BOX" : "CHECK AN ADDRESS"}</Text>
+        </Pressable>
+        {learned > 0 && <BrainLine n={learned} />}
+      </View>
+    );
+  }
   const total = picks.length;
   const all = done >= total;
 
@@ -107,6 +133,20 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
           ? "That's everything on today's list. Tomorrow's picks come from your newest deals."
           : "Offers already out come first, then what each deal is worth to you, then the bigger deal. Approve the max offer, call or move a deal forward and it counts as worked."}
       </Text>
+      {learned > 0 && <BrainLine n={learned} />}
     </View>
+  );
+}
+
+/** One line to the brain screen: what Acq.Desk has learned from this desk's own decisions. */
+function BrainLine({ n }: { n: number }) {
+  const nav = useNav();
+  return (
+    <Pressable onPress={() => nav.go({ tab: "brain" })} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Feather name="cpu" size={13} color={C.gold} />
+      <Text style={[ui.note, { color: C.gold, fontSize: 12 }]}>
+        Acq.Desk has learned {n === 1 ? "1 thing" : `${n} things`} from how you buy. See or edit them →
+      </Text>
+    </Pressable>
   );
 }
