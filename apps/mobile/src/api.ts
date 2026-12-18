@@ -6,7 +6,7 @@ import { timeoutSignal } from "./format";
 import { track } from "./pixel";
 
 /**
- * The three answers come from the A.R.E.S. `lookup` function in Supabase,
+ * The three answers come from the `lookup` function in Supabase,
  * which reads live county sales and the signed-in user's buy box.
  */
 export type LiveAnswer = DealAnswer & {

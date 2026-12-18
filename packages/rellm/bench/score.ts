@@ -1,4 +1,4 @@
-// RE-Bench runner (RELLM Spec §4): scores the brain, category by category, and prints a table.
+// RE-Bench runner (Hestia Spec §4): scores the brain, category by category, and prints a table.
 import { maxOffer as engineMaxOffer } from "../../engine/src/offer";
 import type { BuyBox, Sale } from "../../engine/src/types";
 import { ask } from "../src/brain";
@@ -159,7 +159,7 @@ export function markdown(r: BenchReport, title = "RE-Bench, rules-only baseline"
       rows.push(line(`${a.market}, real flips, old ZIP-wide method`, a.old));
       rows.push(line(`${a.market}, sold by a business to a person`, a.b2p));
     }
-  } else rows.push(`| ARV backtest | — | runs on real county sales in the "RELLM bench" workflow | no drop |`);
+  } else rows.push(`| ARV backtest | — | runs on real county sales in the "Hestia bench" workflow | no drop |`);
   rows.push(`| Distress read, buyer fit, state rules | — | not built yet | — |`);
   const misses = [...r.guardrails.misses, ...r.intent.misses, ...ab.filter((c) => !c.pass).map((c) => `${c.name}${c.detail ? ` (${c.detail})` : ""}`)];
   let out = `## ${title}\n\n${rows.join("\n")}\n`;

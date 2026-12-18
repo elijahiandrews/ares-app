@@ -1,5 +1,5 @@
-name: RELLM bench
-# RE-Bench on real City of Detroit sales (project doc "RELLM Spec" §4). The county is free and public; this job
+name: Hestia bench
+# RE-Bench on real City of Detroit sales (project doc "Hestia Spec" §4). The county is free and public; this job
 # reads 24 months of sales for the bench ZIPs, grades the brain's fixed-up values against real flips (no look-ahead),
 # and checks the hard gates (max offer, guardrails, opt-outs, account-brain isolation). The table goes to the job
 # summary, the PR (as a comment) and the run's artifacts.

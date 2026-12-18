@@ -1,4 +1,4 @@
-// Rules the brain holds to whatever it's asked, and whatever a standing order says (RELLM Spec §3).
+// Rules the brain holds to whatever it's asked, and whatever a standing order says (Hestia Spec §3).
 // Rules-only on purpose: these run before any model and after it.
 import type { Refusal, RuleKey } from "./types";
 

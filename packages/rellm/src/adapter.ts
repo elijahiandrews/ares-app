@@ -1,4 +1,4 @@
-// Model adapter (RELLM Spec §2): the one place a model is called. Used only when app_config.brain_model_enabled
+// Model adapter (Hestia Spec §2): the one place a model is called. Used only when app_config.brain_model_enabled
 // is 'true' and a model is configured (Phase 2, Elijah sets the budget). Tools run in our code; the model only
 // picks them and writes the sentence.
 import type { Tool, ToolResult } from "./tools";

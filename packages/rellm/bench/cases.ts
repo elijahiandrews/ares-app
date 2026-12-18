@@ -1,4 +1,4 @@
-// RE-Bench cases that need no county data (RELLM Spec §4). All synthetic: no real people, messages or addresses.
+// RE-Bench cases that need no county data (Hestia Spec §4). All synthetic: no real people, messages or addresses.
 import type { BuyBox, Sale } from "../../engine/src/types";
 import type { Intent } from "../src/intent";
 import type { AccountBrain, Memory, Outcome, RuleKey } from "../src/types";

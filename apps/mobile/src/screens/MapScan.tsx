@@ -16,7 +16,7 @@ const SWEEP = [
 const LINES = ["PULLING COUNTY PARCELS", "MATCHING THE ADDRESS", "READING 12 MONTHS OF SALES", "TRACING INVESTOR DEEDS", "RUNNING THE NUMBERS"];
 
 /**
- * Non-interactive map: sweeps Detroit while A.R.E.S. searches, locks onto the lot when found,
+ * Non-interactive map: sweeps Detroit while the search runs, locks onto the lot when found,
  * then hands off to the PROPERTY FOUND card.
  */
 export default function MapScan({ target, address, onLocked }: { target: LatLng | null | undefined; address?: string; onLocked: () => void }) {

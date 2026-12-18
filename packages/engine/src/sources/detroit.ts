@@ -3,7 +3,7 @@ import type { HouseFacts, Sale } from "../types";
 /**
  * City of Detroit open data (Office of the Assessor), ArcGIS feature services.
  * Free, refreshed by the city, no key needed. These are the sources the
- * A.R.E.S. prototype was validated on in ZIP 48202 (Nov 2026).
+ * old Detroit desk prototype was validated on in ZIP 48202 (Nov 2026).
  */
 export const DETROIT = {
   sales:
@@ -284,7 +284,7 @@ async function getJson<T>(url: string, fetchImpl: typeof fetch, tries = 2): Prom
  * Fetch the last 12 months of sales in a Detroit ZIP, plus every sale within 1 mile of the house
  * (which can cross ZIP lines), with floor areas joined in.
  */
-/** Months of sales a valuation reads. 24, not 12: proven flips need their purchase in view (RELLM Spec §8). */
+/** Months of sales a valuation reads. 24, not 12: proven flips need their purchase in view (Hestia Spec §8). */
 export const SALES_MONTHS = 24;
 
 /** Sales in a ZIP between two dates, one page at `offset` (the county caps pages at 1,000 rows even when asked for 2,000). */

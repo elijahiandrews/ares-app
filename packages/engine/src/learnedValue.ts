@@ -1,4 +1,4 @@
-// Learned correction on top of the comp-based value (RELLM Spec §8, option 5): a small gradient-boosted tree model
+// Learned correction on top of the comp-based value (Hestia Spec §8, option 5): a small gradient-boosted tree model
 // that learns, from real resales, how far the comps' estimate tends to be off for houses like this one, and moves
 // the estimate by that much. Trained offline on county sales (packages/rellm/bench/train.ts), stored as JSON,
 // run here in plain TypeScript: no model service, no cost per valuation.

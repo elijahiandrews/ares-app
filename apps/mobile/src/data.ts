@@ -547,7 +547,7 @@ export const addRental = (address: string, zip?: string, note?: string) =>
   rentalsCall<{ rental: { id: string } }>({ action: "add", address, zip: zip || undefined, note: note || undefined }, "That rental didn't save. Try again in a moment.");
 export const removeRental = (id: string) => rentalsCall<{ removed: string }>({ action: "remove", id }, "That rental wasn't removed. Try again.");
 
-// ---------- RELLM phase 1b: outcomes and the account's track record ----------
+// ---------- Hestia phase 1b: outcomes and the account's track record ----------
 /** After closing: what was really paid, spent on repairs and resold for. Feeds the account brain's track record. */
 export async function recordOutcome(dealId: string, o: { paid: number | null; rehab: number | null; resale: number | null; closedOn: string }) {
   const { data, error } = await supabase.rpc("record_outcome", { p_deal: dealId, p_paid: o.paid, p_rehab: o.rehab, p_resale: o.resale, p_closed: o.closedOn });

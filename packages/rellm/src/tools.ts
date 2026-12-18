@@ -1,4 +1,4 @@
-// The brain's tools (RELLM Spec §2). Read-only and deterministic: every number comes from here, never from a model.
+// The brain's tools (Hestia Spec §2). Read-only and deterministic: every number comes from here, never from a model.
 import { valueFromSales, VALUE_DEFAULTS } from "../../engine/src/valuation";
 import { estimateRehab, maxOffer as engineMaxOffer } from "../../engine/src/offer";
 import { analystVerdict } from "../../engine/src/agents";

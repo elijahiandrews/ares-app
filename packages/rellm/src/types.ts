@@ -1,5 +1,5 @@
 import type { ValueOptions } from "../../engine/src/valuation";
-// RELLM: Acq.Desk's real estate reasoning engine (project doc "RELLM Spec").
+// Hestia: Acq.Desk's real estate reasoning engine (project doc "Hestia Spec").
 // Shared types for the brain, its tools and each account's brain.
 import type { BuyBox, Sale } from "../../engine/src/types";
 
@@ -69,7 +69,7 @@ export interface BrainAnswer {
   modelUsage?: { inputTokens: number; outputTokens: number; calls: number };
 }
 
-// ---------- the account brain (RELLM Spec §2a) ----------
+// ---------- the account brain (Hestia Spec §2a) ----------
 
 export type MemoryKind = "decision" | "pattern" | "voice" | "relationship" | "order";
 

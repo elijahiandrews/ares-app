@@ -1,4 +1,4 @@
-// RE-Bench, ARV backtest (RELLM Spec §4): hold out a real fixed-up sale, value it only from sales recorded before
+// RE-Bench, ARV backtest (Hestia Spec §4): hold out a real fixed-up sale, value it only from sales recorded before
 // it (no look-ahead), and compare with what it really sold for.
 import { valueFromSales, pricePerSqft, classifySales, provenFlips, rehabTier, VALUE_DEFAULTS, type ValueOptions } from "../../engine/src/valuation";
 import { isBusiness, SALES_MONTHS } from "../../engine/src/sources/detroit";
