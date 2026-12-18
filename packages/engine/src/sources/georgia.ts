@@ -18,7 +18,7 @@ export const GEORGIA_SOURCES = {
 } as const;
 
 /** Page caps the services advertise (maxRecordCount). Paging still follows what each page returns. */
-export const GEORGIA_PAGE = { dekalb: 2000, augusta: 1000 } as const;
+export const GEORGIA_PAGE = { dekalb: 1000, augusta: 1000 } as const;
 
 const num = (v: unknown) => {
   const n = Number(v);
@@ -52,18 +52,33 @@ const DEKALB_FIELDS = [
 
 export function dekalbPageUrl(offset: number, limit: number = GEORGIA_PAGE.dekalb): string {
   const p = new URLSearchParams({
-    where: "1=1", outFields: DEKALB_FIELDS.join(","), returnGeometry: "true", returnCentroid: "true", outSR: "4326",
+    // DeKalb keeps the digest class code (R3 = residential) in CLASSDSCRP; CLASSCD is empty. Filter server-side and
+    // send generalized shapes: full polygons for 1,000+ parcels ran the function out of memory.
+    where: "CLASSDSCRP LIKE 'R%'", outFields: DEKALB_FIELDS.join(","), returnGeometry: "true", outSR: "4326",
+    maxAllowableOffset: "0.0002", geometryPrecision: "5",
     orderByFields: "OBJECTID", resultOffset: String(offset), resultRecordCount: String(limit), f: "json",
   });
   return `${GEORGIA_SOURCES.dekalbParcels}?${p}`;
 }
 
-/** Residential by the county's class (Georgia digest class R) or its description. */
+/** Residential by the Georgia digest class (R1-R9), wherever the county put it (CLASSDSCRP in practice), or a description. */
 export function dekalbResidential(a: Record<string, any>): boolean {
-  return /^R/i.test(clean(a.CLASSCD)) || /RESID/i.test(clean(a.CLASSDSCRP));
+  const code = clean(a.CLASSCD) || clean(a.CLASSDSCRP);
+  return /^R\d?$/i.test(code) || /RESID/i.test(clean(a.CLASSDSCRP));
 }
 
-type ArcFeature = { attributes: Record<string, any>; centroid?: { x: number; y: number }; geometry?: { x?: number; y?: number } };
+type ArcFeature = { attributes: Record<string, any>; centroid?: { x: number; y: number }; geometry?: { x?: number; y?: number; rings?: number[][][] } };
+
+/** A point for a parcel: its centroid, its point, or the average of its outer ring. */
+function pointOf(f: ArcFeature): { x: number; y: number } | null {
+  if (f.centroid) return f.centroid;
+  const g = f.geometry;
+  if (g?.x != null && g?.y != null) return { x: g.x, y: g.y };
+  const ring = g?.rings?.[0];
+  if (!ring?.length) return null;
+  const pts = ring.length > 1 ? ring.slice(0, -1) : ring;
+  return { x: pts.reduce((t, p) => t + p[0], 0) / pts.length, y: pts.reduce((t, p) => t + p[1], 0) / pts.length };
+}
 
 /**
  * One DeKalb feature to a parcel lead. Condo units repeat the same footprint (the county's own note), so callers
@@ -77,7 +92,7 @@ export function dekalbParcel(f: ArcFeature): LandParcel | null {
   const st = clean(a.PSTLSTATE).toUpperCase();
   const mailing = [clean(a.PSTLADDRESS), clean(a.PSTLCITY), st, clean(a.PSTLZIP5)].filter(Boolean).join(", ");
   const appr = num(a.TOTAPR1);
-  const pt = f.centroid ?? (f.geometry?.x != null && f.geometry?.y != null ? { x: f.geometry.x, y: f.geometry.y } : null);
+  const pt = pointOf(f);
   const res = dekalbResidential(a);
   return {
     parcelId: id,
@@ -87,8 +102,8 @@ export function dekalbParcel(f: ArcFeature): LandParcel | null {
     careOf: null,
     mailing: mailing || null,
     ownerState: st.length === 2 ? st : null,
-    propertyClass: res ? "RESIDENTIAL" : clean(a.CLASSDSCRP).toUpperCase() || "UNKNOWN",
-    use: clean(a.USEDSCRP) || (a.USECD != null ? `DeKalb use ${clean(a.USECD)}` : null),
+    propertyClass: res ? "RESIDENTIAL" : (clean(a.CLASSCD) || clean(a.CLASSDSCRP)).toUpperCase() || "UNKNOWN",
+    use: clean(a.USEDSCRP) || (clean(a.CLASSDSCRP) ? `DeKalb class ${clean(a.CLASSDSCRP)}` : null),
     zoning: clean(a.ZONING) || null,
     improved: num(a.RESFLRAREA) != null || (appr != null && num(a.LNDVALUE) != null && appr > (num(a.LNDVALUE) ?? 0)),
     acres: num(a.ACREAGE) ?? 0,
