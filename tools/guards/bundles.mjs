@@ -7,7 +7,8 @@
 import { execFileSync } from "node:child_process";
 import { ROOT } from "./lib.mjs";
 
-execFileSync("npm", ["run", "--silent", "build:functions"], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
+try { execFileSync("npm", ["run", "--silent", "build:functions"], { cwd: ROOT, stdio: "pipe" }); }
+catch (e) { console.log(String(e.stderr ?? e)); console.log("::error::npm run build:functions failed."); process.exit(1); }
 const stale = execFileSync("git", ["status", "--porcelain", "--", "supabase/functions"], { cwd: ROOT, encoding: "utf8" })
   .split("\n").filter((l) => /index\.js$/.test(l)).map((l) => l.slice(3));
 

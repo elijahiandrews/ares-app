@@ -23,7 +23,8 @@ if (git("status", "--porcelain", "--untracked-files=no")) errors.push("Uncommitt
 const targets = process.argv.slice(2);
 const fns = targets.filter((t) => existsSync(join(FUNCTIONS_DIR, t, "index.js")));
 if (fns.length) {
-  execFileSync("npm", ["run", "--silent", "build:functions"], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
+  try { execFileSync("npm", ["run", "--silent", "build:functions"], { cwd: ROOT, stdio: "pipe" }); }
+  catch (e) { console.log(String(e.stderr ?? e)); console.log("::error::npm run build:functions failed."); process.exit(1); }
   for (const fn of fns) {
     if (git("status", "--porcelain", "--", `supabase/functions/${fn}/index.js`)) errors.push(`${fn}: the committed bundle is stale. Commit the rebuilt bundle first.`);
   }
