@@ -3,6 +3,7 @@ import { valueFromSales, VALUE_DEFAULTS } from "../../engine/src/valuation";
 import { estimateRehab, maxOffer as engineMaxOffer } from "../../engine/src/offer";
 import { analystVerdict } from "../../engine/src/agents";
 import { coverageFor } from "../../engine/src/coverage";
+import { dealPrinciples } from "../../engine/src/principles";
 import type { Sale } from "../../engine/src/types";
 import { arvNote, calibratedRehab, calibrationFrom, activeOrders, suggestPatterns } from "./memory";
 import { replyIntent, INTENT_LABEL } from "./intent";
@@ -136,49 +137,15 @@ export const principlesTool: Tool<PrinciplesIn> = {
     required: ["zip", "comps", "maxOffer"],
   },
   async run(i, ctx) {
-    const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
-    const out: Principle[] = [];
     const numbers: CitedNumber[] = [];
     const today = ctx.today.toISOString().slice(0, 10);
-
-    // 1. Know the value
-    const agree = i.spread == null ? "" : i.spread <= VALUE_DEFAULTS.maxSpread ? `; they agree (spread ${i.spread.toFixed(1)}x)` : `; they disagree (spread ${i.spread.toFixed(1)}x), so see it before you offer`;
-    out.push({
-      key: "value",
-      title: "Know what it's worth",
-      line: i.comps ? `${i.comps} renovated county sale${i.comps === 1 ? "" : "s"} nearby back the value${agree}. The value uses past sales only; no future price rise is counted.` : "No renovated county sales back a value yet.",
-    });
-
-    // 2. The deal is made when you buy
-    if (i.maxOffer != null && i.maxOffer > 0 && i.asIsMedian && i.asIsMedian > 0 && (i.asIsCount ?? 0) >= 3) {
-      const pct = Math.round((i.maxOffer / i.asIsMedian) * 100);
-      numbers.push({ label: "Unrenovated sales nearby (median)", value: i.asIsMedian, tool: "deal_principles", math: `median of the ${i.asIsCount} closest unrenovated sales`, source: ctx.sourceFor?.(i.zip) ?? ctx.salesSource, asOf: null });
-      out.push({
-        key: "buy",
-        title: "The deal is made when you buy",
-        line: `Your max offer ${money(i.maxOffer)} is ${pct}% of what the ${i.asIsCount} closest unrenovated houses sold for (median ${money(i.asIsMedian)}). Your margin is set at this price, not by the market rising later.`,
-      });
-    } else {
-      out.push({
-        key: "buy",
-        title: "The deal is made when you buy",
-        line: i.maxOffer != null && i.maxOffer <= 0 ? "At your numbers there's no price that leaves room: repairs take the whole value." : "Too few unrenovated sales nearby to compare your max offer with: unknown.",
-      });
-    }
-
-    // 3. Look where others aren't
     const crowd = ctx.buyersNear ? await ctx.buyersNear(i.zip).catch(() => null) : null;
-    if (crowd) {
+    // the lines themselves come from the engine, so the deal screen and Hestia say the same thing
+    const out = dealPrinciples({ zip: i.zip, comps: i.comps, spread: i.spread, maxOffer: i.maxOffer, asIsMedian: i.asIsMedian, asIsCount: i.asIsCount, buyersActive: crowd?.active ?? null });
+    if (i.maxOffer != null && i.maxOffer > 0 && i.asIsMedian && i.asIsMedian > 0 && (i.asIsCount ?? 0) >= 3)
+      numbers.push({ label: "Unrenovated sales nearby (median)", value: i.asIsMedian, tool: "deal_principles", math: `median of the ${i.asIsCount} closest unrenovated sales`, source: ctx.sourceFor?.(i.zip) ?? ctx.salesSource, asOf: null });
+    if (crowd)
       numbers.push({ label: `Active cash buyers in ${i.zip}`, value: crowd.active, tool: "deal_principles", math: "buyers with 2+ market-rate buys in 12 months whose buy box covers this ZIP", source: crowd.source, asOf: today });
-      out.push({
-        key: "crowd",
-        title: "Look where others aren't",
-        line: `${crowd.active} active cash buyer${crowd.active === 1 ? "" : "s"} already buy in ${i.zip}, from deed records. That's how many compete for houses here, and how many could buy it from you.`,
-      });
-    } else {
-      out.push({ key: "crowd", title: "Look where others aren't", line: `No cash-buyer data for ${i.zip} yet: unknown.` });
-    }
-
     return { data: { principles: out }, numbers, caveats: [], usedMemory: [], principles: out };
   },
 };

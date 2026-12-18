@@ -562,3 +562,23 @@ export async function trackRecord() {
     dealId: c.deal_id ?? "", metric: c.metric, estimate: Number(c.estimate), actual: Number(c.actual), closedAt: String(c.closed_at),
   }));
 }
+
+/** Active cash buyers whose buy box covers a ZIP (county deeds, `market_buyers`), for Hestia's third deal principle. Null when unknown. */
+const buyersInZip = new Map<string, Promise<number | null>>();
+export function activeBuyersIn(zip: string | null): Promise<number | null> {
+  if (!zip || !/^\d{5}$/.test(zip)) return Promise.resolve(null);
+  if (!buyersInZip.has(zip))
+    buyersInZip.set(
+      zip,
+      (async () => {
+        const { count, error } = await supabase.from("market_buyers").select("key", { count: "exact", head: true }).eq("active", true).contains("zips", [zip]);
+        if (error || count == null) {
+          buyersInZip.delete(zip); // try again next time instead of keeping a failure
+          return null;
+        }
+        // no profiled buyers there yet means the ZIP isn't scanned, not that nobody buys: unknown
+        return count > 0 ? count : null;
+      })(),
+    );
+  return buyersInZip.get(zip)!;
+}

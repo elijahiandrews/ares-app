@@ -57,3 +57,4 @@ export * from "./closerPicks";
 export * from "./rehabCondition";
 export * from "./wholesaleRules";
 export * from "./simplify";
+export { dealPrinciples, type Principle, type PrincipleKey, type PrinciplesInput } from "./principles";

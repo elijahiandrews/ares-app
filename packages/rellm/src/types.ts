@@ -26,14 +26,8 @@ export type Verdict = "GO" | "NEGOTIATE" | "VERIFY" | "PASS";
  * - buy: the deal is made when you buy (the max offer against what unrenovated houses nearby sold for; no future price rise counted)
  * - crowd: look where others aren't (how many active cash buyers already buy in this ZIP, from deeds)
  */
-export type PrincipleKey = "value" | "buy" | "crowd";
-
-export interface Principle {
-  key: PrincipleKey;
-  title: string;
-  /** One plain line stating only what the data measures. */
-  line: string;
-}
+import type { Principle } from "../../engine/src/principles";
+export type { Principle, PrincipleKey } from "../../engine/src/principles";
 
 /** A rule the brain held to, and why. */
 export interface Refusal {
