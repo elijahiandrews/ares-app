@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anthropicAdapter, costUsd, parsePrice, worstCaseUsd, ask, calibratedRehab, calibrationFrom, checkText, dollarsIn, isolate, numbersBacked, replyIntent, standingOrder, suggestPatterns } from "../src";
+import { anthropicAdapter, costUsd, inputTokensAll, parsePrice, requestBody, worstCaseUsd, ask, calibratedRehab, calibrationFrom, checkText, dollarsIn, isolate, numbersBacked, replyIntent, standingOrder, suggestPatterns } from "../src";
 import type { ModelAdapter } from "../src";
 import { arvBacktest, targetsOf } from "../bench/arv";
 import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B } from "../bench/cases";
@@ -178,7 +178,46 @@ describe("model cost meter (Phase 2 groundwork)", () => {
   it("costs tokens at the configured price; the worst case is above any real answer", () => {
     const p = { inputPerMTok: 2, outputPerMTok: 10 };
     expect(costUsd({ inputTokens: 1_000_000, outputTokens: 100_000, calls: 3 }, p)).toBeCloseTo(3, 6);
-    expect(worstCaseUsd(p, { maxSteps: 5, maxTokens: 800 })).toBeCloseTo((6 * 8000 * 2 + 6 * 800 * 10) / 1e6, 9);
+    // context priced at the cache-write price (1.25x input), so caching can never push real spend past the cap
+    expect(worstCaseUsd(p, { maxSteps: 5, maxTokens: 800 })).toBeCloseTo((6 * 8000 * 2.5 + 6 * 800 * 10) / 1e6, 9);
+  });
+  it("reads cache prices when given, and defaults them from the input price", () => {
+    expect(parsePrice("2,10,2.5,0.1")).toEqual({ inputPerMTok: 2, outputPerMTok: 10, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.1 });
+    expect(parsePrice("2,10,0,0.1")).toBeNull();
+    expect(parsePrice("2,10,2.5")).toBeNull();
+    const plain = { inputPerMTok: 2, outputPerMTok: 10 };
+    // 1M cache writes at 1.25x and 1M hits at 0.1x of $2
+    expect(costUsd({ inputTokens: 0, outputTokens: 0, calls: 1, cacheWriteTokens: 1e6, cacheReadTokens: 1e6 }, plain)).toBeCloseTo(2.5 + 0.2, 9);
+    const listed = parsePrice("2,10,2.5,0.1")!;
+    expect(costUsd({ inputTokens: 1000, outputTokens: 500, calls: 2, cacheWriteTokens: 2000, cacheReadTokens: 4000 }, listed)).toBeCloseTo((1000 * 2 + 2000 * 2.5 + 4000 * 0.1 + 500 * 10) / 1e6, 12);
+    expect(inputTokensAll({ inputTokens: 1, outputTokens: 9, calls: 1, cacheWriteTokens: 2, cacheReadTokens: 3 })).toBe(6);
+  });
+  it("marks the rules and the newest turn for the prompt cache, without changing the turns", () => {
+    const msgs = [
+      { role: "user" as const, content: "q" },
+      { role: "assistant" as const, content: [{ type: "text", text: "a" }] },
+      { role: "user" as const, content: [{ type: "tool_result", tool_use_id: "t1", content: "{}" }, { type: "tool_result", tool_use_id: "t2", content: "{}" }] },
+    ];
+    const before = JSON.stringify(msgs);
+    const b = requestBody("m", "rules", [], msgs) as any;
+    expect(b.system).toEqual([{ type: "text", text: "rules", cache_control: { type: "ephemeral" } }]);
+    expect(b.messages[0].content).toBe("q");
+    expect(b.messages[2].content[0].cache_control).toBeUndefined();
+    expect(b.messages[2].content[1].cache_control).toEqual({ type: "ephemeral" });
+    expect(JSON.stringify(msgs)).toBe(before);
+    expect((requestBody("m", "s", [], [{ role: "user", content: "only" }]) as any).messages[0].content).toEqual([{ type: "text", text: "only", cache_control: { type: "ephemeral" } }]);
+  });
+  it("counts cache reads and writes across tool rounds", async () => {
+    let n = 0;
+    const fake = (async () => {
+      n++;
+      const body = n === 1
+        ? { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "reply_intent", input: { text: "STOP" } }], usage: { input_tokens: 40, output_tokens: 50, cache_creation_input_tokens: 1800 } }
+        : { stop_reason: "end_turn", content: [{ type: "text", text: "They opted out." }], usage: { input_tokens: 60, output_tokens: 20, cache_read_input_tokens: 1800, cache_creation_input_tokens: 120 } };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+    const run = await anthropicAdapter({ apiKey: "k", model: "m", fetchImpl: fake }).run({ system: "s", question: "q", tools: (await import("../src")).TOOLS, ctx: ctxFor(ACCOUNT_B, BRAIN_B) });
+    expect(run.usage).toEqual({ inputTokens: 100, outputTokens: 70, calls: 2, cacheWriteTokens: 1920, cacheReadTokens: 1800 });
   });
   it("the adapter adds up tokens across tool rounds", async () => {
     let n = 0;
@@ -190,7 +229,7 @@ describe("model cost meter (Phase 2 groundwork)", () => {
       return new Response(JSON.stringify(body), { status: 200 });
     }) as typeof fetch;
     const run = await anthropicAdapter({ apiKey: "k", model: "m", fetchImpl: fake }).run({ system: "s", question: "q", tools: (await import("../src")).TOOLS, ctx: ctxFor(ACCOUNT_B, BRAIN_B) });
-    expect(run.usage).toEqual({ inputTokens: 2300, outputTokens: 70, calls: 2 });
+    expect(run.usage).toEqual({ inputTokens: 2300, outputTokens: 70, calls: 2, cacheWriteTokens: 0, cacheReadTokens: 0 });
     expect(run.text).toBe("They opted out.");
   });
   it("usage is kept even when the rules answer replaces the model's", async () => {

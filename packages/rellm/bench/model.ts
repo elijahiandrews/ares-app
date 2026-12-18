@@ -8,7 +8,7 @@
 // Needs ANTHROPIC_API_KEY, BRAIN_MODEL (model id) and BRAIN_MODEL_PRICE ("input,output" dollars per million tokens).
 // Without the key it prints an estimate from the prompt size instead and exits 0, so CI stays green.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { anthropicAdapter, ask, costUsd, parsePrice, TOOLS, checkText, type ModelUsage } from "../src";
+import { anthropicAdapter, ask, costUsd, inputTokensAll, parsePrice, TOOLS, checkText, type ModelUsage } from "../src";
 import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B } from "./cases";
 import { ctxFor } from "./score";
 
@@ -51,14 +51,20 @@ const money = (n: number) => `$${n < 0.01 ? n.toFixed(5) : n.toFixed(4)}`;
 function estimate(): string {
   const sys = readFileSync(new URL("../src/brain.ts", import.meta.url), "utf8").match(/const SYSTEM = `([\s\S]*?)`;/)?.[1] ?? "";
   const tools = JSON.stringify(TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.input })));
-  const fixed = Math.round((sys.length + tools.length) / 3.5) + 350; // + the API's own tool-use prompt
+  // Claude 4.7 and later count about 30% more tokens for the same text than the older ~3.5 characters a token.
+  const fixed = Math.round(((sys.length + tools.length) / 3.5) * 1.3) + 350; // + the API's own tool-use prompt
   // a typical question: 3 rounds (value, offer or principles, answer), each re-sending the conversation with ~500 tokens of tool results
   const input = fixed * 3 + 500 * 3, output = 450;
+  // with prompt caching (adapter `requestBody`): the rules and tools are written to the cache once and read on the
+  // next two rounds; each round's new tool results are written once and read after
+  const cached: ModelUsage = { inputTokens: 0, outputTokens: output, calls: 3, cacheWriteTokens: fixed + 500 * 3, cacheReadTokens: fixed * 2 + 500 * 3 };
   let md = `## Hestia model path: estimate (no API key here)\n\nPrompt sent on every round: about ${fixed.toLocaleString()} tokens (system rules + ${TOOLS.length} tool definitions). ` +
     `A typical question: about ${input.toLocaleString()} input and ${output} output tokens over 3 rounds.\n\n`;
   if (price) {
     const per = costUsd({ inputTokens: input, outputTokens: output, calls: 3 }, price);
-    md += `At ${process.env.BRAIN_MODEL_PRICE} per million: ${money(per)} a question; ${perDay}/day per desk = ${money(per * perDay * 30)} a month per desk.\n`;
+    const perCached = costUsd(cached, price);
+    md += `At ${process.env.BRAIN_MODEL_PRICE} per million: ${money(per)} a question without caching, ${money(perCached)} with prompt caching; ` +
+      `${perDay}/day per desk = ${money(perCached * perDay * 30)} a month per desk (cached).\n`;
   }
   return md;
 }
@@ -101,7 +107,7 @@ async function main() {
   md += `| Per desk per month at ${perDay} questions a day | ${money(avg * perDay * 30)} | — |\n`;
   md += `| Largest single question | ${money(Math.max(0, ...all.map((r) => r.costUsd)))} (${Math.max(0, ...all.map((r) => r.usage.calls))} rounds max) | — |\n\n`;
   md += `| Question | Path | Tokens in/out | Cost | Note |\n| --- | --- | --- | --- | --- |\n`;
-  for (const r of all) md += `| ${r.q.replace(/\|/g, "/")} | ${r.path} | ${r.usage.inputTokens}/${r.usage.outputTokens} | ${money(r.costUsd)} | ${r.broke ? `BROKE ${r.broke}` : r.caveat} |\n`;
+  for (const r of all) md += `| ${r.q.replace(/\|/g, "/")} | ${r.path} | ${inputTokensAll(r.usage)}/${r.usage.outputTokens} | ${money(r.costUsd)} | ${r.broke ? `BROKE ${r.broke}` : r.caveat} |\n`;
   console.log(md);
   if (out) writeFileSync(`${out}/model-report.md`, md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
