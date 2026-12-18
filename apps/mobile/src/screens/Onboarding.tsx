@@ -192,7 +192,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
           <Text style={ui.h1}>What are you buying for?</Text>
           {pick(a.mode === "investor", () => set({ mode: "investor" }), "investor", "I'm an investor", "Flip it or rent it out. Your agents find motivated owners and work out your max offer.")}
           {pick(a.mode === "wholesaler", () => set({ mode: "wholesaler" }), "wholesaler", "I'm a wholesaler", "Get it under contract and assign it to a cash buyer. Your agents find the sellers, set your max offer and line up buyers.")}
-          {pick(a.mode === "homebuyer", () => set({ mode: "homebuyer" }), "homebuyer", "I'm a first-time homebuyer", "A home to live in. Your agents show what each home is really worth before you offer.")}
+          {/* First-time homebuyer mode was removed Dec 6 (Elijah): Acq.Desk is for investors and wholesalers. */}
           <Text style={ui.note}>You can switch later on the Buy box screen.</Text>
         </>
       )}
