@@ -1,3 +1,4 @@
+import { wholesaleRuleLine } from "./wholesaleRules";
 import { VALUE_DEFAULTS } from "./valuation";
 // What the background agents decide, as pure functions (the `agents` Edge Function does the I/O).
 // Agents find, price, match, draft and remind. Nothing here sends, signs or spends.
@@ -266,7 +267,7 @@ export function closingChecklist(mode: Mode, state: string | null | undefined): 
     return byDay([
       { key: "title", body: "Send the signed contract to your title company or real estate attorney and ask whether it lets you assign it or needs a double close", dueInDays: 0 },
       common[1],
-      { key: "state", body: `Ask your title company or attorney what ${where} requires to wholesale (license, disclosures to the seller and the buyer)`, dueInDays: 1 },
+      { key: "state", body: `Ask your title company or attorney what ${where} requires to wholesale (license, disclosures to the seller and the buyer)${wholesaleRuleLine(st) ? `. What we know: ${wholesaleRuleLine(st)}` : ""}`, dueInDays: 1 },
       { key: "market", body: "Text the deal to your opted-in buyers from the deal screen (TEXT MY BUYERS); you approve every text", dueInDays: 1 },
       { key: "show", body: "Set walkthroughs for interested buyers inside your inspection period", dueInDays: 3 },
       { key: "buyer", body: "Pick your buyer, collect their deposit and have title prepare the assignment", dueInDays: 7 },

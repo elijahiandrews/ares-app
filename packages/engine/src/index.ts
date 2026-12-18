@@ -55,3 +55,4 @@ export * from "./sellerOutreach";
 export * from "./ownerResearch";
 export * from "./closerPicks";
 export * from "./rehabCondition";
+export * from "./wholesaleRules";
