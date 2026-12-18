@@ -6,6 +6,8 @@ import {
   assistantInstructions,
   callFollowup,
   callSummary,
+  callingBusiness,
+  consentWordsFromCall,
   classifyCall,
   encodeState,
   gatherSchema,
@@ -192,7 +194,17 @@ export async function finalize(callId: string): Promise<void> {
   const now = new Date().toISOString();
   const tPatch: Record<string, unknown> = {};
   if (outcome === "do_not_call") tPatch.do_not_call_at = now;
-  if (g.ok_to_call_back === true && outcome !== "do_not_call") tPatch.call_ok_at = now;
+  // a call-back request on a recorded call the assistant handled becomes a consent record (30 days; voice.ts)
+  const words = consentWordsFromCall(lines);
+  if (g.ok_to_call_back === true && outcome !== "do_not_call" && assistantHandled && words) {
+    const p = (await select<{ sender_name: string | null; full_name: string | null }>(`profiles?id=${eq(c.user_id)}&select=sender_name,full_name`).catch(() => []))[0];
+    const business = callingBusiness(p?.sender_name, p?.full_name);
+    if (business) {
+      await insert("call_consents", { user_id: c.user_id, thread_id: t.id, phone: c.phone, how: "recorded_call", words, business, call_id: c.id }).catch((e) => console.error("consent record failed", e instanceof Error ? e.message : e));
+      tPatch.call_ok_at = now;
+    }
+  }
+  if (outcome === "do_not_call") await update("call_consents", `thread_id=${eq(t.id)}&revoked_at=is.null`, { revoked_at: now }).catch(() => null);
   if (g.ok_to_text === true && !t.opted_out) tPatch.text_ok_at = now;
   if (Object.keys(tPatch).length) await update("sms_threads", `id=${eq(t.id)}`, tPatch);
 

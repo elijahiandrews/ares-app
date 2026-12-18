@@ -78,7 +78,10 @@ export const placeCall = (w: Who & { override?: boolean }) => call<{ ok: true; c
 export const assistantCall = (w: Who & { purpose?: "followup" | "schedule" | "intake" }) => call<{ ok: true; callId: string; threadId: string; note: string }>({ action: "assistant_call", ...w });
 export const hangupCall = (callId: string) => call<{ ok: true }>({ action: "hangup", callId });
 export const recordingLink = (callId: string) => call<{ url: string }>({ action: "recording", callId });
-export const setCallOk = (w: Who, on = true) => call<{ ok: true; threadId: string }>({ action: "call_ok", ...w, on });
+/** Record that they agreed to calls from the assistant: how, their exact words and the business named (call_consents). */
+export type ConsentInput = { how: "written" | "text" | "web_form" | "recorded_call"; words: string; business?: string; recordingUrl?: string; callId?: string };
+export const setCallOk = (w: Who, consent: ConsentInput) => call<{ ok: true; threadId: string }>({ action: "call_ok", ...w, on: true, ...consent });
+export const revokeCallOk = (w: Who) => call<{ ok: true; threadId: string }>({ action: "call_ok", ...w, on: false });
 export const setDoNotCall = (w: Who, on = true) => call<{ ok: true; threadId: string }>({ action: "dnc", ...w, on });
 export async function saveVoiceSettings(p: { ringMe?: boolean; aiAnswer?: boolean; myPhone?: string | null }) {
   const r = await call<{ ok: true }>({ action: "settings", ...p });

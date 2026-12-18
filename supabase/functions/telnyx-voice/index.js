@@ -200,6 +200,12 @@ function gatheredFrom(result) {
   return null;
 }
 var deskGreeting = (name) => `Hi${firstName(name) ? " " + firstName(name) : ""}, your agents are listening. Your words are transcribed. Say what you need, like: what are my deals today, run my agents, or approve 1185 Seward. Say goodbye when you're done.`;
+function consentWordsFromCall(lines) {
+  const said = lines.filter((l) => l.who === "them").map((l) => l.text.trim()).filter(Boolean);
+  const words = said.slice(-3).join(" / ").slice(0, 400).trim();
+  return words.length >= 12 ? words : null;
+}
+var callingBusiness = (senderName, ownerName2) => (senderName ?? "").trim() || (ownerName2 ?? "").trim();
 
 // supabase/functions/_shared/db.ts
 var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
@@ -433,7 +439,16 @@ async function finalize(callId) {
   const now2 = (/* @__PURE__ */ new Date()).toISOString();
   const tPatch = {};
   if (outcome === "do_not_call") tPatch.do_not_call_at = now2;
-  if (g.ok_to_call_back === true && outcome !== "do_not_call") tPatch.call_ok_at = now2;
+  const words = consentWordsFromCall(lines);
+  if (g.ok_to_call_back === true && outcome !== "do_not_call" && assistantHandled && words) {
+    const p = (await select(`profiles?id=${eq(c.user_id)}&select=sender_name,full_name`).catch(() => []))[0];
+    const business = callingBusiness(p?.sender_name, p?.full_name);
+    if (business) {
+      await insert("call_consents", { user_id: c.user_id, thread_id: t.id, phone: c.phone, how: "recorded_call", words, business, call_id: c.id }).catch((e) => console.error("consent record failed", e instanceof Error ? e.message : e));
+      tPatch.call_ok_at = now2;
+    }
+  }
+  if (outcome === "do_not_call") await update("call_consents", `thread_id=${eq(t.id)}&revoked_at=is.null`, { revoked_at: now2 }).catch(() => null);
   if (g.ok_to_text === true && !t.opted_out) tPatch.text_ok_at = now2;
   if (Object.keys(tPatch).length) await update("sms_threads", `id=${eq(t.id)}`, tPatch);
   let dealId = c.deal_id ?? t.deal_id ?? null;

@@ -118,20 +118,63 @@ export function inCallHours(to: string, now = new Date()): boolean {
   return hour >= CALL_HOURS.start && hour < CALL_HOURS.end;
 }
 
+export type ConsentHow = "written" | "text" | "web_form" | "recorded_call";
+export const CONSENT_HOW_LABEL: Record<ConsentHow, string> = {
+  written: "In writing (a signed form, letter or email)",
+  text: "By text, in their own words",
+  web_form: "On a web form",
+  recorded_call: "On a recorded call",
+};
+/** A consent record (table `call_consents`): when, how, their exact words, the business named, and the recording. */
+export interface ConsentRecord {
+  at: string;
+  how: ConsentHow;
+  words: string;
+  business: string;
+  recordingUrl?: string | null;
+  callId?: string | null;
+  revokedAt?: string | null;
+}
+/** A consent given on a recorded call is a call-back request: it covers the assistant for 30 days. Written ones last until revoked. */
+export const RECORDED_CONSENT_DAYS = 30;
+
+const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Why a consent record can't be saved, or null when it's complete. */
+export function consentProblem(r: Partial<ConsentRecord>): string | null {
+  if (!r.how || !(r.how in CONSENT_HOW_LABEL)) return "Say how they agreed.";
+  if (!r.words || r.words.trim().length < 12) return "Paste or type their exact words agreeing to calls.";
+  if (!r.business || r.business.trim().length < 2) return "Name the business they agreed to hear from.";
+  if (r.how === "recorded_call" && !r.recordingUrl && !r.callId) return "A consent on a call needs the call's recording.";
+  if (r.recordingUrl && !/^https:\/\//.test(r.recordingUrl)) return "The recording link must start with https://.";
+  return null;
+}
+
+/** Does this record let the assistant call for `business` now? Not revoked, names the business, recorded-call ones within 30 days. */
+export function consentCovers(r: ConsentRecord, business: string, now = new Date()): boolean {
+  if (r.revokedAt || consentProblem(r)) return false;
+  const named = norm(business);
+  if (!named || norm(r.business) !== named) return false;
+  if (r.how === "recorded_call" && now.getTime() - Date.parse(r.at) > RECORDED_CONSENT_DAYS * 86400_000) return false;
+  return true;
+}
+
 export interface CallFacts {
   doNotCall: boolean; // they asked not to be called, or the contact is marked do not contact
-  consentAt: string | null; // they agreed to calls from the assistant (asked for a call back, or the user confirms they agreed)
-  calledInAt: string | null; // most recent time they called the user's number
+  consents: ConsentRecord[]; // consent records for this number (call_consents)
+  business: string; // the business the assistant calls for (the desk's sender name)
 }
 
 /**
  * May the assistant call this person? Returns why not, or null when it may.
- * A person who called in and asked for a call back counts as consent for 30 days.
+ * Only with a consent record that names the business calling (an AI voice is an artificial voice under the TCPA).
  */
 export function assistantCallBlock(to: string, f: CallFacts, now = new Date()): string | null {
   if (f.doNotCall) return "They asked not to be called. Only you can call them, and only if they ask you to.";
-  const recentCallIn = f.calledInAt && now.getTime() - Date.parse(f.calledInAt) < 30 * 86400_000;
-  if (!f.consentAt && !recentCallIn) return "The assistant only calls people who agreed to calls. Confirm they agreed, or call them yourself.";
+  if (!f.consents.some((r) => consentCovers(r, f.business, now)))
+    return f.consents.some((r) => !r.revokedAt && norm(r.business) !== norm(f.business))
+      ? `Their consent names a different business than ${f.business}. Record a new consent, or call them yourself.`
+      : "The assistant only calls people with a consent record: when and how they agreed, their exact words and your business name. Record it, or call them yourself.";
   if (!inCallHours(to, now)) return `It's outside calling hours where they are (${CALL_HOURS.start} AM to ${CALL_HOURS.end - 12} PM their time). Try again then.`;
   return null;
 }
@@ -357,3 +400,13 @@ export function gatheredFrom(result: unknown): Record<string, unknown> | null {
 /** The user called their own Acq.Desk number from their own phone: they're talking to their agents. */
 export const deskGreeting = (name?: string | null) =>
   `Hi${firstName(name) ? " " + firstName(name) : ""}, your agents are listening. Your words are transcribed. Say what you need, like: what are my deals today, run my agents, or approve 1185 Seward. Say goodbye when you're done.`;
+
+/** Their own words from a recorded call, for a consent record: the caller's last lines, up to 400 characters. */
+export function consentWordsFromCall(lines: Line[]): string | null {
+  const said = lines.filter((l) => l.who === "them").map((l) => l.text.trim()).filter(Boolean);
+  const words = said.slice(-3).join(" / ").slice(0, 400).trim();
+  return words.length >= 12 ? words : null;
+}
+/** The business the assistant calls for: the desk's sender name (Settings), else the owner's name. */
+export const callingBusiness = (senderName: string | null | undefined, ownerName: string | null | undefined) =>
+  (senderName ?? "").trim() || (ownerName ?? "").trim();

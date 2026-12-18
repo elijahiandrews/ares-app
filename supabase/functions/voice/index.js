@@ -255,10 +255,33 @@ function inCallHours(to, now = /* @__PURE__ */ new Date()) {
   const { hour } = localTime(now, phoneTimeZone(to));
   return hour >= CALL_HOURS.start && hour < CALL_HOURS.end;
 }
+var CONSENT_HOW_LABEL = {
+  written: "In writing (a signed form, letter or email)",
+  text: "By text, in their own words",
+  web_form: "On a web form",
+  recorded_call: "On a recorded call"
+};
+var RECORDED_CONSENT_DAYS = 30;
+var norm = (v) => v.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function consentProblem(r) {
+  if (!r.how || !(r.how in CONSENT_HOW_LABEL)) return "Say how they agreed.";
+  if (!r.words || r.words.trim().length < 12) return "Paste or type their exact words agreeing to calls.";
+  if (!r.business || r.business.trim().length < 2) return "Name the business they agreed to hear from.";
+  if (r.how === "recorded_call" && !r.recordingUrl && !r.callId) return "A consent on a call needs the call's recording.";
+  if (r.recordingUrl && !/^https:\/\//.test(r.recordingUrl)) return "The recording link must start with https://.";
+  return null;
+}
+function consentCovers(r, business2, now = /* @__PURE__ */ new Date()) {
+  if (r.revokedAt || consentProblem(r)) return false;
+  const named = norm(business2);
+  if (!named || norm(r.business) !== named) return false;
+  if (r.how === "recorded_call" && now.getTime() - Date.parse(r.at) > RECORDED_CONSENT_DAYS * 864e5) return false;
+  return true;
+}
 function assistantCallBlock(to, f, now = /* @__PURE__ */ new Date()) {
   if (f.doNotCall) return "They asked not to be called. Only you can call them, and only if they ask you to.";
-  const recentCallIn = f.calledInAt && now.getTime() - Date.parse(f.calledInAt) < 30 * 864e5;
-  if (!f.consentAt && !recentCallIn) return "The assistant only calls people who agreed to calls. Confirm they agreed, or call them yourself.";
+  if (!f.consents.some((r) => consentCovers(r, f.business, now)))
+    return f.consents.some((r) => !r.revokedAt && norm(r.business) !== norm(f.business)) ? `Their consent names a different business than ${f.business}. Record a new consent, or call them yourself.` : "The assistant only calls people with a consent record: when and how they agreed, their exact words and your business name. Record it, or call them yourself.";
   if (!inCallHours(to, now)) return `It's outside calling hours where they are (${CALL_HOURS.start} AM to ${CALL_HOURS.end - 12} PM their time). Try again then.`;
   return null;
 }
@@ -272,6 +295,7 @@ var ASSISTANT_RULES = [
   "If they ask not to be called again, apologize, confirm they won't be called again, and end the call.",
   "If they ask whether you are a person, say you're an automated assistant."
 ].join(" ");
+var callingBusiness = (senderName, ownerName) => (senderName ?? "").trim() || (ownerName ?? "").trim();
 
 // supabase/functions/_shared/telnyx.ts
 var TelnyxError = class extends Error {
@@ -474,6 +498,15 @@ async function doNotCall(t) {
   const c = (await select(`buyer_contacts?id=${eq(t.contact_id)}&select=do_not_contact`))[0];
   return !!c?.do_not_contact;
 }
+async function consents(t) {
+  const rows = await select(`call_consents?thread_id=${eq(t.id)}&select=created_at,how,words,business,recording_url,call_id,revoked_at`).catch(() => []);
+  return rows.map((r) => ({ at: r.created_at, how: r.how, words: r.words, business: r.business, recordingUrl: r.recording_url, callId: r.call_id, revokedAt: r.revoked_at }));
+}
+async function business(userId) {
+  const p = (await select(`profiles?id=${eq(userId)}&select=sender_name,full_name`).catch(() => []))[0];
+  return callingBusiness(p?.sender_name, p?.full_name);
+}
+var revokeConsents = (threadId) => update("call_consents", `thread_id=${eq(threadId)}&revoked_at=is.null`, { revoked_at: (/* @__PURE__ */ new Date()).toISOString() });
 var NOT_READY = "Calling through your Acq.Desk number isn't switched on yet. Call from your phone for now.";
 var live = (c) => ["ringing_you", "ringing_them", "in_progress", "assistant"].includes(c.status);
 async function handle(req) {
@@ -558,8 +591,10 @@ async function handle(req) {
         return json({ ok: true, callId: callId2, threadId: t.id, note: `Calling your phone now. Answer and press 1 to connect to ${name ?? "them"}.` });
       }
       const purpose = b.purpose === "schedule" ? "schedule" : b.purpose === "intake" ? "intake" : "followup";
-      const why = assistantCallBlock(t.phone, { doNotCall: dnc, consentAt: t.call_ok_at, calledInAt: t.called_in_at });
-      if (why) return json({ error: why, needsConsent: !t.call_ok_at && !dnc, threadId: t.id }, 400);
+      const biz = await business(userId);
+      if (!biz) return json({ error: "Add your name or business name in Settings first. The assistant only calls for a business the person agreed to.", needsSender: true }, 400);
+      const why = assistantCallBlock(t.phone, { doNotCall: dnc, consents: await consents(t), business: biz });
+      if (why) return json({ error: why, needsConsent: !dnc && !why.startsWith("It's outside"), business: biz, threadId: t.id }, 400);
       if (!await useQuota(userId, "ai_calls")) return json({ error: "Your assistant has made today's limit of calls. It resets at midnight." }, 429);
       const callId = await startAssistantCall(l, t.phone, name, dealId, t.id, purpose);
       return json({ ok: true, callId, threadId: t.id, note: `Your assistant is calling ${name ?? "them"}. The summary lands on the deal when it's done.` });
@@ -591,7 +626,26 @@ async function handle(req) {
       const t = await person(userId, b);
       if (!t) return json({ error: "Conversation not found." }, 404);
       const on = b.on !== false;
-      await update("sms_threads", `id=${eq(t.id)}`, action === "call_ok" ? { call_ok_at: on ? (/* @__PURE__ */ new Date()).toISOString() : null } : { do_not_call_at: on ? (/* @__PURE__ */ new Date()).toISOString() : null });
+      if (action === "dnc") {
+        await update("sms_threads", `id=${eq(t.id)}`, { do_not_call_at: on ? (/* @__PURE__ */ new Date()).toISOString() : null });
+        if (on) await revokeConsents(t.id);
+        return json({ ok: true, threadId: t.id });
+      }
+      if (!on) {
+        await revokeConsents(t.id);
+        await update("sms_threads", `id=${eq(t.id)}`, { call_ok_at: null });
+        return json({ ok: true, threadId: t.id });
+      }
+      const how = String(b.how ?? "");
+      const rec = { how, words: one(b.words, 1e3) ?? "", business: one(b.business, 120) ?? await business(userId), recordingUrl: one(b.recordingUrl, 500), callId: uuid(b.callId) };
+      const problem = consentProblem(rec);
+      if (problem) return json({ error: problem, needsConsent: true }, 400);
+      if (rec.callId) {
+        const c = await getCall(rec.callId);
+        if (!c || c.user_id !== userId) return json({ error: "Call not found." }, 404);
+      }
+      await insert("call_consents", { user_id: userId, thread_id: t.id, phone: t.phone, how, words: rec.words, business: rec.business, recording_url: rec.recordingUrl, call_id: rec.callId, recorded_by: userId });
+      await update("sms_threads", `id=${eq(t.id)}`, { call_ok_at: (/* @__PURE__ */ new Date()).toISOString() });
       return json({ ok: true, threadId: t.id });
     }
     return json({ error: "Unknown action." }, 400);

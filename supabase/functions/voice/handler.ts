@@ -8,8 +8,8 @@
 //   settings        ring my phone / the assistant answers / my phone number
 //   call_ok, dnc    the user confirms someone agreed to calls / asked not to be called
 import { deskIdFrom } from "../_shared/auth";
-import { assistantCallBlock, userCallBlock, type CallPurpose } from "../../../packages/engine/src/voice";
-import { e164, env, eq, hasAccess, NO_ACCESS, select, update, useQuota } from "../_shared/db";
+import { assistantCallBlock, callingBusiness, consentProblem, userCallBlock, type CallPurpose, type ConsentHow, type ConsentRecord } from "../../../packages/engine/src/voice";
+import { e164, env, eq, hasAccess, insert, NO_ACCESS, select, update, useQuota } from "../_shared/db";
 import { getCall, startAssistantCall, startBridge, userPhone, voiceLine, type CallRow } from "../_shared/calls";
 import { upsertThread, type Thread } from "../_shared/outbound";
 import { TelnyxError, telnyxReady } from "../_shared/telnyx";
@@ -46,6 +46,17 @@ async function doNotCall(t: ThreadV): Promise<boolean> {
   const c = (await select<{ do_not_contact: boolean }>(`buyer_contacts?id=${eq(t.contact_id)}&select=do_not_contact`))[0];
   return !!c?.do_not_contact;
 }
+
+type ConsentRow = { created_at: string; how: ConsentHow; words: string; business: string; recording_url: string | null; call_id: string | null; revoked_at: string | null };
+async function consents(t: ThreadV): Promise<ConsentRecord[]> {
+  const rows = await select<ConsentRow>(`call_consents?thread_id=${eq(t.id)}&select=created_at,how,words,business,recording_url,call_id,revoked_at`).catch(() => []);
+  return rows.map((r) => ({ at: r.created_at, how: r.how, words: r.words, business: r.business, recordingUrl: r.recording_url, callId: r.call_id, revokedAt: r.revoked_at }));
+}
+async function business(userId: string): Promise<string> {
+  const p = (await select<{ sender_name: string | null; full_name: string | null }>(`profiles?id=${eq(userId)}&select=sender_name,full_name`).catch(() => []))[0];
+  return callingBusiness(p?.sender_name, p?.full_name);
+}
+const revokeConsents = (threadId: string) => update("call_consents", `thread_id=${eq(threadId)}&revoked_at=is.null`, { revoked_at: new Date().toISOString() });
 
 const NOT_READY = "Calling through your Acq.Desk number isn't switched on yet. Call from your phone for now.";
 const live = (c: CallRow) => ["ringing_you", "ringing_them", "in_progress", "assistant"].includes(c.status);
@@ -140,8 +151,10 @@ export async function handle(req: Request): Promise<Response> {
       }
 
       const purpose: CallPurpose = b.purpose === "schedule" ? "schedule" : b.purpose === "intake" ? "intake" : "followup";
-      const why = assistantCallBlock(t.phone, { doNotCall: dnc, consentAt: t.call_ok_at, calledInAt: t.called_in_at });
-      if (why) return json({ error: why, needsConsent: !t.call_ok_at && !dnc, threadId: t.id }, 400);
+      const biz = await business(userId);
+      if (!biz) return json({ error: "Add your name or business name in Settings first. The assistant only calls for a business the person agreed to.", needsSender: true }, 400);
+      const why = assistantCallBlock(t.phone, { doNotCall: dnc, consents: await consents(t), business: biz });
+      if (why) return json({ error: why, needsConsent: !dnc && !why.startsWith("It's outside"), business: biz, threadId: t.id }, 400);
       if (!(await useQuota(userId, "ai_calls"))) return json({ error: "Your assistant has made today's limit of calls. It resets at midnight." }, 429);
       const callId = await startAssistantCall(l, t.phone, name, dealId, t.id, purpose);
       return json({ ok: true, callId, threadId: t.id, note: `Your assistant is calling ${name ?? "them"}. The summary lands on the deal when it's done.` });
@@ -177,7 +190,27 @@ export async function handle(req: Request): Promise<Response> {
       const t = await person(userId, b);
       if (!t) return json({ error: "Conversation not found." }, 404);
       const on = b.on !== false;
-      await update("sms_threads", `id=${eq(t.id)}`, action === "call_ok" ? { call_ok_at: on ? new Date().toISOString() : null } : { do_not_call_at: on ? new Date().toISOString() : null });
+      if (action === "dnc") {
+        await update("sms_threads", `id=${eq(t.id)}`, { do_not_call_at: on ? new Date().toISOString() : null });
+        if (on) await revokeConsents(t.id);
+        return json({ ok: true, threadId: t.id });
+      }
+      if (!on) {
+        await revokeConsents(t.id);
+        await update("sms_threads", `id=${eq(t.id)}`, { call_ok_at: null });
+        return json({ ok: true, threadId: t.id });
+      }
+      // a consent record: when (now), how, their exact words, the business named, and the recording for a call
+      const how = String(b.how ?? "") as ConsentHow;
+      const rec = { how, words: one(b.words, 1000) ?? "", business: one(b.business, 120) ?? (await business(userId)), recordingUrl: one(b.recordingUrl, 500), callId: uuid(b.callId) };
+      const problem = consentProblem(rec);
+      if (problem) return json({ error: problem, needsConsent: true }, 400);
+      if (rec.callId) {
+        const c = await getCall(rec.callId);
+        if (!c || c.user_id !== userId) return json({ error: "Call not found." }, 404);
+      }
+      await insert("call_consents", { user_id: userId, thread_id: t.id, phone: t.phone, how, words: rec.words, business: rec.business, recording_url: rec.recordingUrl, call_id: rec.callId, recorded_by: userId });
+      await update("sms_threads", `id=${eq(t.id)}`, { call_ok_at: new Date().toISOString() });
       return json({ ok: true, threadId: t.id });
     }
 
