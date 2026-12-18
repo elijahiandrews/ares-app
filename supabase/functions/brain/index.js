@@ -1,3 +1,66 @@
+// packages/engine/src/access.ts
+function signedInUserId(claims) {
+  if (!claims) return null;
+  if (claims.role !== "authenticated") return null;
+  const sub = (claims.sub ?? "").trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub)) return null;
+  return sub;
+}
+
+// supabase/functions/_shared/db.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
+// supabase/functions/_shared/auth.ts
+function userIdFrom(req) {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token.split(".")[1];
+  if (!part) return null;
+  try {
+    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    return signedInUserId(JSON.parse(json2));
+  } catch {
+    return null;
+  }
+}
+async function deskIdFrom(req) {
+  const userId = userIdFrom(req);
+  if (!userId) return null;
+  let deskId = userId;
+  try {
+    const owner = await rpc("desk_owner_of", { p_user: userId });
+    deskId = owner || userId;
+  } catch (e) {
+    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
+  }
+  let role = deskId === userId ? "owner" : "acquisitions";
+  if (deskId !== userId) {
+    try {
+      const r = await rpc("desk_role_of", { p_user: userId });
+      if (r === "viewer" || r === "acquisitions") role = r;
+    } catch (e) {
+      if (!/desk_role_of|PGRST202|404/.test(String(e))) console.error("desk_role_of failed", String(e));
+    }
+  }
+  return { userId, deskId, role };
+}
+
 // packages/rellm/src/guardrails.ts
 var RULES = [
   {
@@ -1126,69 +1189,6 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   return toSales(rows, floorArea).map((s) => s.parcelId && facts2.has(s.parcelId) ? { ...s, facts: facts2.get(s.parcelId) } : s);
 }
 
-// packages/engine/src/access.ts
-function signedInUserId(claims) {
-  if (!claims) return null;
-  if (claims.role !== "authenticated") return null;
-  const sub = (claims.sub ?? "").trim();
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub)) return null;
-  return sub;
-}
-
-// supabase/functions/_shared/db.ts
-var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
-var base = () => `${env("SUPABASE_URL")}/rest/v1`;
-var headers = (extra = {}) => {
-  const key = env("SUPABASE_SERVICE_ROLE_KEY");
-  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
-};
-async function select(path) {
-  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
-  return await r.json();
-}
-async function rpc(fn, args) {
-  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  const text = await r.text();
-  return text ? JSON.parse(text) : null;
-}
-var eq = (v) => `eq.${encodeURIComponent(v)}`;
-
-// supabase/functions/_shared/auth.ts
-function userIdFrom(req) {
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const part = token.split(".")[1];
-  if (!part) return null;
-  try {
-    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
-    return signedInUserId(JSON.parse(json2));
-  } catch {
-    return null;
-  }
-}
-async function deskIdFrom(req) {
-  const userId = userIdFrom(req);
-  if (!userId) return null;
-  let deskId = userId;
-  try {
-    const owner = await rpc("desk_owner_of", { p_user: userId });
-    deskId = owner || userId;
-  } catch (e) {
-    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
-  }
-  let role = deskId === userId ? "owner" : "acquisitions";
-  if (deskId !== userId) {
-    try {
-      const r = await rpc("desk_role_of", { p_user: userId });
-      if (r === "viewer" || r === "acquisitions") role = r;
-    } catch (e) {
-      if (!/desk_role_of|PGRST202|404/.test(String(e))) console.error("desk_role_of failed", String(e));
-    }
-  }
-  return { userId, deskId, role };
-}
-
 // supabase/functions/_shared/countyCache.ts
 var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var HOUR = 36e5;
@@ -1665,16 +1665,10 @@ async function marketSalesNear(market, at, zip) {
 }
 var marketSource = (market) => `${LIVE_MARKETS[market]?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
 
-// supabase/functions/brain/handler.ts
-var CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS"
-};
-var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+// supabase/functions/_shared/hestia.ts
 var PROFILE_COLS = "id,strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy";
 var DETROIT_ZIP = /^482\d{2}$/;
-async function config() {
+async function brainConfig() {
   const rows = await select(
     "app_config?key=in.(brain_model_enabled,brain_model,brain_model_price,brain_model_budget_usd)&select=key,value"
   );
@@ -1699,6 +1693,73 @@ async function loadBrain(deskId) {
     outcomes: cal.map((c) => ({ dealId: c.deal_id, metric: c.metric, estimate: Number(c.estimate), actual: Number(c.actual), closedAt: c.closed_at }))
   };
 }
+async function askHestia(deskId, request) {
+  const [[profile], brain, cfg] = await Promise.all([
+    select(`profiles?id=${eq(deskId)}&select=${PROFILE_COLS}`),
+    loadBrain(deskId),
+    brainConfig()
+  ]);
+  const county = countyFetch(12e3);
+  const live = await liveMarkets();
+  let reservation = null;
+  if (request.task === "question" && modelReady(cfg)) {
+    reservation = await rpc("brain_reserve", {
+      p_user: deskId,
+      p_task: request.task,
+      p_model: cfg.model,
+      p_worst_usd: worstCaseUsd(cfg.price, { maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS })
+    }).catch(() => null);
+  }
+  const model = reservation ? anthropicAdapter({ apiKey: env("ANTHROPIC_API_KEY"), model: cfg.model, maxSteps: MAX_STEPS }) : null;
+  const answer = await ask(
+    request,
+    {
+      accountId: deskId,
+      brain,
+      box: boxFromProfile(profile ?? {}),
+      sales: async (zip, beforeIso) => {
+        const id = coverageFor(zip).market?.id;
+        let s = [];
+        if (DETROIT_ZIP.test(zip)) s = await fetchDetroitSales(zip, /* @__PURE__ */ new Date(), county).catch(() => []);
+        else if (id && live.has(id)) s = await marketSalesNear(id, null, zip).catch(() => []);
+        return beforeIso ? s.filter((x) => x.saleDate < beforeIso) : s;
+      },
+      valueOptions: (zip) => valueOptionsFor(coverageFor(zip).market?.id),
+      sourceFor: (zip) => {
+        const id = coverageFor(zip).market?.id;
+        return id && id !== "detroit" && live.has(id) ? marketSource(id) : "City of Detroit sales records";
+      },
+      buyersNear: async (zip) => {
+        const rows = await select(`market_buyers?active=is.true&zips=cs.{${zip}}&select=active&limit=1000`);
+        return rows.length ? { active: rows.length, source: "county deed records" } : null;
+      },
+      salesSource: "City of Detroit sales records",
+      today: /* @__PURE__ */ new Date()
+    },
+    { model }
+  );
+  const { modelUsage, ...shown } = answer;
+  if (reservation) {
+    const u = modelUsage ?? { inputTokens: 0, outputTokens: 0, calls: 0 };
+    await rpc("brain_settle", {
+      p_id: reservation,
+      p_input: u.inputTokens,
+      p_output: u.outputTokens,
+      p_calls: u.calls,
+      p_cost: costUsd(u, cfg.price),
+      p_path: answer.path
+    }).catch((e) => console.error("brain settle", String(e)));
+  }
+  return { ...shown, countyAsOf: county.staleSince() };
+}
+
+// supabase/functions/brain/handler.ts
+var CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 function validRequest(b) {
   const text = typeof b.text === "string" ? b.text.slice(0, 2e3) : "";
   switch (b.task) {
@@ -1728,76 +1789,20 @@ async function handle(req) {
     return json({ error: "Send JSON" }, 400);
   }
   if (b.action === "health") {
-    const c = await config().catch(() => null);
+    const c = await brainConfig().catch(() => null);
     return json({ ok: true, model: c && modelReady(c) ? "on" : "off" });
   }
   const who = await deskIdFrom(req);
   if (!who) return json({ error: "Sign in first" }, 401);
   try {
     if (b.action === "memory") {
-      const brain2 = await loadBrain(who.deskId);
-      return json({ memories: brain2.memories, outcomes: brain2.outcomes.length });
+      const brain = await loadBrain(who.deskId);
+      return json({ memories: brain.memories, outcomes: brain.outcomes.length });
     }
     if (b.action !== "ask") return json({ error: "Unknown action" }, 400);
     const request = validRequest(b);
     if (!request) return json({ error: "Unknown or incomplete task" }, 400);
-    const [[profile], brain, cfg] = await Promise.all([
-      select(`profiles?id=${eq(who.deskId)}&select=${PROFILE_COLS}`),
-      loadBrain(who.deskId),
-      config()
-    ]);
-    const county = countyFetch(12e3);
-    const live = await liveMarkets();
-    let reservation = null;
-    if (request.task === "question" && modelReady(cfg)) {
-      reservation = await rpc("brain_reserve", {
-        p_user: who.deskId,
-        p_task: request.task,
-        p_model: cfg.model,
-        p_worst_usd: worstCaseUsd(cfg.price, { maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS })
-      }).catch(() => null);
-    }
-    const model = reservation ? anthropicAdapter({ apiKey: env("ANTHROPIC_API_KEY"), model: cfg.model, maxSteps: MAX_STEPS }) : null;
-    const answer = await ask(
-      request,
-      {
-        accountId: who.deskId,
-        brain,
-        box: boxFromProfile(profile ?? {}),
-        sales: async (zip, beforeIso) => {
-          const id = coverageFor(zip).market?.id;
-          let s = [];
-          if (DETROIT_ZIP.test(zip)) s = await fetchDetroitSales(zip, /* @__PURE__ */ new Date(), county).catch(() => []);
-          else if (id && live.has(id)) s = await marketSalesNear(id, null, zip).catch(() => []);
-          return beforeIso ? s.filter((x) => x.saleDate < beforeIso) : s;
-        },
-        valueOptions: (zip) => valueOptionsFor(coverageFor(zip).market?.id),
-        sourceFor: (zip) => {
-          const id = coverageFor(zip).market?.id;
-          return id && id !== "detroit" && live.has(id) ? marketSource(id) : "City of Detroit sales records";
-        },
-        buyersNear: async (zip) => {
-          const rows = await select(`market_buyers?active=is.true&zips=cs.{${zip}}&select=active&limit=1000`);
-          return rows.length ? { active: rows.length, source: "county deed records" } : null;
-        },
-        salesSource: "City of Detroit sales records",
-        today: /* @__PURE__ */ new Date()
-      },
-      { model }
-    );
-    const { modelUsage, ...shown } = answer;
-    if (reservation) {
-      const u = modelUsage ?? { inputTokens: 0, outputTokens: 0, calls: 0 };
-      await rpc("brain_settle", {
-        p_id: reservation,
-        p_input: u.inputTokens,
-        p_output: u.outputTokens,
-        p_calls: u.calls,
-        p_cost: costUsd(u, cfg.price),
-        p_path: answer.path
-      }).catch((e) => console.error("brain settle", String(e)));
-    }
-    return json({ ...shown, countyAsOf: county.staleSince() });
+    return json(await askHestia(who.deskId, request));
   } catch (e) {
     console.error("brain", String(e));
     return json({ error: "The brain couldn't answer just now. Try again in a minute." }, 500);
