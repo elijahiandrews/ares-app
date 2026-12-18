@@ -45,6 +45,8 @@ export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean;
         max_price: Math.max(...b.purchases.filter((p) => (p.parcels ?? 1) === 1).map((p) => p.price), 0) || null,
         notes: b.card,
         source: "county deed records",
+        market: shown ?? "detroit",
+        market_key: b.key,
       });
       setAdded({ ...added, [b.key]: true });
       onAdded?.();

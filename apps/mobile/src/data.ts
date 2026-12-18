@@ -133,6 +133,9 @@ export interface NetworkContact {
   opted_in: boolean;
   source: string | null;
   last_contacted_at: string | null;
+  /** The county-deed buyer this contact came from (Find buyers), for buyer intros. */
+  market?: string | null;
+  market_key?: string | null;
 }
 
 export type Mode = "investor" | "homebuyer" | "wholesaler";
@@ -406,6 +409,7 @@ export async function saveNetworkContact(c: Partial<NetworkContact> & { name: st
     do_not_contact: c.do_not_contact ?? false,
     opted_in: c.opted_in ?? false,
     source: c.source ?? "added by user",
+    ...(c.market_key ? { market: c.market ?? "detroit", market_key: c.market_key } : {}),
   };
   const q = c.id ? supabase.from("buyer_contacts").update(row).eq("id", c.id) : supabase.from("buyer_contacts").insert(row);
   const { error } = await q;

@@ -41,6 +41,7 @@ import * as ImagePicker from "expo-image-picker";
 import { addPhotos } from "../deal";
 import DealPackage from "./DealPackage";
 import Buyers from "./Buyers";
+import IntrosPanel from "./IntrosPanel";
 import { stageColor } from "./Deals";
 
 const toInt = (s: string) => {
@@ -118,6 +119,11 @@ export default function DealScreen({ id }: { id: string }) {
           <Section title={mode === "homebuyer" ? "WHAT NEIGHBORS PAID" : mode === "wholesaler" ? "BUYERS FOR THIS DEAL" : "WHO BOUGHT CLOSEST"} agent="MATCHMAKER">
             <Buyers deal={deal} mode={mode} />
           </Section>
+          {mode === "wholesaler" && (
+            <Section title="BUYER INTROS" agent="ENVOY">
+              <IntrosPanel deal={deal} />
+            </Section>
+          )}
         </View>
         <View style={{ flex: 1, gap: 14, width: "100%" }}>
           <Followups deal={deal} items={followups} reload={reload} />

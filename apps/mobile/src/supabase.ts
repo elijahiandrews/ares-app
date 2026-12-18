@@ -50,6 +50,9 @@ export interface Profile {
   sqft_max: number | null;
   year_built_min: number | null;
   off_market: boolean;
+  /** Buyer intros (migration 0048): the name and physical mailing address every intro carries (CAN-SPAM). */
+  sender_name?: string | null;
+  sender_address?: string | null;
   /** Desk Pro seats (2026-12-07): set in the app, not a database column. A teammate works inside the owner's desk. */
   team?: Team;
 }
