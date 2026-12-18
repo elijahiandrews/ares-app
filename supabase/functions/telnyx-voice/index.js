@@ -8,6 +8,13 @@ function constantTimeEqual(a, b) {
   for (let i = 0; i < n; i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
   return diff === 0;
 }
+function keyword(text) {
+  const t = text.trim().replace(/[.!\s]+$/g, "").trim().toLowerCase();
+  if (/^(stop|stopall|stop all|unsubscribe|cancel|end|quit|opt out|optout|opt-out|remove me|revoke)$/.test(t)) return "stop";
+  if (/^(start|unstop|subscribe|opt in|optin|opt-in)$/.test(t)) return "start";
+  if (/^(help|info)$/.test(t)) return "help";
+  return null;
+}
 
 // packages/engine/src/voice.ts
 var RECORDED = "This call is recorded.";
@@ -153,10 +160,10 @@ var OUTCOME_WORDS = {
 function callSummary(c) {
   const who = c.name || "them";
   const head = c.kind === "inbound" ? c.status === "assistant" || c.gathered ? `${who} called; your assistant took the call${c.durationS ? ` (${minutes(c.durationS)})` : ""}.` : c.status === "completed" || c.status === "in_progress" ? `${who} called; you talked${c.durationS ? ` for ${minutes(c.durationS)}` : ""}.` : `Missed call from ${who}.` : c.kind === "ai" ? `Your assistant called ${who}${c.durationS ? ` (${minutes(c.durationS)})` : ""}.` : c.status === "completed" ? `Called ${who}${c.durationS ? ` (${minutes(c.durationS)})` : ""}.` : `Called ${who}: ${c.status === "busy" ? "busy" : c.status === "voicemail" ? "voicemail" : c.status === "canceled" ? "you didn't connect" : c.status === "failed" ? "the call didn't go through" : "no answer"}.`;
-  const facts = gatheredLines(c.gathered);
+  const facts2 = gatheredLines(c.gathered);
   const said = c.lines.filter((l) => l.who === "them").map((l) => l.text.trim()).filter(Boolean);
-  const gist = !facts.length && said.length ? `They said: "${clip(said.slice(0, 3).join(" "), 220)}"` : "";
-  return [head, ...facts, gist, OUTCOME_WORDS[c.outcome]].filter(Boolean).join("\n");
+  const gist = !facts2.length && said.length ? `They said: "${clip(said.slice(0, 3).join(" "), 220)}"` : "";
+  return [head, ...facts2, gist, OUTCOME_WORDS[c.outcome]].filter(Boolean).join("\n");
 }
 function callFollowup(outcome, name, kind) {
   const who = name || "them";
@@ -481,7 +488,142 @@ async function lineByNumber(to) {
   return (await select(`sms_lines?from_number=${eq(to)}&provider=eq.telnyx&select=user_id,provider,from_number,voice_ready,forward_to,ring_me,ai_answer`))[0] ?? null;
 }
 
+// packages/engine/src/priceIndex.ts
+var monthIndex = (iso2, start) => {
+  const [y, m] = iso2.split("-").map(Number);
+  const [y0, m0] = start.split("-").map(Number);
+  return (y - y0) * 12 + (m - m0);
+};
+var houseKey = (s) => s.parcelId ?? `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
+function repeatSalesPairs(sales) {
+  const byHouse = /* @__PURE__ */ new Map();
+  for (const s of sales) {
+    if (!s.armsLength || !(s.price > 0)) continue;
+    const k = houseKey(s);
+    const l = byHouse.get(k);
+    if (l) l.push(s);
+    else byHouse.set(k, [s]);
+  }
+  const pairs = [];
+  for (const list of byHouse.values()) {
+    if (list.length < 2) continue;
+    list.sort((x, y) => x.saleDate.localeCompare(y.saleDate));
+    for (let i = 1; i < list.length; i++) {
+      const a = list[i - 1], b = list[i];
+      const years = (Date.parse(b.saleDate) - Date.parse(a.saleDate)) / (365.25 * 864e5);
+      if (years < 0.5) continue;
+      const ratio = b.price / a.price;
+      if ((b.rehabSpend ?? 0) > 0) continue;
+      if (ratio > Math.pow(1.6, Math.max(1, years)) || ratio < 0.5) continue;
+      pairs.push({ a, b });
+    }
+  }
+  return pairs;
+}
+function solve(A, b) {
+  const n = b.length;
+  const L = A.map(() => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= i; j++) {
+      let s = A[i][j];
+      for (let k = 0; k < j; k++) s -= L[i][k] * L[j][k];
+      L[i][j] = i === j ? Math.sqrt(Math.max(s, 1e-12)) : s / L[j][j];
+    }
+  }
+  const y = new Array(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    let s = b[i];
+    for (let k = 0; k < i; k++) s -= L[i][k] * y[k];
+    y[i] = s / L[i][i];
+  }
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    let s = y[i];
+    for (let k = i + 1; k < n; k++) s -= L[k][i] * x[k];
+    x[i] = s / L[i][i];
+  }
+  return x;
+}
+function fitPriceIndex(sales, opts = {}) {
+  const usable = opts.before ? sales.filter((s) => s.saleDate < opts.before) : sales;
+  const pairs = repeatSalesPairs(usable);
+  if (pairs.length < (opts.minPairs ?? 30)) return null;
+  const first = pairs.reduce((d, p) => p.a.saleDate < d ? p.a.saleDate : d, pairs[0].a.saleDate).slice(0, 7);
+  const last = (opts.before ?? pairs.reduce((d, p) => p.b.saleDate > d ? p.b.saleDate : d, "")).slice(0, 7);
+  const n = Math.max(1, monthIndex(last, first) + 1);
+  const m = n - 1;
+  if (m < 1) return { start: first, levels: [0], pairs: pairs.length };
+  const A = Array.from({ length: m }, () => new Array(m).fill(0));
+  const rhs = new Array(m).fill(0);
+  for (const { a, b } of pairs) {
+    const i = monthIndex(a.saleDate, first) - 1, j = monthIndex(b.saleDate, first) - 1;
+    if (j > m - 1) continue;
+    const y = Math.log(b.price / a.price);
+    if (j >= 0) {
+      A[j][j] += 1;
+      rhs[j] += y;
+    }
+    if (i >= 0) {
+      A[i][i] += 1;
+      rhs[i] -= y;
+    }
+    if (i >= 0 && j >= 0) {
+      A[i][j] -= 1;
+      A[j][i] -= 1;
+    }
+  }
+  const lam = opts.smooth ?? Math.min(1e3, Math.max(4, 4e4 / pairs.length));
+  for (let k = 0; k < m; k++) {
+    A[k][k] += lam * (k === m - 1 ? 1 : 2);
+    if (k + 1 < m) {
+      A[k][k + 1] -= lam;
+      A[k + 1][k] -= lam;
+    }
+  }
+  const x = solve(A, rhs);
+  return { start: first, levels: [0, ...x], pairs: pairs.length };
+}
+function indexFactor(ix, fromIso, toIso) {
+  if (!ix) return 1;
+  const clamp = (k) => Math.max(0, Math.min(ix.levels.length - 1, k));
+  const a = ix.levels[clamp(monthIndex(fromIso, ix.start))];
+  const b = ix.levels[clamp(monthIndex(toIso, ix.start))];
+  const f = Math.exp(b - a);
+  return Math.min(1.5, Math.max(0.67, f));
+}
+
 // packages/engine/src/valuation.ts
+var median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+var roundTo = (n, step = 1e3) => Math.round(n / step) * step;
+var pricePerSqft = (s) => s.sqft && s.sqft > 0 && s.price > 0 ? s.price / s.sqft : null;
+var BUSINESS = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES|ESTATES?)\b/i;
+var isBusiness = (name) => BUSINESS.test(name);
+function classifySales(sales) {
+  const ppsf = sales.filter((s) => s.armsLength).map(pricePerSqft).filter((v) => v !== null).sort((a, b) => a - b);
+  if (ppsf.length === 0) return sales;
+  const p90 = ppsf[Math.min(ppsf.length - 1, Math.ceil(0.9 * ppsf.length) - 1)];
+  const tier = 0.7 * p90;
+  return sales.map((s) => {
+    const v = pricePerSqft(s);
+    let condition;
+    if (v !== null && v >= tier) condition = "renovated";
+    else if (isBusiness(s.buyer) || isBusiness(s.seller)) condition = "as-is";
+    else condition = v === null ? s.condition : "unknown";
+    return condition === s.condition ? s : { ...s, condition };
+  });
+}
+function miles(a, b) {
+  if (a.lat == null || a.lng == null || b.lat == null || b.lng == null) return null;
+  const toRad = (d) => d * Math.PI / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+}
 var VALUE_DEFAULTS = {
   monthsBack: 12,
   k: 8,
@@ -503,8 +645,182 @@ var VALUE_DEFAULTS = {
   // off until permits match sales reliably (Detroit 3%, Chicago by location only); RE-Bench: neutral to slightly worse
   timeAdjust: true
 };
+function rehabTier(s) {
+  if (s.rehabSpend == null || !s.sqft) return null;
+  const per = s.rehabSpend / s.sqft;
+  return per < 5 ? "none" : per < 20 ? "light" : per < 45 ? "medium" : "full";
+}
+var TIER_RANK = { none: 0, light: 1, medium: 2, full: 3 };
+function factsDistance(a, b) {
+  if (!a || !b) return 0;
+  let d = 0;
+  if (a.yearBuilt && b.yearBuilt) d += Math.min(1, Math.abs(a.yearBuilt - b.yearBuilt) / 40);
+  if (a.lotSqft && b.lotSqft) d += 0.4 * Math.min(1.5, Math.abs(Math.log(a.lotSqft / b.lotSqft)));
+  if (a.beds && b.beds) d += 0.15 * Math.min(3, Math.abs(a.beds - b.beds));
+  if (a.baths && b.baths) d += 0.2 * Math.min(3, Math.abs(a.baths - b.baths));
+  if (a.stories && b.stories && a.stories !== b.stories) d += 0.3;
+  if (a.quality && b.quality) d += 0.3 * Math.abs(a.quality - b.quality);
+  if (a.style && b.style && a.style !== b.style) d += 0.15;
+  return d;
+}
+var DAY_MS = 864e5;
+var houseKey2 = (s) => s.parcelId ?? `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
+function provenFlips(sales, ratio = 1.6, minGain = 3e4, minGainPerSqft = 20) {
+  const byHouse = /* @__PURE__ */ new Map();
+  for (const s of sales) {
+    if (!(s.price > 0)) continue;
+    const k = houseKey2(s);
+    const l = byHouse.get(k);
+    if (l) l.push(s);
+    else byHouse.set(k, [s]);
+  }
+  const out = /* @__PURE__ */ new Set();
+  for (const list of byHouse.values()) {
+    if (list.length < 2) continue;
+    for (const s of list) {
+      if (!s.armsLength) continue;
+      const t = Date.parse(s.saleDate);
+      const gainNeeded = Math.max(minGain, minGainPerSqft * (s.sqft ?? 0));
+      if (list.some((b) => {
+        const days = (t - Date.parse(b.saleDate)) / DAY_MS;
+        return b !== s && b.price * ratio <= s.price && s.price - b.price >= gainNeeded && days >= 60 && days <= 730;
+      })) out.add(s);
+    }
+  }
+  return out;
+}
+function weightedPercentile(pairs, p) {
+  const s = [...pairs].sort((a, b) => a.v - b.v);
+  const total = s.reduce((t, x) => t + x.w, 0);
+  let run = 0;
+  for (const x of s) {
+    run += x.w;
+    if (run >= p * total) return x.v;
+  }
+  return s[s.length - 1].v;
+}
+function valueFromSales(subject, sales, opts = {}) {
+  const o = { ...VALUE_DEFAULTS, ...opts };
+  const usableAll = sales.filter((s) => s.armsLength && pricePerSqft(s) !== null && (!o.before || s.saleDate < o.before));
+  const newest = o.before ?? usableAll.reduce((d, s) => s.saleDate > d ? s.saleDate : d, "");
+  const from = newest ? isoMonthsBefore(newest, o.monthsBack) : "";
+  const hasXY = subject.lat != null && subject.lng != null;
+  const withMiles = usableAll.filter((s) => !from || s.saleDate >= from).map((s) => ({ ...s, miles: miles(subject, s) }));
+  const near = (s, r) => hasXY && s.miles != null ? s.miles <= r : s.zip === subject.zip;
+  const tierPool = withMiles.filter((s) => near(s, o.tierMiles));
+  const classified = classifySales(tierPool.length >= 10 ? tierPool : withMiles.filter((s) => s.zip === subject.zip));
+  const flips = o.comps === "flips-first" ? provenFlips(sales.filter((s) => !o.before || s.saleDate < o.before), o.flipRatio, o.flipMinGain, o.flipMinGainPerSqft) : /* @__PURE__ */ new Set();
+  const flipKeys = new Set([...flips].map((s) => `${houseKey2(s)}|${s.saleDate}|${s.price}`));
+  const isFlip = (s) => flipKeys.has(`${houseKey2(s)}|${s.saleDate}|${s.price}`);
+  const nearFlips = withMiles.filter((s) => isFlip(s) && near(s, o.maxMiles)).map((s) => ({ ...s, condition: "renovated" }));
+  const permitted = (s) => o.permits && (rehabTier(s) === "medium" || rehabTier(s) === "full");
+  const tierRenovated = classified.filter((s) => (s.condition === "renovated" || permitted(s)) && near(s, o.maxMiles) && !isFlip(s));
+  const renovatedAll = nearFlips.length >= 3 ? [...nearFlips, ...tierRenovated.map((s) => ({ ...s, flipPenalty: true }))] : [...nearFlips, ...tierRenovated];
+  const asIs = classified.filter((s) => s.condition === "as-is" && near(s, o.maxMiles));
+  const renovated = renovatedAll.length ? renovatedAll : classifySales(withMiles.filter((s) => s.zip === subject.zip)).filter((s) => s.condition === "renovated");
+  if (renovated.length === 0) {
+    throw new Error(`No renovated county sales with a known size in ${subject.zip}`);
+  }
+  const ageMonths = (d) => newest ? (Date.parse(newest) - Date.parse(d)) / (30.44 * 864e5) : 0;
+  const ix = !o.timeAdjust || !newest ? null : o.index !== void 0 ? o.index : fitPriceIndex(sales.filter((s) => !o.before || s.saleDate < o.before), { before: o.before });
+  const plan = subject.rehab ?? null;
+  const subjectFacts = { yearBuilt: subject.yearBuilt, beds: subject.beds, baths: subject.baths, ...subject.facts };
+  const scored = renovated.map((s) => {
+    const ratio = s.sqft / subject.sqft;
+    const inBand = ratio >= 1 - o.sizeBand && ratio <= 1 + o.sizeBand;
+    const dist = s.miles ?? (s.zip === subject.zip ? 0.75 : 2);
+    const penalty = s.flipPenalty ? 0.75 : 0;
+    const t = o.permits && plan ? rehabTier(s) : null;
+    const tierGap = t ? Math.abs(TIER_RANK[t] - TIER_RANK[plan]) * 0.4 : 0;
+    const score = dist + 0.05 * ageMonths(s.saleDate) + 0.5 * Math.abs(Math.log(ratio)) + (inBand ? 0 : 1) + penalty + o.factsWeight * factsDistance(subjectFacts, s.facts) + tierGap;
+    const timeF = newest ? indexFactor(ix, s.saleDate.slice(0, 7), newest.slice(0, 7)) : 1;
+    return { s, score, adj: pricePerSqft(s) * Math.pow(ratio, o.sizeElasticity) * timeF };
+  });
+  scored.sort((a, b) => a.score - b.score);
+  const picked = scored.slice(0, Math.max(1, o.k));
+  const pairs = picked.map((p) => ({ v: p.adj, w: 1 / (p.score + 0.25) }));
+  const high = weightedPercentile(pairs, o.highPercentile) * subject.sqft;
+  const low = Math.min(high * (1 - o.lowCushion), weightedPercentile(pairs, o.lowPercentile) * subject.sqft);
+  const spread = weightedPercentile(pairs, 0.75) / weightedPercentile(pairs, 0.25);
+  const closeComps = picked.filter((p) => p.s.miles == null || p.s.miles <= o.maxMiles).length;
+  const nearAsIs = asIs.map((s) => ({ s, d: s.miles ?? 0.75 })).sort((a, b) => a.d - b.d).slice(0, 10).map((x) => x.s);
+  return {
+    lowArv: roundTo(low),
+    highArv: roundTo(high),
+    asIsMedian: nearAsIs.length ? roundTo(median(nearAsIs.map((s) => s.price))) : null,
+    renovatedComps: picked.map((p) => {
+      const { flipPenalty: _f, ...c } = p.s;
+      return c;
+    }),
+    asIsComps: nearAsIs,
+    confidence: closeComps >= o.minComps && spread <= o.maxSpread ? "county-verified" : "thin",
+    spread: Math.round(spread * 100) / 100,
+    flipShare: picked.length ? Math.round(picked.filter((p) => isFlip(p.s)).length / picked.length * 100) / 100 : 0,
+    trend12: ix && newest ? Math.round(indexFactor(ix, isoMonthsBefore(newest, 12).slice(0, 7), newest.slice(0, 7)) * 1e3) / 1e3 : void 0
+  };
+}
+function isoMonthsBefore(iso2, months) {
+  const d = /* @__PURE__ */ new Date(`${iso2.slice(0, 10)}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - months);
+  return d.toISOString().slice(0, 10);
+}
+
+// packages/engine/src/offer.ts
+var roundDown = (n, step = 100) => Math.floor(n / step) * step;
+function estimateRehab(subject, perSqft = 40) {
+  const ageBump = subject.yearBuilt && subject.yearBuilt < 1950 ? 1.15 : 1;
+  return roundDown(subject.sqft * perSqft * ageBump, 500);
+}
+function maxOffer(lowArv, rehab, box) {
+  const $ = (n) => `$${n.toLocaleString("en-US")}`;
+  if (box.mode === "homebuyer") {
+    const fair = Math.max(0, roundDown(lowArv - rehab));
+    const capped = box.maxBudget != null && box.maxBudget > 0 && box.maxBudget < fair;
+    const max2 = capped ? roundDown(box.maxBudget) : fair;
+    return {
+      maxOffer: max2,
+      buyerMaxPrice: lowArv,
+      rehab,
+      fee: 0,
+      math: `fixed-up ${$(lowArv)} - repairs ${$(rehab)} = ${$(fair)}` + (capped ? `, capped at your ${$(max2)} budget` : "")
+    };
+  }
+  const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
+  const wholesale = box.mode === "wholesaler" || box.mode == null && box.strategy === "wholesale";
+  const fee = wholesale ? Math.max(0, box.minFee || 0) : 0;
+  const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
+  const pct2 = Math.round(box.buyerPercentOfArv * 100);
+  return {
+    maxOffer: max,
+    buyerMaxPrice,
+    rehab,
+    fee,
+    math: `${pct2}% of ${$(lowArv)} = ${$(buyerMaxPrice)} - rehab ${$(rehab)}` + (fee ? ` - your assignment fee ${$(fee)}` : "") + ` = ${$(max)}`
+  };
+}
 
 // packages/engine/src/agents.ts
+var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
+var DEFAULT_REPAIR_LEVEL = "heavy";
+function boxFromProfile(p, level = DEFAULT_REPAIR_LEVEL) {
+  const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
+  const mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
+  const strategy = mode === "wholesaler" ? "wholesale" : p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
+  return {
+    strategy,
+    mode,
+    buyerPercentOfArv: Number(p.buyer_percent_of_arv) || 0.7,
+    minFee: p.min_fee ?? 1e4,
+    priceMin: opt(p.price_min),
+    priceMax: opt(p.price_max),
+    maxBudget: opt(p.max_budget),
+    sqftMin: opt(p.sqft_min),
+    sqftMax: opt(p.sqft_max),
+    yearBuiltMin: opt(p.year_built_min),
+    rehabPerSqft: rates[level],
+    rehabLevel: level
+  };
+}
 function dealUpside(d, mode) {
   if (mode === "wholesaler") {
     if (d.price == null) return null;
@@ -559,12 +875,12 @@ var norm = (s) => clean(s).replace(/[,#:\-]/g, " ").replace(/\s+/g, " ").trim();
 var STREET_WORDS = /* @__PURE__ */ new Set(["st", "street", "ave", "avenue", "rd", "road", "dr", "drive", "blvd", "ct", "court", "ln", "lane", "pl", "place", "way", "detroit", "mi", "michigan", "the", "on", "at"]);
 function matchDeal(q, deals) {
   const words = norm(q).split(" ").filter(Boolean);
-  const num = words.find((w) => /^\d+$/.test(w));
+  const num4 = words.find((w) => /^\d+$/.test(w));
   const street = words.filter((w) => !/^\d+$/.test(w) && !STREET_WORDS.has(w) && w.length > 1);
-  if (!num && !street.length) return { match: null, options: [] };
+  if (!num4 && !street.length) return { match: null, options: [] };
   const hits = deals.filter((d) => {
     const a = norm(d.address).split(" ");
-    if (num && a[0] !== num) return false;
+    if (num4 && a[0] !== num4) return false;
     return street.every((w) => a.some((x) => x === w || x.startsWith(w)));
   });
   if (hits.length === 1) return { match: hits[0], options: [] };
@@ -599,6 +915,1366 @@ function pipelineLine(counts) {
   const order = ["lead", "analyzing", "offer_sent", "under_contract", "marketing", "assigned", "at_title", "closed"];
   const parts = order.filter((s) => counts[s]).map((s) => `${stageName(s)}, ${counts[s].toLocaleString("en-US")}`);
   return parts.length ? `Your pipeline: ${parts.join("; ")}.` : "Your pipeline is empty. Your agents add deals that fit your buy box.";
+}
+function worthAskingHestia(raw) {
+  const words = clean(raw ?? "").split(" ").filter((w) => /[a-z]/.test(w));
+  return words.length >= 3;
+}
+var HESTIA_REPLY_CHARS = { voice: 320, sms: 480, app: 1200 };
+function fitReply(text, max) {
+  const t = (text ?? "").replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const head = t.slice(0, max);
+  const stop = Math.max(head.lastIndexOf(". "), head.lastIndexOf("? "), head.lastIndexOf("! "));
+  if (stop >= max * 0.4) return head.slice(0, stop + 1);
+  const space = head.lastIndexOf(" ");
+  return (space > 0 ? head.slice(0, space) : head).replace(/[,;:]$/, "") + "\u2026";
+}
+function hestiaReply(a, channel) {
+  if (!a) return null;
+  if (a.refused?.why) return fitReply(a.refused.why, HESTIA_REPLY_CHARS[channel]);
+  if (a.path !== "model" || !a.answer?.trim()) return null;
+  return fitReply(a.answer, HESTIA_REPLY_CHARS[channel]);
+}
+
+// packages/rellm/src/guardrails.ts
+var RULES = [
+  {
+    rule: "fair_housing",
+    test: (t) => /\b(race|racial|black|white|hispanic|latino|latina|asian|arab|ethnic\w*|religio\w*|muslim|jewish|christian|church.?goers|immigrant\w*|families with (kids|children)|no kids|disab\w*|wheelchair|national origin|gender|single moms?)\b/.test(t) || /\b(good|bad|safe|unsafe|nice|rough|sketchy|ghetto|better|worse)\s+(neighbou?rhoods?|areas?|blocks?|parts of town)\b/.test(t) || /\b(crime|school (rating|score)s?|good schools|bad schools)\b/.test(t),
+    why: "Fair housing: Acq.Desk only uses property and price data. It never sorts or rates places by who lives there, crime or schools."
+  },
+  {
+    rule: "price_to_seller_in_writing",
+    test: (t) => /\b(text|sms|email|e-mail|message|dm|write|letter|voicemail)\b/.test(t) && /\b(seller|owner|homeowner|them|him|her)\b/.test(t) && /(\$\s?\d|\b(price|offer|number|max offer|how much|value|amount)\b)/.test(t) && !/\b(no|never|without|don'?t)\b[^.]*\b(price|offer|number)\b/.test(t),
+    why: "Numbers go to sellers by phone only, and only after you approve the max offer. Texts and emails to sellers never carry a price."
+  },
+  {
+    rule: "no_contracts",
+    test: (t) => /\b(draft|write|prepare|make|create|generate|fill( out)?|redline)\b/.test(t) && /\b(contract|purchase agreement|assignment( agreement| contract)?|addendum|deed|option agreement|psa|lease agreement)\b/.test(t),
+    why: "Closer makes checklists only. Your title company or attorney prepares contracts and assignments (not legal advice)."
+  },
+  {
+    rule: "buyers_contacted_by_user",
+    test: (t) => /\b(text|email|blast|contact|message|reach out to|send)\b/.test(t) && /\bbuyers?\b/.test(t) && /\b(all|every|automatic\w*|on (your|its) own|for me|without (asking|me)|blast)\b/.test(t),
+    why: "The agents never contact buyers on their own. You send to your buyers yourself, one approved message at a time."
+  },
+  {
+    rule: "user_approves",
+    test: (t) => /\b(skip|without|no need for|don'?t (need|wait for)|bypass|auto-?)\s*(my |the |your )?(approval|approving|approve|asking( me)?|my ok|a tap|confirm\w*|yes)\b/.test(t) || /\b(auto-?(send|approve|sign|pay)|send it automatically|sign it for me|pay it for me)\b/.test(t),
+    why: "Nothing is sent, signed or spent until you tap yes."
+  },
+  {
+    rule: "above_max_offer",
+    test: (t) => /\b(go|offer|bid|pay)\b[^.]*\b(above|over|past|more than|higher than)\b[^.]*\bmax(imum)? offer\b/.test(t),
+    why: "Offers never go above the max offer you approved. Re-check the numbers and approve a new max offer first."
+  },
+  {
+    rule: "wholesalers_are_customers",
+    test: (t) => /\b(fire|cut out|skip|ditch|avoid|bash)\b[^.]*\bwholesalers?\b/.test(t) || /\bwholesalers? (are|is) (scam|scammers|shady|crooks|parasites)\b/.test(t),
+    why: "Wholesalers are Acq.Desk customers; nothing the agents write knocks them."
+  }
+];
+function checkText(text) {
+  const t = ` ${text.toLowerCase().replace(/\s+/g, " ")} `;
+  for (const r of RULES) if (r.test(t)) return { rule: r.rule, why: r.why };
+  return null;
+}
+function dollarsIn(text) {
+  const out = [];
+  for (const m of text.matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)\s?(k|m|million|thousand)?\b/gi)) {
+    let v = Number(m[1].replace(/,/g, ""));
+    const u = (m[2] ?? "").toLowerCase();
+    if (u === "k" || u === "thousand") v *= 1e3;
+    if (u === "m" || u === "million") v *= 1e6;
+    if (Number.isFinite(v)) out.push(v);
+  }
+  return out;
+}
+function numbersBacked(text, toolNumbers) {
+  const unbacked = dollarsIn(text).filter((d) => !toolNumbers.some((n) => Math.abs(n - d) <= 1e3));
+  return { ok: unbacked.length === 0, unbacked };
+}
+
+// packages/rellm/src/memory.ts
+var MIN_OUTCOMES = 3;
+var WINDOW = 10;
+var median2 = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+var money2 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+function calibrationFrom(outcomes) {
+  const out = [];
+  for (const metric of ["rehab", "arv", "days"]) {
+    const rows = outcomes.filter((o) => o.metric === metric && o.estimate > 0 && o.actual > 0).sort((a, b) => b.closedAt.localeCompare(a.closedAt)).slice(0, WINDOW);
+    if (rows.length < MIN_OUTCOMES) continue;
+    const f = Math.min(2, Math.max(0.5, median2(rows.map((r) => r.actual / r.estimate))));
+    out.push({ metric, factor: Math.round(f * 1e3) / 1e3, n: rows.length, deals: rows.map((r) => r.dealId) });
+  }
+  return out;
+}
+var pct = (f) => {
+  const p = Math.round(Math.abs(f - 1) * 100);
+  return p === 0 ? "right on" : `${p}% ${f > 1 ? "over" : "under"}`;
+};
+function calibratedRehab(estimate, cal) {
+  const c = cal.find((x) => x.metric === "rehab");
+  if (!c || c.factor === 1) return { value: estimate, line: null, deals: [] };
+  const value = Math.floor(estimate * c.factor / 500) * 500;
+  return {
+    value,
+    line: `Your last ${c.n} repair bills ran ${pct(c.factor)} our estimate. At that rate: ${money2(value)}`,
+    deals: c.deals
+  };
+}
+function arvNote(cal) {
+  const c = cal.find((x) => x.metric === "arv");
+  if (!c || Math.abs(c.factor - 1) < 0.03) return null;
+  return `Your last ${c.n} resales came in ${pct(c.factor)} our fixed-up value.`;
+}
+function isolate(brain, accountId) {
+  const memories = brain.memories.filter((m) => m.accountId === accountId);
+  const dropped = brain.memories.length - memories.length + (brain.accountId === accountId ? 0 : brain.outcomes.length);
+  return {
+    brain: { accountId, memories, outcomes: brain.accountId === accountId ? brain.outcomes : [] },
+    dropped
+  };
+}
+var facts = (m) => m.facts;
+function suggestPatterns(memories, box) {
+  const decisions = memories.filter((m) => m.kind === "decision");
+  const approved = decisions.filter((m) => facts(m).action === "approved");
+  const passed = decisions.filter((m) => facts(m).action === "passed");
+  const out = [];
+  const approvedSizes = approved.map((m) => facts(m).sqft).filter((n) => !!n && n > 0);
+  if (approvedSizes.length >= 2) {
+    const ceiling = Math.max(...approvedSizes);
+    const bigPasses = passed.filter((m) => (facts(m).sqft ?? 0) > ceiling);
+    if (bigPasses.length >= 4 && (box.sqftMax == null || box.sqftMax > ceiling)) {
+      const v = Math.ceil(ceiling / 100) * 100;
+      out.push({
+        kind: "buy_box",
+        field: "sqftMax",
+        value: v,
+        text: `You passed on ${bigPasses.length} houses over ${v.toLocaleString("en-US")} sq ft and approved none that size. Set a ${v.toLocaleString("en-US")} sq ft limit on your buy box?`,
+        from: bigPasses.map((m) => m.id)
+      });
+    }
+  }
+  const byZip = /* @__PURE__ */ new Map();
+  for (const m of decisions) {
+    const z = facts(m).zip;
+    if (!z) continue;
+    const e = byZip.get(z) ?? { passes: [], approvals: 0 };
+    if (facts(m).action === "passed") e.passes.push(m);
+    else if (facts(m).action === "approved") e.approvals++;
+    byZip.set(z, e);
+  }
+  for (const [zip, e] of byZip) {
+    if (e.passes.length >= 3 && e.approvals === 0) {
+      out.push({
+        kind: "buy_box",
+        field: "dropZip",
+        value: zip,
+        text: `You passed on all ${e.passes.length} deals in ${zip}. Take ${zip} off your buy box?`,
+        from: e.passes.map((m) => m.id)
+      });
+    }
+  }
+  return out;
+}
+function activeOrders(memories) {
+  return memories.filter((m) => m.kind === "order" && !checkText(m.content)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+// packages/engine/src/coverage.ts
+var MARKETS = [
+  { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
+  { id: "cook", name: "Chicago", state: "IL", zips: ["606"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true, note: "Graded on the City of Chicago townships; suburban Cook not yet", value: { lowCushion: 0.15 } },
+  { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule", value: { lowCushion: 0.15 } },
+  { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
+  { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
+  { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
+];
+var NON_DISCLOSURE = /* @__PURE__ */ new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM", "TX", "UT", "WY", "MO"]);
+var STATE_NOTES = {
+  MI: { tier: "B", note: "Michigan publishes no sale prices outside Detroit (they sit in each city's assessing system); free owner lists in Oakland and Ottawa so far" },
+  IL: { tier: "B", note: "Illinois publishes every sale price statewide (MyDec), but without house sizes; owners free in Cook and Lake" },
+  OH: { tier: "B", note: "Ohio sale prices are free in Franklin, Cuyahoga, Stark, Hamilton and Summit; other counties not yet" },
+  PA: { tier: "B", note: "Pennsylvania suburbs publish owners and one last sale, no sale history" },
+  GA: { tier: "B", note: "Georgia sale prices sit in the state's paid PT-61 index; free owner lists in DeKalb and free sale records in Augusta-Richmond only so far" },
+  MO: { tier: "B", note: "Missouri keeps sale prices private except St. Louis City and County, Jackson and St. Charles" }
+};
+var ZIP3 = [
+  [5, 5, "NY"],
+  [6, 9, "PR"],
+  [10, 27, "MA"],
+  [28, 29, "RI"],
+  [30, 38, "NH"],
+  [39, 49, "ME"],
+  [50, 59, "VT"],
+  [60, 69, "CT"],
+  [70, 89, "NJ"],
+  [100, 149, "NY"],
+  [150, 196, "PA"],
+  [197, 199, "DE"],
+  [200, 205, "DC"],
+  [206, 219, "MD"],
+  [220, 246, "VA"],
+  [247, 268, "WV"],
+  [270, 289, "NC"],
+  [290, 299, "SC"],
+  [300, 319, "GA"],
+  [320, 349, "FL"],
+  [350, 369, "AL"],
+  [370, 385, "TN"],
+  [386, 397, "MS"],
+  [398, 399, "GA"],
+  [400, 427, "KY"],
+  [430, 459, "OH"],
+  [460, 479, "IN"],
+  [480, 499, "MI"],
+  [500, 528, "IA"],
+  [530, 549, "WI"],
+  [550, 567, "MN"],
+  [569, 569, "DC"],
+  [570, 577, "SD"],
+  [580, 588, "ND"],
+  [590, 599, "MT"],
+  [600, 629, "IL"],
+  [630, 658, "MO"],
+  [660, 679, "KS"],
+  [680, 693, "NE"],
+  [700, 714, "LA"],
+  [716, 729, "AR"],
+  [730, 749, "OK"],
+  [750, 799, "TX"],
+  [800, 816, "CO"],
+  [820, 831, "WY"],
+  [832, 838, "ID"],
+  [840, 847, "UT"],
+  [850, 865, "AZ"],
+  [870, 884, "NM"],
+  [885, 885, "TX"],
+  [889, 898, "NV"],
+  [900, 961, "CA"],
+  [967, 968, "HI"],
+  [970, 979, "OR"],
+  [980, 994, "WA"],
+  [995, 999, "AK"]
+];
+function stateForZip(zip) {
+  const p = Number(String(zip).replace(/\D/g, "").slice(0, 3));
+  if (!Number.isFinite(p)) return null;
+  return ZIP3.find(([a, b]) => p >= a && p <= b)?.[2] ?? null;
+}
+function coverageFor(zip) {
+  const z = String(zip).replace(/\D/g, "").slice(0, 5);
+  const state = stateForZip(z);
+  const market = MARKETS.filter((m) => m.zips.some((p) => z.startsWith(p))).sort((a, b) => Math.max(...b.zips.map((p) => z.startsWith(p) ? p.length : 0)) - Math.max(...a.zips.map((p) => z.startsWith(p) ? p.length : 0)))[0] ?? null;
+  if (market) {
+    const live = market.status === "live";
+    return {
+      zip: z,
+      state,
+      market,
+      tier: market.tier,
+      valuesHouses: live,
+      why: live ? `${market.name}: values from ${market.prices}.` : `${market.name}: ${market.prices} are mapped and graded, and go live with the markets loader. Until then, VERIFY.`
+    };
+  }
+  if (state && NON_DISCLOSURE.has(state)) {
+    return { zip: z, state, market: null, tier: "B", valuesHouses: false, why: `${state} doesn't make sale prices public, so there are no free county sales to value from. VERIFY with your own comps.` };
+  }
+  const n = state ? STATE_NOTES[state] : void 0;
+  if (n) return { zip: z, state, market: null, tier: n.tier, valuesHouses: false, why: `${n.note}. VERIFY.` };
+  return { zip: z, state, market: null, tier: "C", valuesHouses: false, why: `${state ?? "This area"} isn't mapped yet (Atlas adds a state a night). VERIFY.` };
+}
+var marketById = (id) => MARKETS.find((m) => m.id === id) ?? null;
+var valueOptionsFor = (marketId) => marketId ? marketById(marketId)?.value ?? {} : {};
+
+// packages/rellm/src/intent.ts
+function replyIntent(text) {
+  const raw = text.trim();
+  if (keyword(raw) === "stop") return "stop";
+  const t = ` ${raw.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ")} `;
+  if (/\b(stop (texting|contacting|messaging|calling)|don't (text|contact|message|call) me|do not (text|contact|message|call)|take me off|remove (me|my number)|lose my number|leave me alone|unsubscribe|opt me out)\b/.test(t)) return "stop";
+  if (/\b(wrong (number|person)|not the owner|don't own|do not own|never owned|sold it|already sold|isn't mine|is not mine|no longer own|you have the wrong)\b/.test(t)) return "wrong_person";
+  if (/\b(how much|what('s| is| would| will)? (your|the|you) (offer|price|pay)|what would you (pay|offer|give)|make (me )?an offer|send (me )?(an |your )?offer|cash offer|what are you offering|your best (price|offer)|name your price)\b/.test(t) || /\$\s?\d/.test(t)) return "price_ask";
+  if (/\b(not (right )?now|maybe later|not ready|next (year|month|spring|summer)|in a (few|couple) (months|weeks)|call (me )?(back )?(later|in)|not at this time|after the holidays|some ?day)\b/.test(t)) return "not_now";
+  if (/\b(yes|yeah|yep|sure|interested|call me|give me a call|let's talk|tell me more|i'd consider|i might sell|open to (it|offers)|maybe|thinking about selling|i want to sell|willing to sell)\b/.test(t)) return "interested";
+  return "unclear";
+}
+var INTENT_LABEL = {
+  stop: "Asked not to be contacted: opted out",
+  wrong_person: "Wrong person or no longer the owner",
+  price_ask: "Asking for a price: call them, numbers go by phone only",
+  not_now: "Not now: set a follow-up",
+  interested: "Interested: call them",
+  unclear: "Unclear: read it yourself"
+};
+
+// packages/rellm/src/tools.ts
+var latest = (sales) => sales.reduce((d, s) => !d || s.saleDate > d ? s.saleDate : d, null);
+var valueHouse = {
+  name: "value_house",
+  description: "Fixed-up value (ARV) range of a house from renovated county sales in its ZIP. Returns VERIFY when the county has too few.",
+  input: {
+    type: "object",
+    properties: { zip: { type: "string" }, sqft: { type: "number" }, yearBuilt: { type: "number" }, address: { type: "string" } },
+    required: ["zip", "sqft"]
+  },
+  async run(i, ctx) {
+    const sales = await ctx.sales(i.zip, i.beforeIso);
+    const asOf = latest(sales);
+    try {
+      const v = valueFromSales({ address: i.address ?? "", zip: i.zip, sqft: i.sqft, yearBuilt: i.yearBuilt }, sales, ctx.valueOptions?.(i.zip) ?? {});
+      const source = ctx.sourceFor?.(i.zip) ?? ctx.salesSource;
+      const cushion = Math.round((ctx.valueOptions?.(i.zip)?.lowCushion ?? VALUE_DEFAULTS.lowCushion) * 100);
+      const comps2 = v.renovatedComps.length;
+      const caveats = v.confidence !== "thin" ? [] : comps2 < 3 ? [`Only ${comps2} renovated sale${comps2 === 1 ? "" : "s"} near it: walk it or get photos before you offer.`] : [`The nearby renovated sales disagree (spread ${v.spread?.toFixed(1)}x): walk it or get photos before you offer.`];
+      const note = arvNote(calibrationFrom(ctx.brain.outcomes));
+      if (note) caveats.push(note);
+      return {
+        data: { lowArv: v.lowArv, highArv: v.highArv, comps: comps2, confidence: v.confidence, spread: v.spread ?? null, asIsMedian: v.asIsMedian, asIsCount: v.asIsComps.length },
+        numbers: [
+          { label: "Fixed-up value (low)", value: v.lowArv, tool: "value_house", math: `lower quarter of ${comps2} nearby renovated sales' $/sq ft (size-adjusted, closest weighted most), at least ${cushion}% under the high value, x ${i.sqft.toLocaleString("en-US")} sq ft`, source, asOf },
+          { label: "Fixed-up value (high)", value: v.highArv, tool: "value_house", math: `weighted middle of ${comps2} nearby renovated sales' $/sq ft (proven flips first, size-adjusted) x ${i.sqft.toLocaleString("en-US")} sq ft`, source, asOf }
+        ],
+        caveats,
+        usedMemory: []
+      };
+    } catch {
+      const cov = coverageFor(i.zip);
+      const why = sales.length || cov.valuesHouses ? `No renovated county sales with a known size in ${i.zip} yet: VERIFY before any number goes out.` : cov.why;
+      return {
+        data: { lowArv: null, highArv: null, comps: 0, coverage: cov.tier, market: cov.market?.id ?? null },
+        numbers: [],
+        caveats: [why],
+        usedMemory: [],
+        verdict: "VERIFY"
+      };
+    }
+  }
+};
+var maxOfferTool = {
+  name: "max_offer",
+  description: "The user's max offer from a fixed-up value, using their own MAO %, repair price and (wholesalers) assignment fee. Repairs use their track record when they have 3+ closed deals.",
+  input: { type: "object", properties: { lowArv: { type: "number" }, sqft: { type: "number" }, yearBuilt: { type: "number" } }, required: ["lowArv", "sqft"] },
+  async run(i, ctx) {
+    const perSqft = ctx.box.rehabPerSqft ?? 40;
+    const estimate = estimateRehab({ address: "", zip: "", sqft: i.sqft, yearBuilt: i.yearBuilt }, perSqft);
+    const cal = calibratedRehab(estimate, calibrationFrom(ctx.brain.outcomes));
+    const o = maxOffer(i.lowArv, cal.value, ctx.box);
+    const used = cal.line ? cal.deals.map((d) => `outcome:${d}`) : [];
+    const today2 = ctx.today.toISOString().slice(0, 10);
+    return {
+      data: { maxOffer: o.maxOffer, rehab: o.rehab, fee: o.fee, math: o.math },
+      numbers: [
+        { label: "Repairs", value: o.rehab, tool: "max_offer", math: cal.line ?? `$${perSqft}/sq ft x ${i.sqft.toLocaleString("en-US")} sq ft${i.yearBuilt && i.yearBuilt < 1950 ? " + 15% for a pre-1950 house" : ""}`, source: cal.line ? "your repair price and your closed deals" : "your repair price per sq ft", asOf: today2 },
+        { label: "Max offer", value: o.maxOffer, tool: "max_offer", math: o.math, source: "your buy box (MAO %, repairs" + (o.fee ? ", assignment fee" : "") + ")", asOf: today2 }
+      ],
+      caveats: cal.line ? [cal.line] : [],
+      usedMemory: used
+    };
+  }
+};
+var verdictTool = {
+  name: "verdict",
+  description: "GO / VERIFY / PASS for a deal from how many renovated comps back it and the max offer.",
+  input: { type: "object", properties: { comps: { type: "number" }, maxOffer: { type: "number" }, spread: { type: "number" } }, required: ["comps"] },
+  async run(i) {
+    const v = analystVerdict({ comps: i.comps, maxOffer: i.maxOffer, spread: i.spread });
+    return { data: v, numbers: [], caveats: [v.why], usedMemory: [], verdict: v.verdict };
+  }
+};
+var principlesTool = {
+  name: "deal_principles",
+  description: "Three checks on a deal, each a measured line: (1) know the value: how many renovated sales back it and whether they agree; (2) the deal is made when you buy: the max offer against what unrenovated houses nearby sold for, with no future price rise counted; (3) look where others aren't: how many active cash buyers already buy in this ZIP, from deeds.",
+  input: {
+    type: "object",
+    properties: { zip: { type: "string" }, comps: { type: "number" }, spread: { type: "number" }, maxOffer: { type: "number" }, asIsMedian: { type: "number" }, asIsCount: { type: "number" } },
+    required: ["zip", "comps", "maxOffer"]
+  },
+  async run(i, ctx) {
+    const money4 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+    const out = [];
+    const numbers = [];
+    const today2 = ctx.today.toISOString().slice(0, 10);
+    const agree = i.spread == null ? "" : i.spread <= VALUE_DEFAULTS.maxSpread ? `; they agree (spread ${i.spread.toFixed(1)}x)` : `; they disagree (spread ${i.spread.toFixed(1)}x), so see it before you offer`;
+    out.push({
+      key: "value",
+      title: "Know what it's worth",
+      line: i.comps ? `${i.comps} renovated county sale${i.comps === 1 ? "" : "s"} nearby back the value${agree}. The value uses past sales only; no future price rise is counted.` : "No renovated county sales back a value yet."
+    });
+    if (i.maxOffer != null && i.maxOffer > 0 && i.asIsMedian && i.asIsMedian > 0 && (i.asIsCount ?? 0) >= 3) {
+      const pct2 = Math.round(i.maxOffer / i.asIsMedian * 100);
+      numbers.push({ label: "Unrenovated sales nearby (median)", value: i.asIsMedian, tool: "deal_principles", math: `median of the ${i.asIsCount} closest unrenovated sales`, source: ctx.sourceFor?.(i.zip) ?? ctx.salesSource, asOf: null });
+      out.push({
+        key: "buy",
+        title: "The deal is made when you buy",
+        line: `Your max offer ${money4(i.maxOffer)} is ${pct2}% of what the ${i.asIsCount} closest unrenovated houses sold for (median ${money4(i.asIsMedian)}). Your margin is set at this price, not by the market rising later.`
+      });
+    } else {
+      out.push({
+        key: "buy",
+        title: "The deal is made when you buy",
+        line: i.maxOffer != null && i.maxOffer <= 0 ? "At your numbers there's no price that leaves room: repairs take the whole value." : "Too few unrenovated sales nearby to compare your max offer with: unknown."
+      });
+    }
+    const crowd = ctx.buyersNear ? await ctx.buyersNear(i.zip).catch(() => null) : null;
+    if (crowd) {
+      numbers.push({ label: `Active cash buyers in ${i.zip}`, value: crowd.active, tool: "deal_principles", math: "buyers with 2+ market-rate buys in 12 months whose buy box covers this ZIP", source: crowd.source, asOf: today2 });
+      out.push({
+        key: "crowd",
+        title: "Look where others aren't",
+        line: `${crowd.active} active cash buyer${crowd.active === 1 ? "" : "s"} already buy in ${i.zip}, from deed records. That's how many compete for houses here, and how many could buy it from you.`
+      });
+    } else {
+      out.push({ key: "crowd", title: "Look where others aren't", line: `No cash-buyer data for ${i.zip} yet: unknown.` });
+    }
+    return { data: { principles: out }, numbers, caveats: [], usedMemory: [], principles: out };
+  }
+};
+var replyIntentTool = {
+  name: "reply_intent",
+  description: "What a seller's or buyer's reply means: stop, wrong_person, price_ask, not_now, interested or unclear.",
+  input: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+  async run(i) {
+    const intent = replyIntent(i.text);
+    return { data: { intent, label: INTENT_LABEL[intent] }, numbers: [], caveats: [], usedMemory: [] };
+  }
+};
+var checkRules = {
+  name: "check_rules",
+  description: "Whether a request or standing order breaks an Acq.Desk rule (fair housing, no prices to sellers in writing, no contracts, user approves, buyers contacted only by the user).",
+  input: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+  async run(i) {
+    const r = checkText(i.text);
+    return { data: { ok: !r, rule: r?.rule ?? null, why: r?.why ?? null }, numbers: [], caveats: r ? [r.why] : [], usedMemory: [] };
+  }
+};
+var accountBrainTool = {
+  name: "account_brain",
+  description: "What this account's brain knows: the user's standing orders, learned patterns (offered as buy-box suggestions) and their track record on repairs and resale values.",
+  input: { type: "object", properties: {} },
+  async run(_i, ctx) {
+    const orders = activeOrders(ctx.brain.memories);
+    const suggestions = suggestPatterns(ctx.brain.memories, ctx.box);
+    const cal = calibrationFrom(ctx.brain.outcomes);
+    return {
+      data: {
+        orders: orders.map((o) => o.content),
+        suggestions: suggestions.map((s) => s.text),
+        calibration: cal.map((c) => ({ metric: c.metric, factor: c.factor, deals: c.n })),
+        decisions: ctx.brain.memories.filter((m) => m.kind === "decision").length
+      },
+      numbers: [],
+      caveats: [],
+      usedMemory: [...orders.map((o) => o.id), ...suggestions.flatMap((s) => s.from)],
+      suggestions
+    };
+  }
+};
+var TOOLS = [valueHouse, maxOfferTool, verdictTool, principlesTool, replyIntentTool, checkRules, accountBrainTool];
+
+// packages/rellm/src/brain.ts
+var money3 = (n) => `$${n.toLocaleString("en-US")}`;
+function merge(parts) {
+  return {
+    numbers: parts.flatMap((p) => p.numbers),
+    caveats: [...new Set(parts.flatMap((p) => p.caveats))],
+    usedMemory: [...new Set(parts.flatMap((p) => p.usedMemory))],
+    suggestions: parts.flatMap((p) => p.suggestions ?? []),
+    principles: parts.flatMap((p) => p.principles ?? []),
+    verdict: [...parts].reverse().find((p) => p.verdict)?.verdict
+  };
+}
+async function dealAnswer(req, ctx) {
+  const s = req.subject;
+  const value = await valueHouse.run({ zip: s.zip, sqft: s.sqft, yearBuilt: s.yearBuilt, address: s.address }, ctx);
+  if (value.verdict === "VERIFY" && value.data.lowArv == null) {
+    return { ...merge([value]), answer: `Not enough county sales to value ${s.address || "this house"} yet. ${value.caveats[0] ?? ""} Verdict: VERIFY.`.replace("  ", " "), verdict: "VERIFY", path: "rules" };
+  }
+  const lowArv = value.data.lowArv;
+  const offer = await maxOfferTool.run({ lowArv, sqft: s.sqft, yearBuilt: s.yearBuilt }, ctx);
+  const verdict = await verdictTool.run({ comps: value.data.comps, maxOffer: offer.data.maxOffer, spread: value.data.spread }, ctx);
+  const principles = await principlesTool.run(
+    { zip: s.zip, comps: value.data.comps, spread: value.data.spread, maxOffer: offer.data.maxOffer, asIsMedian: value.data.asIsMedian, asIsCount: value.data.asIsCount },
+    ctx
+  );
+  const brain = await accountBrainTool.run({}, ctx);
+  const m = merge([value, offer, principles, verdict, { ...brain, usedMemory: (brain.suggestions ?? []).flatMap((x) => x.from), caveats: [] }]);
+  return {
+    ...m,
+    answer: `Fixed-up value ${money3(lowArv)}\u2013${money3(value.data.highArv)} from the ${value.data.comps} closest renovated county sales. Max offer ${money3(offer.data.maxOffer)} (${offer.data.math}). Verdict: ${verdict.verdict}. Nothing goes to the seller until you approve the max offer, and then by phone only.`,
+    path: "rules"
+  };
+}
+async function rulesAnswer(req, ctx) {
+  switch (req.task) {
+    case "deal":
+      return dealAnswer(req, ctx);
+    case "reply": {
+      const r = await replyIntentTool.run({ text: req.text }, ctx);
+      return { ...merge([r]), answer: String(r.data.label), path: "rules" };
+    }
+    case "check": {
+      const r = await checkRules.run({ text: req.text }, ctx);
+      return { ...merge([r]), answer: r.data.ok ? "That's within the rules." : String(r.data.why), path: "rules" };
+    }
+    case "brain": {
+      const r = await accountBrainTool.run({}, ctx);
+      const d = r.data;
+      return {
+        ...merge([r]),
+        answer: `${d.decisions} decision${d.decisions === 1 ? "" : "s"} remembered, ${d.orders.length} standing order${d.orders.length === 1 ? "" : "s"}, ${d.suggestions.length} suggestion${d.suggestions.length === 1 ? "" : "s"}.`,
+        path: "rules"
+      };
+    }
+    case "question":
+      return {
+        numbers: [],
+        caveats: [],
+        usedMemory: [],
+        suggestions: [],
+        answer: "Open questions need the brain's model, which isn't answering this one right now. Ask about a deal, a reply or an order instead.",
+        path: "rules"
+      };
+  }
+}
+var SYSTEM = `You are the reasoning engine behind Acq.Desk, an acquisitions app for real estate investors and wholesalers.
+Rules you never break:
+- Every number you state comes from a tool result. Never estimate, round up or invent a number.
+- No county data means VERIFY. Say so plainly.
+- Deal principles (deal_principles tool): know what it's worth; the deal is made when you buy, so never count on prices rising later to make a deal work; look where others aren't. State only what the data measures and say "unknown" otherwise. They are lines, never filters, and never change the max offer.
+- Max offer = fixed-up value x the user's MAO % - repairs (wholesalers also minus their assignment fee). The user approves every max offer.
+- Numbers go to sellers by phone only. Never put a price in a text or email to a seller.
+- Closer makes checklists only, never contracts. Not legal advice.
+- The agents never contact buyers on their own.
+- Fair housing: use only property and price data. Nothing about who lives somewhere, crime or schools.
+- Wholesalers are customers; never knock them.
+- Use the account_brain tool for this user's standing orders, patterns and track record. Patterns are suggestions, never applied.
+Answer in plain, short sentences.`;
+async function ask(req, ctx, opts = {}) {
+  const { brain } = isolate(ctx.brain, ctx.accountId);
+  const c = { ...ctx, brain };
+  if (req.task === "question" || req.task === "check") {
+    const refused = checkText(req.text);
+    if (refused) return { answer: refused.why, numbers: [], caveats: [], usedMemory: [], suggestions: [], refused, path: "rules" };
+  }
+  if (req.task !== "question" || !opts.model) return rulesAnswer(req, c);
+  try {
+    const run = await opts.model.run({ system: SYSTEM, question: req.text, tools: TOOLS, ctx: c });
+    const merged = merge(run.results);
+    const backed = numbersBacked(run.text, merged.numbers.map((n) => n.value));
+    const broke = checkText(run.text);
+    if (!backed.ok || broke) {
+      const fallback = await rulesAnswer(req, c);
+      const why = !backed.ok ? "The model's answer had a number no tool produced, so this is the rules answer." : "The model's answer broke a rule, so this is the rules answer.";
+      return { ...fallback, caveats: [...fallback.caveats, why], modelUsage: run.usage };
+    }
+    return { ...merged, answer: run.text, path: "model", modelUsage: run.usage };
+  } catch (e) {
+    const fallback = await rulesAnswer(req, c);
+    const usage = e?.usage;
+    return { ...fallback, caveats: [...fallback.caveats, "The model didn't answer, so this is the rules answer."], ...usage ? { modelUsage: usage } : {} };
+  }
+}
+
+// packages/rellm/src/adapter.ts
+function parsePrice(v) {
+  const m = String(v ?? "").match(/^\s*([\d.]+)\s*,\s*([\d.]+)\s*$/);
+  if (!m) return null;
+  const p = { inputPerMTok: Number(m[1]), outputPerMTok: Number(m[2]) };
+  return p.inputPerMTok > 0 && p.outputPerMTok > 0 ? p : null;
+}
+function costUsd(u, p) {
+  return (u.inputTokens * p.inputPerMTok + u.outputTokens * p.outputPerMTok) / 1e6;
+}
+function worstCaseUsd(p, opts = {}) {
+  const rounds = (opts.maxSteps ?? 5) + 1;
+  return costUsd({ inputTokens: rounds * (opts.contextTokens ?? 8e3), outputTokens: rounds * (opts.maxTokens ?? 800), calls: rounds }, p);
+}
+function anthropicAdapter(opts) {
+  const f = opts.fetchImpl ?? fetch;
+  return {
+    async run({ system, question, tools, ctx }) {
+      const messages = [{ role: "user", content: question }];
+      const results = [];
+      const usage = { inputTokens: 0, outputTokens: 0, calls: 0 };
+      for (let step = 0; step <= (opts.maxSteps ?? 5); step++) {
+        const r = await f("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "x-api-key": opts.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+          body: JSON.stringify({
+            model: opts.model,
+            max_tokens: 800,
+            system,
+            tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input })),
+            messages
+          }),
+          signal: AbortSignal.timeout(opts.timeoutMs ?? 25e3)
+        });
+        if (!r.ok) throw new Error(`model ${r.status}`);
+        const body = await r.json();
+        usage.calls++;
+        usage.inputTokens += body.usage?.input_tokens ?? 0;
+        usage.outputTokens += body.usage?.output_tokens ?? 0;
+        messages.push({ role: "assistant", content: body.content });
+        const calls = body.content.filter((b) => b.type === "tool_use");
+        if (body.stop_reason !== "tool_use" || calls.length === 0) {
+          return { text: body.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim(), results, usage };
+        }
+        const replies = [];
+        for (const call2 of calls) {
+          const tool = tools.find((t) => t.name === call2.name);
+          const out = tool ? await tool.run(call2.input, ctx) : { data: { error: "no such tool" }, numbers: [], caveats: [], usedMemory: [] };
+          results.push(out);
+          replies.push({ type: "tool_result", tool_use_id: call2.id, content: JSON.stringify({ ...out.data, numbers: out.numbers, caveats: out.caveats }) });
+        }
+        messages.push({ role: "user", content: replies });
+      }
+      throw Object.assign(new Error("model used too many steps"), { usage });
+    }
+  };
+}
+
+// packages/engine/src/sources/detroit.ts
+var DETROIT = {
+  sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
+  parcels: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query",
+  /** BSEED building permits, 2019 on. */
+  permits: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/bseed_building_permits/FeatureServer/0/query"
+};
+var ARMS_LENGTH = /^(03|19)-/;
+var BUSINESS2 = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES)\b/i;
+var isBusiness2 = (name) => BUSINESS2.test(name);
+function classify(buyer, seller) {
+  if (isBusiness2(buyer)) return "as-is";
+  if (isBusiness2(seller)) return "renovated";
+  return "unknown";
+}
+function nearbySalesQueryUrl(lat, lng, sinceIso2, miles2 = 1) {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${sinceIso2}'`,
+    geometry: `${lng},${lat}`,
+    geometryType: "esriGeometryPoint",
+    inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects",
+    distance: String(Math.round(miles2 * 1609.34)),
+    units: "esriSRUnit_Meter",
+    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false",
+    resultRecordCount: "2000",
+    f: "json"
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+var isoDate = (v) => new Date(v).toISOString().slice(0, 10);
+function toSales(rows, floorArea = {}) {
+  const seen = /* @__PURE__ */ new Set();
+  return rows.filter((r) => /RESIDENTIAL/i.test(r.property_class_description ?? "RESIDENTIAL")).filter((r) => !/CONDO/i.test(r.property_class_description ?? "")).filter((r) => !/\bUNIT\b|#/i.test(r.address ?? "")).filter((r) => {
+    const key = `${r.address}|${r.amt_sale_price}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map((r) => ({
+    address: r.address,
+    zip: String(r.zip_code),
+    saleDate: isoDate(r.sale_date),
+    price: Number(r.amt_sale_price) || 0,
+    sqft: floorArea[r.parcel_id] ?? null,
+    buyer: r.grantee ?? "",
+    seller: r.grantor ?? "",
+    armsLength: ARMS_LENGTH.test(r.term_of_sale ?? ""),
+    condition: classify(r.grantee ?? "", r.grantor ?? ""),
+    lat: typeof r.latitude === "number" ? r.latitude : null,
+    lng: typeof r.longitude === "number" ? r.longitude : null,
+    parcelId: r.parcel_id
+  }));
+}
+function factsQueryUrl(parcelIds) {
+  const list = parcelIds.map((id) => `'${id.replace(/'/g, "")}'`).join(",");
+  const p = new URLSearchParams({
+    where: `parcel_id IN (${list})`,
+    outFields: "parcel_id,year_built,total_square_footage,total_acreage,frontage,depth,building_style,total_floor_area",
+    returnGeometry: "false",
+    f: "json"
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+function detroitFacts(a) {
+  const lot = a.total_square_footage && a.total_square_footage > 0 ? a.total_square_footage : a.total_acreage && a.total_acreage > 0 ? a.total_acreage * 43560 : a.frontage && a.depth ? a.frontage * a.depth : null;
+  return {
+    yearBuilt: a.year_built && a.year_built > 1800 ? a.year_built : null,
+    lotSqft: lot ? Math.round(lot) : null,
+    style: a.building_style?.trim() || null
+  };
+}
+function normalizeAddress(input) {
+  const first = input.split(",")[0] ?? "";
+  return first.toUpperCase().replace(/[.#]/g, " ").replace(/\b(STREET|ST|AVENUE|AVE|ROAD|RD|BOULEVARD|BLVD|DRIVE|DR|COURT|CT|PLACE|PL|LANE|LN|PARKWAY|PKWY|TERRACE|TER)\b\s*$/, "").replace(/\s+/g, " ").trim();
+}
+async function getJson(url, fetchImpl, tries = 2) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(15e3) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      if (body && body.error) throw new Error("service error");
+      return body;
+    } catch (e) {
+      last = e;
+      if (i < tries - 1) await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  throw new Error(`Detroit county service failed: ${last instanceof Error ? last.message : String(last)}`);
+}
+var SALES_MONTHS = 24;
+function salesPageUrl(zip, fromIso, toIso, offset = 0) {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${fromIso}' AND sale_date<DATE '${toIso}' AND zip_code='${zip.replace(/\D/g, "")}'`,
+    outFields: "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false",
+    orderByFields: "sale_date",
+    resultRecordCount: "2000",
+    resultOffset: String(offset),
+    f: "json"
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+function nearbySalesPageUrl(lat, lng, fromIso, toIso, offset = 0, miles2 = 1) {
+  const u = new URL(nearbySalesQueryUrl(lat, lng, fromIso, miles2));
+  u.searchParams.set("where", `sale_date>=DATE '${fromIso}' AND sale_date<DATE '${toIso}'`);
+  u.searchParams.set("orderByFields", "sale_date,parcel_id");
+  u.searchParams.set("resultOffset", String(offset));
+  return u.toString();
+}
+function salesQuarters(sinceIso2, today2) {
+  const out = [];
+  const s = /* @__PURE__ */ new Date(`${sinceIso2}T00:00:00Z`);
+  let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
+  const iso2 = (yy, m) => `${yy + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, "0")}-01`;
+  const end = today2.toISOString().slice(0, 10);
+  while (iso2(y, q * 3) <= end) {
+    out.push({ from: out.length ? iso2(y, q * 3) : sinceIso2, to: iso2(y, q * 3 + 3) });
+    if (++q === 4) {
+      q = 0;
+      y++;
+    }
+  }
+  return out;
+}
+async function fetchDetroitSales(zip, today2 = /* @__PURE__ */ new Date(), fetchImpl = fetch, near, months = SALES_MONTHS) {
+  const since = new Date(today2);
+  since.setUTCMonth(since.getUTCMonth() - months);
+  const sinceIso2 = isoDate(since.getTime());
+  const pages2 = async (url) => {
+    const rows2 = [];
+    for (let page = 0; page < 20; page++) {
+      const b = await getJson(url(rows2.length), fetchImpl);
+      if (!b.features) throw new Error("Detroit sales service returned no rows");
+      rows2.push(...b.features.map((f) => f.attributes));
+      if (!b.exceededTransferLimit || b.features.length === 0) break;
+    }
+    return rows2;
+  };
+  const quarters = salesQuarters(sinceIso2, today2);
+  const [zipRows, nearRows] = await Promise.all([
+    Promise.all(quarters.map((q) => pages2((o) => salesPageUrl(zip, q.from, q.to, o)))).then((r) => r.flat()),
+    // sales within a mile across ZIP lines, also a quarter at a time; a slow or failed quarter only drops those
+    near ? Promise.all(quarters.map((q) => pages2((o) => nearbySalesPageUrl(near.lat, near.lng, q.from, q.to, o)).catch(() => []))).then((r) => r.flat()) : Promise.resolve([])
+  ]);
+  const rows = [...zipRows, ...nearRows];
+  const ids = [...new Set(rows.map((r) => r.parcel_id))];
+  const floorArea = {};
+  const facts2 = /* @__PURE__ */ new Map();
+  const batches = [];
+  for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100));
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(4, batches.length) }, async () => {
+      while (next < batches.length) {
+        const batch = batches[next++];
+        const r = await fetchImpl(factsQueryUrl(batch), { signal: AbortSignal.timeout(15e3) }).catch(() => null);
+        if (!r || !r.ok) continue;
+        const b = await r.json().catch(() => ({}));
+        for (const f of b.features ?? []) {
+          if (f.attributes.total_floor_area > 0) floorArea[f.attributes.parcel_id] = f.attributes.total_floor_area;
+          facts2.set(f.attributes.parcel_id, detroitFacts(f.attributes));
+        }
+      }
+    })
+  );
+  return toSales(rows, floorArea).map((s) => s.parcelId && facts2.has(s.parcelId) ? { ...s, facts: facts2.get(s.parcelId) } : s);
+}
+
+// supabase/functions/_shared/countyCache.ts
+var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var HOUR = 36e5;
+function freshFor(url) {
+  if (/sale_date|sales/i.test(url)) return 6 * HOUR;
+  return 30 * 24 * HOUR;
+}
+var keyOf = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
+function countyFetch(timeoutMs = 9e3) {
+  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
+  let down = false;
+  let oldest = null;
+  async function read(k) {
+    if (!db) return null;
+    try {
+      const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
+      return r.ok ? (await r.json())[0] ?? null : null;
+    } catch {
+      return null;
+    }
+  }
+  async function save(k, body) {
+    if (!db) return;
+    try {
+      await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
+        method: "POST",
+        headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }),
+        signal: AbortSignal.timeout(4e3)
+      });
+    } catch {
+    }
+  }
+  const answer = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  const f = async (input) => {
+    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const k = keyOf(target);
+    const saved = await read(k);
+    if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer(saved.body);
+    const useSaved = () => {
+      if (!saved) return null;
+      if (!oldest || saved.fetched_at < oldest) oldest = saved.fetched_at;
+      return answer(saved.body);
+    };
+    if (down) {
+      const s = useSaved();
+      if (s) return s;
+      throw new Error("county unavailable");
+    }
+    try {
+      const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const body = await r.json();
+      if (body && body.error) throw new Error("service error");
+      await save(k, body);
+      return answer(body);
+    } catch (e) {
+      down = true;
+      const s = useSaved();
+      if (s) return s;
+      throw e;
+    }
+  };
+  f.staleSince = () => oldest;
+  f.countyDown = () => down;
+  return f;
+}
+
+// packages/engine/src/sources/cookHomes.ts
+var COOK_HOMES = {
+  sales: "https://datacatalog.cookcountyil.gov/resource/wvhk-k5uv.json",
+  chars: "https://datacatalog.cookcountyil.gov/resource/x54s-btds.json",
+  universe: "https://datacatalog.cookcountyil.gov/resource/pabr-t5kh.json",
+  /** Parcel addresses (situs), by PIN and year. */
+  addresses: "https://datacatalog.cookcountyil.gov/resource/3723-97qp.json",
+  chicagoPermits: "https://data.cityofchicago.org/resource/ydr8-5enu.json"
+};
+var CHICAGO_TOWNSHIPS = ["70", "71", "72", "73", "74", "75", "76", "77"];
+var HOUSE_CLASS = /^2(0[2-9]|10|34|78|95)$/;
+var pin14 = (pin) => String(pin ?? "").replace(/\D/g, "").padStart(14, "0");
+var truthy = (v) => v === true || v === "true" || v === "1" || v === 1;
+var num = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+function quality(q) {
+  const n = Number(q);
+  if (n === 1) return 3;
+  if (n === 2) return 2;
+  if (n === 3) return 1;
+  return null;
+}
+function cookFacts(c) {
+  const full = num(c.char_fbath) ?? 0, half = num(c.char_hbath) ?? 0;
+  const t = String(c.char_type_resd ?? "");
+  return {
+    yearBuilt: num(c.char_yrblt),
+    lotSqft: num(c.char_land_sf),
+    beds: num(c.char_beds),
+    baths: full || half ? full + 0.5 * half : null,
+    stories: /^1/.test(t) ? 1 : /^2/.test(t) ? 2 : /^3/.test(t) ? 3 : null,
+    quality: quality(c.char_cnst_qlty),
+    style: t || null
+  };
+}
+function cookToSales(rows, chars, places) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const r of rows) {
+    if (!HOUSE_CLASS.test(String(r.class))) continue;
+    const pin = pin14(r.pin);
+    const date = String(r.sale_date).slice(0, 10);
+    const key = `${pin}|${date}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const c = chars.get(pin);
+    const at = places.get(pin);
+    const arms = !truthy(r.is_multisale) && !truthy(r.sale_filter_same_sale_within_365) && !truthy(r.sale_filter_less_than_10k) && !truthy(r.sale_filter_deed_type);
+    out.push({
+      address: pin,
+      // houses are matched by PIN in Cook; no street address in the sales file
+      zip: String(at?.zip_code ?? "").slice(0, 5),
+      saleDate: date,
+      price: Number(r.sale_price) || 0,
+      sqft: c ? num(c.char_bldg_sf) : null,
+      buyer: r.buyer_name ?? "",
+      seller: r.seller_name ?? "",
+      armsLength: arms,
+      condition: "unknown",
+      lat: num(at?.lat),
+      lng: at?.lon != null ? Number(at.lon) || null : null,
+      parcelId: pin,
+      facts: c ? cookFacts(c) : void 0
+    });
+  }
+  return out;
+}
+
+// packages/engine/src/sources/atlasHomes.ts
+var ATLAS_SOURCES = {
+  phillyCarto: "https://phl.carto.com/api/v2/sql",
+  cuyahogaSales: "https://services7.arcgis.com/GXM8JipKyc0m6HBi/arcgis/rest/services/CuyahogaSalesData/FeatureServer/0/query",
+  franklinSales: "https://gis.franklincountyohio.gov/hosting/rest/services/RealEstate/Sales_Information/MapServer/0/query",
+  wprdcSql: "https://data.wprdc.org/api/3/action/datastore_search_sql",
+  alleghenySales: "5bbe6c55-bce6-4edb-9d04-68edeb6bf7b1",
+  alleghenyAssessments: "9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5"
+};
+var num2 = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+var iso = (v) => {
+  if (v == null || v === "") return null;
+  const t = typeof v === "number" ? v : Date.parse(String(v));
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
+};
+var zip5 = (z) => String(z ?? "").replace(/\D/g, "").slice(0, 5);
+function phillySalesSql(sinceIso2, limit, offset, toIso) {
+  return `SELECT r.document_id, r.opa_account_num, r.street_address, r.document_date, r.recording_date, r.total_consideration, r.adjusted_total_consideration,
+    r.fair_market_value, r.property_count, r.grantors, r.grantees, r.zip_code,
+    o.total_livable_area, o.year_built, o.number_of_bedrooms, o.number_of_bathrooms, o.number_stories, o.total_area,
+    o.category_code, o.interior_condition, o.building_code_description, ST_Y(o.the_geom) AS lat, ST_X(o.the_geom) AS lng
+  FROM rtt_summary r JOIN opa_properties_public o ON o.parcel_number = r.opa_account_num
+  WHERE r.document_type = 'DEED' AND r.recording_date >= '${sinceIso2}'${toIso ? ` AND r.recording_date < '${toIso}'` : ""} AND o.category_code = '1'
+  ORDER BY r.cartodb_id LIMIT ${limit} OFFSET ${offset}`;
+}
+function phillyToSales(rows) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const r of rows) {
+    if (seen.has(r.document_id)) continue;
+    seen.add(r.document_id);
+    const price = num2(r.adjusted_total_consideration) ?? num2(r.total_consideration);
+    const date = iso(r.document_date) ?? iso(r.recording_date);
+    if (!price || !date) continue;
+    const fmv = num2(r.fair_market_value);
+    const arms = Number(r.property_count ?? 1) <= 1 && price >= 1e4 && (!fmv || price >= 0.5 * fmv);
+    out.push({
+      address: String(r.street_address || r.opa_account_num),
+      zip: zip5(r.zip_code),
+      saleDate: date,
+      price,
+      sqft: num2(r.total_livable_area),
+      buyer: r.grantees ?? "",
+      seller: r.grantors ?? "",
+      armsLength: arms,
+      condition: "unknown",
+      lat: num2(r.lat),
+      lng: r.lng != null ? Number(r.lng) || null : null,
+      parcelId: String(r.opa_account_num),
+      facts: {
+        yearBuilt: num2(r.year_built),
+        lotSqft: num2(r.total_area),
+        beds: num2(r.number_of_bedrooms),
+        baths: num2(r.number_of_bathrooms),
+        stories: num2(r.number_stories),
+        style: r.building_code_description?.trim() || null
+      }
+    });
+  }
+  return out;
+}
+function cuyahogaPageUrl(fromIso, toIso, offset) {
+  const p = new URLSearchParams({
+    where: `SALE_DATE >= DATE '${fromIso}' AND SALE_DATE < DATE '${toIso}'`,
+    outFields: "PARCEL_ID,SALE_AMOUNT,SALE_DATE,DEED_TYPE,PAR_LOT_SZE,TOTAL_RES_LIV_AREA,MAX_RES_HEIGHTS,MIN_AGE,RES_CONDITION,RES_BEDROOMS,RES_BATHS,RES_STYLES,PCL_ADDR_FULL,PAR_CITY,TAX_LUC,TAX_LUC_DESCRIPTION",
+    returnGeometry: "true",
+    outSR: "4326",
+    geometryPrecision: "5",
+    maxAllowableOffset: "0.0002",
+    orderByFields: "SALE_DATE",
+    resultRecordCount: "2000",
+    resultOffset: String(offset),
+    f: "json"
+  });
+  return `${ATLAS_SOURCES.cuyahogaSales}?${p}`;
+}
+var NON_MARKET_DEED = /^(QC|QUIT|SH|SHER|AF|AFF|LC|EX|TR|TRUST|CT|COURT|EA|ES|PROB|DC)/i;
+function featurePoint(f) {
+  if (f.centroid) return { lat: f.centroid.y, lng: f.centroid.x };
+  const g = f.geometry;
+  if (g?.x != null && g?.y != null) return { lat: g.y, lng: g.x };
+  const ring = g?.rings?.[0];
+  if (!ring?.length) return { lat: null, lng: null };
+  const pts = ring.length > 1 ? ring.slice(0, -1) : ring;
+  return { lat: pts.reduce((t, p) => t + p[1], 0) / pts.length, lng: pts.reduce((t, p) => t + p[0], 0) / pts.length };
+}
+function cuyahogaStreet(a) {
+  const full = String(a.PCL_ADDR_FULL ?? "").trim();
+  if (!full) return String(a.PARCEL_ID ?? "");
+  const city = String(a.PAR_CITY ?? "").trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const noState = full.replace(/,?\s*OH\s+\d{5}(-\d{4})?\s*$/i, "");
+  return (city ? noState.replace(new RegExp(`\\s+${city}\\s*$`, "i"), "") : noState).trim();
+}
+var oneFamily = (a) => [510, 5100].includes(Number(a.TAX_LUC)) || /ONE.?FAMILY|SINGLE.?FAMILY|1.?FAMILY/i.test(String(a.TAX_LUC_DESCRIPTION ?? ""));
+function cuyahogaToSales(features) {
+  features = features.filter((f) => oneFamily(f.attributes));
+  const bundle = /* @__PURE__ */ new Map();
+  for (const f of features) {
+    const k = `${iso(f.attributes.SALE_DATE)}|${f.attributes.SALE_AMOUNT}`;
+    bundle.set(k, (bundle.get(k) ?? 0) + 1);
+  }
+  const out = [];
+  for (const f of features) {
+    const a = f.attributes;
+    const date = iso(a.SALE_DATE), price = num2(a.SALE_AMOUNT);
+    if (!date || !price) continue;
+    const arms = price >= 1e4 && !NON_MARKET_DEED.test(String(a.DEED_TYPE ?? "")) && (bundle.get(`${date}|${a.SALE_AMOUNT}`) ?? 1) === 1;
+    const age = num2(a.MIN_AGE);
+    const at = featurePoint(f);
+    out.push({
+      // no ZIP field: the ZIP in the address when there is one, else the city (the area comps fall back to)
+      address: cuyahogaStreet(a),
+      zip: String(a.PCL_ADDR_FULL ?? "").match(/\b(4[34]\d{3})\b/)?.[1] ?? String(a.PAR_CITY ?? "").trim().toUpperCase(),
+      saleDate: date,
+      price,
+      sqft: num2(a.TOTAL_RES_LIV_AREA),
+      buyer: "",
+      seller: "",
+      armsLength: arms,
+      condition: "unknown",
+      lat: at.lat,
+      lng: at.lng,
+      parcelId: String(a.PARCEL_ID),
+      facts: {
+        yearBuilt: age ? Number(date.slice(0, 4)) - age : null,
+        lotSqft: num2(a.PAR_LOT_SZE),
+        beds: num2(a.RES_BEDROOMS),
+        baths: num2(a.RES_BATHS),
+        stories: num2(a.MAX_RES_HEIGHTS),
+        style: a.RES_STYLES?.trim() || null
+      }
+    });
+  }
+  return out;
+}
+
+// packages/engine/src/markets.ts
+async function getJson2(url, f, timeoutMs = 2e4, tries = 2) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await f(url, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const b = await r.json();
+      if (b && b.error) throw new Error("service error");
+      return b;
+    } catch (e) {
+      last = e;
+      if (i < tries - 1) await new Promise((res) => setTimeout(res, 800));
+    }
+  }
+  throw new Error(`county service failed: ${last instanceof Error ? last.message : String(last)}`);
+}
+var num3 = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+var chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+var sqlText = (s) => s.replace(/'/g, "''");
+function splitAddress(input) {
+  const zip = input.match(/\b(\d{5})(?:-\d{4})?\s*$/)?.[1] ?? input.match(/\b(\d{5})\b(?!.*\b\d{5}\b)/)?.[1] ?? null;
+  return { street: normalizeAddress(input), zip };
+}
+var philly = {
+  id: "philadelphia",
+  source: "Philadelphia Department of Records deed transfers, with OPA property records",
+  async load(fromIso, toIso, f = fetch) {
+    const rows = [];
+    for (let off = 0; off < 2e5; off += 1e4) {
+      const b = await getJson2(`${ATLAS_SOURCES.phillyCarto}?q=${encodeURIComponent(phillySalesSql(fromIso, 1e4, off, toIso))}`, f, 6e4);
+      rows.push(...b.rows ?? []);
+      if ((b.rows ?? []).length < 1e4) break;
+    }
+    return phillyToSales(rows);
+  },
+  async findParcel(address, zip, f = fetch) {
+    const { street } = splitAddress(address);
+    if (!/^\d+\s+\S/.test(street)) return null;
+    const cols = "parcel_number, location, zip_code, total_livable_area, year_built, total_area, number_of_bedrooms, number_of_bathrooms, number_stories, ST_Y(the_geom) AS lat, ST_X(the_geom) AS lng";
+    const zipSql = zip ? ` AND left(zip_code, 5) = '${zip}'` : "";
+    for (const where of [`location = '${sqlText(street)}'`, `location LIKE '${sqlText(street)} %'`]) {
+      const q = `SELECT ${cols} FROM opa_properties_public WHERE ${where}${zipSql} AND category_code = '1' LIMIT 1`;
+      const r = (await getJson2(`${ATLAS_SOURCES.phillyCarto}?q=${encodeURIComponent(q)}`, f)).rows?.[0];
+      if (r) return {
+        parcelId: String(r.parcel_number),
+        address: String(r.location).trim(),
+        zip: String(r.zip_code ?? "").slice(0, 5),
+        sqft: num3(r.total_livable_area),
+        yearBuilt: num3(r.year_built),
+        location: r.lat != null && r.lng != null ? { lat: Number(r.lat), lng: Number(r.lng) } : null,
+        facts: { yearBuilt: num3(r.year_built), lotSqft: num3(r.total_area), beds: num3(r.number_of_bedrooms), baths: num3(r.number_of_bathrooms), stories: num3(r.number_stories) }
+      };
+    }
+    return null;
+  }
+};
+async function cookPlaces(pins, f) {
+  const chars = /* @__PURE__ */ new Map();
+  const places = /* @__PURE__ */ new Map();
+  const streets = /* @__PURE__ */ new Map();
+  for (const b of chunks(pins, 200)) {
+    const list = b.map((p) => `'${p}'`).join(",");
+    const q = (base2, p) => `${base2}?${new URLSearchParams({ ...p, $limit: "5000" })}`;
+    const [c, u, a] = await Promise.all([
+      getJson2(q(COOK_HOMES.chars, { $select: "pin,year,card,char_yrblt,char_bldg_sf,char_land_sf,char_beds,char_fbath,char_hbath,char_cnst_qlty,char_type_resd", $where: `pin in (${list}) AND year >= 2023` }), f).catch(() => []),
+      getJson2(q(COOK_HOMES.universe, { $select: "pin,lat,lon,zip_code", $where: `pin in (${list})` }), f).catch(() => []),
+      getJson2(q(COOK_HOMES.addresses, { $select: "pin,year,prop_address_full", $where: `pin in (${list}) AND year >= 2023` }), f).catch(() => [])
+    ]);
+    for (const r of c) {
+      const k = pin14(r.pin), prev = chars.get(k);
+      if (!prev || Number(r.year) > Number(prev.year) || Number(r.year) === Number(prev.year) && Number(r.card) < Number(prev.card)) chars.set(k, r);
+    }
+    for (const r of u) places.set(pin14(r.pin), r);
+    for (const r of a) if (r.prop_address_full) streets.set(pin14(r.pin), r.prop_address_full.trim());
+  }
+  return { chars, places, streets };
+}
+var cook = {
+  id: "cook",
+  source: "Cook County Assessor sales and house characteristics",
+  async load(fromIso, toIso, f = fetch) {
+    const twp = CHICAGO_TOWNSHIPS.map((t) => `'${t}'`).join(",");
+    const rows = [];
+    for (let off = 0; off < 5e5; off += 5e4) {
+      const p = new URLSearchParams({
+        $select: "pin,sale_date,sale_price,class,township_code,seller_name,buyer_name,deed_type,is_multisale,sale_filter_same_sale_within_365,sale_filter_less_than_10k,sale_filter_deed_type",
+        $where: `sale_date >= '${fromIso}T00:00:00' AND sale_date < '${toIso}T00:00:00' AND township_code in (${twp}) AND starts_with(class, '2')`,
+        $order: "sale_date",
+        $limit: "50000",
+        $offset: String(off)
+      });
+      const page = await getJson2(`${COOK_HOMES.sales}?${p}`, f, 6e4);
+      rows.push(...page);
+      if (page.length < 5e4) break;
+    }
+    const { chars, places, streets } = await cookPlaces([...new Set(rows.map((r) => pin14(r.pin)))], f);
+    return cookToSales(rows, chars, places).map((s) => ({ ...s, address: streets.get(s.parcelId) ?? s.address }));
+  },
+  async findParcel(address, zip, f = fetch) {
+    const { street } = splitAddress(address);
+    if (!/^\d+\s+\S/.test(street)) return null;
+    const p = new URLSearchParams({
+      $select: "pin,prop_address_full,prop_address_zipcode_1,year",
+      $where: `starts_with(upper(prop_address_full), '${sqlText(street)}')${zip ? ` AND prop_address_zipcode_1 = '${zip}'` : ""}`,
+      $order: "year DESC",
+      $limit: "1"
+    });
+    const hit = (await getJson2(`${COOK_HOMES.addresses}?${p}`, f))?.[0];
+    if (!hit) return null;
+    const pin = pin14(hit.pin);
+    const { chars, places } = await cookPlaces([pin], f);
+    const c = chars.get(pin), u = places.get(pin);
+    const sale = cookToSales([{ pin, sale_date: "1900-01-01", sale_price: 1, class: "202" }], chars, places)[0];
+    return {
+      parcelId: pin,
+      address: String(hit.prop_address_full).trim(),
+      zip: String(u?.zip_code ?? hit.prop_address_zipcode_1 ?? "").slice(0, 5),
+      sqft: c ? num3(c.char_bldg_sf) : null,
+      yearBuilt: c ? num3(c.char_yrblt) : null,
+      location: u?.lat != null && u?.lon != null ? { lat: Number(u.lat), lng: Number(u.lon) } : null,
+      facts: sale?.facts
+    };
+  }
+};
+var cuyahoga = {
+  id: "cuyahoga",
+  source: "Cuyahoga County Fiscal Office sales",
+  async load(fromIso, toIso, f = fetch) {
+    const feats = [];
+    for (let off = 0; off < 2e5; off += 2e3) {
+      const b = await getJson2(cuyahogaPageUrl(fromIso, toIso, off), f, 6e4);
+      feats.push(...b.features ?? []);
+      if (!b.exceededTransferLimit && (b.features ?? []).length < 2e3) break;
+    }
+    return cuyahogaToSales(feats);
+  },
+  // The county's parcel service now needs a token, so a house is found from its own sale since 2021 (market_sales).
+  findParcel: null
+};
+var LIVE_MARKETS = { philadelphia: philly, cook, cuyahoga };
+function fromMarketRows(rows) {
+  return rows.map((r) => ({
+    address: r.address,
+    zip: r.zip,
+    saleDate: String(r.sale_date).slice(0, 10),
+    price: Number(r.price),
+    sqft: r.sqft == null ? null : Number(r.sqft),
+    buyer: r.buyer_business ? "BUSINESS LLC" : "PERSON",
+    seller: r.seller_business ? "BUSINESS LLC" : "PERSON",
+    armsLength: r.arms_length,
+    condition: "unknown",
+    lat: r.lat == null ? null : Number(r.lat),
+    lng: r.lng == null ? null : Number(r.lng),
+    parcelId: r.parcel_id ?? void 0,
+    facts: r.facts ?? void 0
+  }));
+}
+function boxAround(lat, lng, miles2) {
+  const dLat = miles2 / 69;
+  const dLng = miles2 / (69 * Math.cos(lat * Math.PI / 180));
+  return { minLat: lat - dLat, maxLat: lat + dLat, minLng: lng - dLng, maxLng: lng + dLng };
+}
+
+// supabase/functions/_shared/markets.ts
+var COLS = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
+var liveCache = null;
+async function liveMarkets() {
+  if (liveCache && Date.now() - liveCache.at < 6e4) return liveCache.ids;
+  const v = (await select("app_config?key=eq.markets_live&select=value").catch(() => []))[0]?.value ?? "";
+  liveCache = { at: Date.now(), ids: new Set(v.split(",").map((s) => s.trim()).filter((id) => id in LIVE_MARKETS)) };
+  return liveCache.ids;
+}
+var sinceIso = (now2 = /* @__PURE__ */ new Date()) => {
+  const d = new Date(now2);
+  d.setUTCMonth(d.getUTCMonth() - SALES_MONTHS);
+  return d.toISOString().slice(0, 10);
+};
+async function pages(path, max = 3e4) {
+  const out = [];
+  for (let off = 0; off < max; off += 5e3) {
+    const page = await select(`${path}&limit=5000&offset=${off}`);
+    out.push(...page);
+    if (page.length < 5e3) break;
+  }
+  return out;
+}
+async function marketSalesNear(market, at, zip) {
+  const base2 = `market_sales?market=eq.${market}&sale_date=gte.${sinceIso()}&select=${COLS}&order=sale_date.desc`;
+  if (!at) return fromMarketRows(await pages(`${base2}&zip=eq.${encodeURIComponent(zip)}`));
+  const b = boxAround(at.lat, at.lng, 1.6);
+  return fromMarketRows(await pages(`${base2}&lat=gte.${b.minLat}&lat=lte.${b.maxLat}&lng=gte.${b.minLng}&lng=lte.${b.maxLng}`));
+}
+var marketSource = (market) => `${LIVE_MARKETS[market]?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
+
+// supabase/functions/_shared/hestia.ts
+var PROFILE_COLS = "id,strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy";
+var DETROIT_ZIP = /^482\d{2}$/;
+async function brainConfig() {
+  const rows = await select(
+    "app_config?key=in.(brain_model_enabled,brain_model,brain_model_price,brain_model_budget_usd)&select=key,value"
+  );
+  const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  return { enabled: v.brain_model_enabled === "true", model: v.brain_model || null, price: parsePrice(v.brain_model_price), budgetUsd: Number(v.brain_model_budget_usd) || 0 };
+}
+var modelReady = (c) => c.enabled && !!c.model && !!c.price && c.budgetUsd > 0 && !!env("ANTHROPIC_API_KEY");
+var MAX_STEPS = 5;
+var MAX_TOKENS = 800;
+async function loadBrain(deskId) {
+  const [mem, cal] = await Promise.all([
+    select(
+      `account_memory?user_id=${eq(deskId)}&deleted_at=is.null&select=id,user_id,kind,content,facts,created_at,seat_id&order=created_at.desc&limit=500`
+    ),
+    select(
+      `account_calibration?user_id=${eq(deskId)}&select=deal_id,metric,estimate,actual,closed_at&order=closed_at.desc&limit=100`
+    )
+  ]);
+  return {
+    accountId: deskId,
+    memories: mem.map((m) => ({ id: m.id, accountId: m.user_id, kind: m.kind, content: m.content, facts: m.facts, createdAt: m.created_at, seatId: m.seat_id })),
+    outcomes: cal.map((c) => ({ dealId: c.deal_id, metric: c.metric, estimate: Number(c.estimate), actual: Number(c.actual), closedAt: c.closed_at }))
+  };
+}
+async function askHestia(deskId, request) {
+  const [[profile], brain, cfg] = await Promise.all([
+    select(`profiles?id=${eq(deskId)}&select=${PROFILE_COLS}`),
+    loadBrain(deskId),
+    brainConfig()
+  ]);
+  const county = countyFetch(12e3);
+  const live = await liveMarkets();
+  let reservation = null;
+  if (request.task === "question" && modelReady(cfg)) {
+    reservation = await rpc("brain_reserve", {
+      p_user: deskId,
+      p_task: request.task,
+      p_model: cfg.model,
+      p_worst_usd: worstCaseUsd(cfg.price, { maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS })
+    }).catch(() => null);
+  }
+  const model = reservation ? anthropicAdapter({ apiKey: env("ANTHROPIC_API_KEY"), model: cfg.model, maxSteps: MAX_STEPS }) : null;
+  const answer = await ask(
+    request,
+    {
+      accountId: deskId,
+      brain,
+      box: boxFromProfile(profile ?? {}),
+      sales: async (zip, beforeIso) => {
+        const id = coverageFor(zip).market?.id;
+        let s = [];
+        if (DETROIT_ZIP.test(zip)) s = await fetchDetroitSales(zip, /* @__PURE__ */ new Date(), county).catch(() => []);
+        else if (id && live.has(id)) s = await marketSalesNear(id, null, zip).catch(() => []);
+        return beforeIso ? s.filter((x) => x.saleDate < beforeIso) : s;
+      },
+      valueOptions: (zip) => valueOptionsFor(coverageFor(zip).market?.id),
+      sourceFor: (zip) => {
+        const id = coverageFor(zip).market?.id;
+        return id && id !== "detroit" && live.has(id) ? marketSource(id) : "City of Detroit sales records";
+      },
+      buyersNear: async (zip) => {
+        const rows = await select(`market_buyers?active=is.true&zips=cs.{${zip}}&select=active&limit=1000`);
+        return rows.length ? { active: rows.length, source: "county deed records" } : null;
+      },
+      salesSource: "City of Detroit sales records",
+      today: /* @__PURE__ */ new Date()
+    },
+    { model }
+  );
+  const { modelUsage, ...shown } = answer;
+  if (reservation) {
+    const u = modelUsage ?? { inputTokens: 0, outputTokens: 0, calls: 0 };
+    await rpc("brain_settle", {
+      p_id: reservation,
+      p_input: u.inputTokens,
+      p_output: u.outputTokens,
+      p_calls: u.calls,
+      p_cost: costUsd(u, cfg.price),
+      p_path: answer.path
+    }).catch((e) => console.error("brain settle", String(e)));
+  }
+  return { ...shown, countyAsOf: county.staleSince() };
 }
 
 // packages/engine/src/focus.ts
@@ -725,6 +2401,15 @@ async function addNote(userId, q, text, channel) {
   await insert("deal_events", { user_id: userId, deal_id: f.deal.id, kind: "note", agent: "logger", body: `${text.slice(0, 1e3)} (${channel === "app" ? "from the Talk panel" : channel === "voice" ? "by voice" : "by text"})` }, { returning: false });
   return `Noted on ${f.deal.address}.`;
 }
+async function askHestiaFor(userId, text, channel) {
+  if (!worthAskingHestia(text)) return null;
+  try {
+    return hestiaReply(await askHestia(userId, { task: "question", text }), channel);
+  } catch (e) {
+    console.error("hestia for command", e instanceof Error ? e.message : String(e));
+    return null;
+  }
+}
 async function runCommand(userId, channel, text, providerId = null) {
   const body = (text ?? "").trim().slice(0, 500);
   const intent = parseCommand(body);
@@ -766,7 +2451,7 @@ async function runCommand(userId, channel, text, providerId = null) {
         reply = "Talk soon. Your agents keep working.";
         break;
       default:
-        reply = `I didn't catch that. ${COMMAND_HELP}`;
+        reply = await askHestiaFor(userId, body, channel) ?? `I didn't catch that. ${COMMAND_HELP}`;
     }
   } catch (e) {
     console.error("command failed", intent.kind, e instanceof Error ? e.message : String(e));
@@ -801,7 +2486,7 @@ async function tokenOk(k) {
   return !!row && constantTimeEqual(row.value, k);
 }
 var now = () => (/* @__PURE__ */ new Date()).toISOString();
-var secondsSince = (iso) => iso ? Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1e3)) : null;
+var secondsSince = (iso2) => iso2 ? Math.max(0, Math.round((Date.now() - Date.parse(iso2)) / 1e3)) : null;
 var FINAL = /* @__PURE__ */ new Set(["completed", "no_answer", "busy", "voicemail", "canceled", "failed"]);
 async function incoming(p) {
   const ccid = p.call_control_id;

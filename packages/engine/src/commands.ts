@@ -129,3 +129,45 @@ export function pipelineLine(counts: Record<string, number>): string {
   const parts = order.filter((s) => counts[s]).map((s) => `${stageName(s)}, ${counts[s].toLocaleString("en-US")}`);
   return parts.length ? `Your pipeline: ${parts.join("; ")}.` : "Your pipeline is empty. Your agents add deals that fit your buy box.";
 }
+
+// ---------- open questions go to Hestia (Hestia Spec §6a: the model answers open questions first) ----------
+
+/** An order the rules didn't read is worth asking Hestia only when it reads like a real question: 3+ words. */
+export function worthAskingHestia(raw: string): boolean {
+  const words = clean(raw ?? "").split(" ").filter((w) => /[a-z]/.test(w));
+  return words.length >= 3;
+}
+
+/** The part of a Hestia answer Talk to your agents needs. Kept here so the engine doesn't depend on the brain. */
+export interface HestiaReplyInput {
+  answer: string;
+  path: "rules" | "model";
+  refused?: { why: string } | null;
+}
+
+/** How much one reply can hold: a call reads it aloud, a text should stay a few segments, the panel has room. */
+export const HESTIA_REPLY_CHARS: Record<Channel, number> = { voice: 320, sms: 480, app: 1200 };
+
+/** Cut at the last whole sentence that fits; a single long sentence is cut at a word and gets "…". */
+export function fitReply(text: string, max: number): string {
+  const t = (text ?? "").replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const head = t.slice(0, max);
+  const stop = Math.max(head.lastIndexOf(". "), head.lastIndexOf("? "), head.lastIndexOf("! "));
+  if (stop >= max * 0.4) return head.slice(0, stop + 1);
+  const space = head.lastIndexOf(" ");
+  return (space > 0 ? head.slice(0, space) : head).replace(/[,;:]$/, "") + "…";
+}
+
+/**
+ * What Talk to your agents says back for an order the rules didn't read.
+ * - Hestia refused it (a price to a seller in writing, fair-housing sorting, skipping the approval…): say why. No model needed.
+ * - Hestia's model answered: its answer, sized for the channel.
+ * - Otherwise (the model is off or past its budget): null, and the caller keeps "I didn't catch that".
+ */
+export function hestiaReply(a: HestiaReplyInput | null, channel: Channel): string | null {
+  if (!a) return null;
+  if (a.refused?.why) return fitReply(a.refused.why, HESTIA_REPLY_CHARS[channel]);
+  if (a.path !== "model" || !a.answer?.trim()) return null;
+  return fitReply(a.answer, HESTIA_REPLY_CHARS[channel]);
+}

@@ -6,13 +6,16 @@ import {
   COMMAND_HELP,
   YES_WINDOW_MS,
   approvalCheck,
+  hestiaReply,
   matchDeal,
   money,
   parseCommand,
   pipelineLine,
   stageName,
+  worthAskingHestia,
   type Channel,
 } from "../../../packages/engine/src/commands";
+import { askHestia } from "./hestia";
 import { dealUpside } from "../../../packages/engine/src/agents";
 import { pickFocus } from "../../../packages/engine/src/focus";
 import { env, eq, hasAccess, insert, select, update } from "./db";
@@ -162,6 +165,20 @@ async function addNote(userId: string, q: string, text: string, channel: Channel
   return `Noted on ${f.deal.address}.`;
 }
 
+/**
+ * An order the rules didn't read goes to Hestia as an open question (Hestia Spec §6a). Its refusals always answer;
+ * its model answers only when the model is on and under budget. Anything else, or any failure, returns null.
+ */
+async function askHestiaFor(userId: string, text: string, channel: Channel): Promise<string | null> {
+  if (!worthAskingHestia(text)) return null;
+  try {
+    return hestiaReply(await askHestia(userId, { task: "question", text }), channel);
+  } catch (e) {
+    console.error("hestia for command", e instanceof Error ? e.message : String(e));
+    return null;
+  }
+}
+
 /** Run one order and save it, with the reply, in agent_commands. Never throws: a failure becomes a plain reply. */
 export async function runCommand(userId: string, channel: Channel, text: string, providerId: string | null = null): Promise<CommandResult> {
   const body = (text ?? "").trim().slice(0, 500);
@@ -204,7 +221,7 @@ export async function runCommand(userId: string, channel: Channel, text: string,
         reply = "Talk soon. Your agents keep working.";
         break;
       default:
-        reply = `I didn't catch that. ${COMMAND_HELP}`;
+        reply = (await askHestiaFor(userId, body, channel)) ?? `I didn't catch that. ${COMMAND_HELP}`;
     }
   } catch (e) {
     console.error("command failed", intent.kind, e instanceof Error ? e.message : String(e));

@@ -76,3 +76,37 @@ describe("samePhone and pipelineLine", () => {
     expect(pipelineLine({})).toMatch(/empty/);
   });
 });
+
+import { fitReply, hestiaReply, worthAskingHestia, HESTIA_REPLY_CHARS } from "../src/commands";
+
+describe("open questions to Hestia", () => {
+  it("asks only for real questions", () => {
+    expect(worthAskingHestia("what's the weather")).toBe(true);
+    expect(worthAskingHestia("should I raise my MAO in 48224?")).toBe(true);
+    expect(worthAskingHestia("asdf")).toBe(false);
+    expect(worthAskingHestia("ok cool")).toBe(false);
+    expect(worthAskingHestia("")).toBe(false);
+  });
+  it("keeps the old reply when the model is off", () => {
+    expect(hestiaReply({ answer: "Open questions need the brain's model…", path: "rules" }, "app")).toBeNull();
+    expect(hestiaReply(null, "voice")).toBeNull();
+    expect(hestiaReply({ answer: "  ", path: "model" }, "app")).toBeNull();
+  });
+  it("always says why Hestia refused, model or not", () => {
+    expect(hestiaReply({ answer: "x", path: "rules", refused: { why: "Prices go to sellers by phone only." } }, "sms")).toBe("Prices go to sellers by phone only.");
+  });
+  it("uses the model's answer, sized for the channel", () => {
+    const long = Array.from({ length: 40 }, (_, i) => `Sentence number ${i} is here.`).join(" ");
+    for (const ch of ["voice", "sms", "app"] as const) {
+      const r = hestiaReply({ answer: long, path: "model" }, ch)!;
+      expect(r.length).toBeLessThanOrEqual(HESTIA_REPLY_CHARS[ch]);
+      expect(r.endsWith(".")).toBe(true);
+    }
+    expect(hestiaReply({ answer: "Short answer.", path: "model" }, "voice")).toBe("Short answer.");
+  });
+  it("cuts one long sentence at a word", () => {
+    const r = fitReply("word ".repeat(200), 50);
+    expect(r.length).toBeLessThanOrEqual(51);
+    expect(r.endsWith("…")).toBe(true);
+  });
+});
