@@ -97,6 +97,11 @@ export async function ownedNumber(phone: string): Promise<{ id: string } | null>
   return r.data?.find((n) => n.phone_number === phone) ?? null;
 }
 
+/** Give a number back to Telnyx (it stops costing money; this can't be undone). */
+export async function releaseNumber(id: string): Promise<void> {
+  await call("DELETE", `/phone_numbers/${encodeURIComponent(id)}`);
+}
+
 /** Telnyx signs webhooks with Ed25519 over `${timestamp}|${body}`. */
 export async function verifyTelnyx(raw: string, signatureB64: string | null, timestamp: string | null): Promise<boolean> {
   const pub = env("TELNYX_PUBLIC_KEY");

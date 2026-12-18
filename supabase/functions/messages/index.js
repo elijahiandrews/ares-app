@@ -373,6 +373,9 @@ async function ownedNumber(phone) {
   const r = await call2("GET", `/phone_numbers?${q}`);
   return r.data?.find((n) => n.phone_number === phone) ?? null;
 }
+async function releaseNumber(id) {
+  await call2("DELETE", `/phone_numbers/${encodeURIComponent(id)}`);
+}
 async function numberHealth(phone) {
   const line2 = await select(`sms_lines?from_number=${eq(phone)}&select=provider_number_id`);
   const orderId = line2[0]?.provider_number_id ?? null;
@@ -652,6 +655,24 @@ async function handle(req) {
       if (phone && telnyxReady()) out.number = await numberHealth(phone).catch((e) => ({ error: e instanceof TelnyxError ? `${e.status} ${e.message}` : "unreachable" }));
       if (phone && telnyxReady() && b.deep && await cronOk(req)) out.deep = await doctor(phone);
       return json(out);
+    }
+    if (action === "release_numbers") {
+      if (!await cronOk(req)) return json({ error: "Not allowed." }, 403);
+      const on = (await select(`app_config?key=eq.release_lapsed_numbers&select=value`))[0]?.value === "true";
+      if (!on || !telnyxReady()) return json({ released: 0, off: true });
+      const due = await rpc("numbers_to_release", { p_limit: 50 });
+      const out = [];
+      for (const l of due ?? []) {
+        try {
+          const id = l.provider_number_id ?? (await ownedNumber(l.from_number))?.id ?? null;
+          if (id) await releaseNumber(id);
+          await remove("sms_lines", `user_id=${eq(l.user_id)}&from_number=${eq(l.from_number)}`);
+          out.push(`\u2026${l.from_number.slice(-4)} ${id ? "released" : "not at Telnyx; line removed"}`);
+        } catch (e) {
+          out.push(`\u2026${l.from_number.slice(-4)} ${e instanceof TelnyxError ? `${e.status} ${e.message}` : "failed"}`);
+        }
+      }
+      return json({ released: out.filter((x) => x.endsWith("released")).length, results: out });
     }
     if (action === "repair") {
       if (!await cronOk(req)) return json({ error: "Not allowed." }, 403);

@@ -8,7 +8,7 @@ import { DialpadError, checkKey, createWebhook, deleteSubscription, deleteWebhoo
 import { makeDraft } from "../_shared/drafts";
 import { voiceEdit } from "../../../packages/rellm/src/memory";
 import { allowed, firstOut, line, queueText, upsertThread, work, type Line, type Thread } from "../_shared/outbound";
-import { TelnyxError, assignCampaign, campaignAssignment, doctor, findNumber, messagingProfileId, numberHealth, orderNumber, ownedNumber, repairWebhook, telnyxReady } from "../_shared/telnyx";
+import { TelnyxError, assignCampaign, campaignAssignment, doctor, findNumber, messagingProfileId, numberHealth, orderNumber, ownedNumber, releaseNumber, repairWebhook, telnyxReady } from "../_shared/telnyx";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -109,6 +109,26 @@ export async function handle(req: Request): Promise<Response> {
       // The deep report names the 10DLC brand and campaign, so only the server (cron key) gets it.
       if (phone && telnyxReady() && b.deep && (await cronOk(req))) out.deep = await doctor(phone);
       return json(out);
+    }
+    // Server-only (cron key, daily, only while app_config.release_lapsed_numbers = 'true'): give back the Telnyx
+    // numbers of accounts lapsed 30+ days (numbers_to_release, migration 0055). Threads and history are kept.
+    if (action === "release_numbers") {
+      if (!(await cronOk(req))) return json({ error: "Not allowed." }, 403);
+      const on = (await select<{ value: string }>(`app_config?key=eq.release_lapsed_numbers&select=value`))[0]?.value === "true";
+      if (!on || !telnyxReady()) return json({ released: 0, off: true });
+      const due = await rpc<{ user_id: string; from_number: string; provider_number_id: string | null }[]>("numbers_to_release", { p_limit: 50 });
+      const out: string[] = [];
+      for (const l of due ?? []) {
+        try {
+          const id = l.provider_number_id ?? (await ownedNumber(l.from_number))?.id ?? null;
+          if (id) await releaseNumber(id);
+          await remove("sms_lines", `user_id=${eq(l.user_id)}&from_number=${eq(l.from_number)}`);
+          out.push(`…${l.from_number.slice(-4)} ${id ? "released" : "not at Telnyx; line removed"}`);
+        } catch (e) {
+          out.push(`…${l.from_number.slice(-4)} ${e instanceof TelnyxError ? `${e.status} ${e.message}` : "failed"}`);
+        }
+      }
+      return json({ released: out.filter((x) => x.endsWith("released")).length, results: out });
     }
     // Server-only fix-up (cron key): point the profile's webhook at telnyx-hook with the backup token,
     // and attach every Telnyx number to the 10DLC campaign when one is set.
