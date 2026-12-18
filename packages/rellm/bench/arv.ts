@@ -2,7 +2,7 @@
 // it (no look-ahead), and compare with what it really sold for.
 import { valueFromSales, pricePerSqft, classifySales, provenFlips, rehabTier, VALUE_DEFAULTS, type ValueOptions } from "../../engine/src/valuation";
 import { isBusiness, SALES_MONTHS } from "../../engine/src/sources/detroit";
-import { fitPriceIndex, type PriceIndex } from "../../engine/src/priceIndex";
+import { fitPriceIndex, TREND_RULES, type PriceIndex } from "../../engine/src/priceIndex";
 import type { Sale, Subject, Valuation } from "../../engine/src/types";
 
 export interface ArvScore {
@@ -67,7 +67,7 @@ export class LocalPools {
     const month = `${t.saleDate.slice(0, 7)}-01`;
     if (!this.indexCache.has(month)) {
       const from = new Date(Date.parse(month) - SALES_MONTHS * 30.44 * DAY).toISOString().slice(0, 10);
-      this.indexCache.set(month, fitPriceIndex(this.sales.filter((s) => s.saleDate >= from && s.saleDate < month), { before: month, smooth: process.env.IX_SMOOTH ? Number(process.env.IX_SMOOTH) : undefined }));
+      this.indexCache.set(month, fitPriceIndex(this.sales.filter((s) => s.saleDate >= from && s.saleDate < month), { before: month, smooth: process.env.IX_SMOOTH ? Number(process.env.IX_SMOOTH) : undefined, rules: process.env.IX_RULES === "trend" ? TREND_RULES : undefined }));
     }
     return this.indexCache.get(month)!;
   }
