@@ -33,7 +33,7 @@ import {
   type Party,
 } from "../data";
 import { paperwork } from "../compose";
-import { analystVerdict, buyerBlast, callGate, offerRange } from "@ares/engine";
+import { allowedLevel, analystVerdict, buyerBlast, callGate, conditionSeen, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, type RepairLevel } from "@ares/engine";
 import { calibratedRehab, calibrationFrom, type Outcome } from "@ares/rellm";
 import { saveCampaign } from "../messages";
 import { dealPageLink } from "../deal";
@@ -114,7 +114,7 @@ export default function DealScreen({ id }: { id: string }) {
 
       <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>
         <View style={{ flex: 1, gap: 14, width: "100%" }}>
-          <Numbers deal={deal} mode={mode} onDeal={onDeal} />
+          <Numbers deal={deal} mode={mode} events={events} onDeal={onDeal} />
           {mode !== "homebuyer" && ["lead", "analyzing", "offer_sent"].includes(stageKey(deal.stage, mode)) && (
             <Section title="REACH THE OWNER" agent="ENVOY">
               <OwnerPanel deal={deal} parties={parties} events={events} mode={mode} reload={reload} />
@@ -375,9 +375,8 @@ export function NextAction({
       // MAO gate (Agent Re-point Spec): no offer number until Analyst's verdict isn't VERIFY and the user approved it
       const v0 = analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread });
       const verified = events.some((e) => e.body?.startsWith("Checked in person"));
-      const approval = [...events]
-        .sort((x, y) => y.created_at.localeCompare(x.created_at))
-        .find((e) => e.kind === "offer" && (e.body?.startsWith("Max offer approved") || e.body?.startsWith("Offer range approved")));
+      // an approval made before the repairs changed no longer counts (engine currentApproval)
+      const approval = currentApproval(events);
       const approved = !!approval;
       // the ceiling the user actually approved (the last dollar figure in the approval), even if the buy box changed since
       const approvedTop = (() => {
@@ -407,7 +406,7 @@ export function NextAction({
             ? range
               ? `Fair value is about ${money(fair)} (fixed-up value minus repairs). Offer between ${money(range.low)} and ${money(range.high)}${nav.profile.max_budget ? `, inside your ${money(nav.profile.max_budget)} budget` : ""}.`
               : "Analyst needs a value before it can suggest a range."
-            : `${deal.answer?.offer.math ?? `Max offer ${money(deal.max_offer)}`}. Approve it and it becomes your ceiling for this house.`,
+            : `${(deal.answer?.offer.rehab === deal.rehab && deal.answer?.offer.math) || `Max offer ${money(deal.max_offer)} (${money(deal.rehab)} repairs)`}. Approve it and it becomes your ceiling for this house.`,
           range || (mode !== "homebuyer" && deal.max_offer) ? (
             <Btn
               text={range ? `APPROVE ${money(range.low)}–${money(range.high)}` : `APPROVE ${money(deal.max_offer)}`}
@@ -524,7 +523,7 @@ export function NextAction({
   }
 }
 
-function Numbers({ deal, mode, onDeal }: { deal: DealRow; mode: Mode; onDeal: (d: DealRow) => void }) {
+function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; events: DealEvent[]; onDeal: (d: DealRow) => void }) {
   const [edit, setEdit] = useState(false);
   const [v, setV] = useState({ offer: "", contract: "", buyer: "" });
   const a = deal.answer;
@@ -545,9 +544,10 @@ function Numbers({ deal, mode, onDeal }: { deal: DealRow; mode: Mode; onDeal: (d
       ))}
       <View style={ui.divider}>
         <Line k={mode === "homebuyer" ? "Offer up to" : "Max offer"} v={money(deal.max_offer)} strong />
-        {a?.offer.math && <Text style={ui.note}>{a.offer.math}</Text>}
-        <Line k={`Repairs (${deal.rehab_level ?? "medium"})`} v={money(deal.rehab)} />
-        {a?.offer.rehabMath && <Text style={ui.note}>{a.offer.rehabMath}</Text>}
+        {a?.offer.math && a.offer.rehab === deal.rehab && <Text style={ui.note}>{a.offer.math}</Text>}
+        <Line k={`Repairs (${REPAIR_LEVEL_LABEL[(deal.rehab_level ?? "heavy") as RepairLevel].toLowerCase()})`} v={money(deal.rehab)} />
+        {a?.offer.rehabMath && a.offer.rehab === deal.rehab && <Text style={ui.note}>{a.offer.rehabMath}</Text>}
+        <Condition deal={deal} events={events} onDeal={onDeal} />
         <RepairTrack estimate={deal.rehab} />
       </View>
       <View style={ui.divider}>
@@ -587,6 +587,56 @@ function Numbers({ deal, mode, onDeal }: { deal: DealRow; mode: Mode; onDeal: (d
         </Pressable>
       )}
     </Section>
+  );
+}
+
+/**
+ * Repairs by condition: light / medium / full gut, set once the house has been seen (photos on the deal, or the
+ * walkthrough check). Full gut until then. A change reprices repairs and the max offer from the same value, and the
+ * max offer has to be approved again (engine rehabCondition.ts).
+ */
+function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[]; onDeal: (d: DealRow) => void }) {
+  const nav = useNav();
+  const [busy, setBusy] = useState(false);
+  const current = (deal.rehab_level ?? "heavy") as RepairLevel;
+  const seen = conditionSeen({ photoCount: deal.photo_paths?.length ?? 0 }, events);
+  if (deal.stage === "closed" || deal.stage === "dead") return null;
+  async function pick(level: RepairLevel) {
+    if (level === current || busy) return;
+    const ok = allowedLevel(level, seen.seen);
+    if (ok.held) return nav.toast(ok.why);
+    const r = repriceForLevel(
+      { address: deal.address, zip: deal.zip, sqft: deal.sqft, yearBuilt: deal.year_built, arvLow: deal.arv_low, arvHigh: deal.arv_high, comps: deal.answer?.valuation.renovatedComps.length ?? 0 },
+      nav.profile,
+      level,
+    );
+    if (!r) return nav.toast("Analyst needs this house's size and value before repairs can change.");
+    setBusy(true);
+    try {
+      const d = await updateDeal(deal.id, { rehab_level: level, rehab: r.rehab, max_offer: r.maxOffer, buyer_price: r.maxOffer + r.fee });
+      await logEvent(deal.id, { kind: "note", agent: "pricer", body: repairsLine(level, seen.how || "full gut until seen", r.rehab, r.maxOffer) });
+      onDeal(d);
+    } catch {
+      nav.toast("Couldn't change repairs. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={{ gap: 4, marginTop: 4 }}>
+      <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+        {(["light", "medium", "heavy"] as const).map((l) => (
+          <Pressable key={l} onPress={() => pick(l)} style={[ui.chip, current === l && { backgroundColor: C.gold }, !seen.seen && l !== "heavy" && { opacity: 0.5 }]} accessibilityRole="button" accessibilityState={{ selected: current === l }}>
+            <Text style={[ui.chipText, current === l && { color: C.bg }]}>{REPAIR_LEVEL_LABEL[l].toUpperCase()}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={ui.note}>
+        {seen.seen
+          ? `Set repairs from what you saw (${seen.how}). Changing them reprices the max offer, and you approve it again.`
+          : "Priced as a full gut until you add photos or walk it. Then set light or medium here."}
+      </Text>
+    </View>
   );
 }
 

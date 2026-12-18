@@ -3,7 +3,7 @@
 // have waited longest. A signed-in user can also call {"action":"run"} to run their own agents now.
 // Agents find, price, match, draft and remind. They never send, sign or spend: every text waits for the user.
 import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
-import { boxFromProfile, dealTasks, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
+import { boxFromProfile, DEFAULT_REPAIR_LEVEL, dealTasks, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
@@ -59,7 +59,7 @@ const ACTIVE = "(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_
 const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
 
 // one buy box for the agents, the search and the Buy box screen (packages/engine)
-const boxFor = (p: Profile, level: "light" | "medium" | "heavy" = "medium"): BuyBox => boxFromProfile(p, level);
+const boxFor = (p: Profile, level: "light" | "medium" | "heavy" = DEFAULT_REPAIR_LEVEL): BuyBox => boxFromProfile(p, level);
 
 const toNetwork = (cs: Contact[]): NetworkBuyer[] => cs.map((c) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, zips: c.zips ?? [], maxPrice: c.max_price, doNotContact: c.do_not_contact }));
 
@@ -111,7 +111,7 @@ async function addToPipeline(userId: string, d: PipelineDeal, fee: number, addre
     arv_low: d.lowArv,
     arv_high: d.highArv,
     rehab: d.rehab,
-    rehab_level: "medium",
+    rehab_level: DEFAULT_REPAIR_LEVEL,
     max_offer: d.maxOffer,
     buyer_price: d.maxOffer + fee,
     answer: d.answer,
@@ -399,7 +399,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         if (!dealId) {
           const [d] = await insert<{ id: string }>("deals", {
             user_id: p.id, address: l.address, zip: l.zip, lat: l.lat, lng: l.lng, sqft: l.sqft,
-            arv_low: l.arv_low, arv_high: l.arv_high, rehab: l.rehab, rehab_level: "medium", max_offer: l.max_offer,
+            arv_low: l.arv_low, arv_high: l.arv_high, rehab: l.rehab, rehab_level: DEFAULT_REPAIR_LEVEL, max_offer: l.max_offer,
             buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee), stage: "lead",
             next_step: `Reach the owner: offer up to ${money(l.max_offer ?? 0)}`,
           });
@@ -436,7 +436,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15_000) break;
       try {
-        const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? "medium"), network, countyFetch(12000));
+        const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? DEFAULT_REPAIR_LEVEL), network, countyFetch(12000));
         const now = new Date().toISOString();
         if ("note" in r) {
           await update("deals", `id=${eq(d.id)}`, { priced_at: now });

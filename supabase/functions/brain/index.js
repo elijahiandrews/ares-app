@@ -462,7 +462,8 @@ function maxOffer(lowArv, rehab, box) {
 
 // packages/engine/src/agents.ts
 var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
-function boxFromProfile(p, level = "medium") {
+var DEFAULT_REPAIR_LEVEL = "heavy";
+function boxFromProfile(p, level = DEFAULT_REPAIR_LEVEL) {
   const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
   const mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
   const strategy = mode === "wholesaler" ? "wholesale" : p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";

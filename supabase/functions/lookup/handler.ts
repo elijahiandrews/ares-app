@@ -1,6 +1,6 @@
 // Source for the `lookup` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
-import { answer, boxFromProfile, bulkResult, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src/index";
+import { answer, boxFromProfile, bulkResult, DEFAULT_REPAIR_LEVEL, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src/index";
 import { fetchDetroitSales, findDetroitParcel, normalizeAddress, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { deskIdFrom, userIdFrom } from "../_shared/auth";
 import { countyFetch, type CountyFetch } from "../_shared/countyCache";
@@ -158,7 +158,7 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
 
   let address = "";
-  let level: Level = "medium";
+  let level: Level = DEFAULT_REPAIR_LEVEL;
   let warmZips: string[] = [];
   try {
     const b = (await req.json()) as { address?: unknown; rehabLevel?: unknown; warmZips?: unknown; action?: unknown; box?: Partial<BuyBoxProfile> };
