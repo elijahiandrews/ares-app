@@ -302,6 +302,15 @@ export function salesPageUrl(zip: string, fromIso: string, toIso: string, offset
   return `${DETROIT.sales}?${p}`;
 }
 
+/** Sales within `miles` of a point between two dates, one page at `offset` (pages cap at 1,000 rows like the ZIP query). */
+export function nearbySalesPageUrl(lat: number, lng: number, fromIso: string, toIso: string, offset = 0, miles = 1): string {
+  const u = new URL(nearbySalesQueryUrl(lat, lng, fromIso, miles));
+  u.searchParams.set("where", `sale_date>=DATE '${fromIso}' AND sale_date<DATE '${toIso}'`);
+  u.searchParams.set("orderByFields", "sale_date,parcel_id");
+  u.searchParams.set("resultOffset", String(offset));
+  return u.toString();
+}
+
 /** Calendar quarters from `sinceIso` to today (the first one starts at `sinceIso`). */
 function salesQuarters(sinceIso: string, today: Date) {
   const out: { from: string; to: string }[] = [];
@@ -334,21 +343,24 @@ export async function fetchDetroitSales(
   const sinceIso = isoDate(since.getTime());
   type Rows = { features?: { attributes: ArcgisSale }[]; exceededTransferLimit?: boolean };
 
-  const quarter = async (q: { from: string; to: string }) => {
+  // follow pages by what each one returns: the county caps pages at 1,000 rows even when asked for 2,000
+  const pages = async (url: (offset: number) => string) => {
     const rows: ArcgisSale[] = [];
     for (let page = 0; page < 20; page++) {
-      const b = await getJson<Rows>(salesPageUrl(zip, q.from, q.to, rows.length), fetchImpl);
+      const b = await getJson<Rows>(url(rows.length), fetchImpl);
       if (!b.features) throw new Error("Detroit sales service returned no rows");
       rows.push(...b.features.map((f) => f.attributes));
       if (!b.exceededTransferLimit || b.features.length === 0) break;
     }
     return rows;
   };
-  const [zipRows, nearBody] = await Promise.all([
-    Promise.all(salesQuarters(sinceIso, today).map(quarter)).then((r) => r.flat()),
-    near ? getJson<Rows>(nearbySalesQueryUrl(near.lat, near.lng, sinceIso), fetchImpl).catch(() => ({ features: [] }) as Rows) : Promise.resolve({ features: [] } as Rows),
+  const quarters = salesQuarters(sinceIso, today);
+  const [zipRows, nearRows] = await Promise.all([
+    Promise.all(quarters.map((q) => pages((o) => salesPageUrl(zip, q.from, q.to, o)))).then((r) => r.flat()),
+    // sales within a mile across ZIP lines, also a quarter at a time; a slow or failed quarter only drops those
+    near ? Promise.all(quarters.map((q) => pages((o) => nearbySalesPageUrl(near.lat, near.lng, q.from, q.to, o)).catch(() => [] as ArcgisSale[]))).then((r) => r.flat()) : Promise.resolve([] as ArcgisSale[]),
   ]);
-  const rows = [...zipRows, ...(nearBody.features ?? []).map((f) => f.attributes)];
+  const rows = [...zipRows, ...nearRows];
 
   const ids = [...new Set(rows.map((r) => r.parcel_id))];
   const floorArea: Record<string, number> = {};
