@@ -6,6 +6,12 @@
 -- record_outcome(deal, price paid, actual repairs, resale price, closed on): the caller's own desk only (my_desk()).
 -- A number left blank is skipped; re-recording a deal replaces its earlier numbers. Returns how many were saved.
 
+-- record_outcome writes a deal_events row of kind 'outcome', which 0012's check didn't allow. Applied live with this
+-- line on 2026-12-17; added here so a fresh database matches live.
+alter table public.deal_events drop constraint if exists deal_events_kind_check;
+alter table public.deal_events add constraint deal_events_kind_check
+  check (kind in ('call','text','email','note','stage','doc','offer','followup','scan','price','match','draft','alert','brief','outcome'));
+
 create or replace function public.record_outcome(
   p_deal uuid,
   p_paid numeric default null,
