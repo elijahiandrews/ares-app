@@ -331,6 +331,13 @@ export async function removeParty(id: string) {
   await supabase.from("deal_parties").delete().eq("id", id);
 }
 
+/** The Scout lead behind a deal (same address), for its owner and public-record signals. Null for searched-in deals. */
+export async function leadForDeal(address: string): Promise<Pick<Lead, "owner" | "owner_mailing" | "signals" | "parcel_id"> | null> {
+  const safe = address.replace(/[%_\\]/g, "");
+  const { data } = await supabase.from("leads").select("owner,owner_mailing,signals,parcel_id").ilike("address", safe).limit(1).maybeSingle();
+  return (data as Pick<Lead, "owner" | "owner_mailing" | "signals" | "parcel_id"> | null) ?? null;
+}
+
 export type LeadFilter = "all" | "off" | "on" | "saved" | "fits";
 
 /** One page of leads, best first, with the filter applied on the server. */

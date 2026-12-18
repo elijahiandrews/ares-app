@@ -42,6 +42,7 @@ import { addPhotos } from "../deal";
 import DealPackage from "./DealPackage";
 import Buyers from "./Buyers";
 import IntrosPanel from "./IntrosPanel";
+import OwnerPanel from "./OwnerPanel";
 import { stageColor } from "./Deals";
 
 const toInt = (s: string) => {
@@ -113,6 +114,11 @@ export default function DealScreen({ id }: { id: string }) {
       <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>
         <View style={{ flex: 1, gap: 14, width: "100%" }}>
           <Numbers deal={deal} mode={mode} onDeal={onDeal} />
+          {mode !== "homebuyer" && ["lead", "analyzing", "offer_sent"].includes(stageKey(deal.stage, mode)) && (
+            <Section title="REACH THE OWNER" agent="ENVOY">
+              <OwnerPanel deal={deal} parties={parties} events={events} mode={mode} reload={reload} />
+            </Section>
+          )}
           <Section title="DOCUMENTS" agent="CLOSER">
             <DealPackage deal={deal} onDeal={onDeal} />
           </Section>
