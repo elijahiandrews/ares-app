@@ -65,6 +65,8 @@ export interface BrainAnswer {
   refused?: Refusal;
   /** "rules" when the model switch is off (or the model's answer failed a check). */
   path: "rules" | "model";
+  /** Tokens the model used for this answer, even when its answer was replaced by the rules answer. Metered, never shown. */
+  modelUsage?: { inputTokens: number; outputTokens: number; calls: number };
 }
 
 // ---------- the account brain (RELLM Spec §2a) ----------

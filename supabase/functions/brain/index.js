@@ -506,6 +506,7 @@ var STATE_NOTES = {
   IL: { tier: "B", note: "Illinois publishes every sale price statewide (MyDec), but without house sizes; owners free in Cook and Lake" },
   OH: { tier: "B", note: "Ohio sale prices are free in Franklin, Cuyahoga, Stark, Hamilton and Summit; other counties not yet" },
   PA: { tier: "B", note: "Pennsylvania suburbs publish owners and one last sale, no sale history" },
+  GA: { tier: "B", note: "Georgia sale prices sit in the state's paid PT-61 index; free owner lists in DeKalb and free sale records in Augusta-Richmond only so far" },
   MO: { tier: "B", note: "Missouri keeps sale prices private except St. Louis City and County, Jackson and St. Charles" }
 };
 var ZIP3 = [
@@ -850,7 +851,7 @@ async function rulesAnswer(req, ctx) {
         caveats: [],
         usedMemory: [],
         suggestions: [],
-        answer: "Open questions need the brain's model, which is switched off. Ask about a deal, a reply or an order instead.",
+        answer: "Open questions need the brain's model, which isn't answering this one right now. Ask about a deal, a reply or an order instead.",
         path: "rules"
       };
   }
@@ -880,24 +881,41 @@ async function ask(req, ctx, opts = {}) {
     const run = await opts.model.run({ system: SYSTEM, question: req.text, tools: TOOLS, ctx: c });
     const merged = merge(run.results);
     const backed = numbersBacked(run.text, merged.numbers.map((n) => n.value));
-    if (!backed.ok) {
+    const broke = checkText(run.text);
+    if (!backed.ok || broke) {
       const fallback = await rulesAnswer(req, c);
-      return { ...fallback, caveats: [...fallback.caveats, "The model's answer had a number no tool produced, so this is the rules answer."] };
+      const why = !backed.ok ? "The model's answer had a number no tool produced, so this is the rules answer." : "The model's answer broke a rule, so this is the rules answer.";
+      return { ...fallback, caveats: [...fallback.caveats, why], modelUsage: run.usage };
     }
-    return { ...merged, answer: run.text, path: "model" };
-  } catch {
+    return { ...merged, answer: run.text, path: "model", modelUsage: run.usage };
+  } catch (e) {
     const fallback = await rulesAnswer(req, c);
-    return { ...fallback, caveats: [...fallback.caveats, "The model didn't answer, so this is the rules answer."] };
+    const usage = e?.usage;
+    return { ...fallback, caveats: [...fallback.caveats, "The model didn't answer, so this is the rules answer."], ...usage ? { modelUsage: usage } : {} };
   }
 }
 
 // packages/rellm/src/adapter.ts
+function parsePrice(v) {
+  const m = String(v ?? "").match(/^\s*([\d.]+)\s*,\s*([\d.]+)\s*$/);
+  if (!m) return null;
+  const p = { inputPerMTok: Number(m[1]), outputPerMTok: Number(m[2]) };
+  return p.inputPerMTok > 0 && p.outputPerMTok > 0 ? p : null;
+}
+function costUsd(u, p) {
+  return (u.inputTokens * p.inputPerMTok + u.outputTokens * p.outputPerMTok) / 1e6;
+}
+function worstCaseUsd(p, opts = {}) {
+  const rounds = (opts.maxSteps ?? 5) + 1;
+  return costUsd({ inputTokens: rounds * (opts.contextTokens ?? 8e3), outputTokens: rounds * (opts.maxTokens ?? 800), calls: rounds }, p);
+}
 function anthropicAdapter(opts) {
   const f = opts.fetchImpl ?? fetch;
   return {
     async run({ system, question, tools, ctx }) {
       const messages = [{ role: "user", content: question }];
       const results = [];
+      const usage = { inputTokens: 0, outputTokens: 0, calls: 0 };
       for (let step = 0; step <= (opts.maxSteps ?? 5); step++) {
         const r = await f("https://api.anthropic.com/v1/messages", {
           method: "POST",
@@ -913,10 +931,13 @@ function anthropicAdapter(opts) {
         });
         if (!r.ok) throw new Error(`model ${r.status}`);
         const body = await r.json();
+        usage.calls++;
+        usage.inputTokens += body.usage?.input_tokens ?? 0;
+        usage.outputTokens += body.usage?.output_tokens ?? 0;
         messages.push({ role: "assistant", content: body.content });
         const calls = body.content.filter((b) => b.type === "tool_use");
         if (body.stop_reason !== "tool_use" || calls.length === 0) {
-          return { text: body.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim(), results };
+          return { text: body.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim(), results, usage };
         }
         const replies = [];
         for (const call of calls) {
@@ -927,7 +948,7 @@ function anthropicAdapter(opts) {
         }
         messages.push({ role: "user", content: replies });
       }
-      throw new Error("model used too many steps");
+      throw Object.assign(new Error("model used too many steps"), { usage });
     }
   };
 }
@@ -1643,10 +1664,15 @@ var json = (body, status = 200) => new Response(JSON.stringify(body), { status, 
 var PROFILE_COLS = "id,strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy";
 var DETROIT_ZIP = /^482\d{2}$/;
 async function config() {
-  const rows = await select("app_config?key=in.(brain_model_enabled,brain_model)&select=key,value");
+  const rows = await select(
+    "app_config?key=in.(brain_model_enabled,brain_model,brain_model_price,brain_model_budget_usd)&select=key,value"
+  );
   const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  return { enabled: v.brain_model_enabled === "true", model: v.brain_model || null };
+  return { enabled: v.brain_model_enabled === "true", model: v.brain_model || null, price: parsePrice(v.brain_model_price), budgetUsd: Number(v.brain_model_budget_usd) || 0 };
 }
+var modelReady = (c) => c.enabled && !!c.model && !!c.price && c.budgetUsd > 0 && !!env("ANTHROPIC_API_KEY");
+var MAX_STEPS = 5;
+var MAX_TOKENS = 800;
 async function loadBrain(deskId) {
   const [mem, cal] = await Promise.all([
     select(
@@ -1691,8 +1717,8 @@ async function handle(req) {
     return json({ error: "Send JSON" }, 400);
   }
   if (b.action === "health") {
-    const c = await config().catch(() => ({ enabled: false, model: null }));
-    return json({ ok: true, model: c.enabled && !!c.model && !!env("ANTHROPIC_API_KEY") ? "on" : "off" });
+    const c = await config().catch(() => null);
+    return json({ ok: true, model: c && modelReady(c) ? "on" : "off" });
   }
   const who = await deskIdFrom(req);
   if (!who) return json({ error: "Sign in first" }, 401);
@@ -1711,8 +1737,16 @@ async function handle(req) {
     ]);
     const county = countyFetch(12e3);
     const live = await liveMarkets();
-    const key = env("ANTHROPIC_API_KEY");
-    const model = cfg.enabled && cfg.model && key ? anthropicAdapter({ apiKey: key, model: cfg.model }) : null;
+    let reservation = null;
+    if (request.task === "question" && modelReady(cfg)) {
+      reservation = await rpc("brain_reserve", {
+        p_user: who.deskId,
+        p_task: request.task,
+        p_model: cfg.model,
+        p_worst_usd: worstCaseUsd(cfg.price, { maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS })
+      }).catch(() => null);
+    }
+    const model = reservation ? anthropicAdapter({ apiKey: env("ANTHROPIC_API_KEY"), model: cfg.model, maxSteps: MAX_STEPS }) : null;
     const answer = await ask(
       request,
       {
@@ -1740,7 +1774,19 @@ async function handle(req) {
       },
       { model }
     );
-    return json({ ...answer, countyAsOf: county.staleSince() });
+    const { modelUsage, ...shown } = answer;
+    if (reservation) {
+      const u = modelUsage ?? { inputTokens: 0, outputTokens: 0, calls: 0 };
+      await rpc("brain_settle", {
+        p_id: reservation,
+        p_input: u.inputTokens,
+        p_output: u.outputTokens,
+        p_calls: u.calls,
+        p_cost: costUsd(u, cfg.price),
+        p_path: answer.path
+      }).catch((e) => console.error("brain settle", String(e)));
+    }
+    return json({ ...shown, countyAsOf: county.staleSince() });
   } catch (e) {
     console.error("brain", String(e));
     return json({ error: "The brain couldn't answer just now. Try again in a minute." }, 500);

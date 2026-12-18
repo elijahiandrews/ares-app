@@ -30,14 +30,27 @@ jobs:
       - run: npm ci
       - name: RE-Bench on real county sales
         run: npm run bench:live -w @ares/rellm
+      # Hestia's model path (Phase 2). Calls the paid model only on a hand-started run with the key in repo secrets;
+      # every other run prints the cost estimate from the prompt size.
+      - name: Hestia model bench
+        env:
+          ANTHROPIC_API_KEY: ${{ github.event_name == 'workflow_dispatch' && secrets.ANTHROPIC_API_KEY || '' }}
+          BRAIN_MODEL: ${{ vars.BRAIN_MODEL }}
+          BRAIN_MODEL_PRICE: ${{ vars.BRAIN_MODEL_PRICE }}
+          BENCH_OUT: bench/out
+        run: mkdir -p packages/rellm/bench/out && npm run bench:model -w @ares/rellm
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: rellm-bench
-          path: packages/rellm/bench/out/report.*
+          path: |
+            packages/rellm/bench/out/report.*
+            packages/rellm/bench/out/model-report.md
           if-no-files-found: ignore
       - name: Post the table on the PR
         if: always() && github.event_name == 'pull_request' && hashFiles('packages/rellm/bench/out/report.md') != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh pr comment ${{ github.event.pull_request.number }} --body-file packages/rellm/bench/out/report.md
+        run: |
+          [ -f packages/rellm/bench/out/model-report.md ] && cat packages/rellm/bench/out/model-report.md >> packages/rellm/bench/out/report.md
+          gh pr comment ${{ github.event.pull_request.number }} --body-file packages/rellm/bench/out/report.md

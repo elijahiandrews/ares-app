@@ -71,7 +71,7 @@ async function rulesAnswer(req: BrainRequest, ctx: BrainContext): Promise<BrainA
     case "question":
       return {
         numbers: [], caveats: [], usedMemory: [], suggestions: [],
-        answer: "Open questions need the brain's model, which is switched off. Ask about a deal, a reply or an order instead.",
+        answer: "Open questions need the brain's model, which isn't answering this one right now. Ask about a deal, a reply or an order instead.",
         path: "rules",
       };
   }
@@ -114,13 +114,17 @@ export async function ask(req: BrainRequest, ctx: BrainContext, opts: AskOptions
     const run = await opts.model.run({ system: SYSTEM, question: req.text, tools: TOOLS, ctx: c });
     const merged = merge(run.results);
     const backed = numbersBacked(run.text, merged.numbers.map((n) => n.value));
-    if (!backed.ok) {
+    // the model's own words get the same rule check as anything a user types
+    const broke = checkText(run.text);
+    if (!backed.ok || broke) {
       const fallback = await rulesAnswer(req, c);
-      return { ...fallback, caveats: [...fallback.caveats, "The model's answer had a number no tool produced, so this is the rules answer."] };
+      const why = !backed.ok ? "The model's answer had a number no tool produced, so this is the rules answer." : "The model's answer broke a rule, so this is the rules answer.";
+      return { ...fallback, caveats: [...fallback.caveats, why], modelUsage: run.usage };
     }
-    return { ...merged, answer: run.text, path: "model" };
-  } catch {
+    return { ...merged, answer: run.text, path: "model", modelUsage: run.usage };
+  } catch (e) {
     const fallback = await rulesAnswer(req, c);
-    return { ...fallback, caveats: [...fallback.caveats, "The model didn't answer, so this is the rules answer."] };
+    const usage = (e as { usage?: BrainAnswer["modelUsage"] })?.usage;
+    return { ...fallback, caveats: [...fallback.caveats, "The model didn't answer, so this is the rules answer."], ...(usage ? { modelUsage: usage } : {}) };
   }
 }
