@@ -7,8 +7,8 @@ import { nextOffset } from "./georgia";
  * sources are parcels and owners only (Tier B: leads, owners, owner-occupancy; every price is VERIFY).
  *  - Oakland: "OC Tax Parcels (Public)" (Access Oakland Open Data terms: use "for any lawful purpose"). Owner, one-field
  *    owner mailing, class, assessed/taxable value, beds, baths, structure, living area. No sales, no year built.
- *  - Ottawa: "Ottawa County Parcels (Public)" (copyright County of Ottawa, no use terms posted: Elijah's call before
- *    loading). Owner, split mailing, class, assessed/SEV/taxable values, Principal Residence Exemption, acreage.
+ *  - Ottawa: "Ottawa County Parcels (Public)" (copyright County of Ottawa, no use terms posted; covered by Elijah's Dec 18 standing approval
+ *    for free public data). Owner, split mailing, class, assessed/SEV/taxable values, Principal Residence Exemption, acreage.
  * Both are keyless ArcGIS REST with a 2,000-row page cap; paging follows what each page returns.
  */
 export const MICHIGAN_SOURCES = {
