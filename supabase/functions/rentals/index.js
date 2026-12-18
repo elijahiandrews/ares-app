@@ -5,7 +5,8 @@ var monthIndex = (iso, start) => {
   return (y - y0) * 12 + (m - m0);
 };
 var houseKey = (s) => s.parcelId ?? `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
-function repeatSalesPairs(sales) {
+function repeatSalesPairs(sales, rules = {}) {
+  const cap = rules.maxYearlyRise ?? 1.6;
   const byHouse = /* @__PURE__ */ new Map();
   for (const s of sales) {
     if (!s.armsLength || !(s.price > 0)) continue;
@@ -24,7 +25,9 @@ function repeatSalesPairs(sales) {
       if (years < 0.5) continue;
       const ratio = b.price / a.price;
       if ((b.rehabSpend ?? 0) > 0) continue;
-      if (ratio > Math.pow(1.6, Math.max(1, years)) || ratio < 0.5) continue;
+      const span = Math.max(1, years);
+      if (ratio > Math.pow(cap, span) || ratio < 0.5) continue;
+      if (rules.symmetric && ratio < Math.pow(1 / cap, span)) continue;
       pairs.push({ a, b });
     }
   }
@@ -56,7 +59,7 @@ function solve(A, b) {
 }
 function fitPriceIndex(sales, opts = {}) {
   const usable = opts.before ? sales.filter((s) => s.saleDate < opts.before) : sales;
-  const pairs = repeatSalesPairs(usable);
+  const pairs = repeatSalesPairs(usable, opts.rules);
   if (pairs.length < (opts.minPairs ?? 30)) return null;
   const first = pairs.reduce((d, p) => p.a.saleDate < d ? p.a.saleDate : d, pairs[0].a.saleDate).slice(0, 7);
   const last = (opts.before ?? pairs.reduce((d, p) => p.b.saleDate > d ? p.b.saleDate : d, "")).slice(0, 7);
@@ -100,6 +103,29 @@ function indexFactor(ix, fromIso, toIso) {
   const b = ix.levels[clamp(monthIndex(toIso, ix.start))];
   const f = Math.exp(b - a);
   return Math.min(1.5, Math.max(0.67, f));
+}
+var TREND_MIN_PAIRS = 20;
+var TREND_RULES = { maxYearlyRise: 1.25, symmetric: true };
+function salesTrend(sales, today = /* @__PURE__ */ new Date()) {
+  const to = today.toISOString().slice(0, 10);
+  const upTo = sales.filter((s) => s.saleDate <= to);
+  const yearAgo = new Date(today.getTime() - 365 * 864e5).toISOString().slice(0, 10);
+  const pairs = repeatSalesPairs(upTo, TREND_RULES);
+  const recentPairs = pairs.filter((p) => p.b.saleDate > yearAgo).length;
+  if (recentPairs < TREND_MIN_PAIRS) return null;
+  const nextMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1)).toISOString().slice(0, 7);
+  const ix = fitPriceIndex(upTo, { before: `${nextMonth}-01`, minPairs: TREND_MIN_PAIRS, rules: TREND_RULES });
+  if (!ix) return null;
+  const last = ix.levels.length - 1;
+  if (last < 11) return null;
+  const mean = (a, b) => {
+    let s = 0;
+    for (let k = a; k <= b; k++) s += Math.exp(ix.levels[k]);
+    return s / (b - a + 1);
+  };
+  const recent = mean(last - 5, last);
+  const prior = mean(last - 11, last - 6);
+  return { changePct6: Math.round((recent / prior - 1) * 1e3) / 10, pairs: ix.pairs, recentPairs, from: yearAgo, to };
 }
 
 // packages/engine/src/valuation.ts
@@ -276,45 +302,19 @@ function isoMonthsBefore(iso, months) {
 }
 
 // packages/engine/src/market.ts
-var median2 = (xs) => {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
-var DAY = 864e5;
-var isoDay = (d) => d.toISOString().slice(0, 10);
-var TREND_MIN_SALES = 20;
-function zipTrend(sales, zip, today = /* @__PURE__ */ new Date()) {
-  const now = today.getTime();
-  const half = now - 182 * DAY;
-  const start = now - 365 * DAY;
-  const recent = [];
-  const prior = [];
-  for (const s of sales) {
-    if (!s.armsLength || s.zip !== zip) continue;
-    const v = pricePerSqft(s);
-    const t = Date.parse(s.saleDate);
-    if (v === null || Number.isNaN(t) || t > now || t < start) continue;
-    (t >= half ? recent : prior).push(v);
-  }
-  if (recent.length < TREND_MIN_SALES || prior.length < TREND_MIN_SALES) return null;
-  const r = median2(recent);
-  const p = median2(prior);
-  return {
-    recentPpsf: Math.round(r),
-    priorPpsf: Math.round(p),
-    changePct: Math.round((r - p) / p * 100),
-    recentSales: recent.length,
-    priorSales: prior.length,
-    from: isoDay(new Date(start)),
-    to: isoDay(today)
-  };
+function zipTrend(sales, zip, today = /* @__PURE__ */ new Date(), marketSales) {
+  return toZipTrend(salesTrend(sales.filter((s) => s.zip === zip), today), "zip") ?? (marketSales ? marketTrend(marketSales, today) : null);
 }
-function trendLine(t) {
-  if (!t) return "Not enough sales in this ZIP in the last 12 months to show a trend.";
-  const dir = t.changePct === 0 ? "flat" : t.changePct > 0 ? `up ${t.changePct}%` : `down ${Math.abs(t.changePct)}%`;
-  return `Price per sq ft of homes sold in this ZIP: ${dir} over 6 months ($${t.priorPpsf} \u2192 $${t.recentPpsf}; ${t.priorSales + t.recentSales} sales). Partly reflects which houses sold, not only prices.`;
+function marketTrend(sales, today = /* @__PURE__ */ new Date()) {
+  return toZipTrend(salesTrend(sales, today), "market");
+}
+var toZipTrend = (t, scope) => t && { changePct: t.changePct6, scope, pairs: t.pairs, recentPairs: t.recentPairs, from: t.from, to: t.to };
+function trendLine(t, market = "this market") {
+  if (!t) return "Not enough houses sold twice in the last 12 months to show a price trend yet.";
+  const c = Math.round(t.changePct);
+  const dir = c === 0 ? "flat" : c > 0 ? `up about ${c}%` : `down about ${Math.abs(c)}%`;
+  const where = t.scope === "zip" ? "in this ZIP" : `across ${market} (this ZIP has too few repeat sales for its own)`;
+  return `Prices ${where}: ${dir} over the last 6 months against the 6 before, from ${t.pairs.toLocaleString("en-US")} houses that sold twice (rehabs left out).`;
 }
 function buyersNear(zip, buyers) {
   const byTier = { entry: 0, mid: 0, upper: 0, luxury: 0 };

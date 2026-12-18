@@ -93,7 +93,8 @@ var monthIndex = (iso2, start) => {
   return (y - y0) * 12 + (m - m0);
 };
 var houseKey = (s) => s.parcelId ?? `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
-function repeatSalesPairs(sales) {
+function repeatSalesPairs(sales, rules = {}) {
+  const cap = rules.maxYearlyRise ?? 1.6;
   const byHouse = /* @__PURE__ */ new Map();
   for (const s of sales) {
     if (!s.armsLength || !(s.price > 0)) continue;
@@ -112,7 +113,9 @@ function repeatSalesPairs(sales) {
       if (years < 0.5) continue;
       const ratio = b.price / a.price;
       if ((b.rehabSpend ?? 0) > 0) continue;
-      if (ratio > Math.pow(1.6, Math.max(1, years)) || ratio < 0.5) continue;
+      const span = Math.max(1, years);
+      if (ratio > Math.pow(cap, span) || ratio < 0.5) continue;
+      if (rules.symmetric && ratio < Math.pow(1 / cap, span)) continue;
       pairs.push({ a, b });
     }
   }
@@ -144,7 +147,7 @@ function solve(A, b) {
 }
 function fitPriceIndex(sales, opts = {}) {
   const usable = opts.before ? sales.filter((s) => s.saleDate < opts.before) : sales;
-  const pairs = repeatSalesPairs(usable);
+  const pairs = repeatSalesPairs(usable, opts.rules);
   if (pairs.length < (opts.minPairs ?? 30)) return null;
   const first = pairs.reduce((d, p) => p.a.saleDate < d ? p.a.saleDate : d, pairs[0].a.saleDate).slice(0, 7);
   const last = (opts.before ?? pairs.reduce((d, p) => p.b.saleDate > d ? p.b.saleDate : d, "")).slice(0, 7);

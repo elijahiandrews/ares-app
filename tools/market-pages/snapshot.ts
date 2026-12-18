@@ -9,7 +9,8 @@
 // A ZIP the county doesn't answer keeps last night's numbers (read from the live site) with their own dates.
 import { writeFileSync } from "node:fs";
 import { buildBuyerProfiles, quarters } from "../../packages/engine/src/buyerEngine";
-import { toBuyerLite, zipPublicStats, type ZipPublicStats } from "../../packages/engine/src/market";
+import { marketTrend, toBuyerLite, zipPublicStats, type ZipPublicStats, type ZipTrend } from "../../packages/engine/src/market";
+import type { Sale } from "../../packages/engine/src/types";
 import { DETROIT, floorAreaQueryUrl, toSales } from "../../packages/engine/src/sources/detroit";
 
 const FIELDS = "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude";
@@ -83,11 +84,13 @@ export interface Snapshot {
   builtAt: string;
   source: string;
   zips: (ZipPublicStats & { asOf: string })[];
+  /** The whole market's price trend from houses sold twice (null under 20 recent pairs or when a ZIP fell back to last night). */
+  trend?: ZipTrend | null;
   /** Market-wide counts for the homepage's proof numbers (counts only; buyers counted once across ZIPs). */
   totals?: { zips: number; sales: number; renovatedSales: number; investorBuys: number; activeBuyers: number; from: string; to: string };
 }
 
-async function zipStats(zip: string, today: Date): Promise<{ stats: ZipPublicStats; activeKeys: string[] } | null> {
+async function zipStats(zip: string, today: Date): Promise<{ stats: ZipPublicStats; activeKeys: string[]; sales: Sale[] } | null> {
   const since = new Date(today);
   since.setUTCFullYear(since.getUTCFullYear() - 2);
   const rows = await zipRows(zip, since.toISOString().slice(0, 10), today);
@@ -98,7 +101,8 @@ async function zipStats(zip: string, today: Date): Promise<{ stats: ZipPublicSta
   const buyers = profiles.map(toBuyerLite);
   const stats = zipPublicStats(zip, sales, buyers, today, SOURCE);
   // keys stay in memory for the market-wide count; only the number is written
-  return stats.allSales >= MIN_SALES ? { stats, activeKeys: profiles.filter((p) => p.active).map((p) => p.key) } : null;
+  // sales stay in memory for the market-wide trend; only the trend's numbers are written
+  return stats.allSales >= MIN_SALES ? { stats, activeKeys: profiles.filter((p) => p.active).map((p) => p.key), sales } : null;
 }
 
 async function main() {
@@ -117,6 +121,7 @@ async function main() {
   const zips: Snapshot["zips"] = [];
   let fresh = 0, kept = 0, skipped = 0;
   const activeKeys = new Set<string>();
+  const allSales: Sale[] = [];
   const queue = [...ZIPS];
   await Promise.all(
     Array.from({ length: 3 }, async () => {
@@ -125,6 +130,7 @@ async function main() {
           const r = await zipStats(zip, today);
           if (r) {
             r.activeKeys.forEach((k) => activeKeys.add(k));
+            for (const s of r.sales) allSales.push(s);
             zips.push({ ...r.stats, asOf: today.toISOString().slice(0, 10) });
             fresh++;
           } else skipped++;
@@ -151,7 +157,9 @@ async function main() {
     from: zips.reduce((d, z) => (z.from < d ? z.from : d), zips[0]?.from ?? ""),
     to: today.toISOString().slice(0, 10),
   };
-  const snap: Snapshot = { market: "detroit", label: "Detroit", state: "MI", builtAt: today.toISOString(), source: SOURCE, zips, totals };
+  // a ZIP kept from last night has no sales here, so the market trend would miss it: keep last night's then
+  const trend = kept ? (prev?.trend ?? null) : marketTrend(allSales, today);
+  const snap: Snapshot = { market: "detroit", label: "Detroit", state: "MI", builtAt: today.toISOString(), source: SOURCE, zips, totals, trend };
   // Belt and braces: the public file must never carry a street address or a deed name.
   const text = JSON.stringify(snap);
   if (/"address"|"buyer"|"seller"|"name"|"purchases"/.test(text)) throw new Error("snapshot would publish a record-level field; refusing to write");

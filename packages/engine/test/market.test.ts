@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buyersNear, calculatorMaxOffer, calculatorRehab, rentalValue, rentalsCap, trendLine, zipPublicStats, zipTrend, RENTALS_FREE, type BuyerLite } from "../src";
+import { buyersNear, calculatorMaxOffer, calculatorRehab, rentalValue, rentalsCap, trendLine, zipPublicStats, zipTrend, marketTrend, RENTALS_FREE, type BuyerLite } from "../src";
 import type { Sale } from "../src";
 
 // Synthetic sales for checking the math. Not real records.
@@ -18,27 +18,40 @@ const sale = (o: Partial<Sale>): Sale => ({
 });
 const run = (n: number, o: Partial<Sale>) => Array.from({ length: n }, (_, i) => sale({ ...o, address: `${i + 1} TEST ST` }));
 
-describe("zipTrend", () => {
-  it("compares the last 6 months with the 6 before, by median $/sq ft", () => {
-    const sales = [...run(21, { saleDate: "2026-10-01", price: 90000 }), ...run(21, { saleDate: "2026-03-01", price: 100000 })];
-    const t = zipTrend(sales, "48202", today)!;
-    expect(t.recentPpsf).toBe(90);
-    expect(t.priorPpsf).toBe(100);
-    expect(t.changePct).toBe(-10);
-    expect(t.recentSales + t.priorSales).toBe(42);
-    expect(trendLine(t)).toContain("down 10%");
+describe("zipTrend (repeat sales)", () => {
+  // houses sold twice: once around Nov 2025 and again in the last 6 months, 3% higher; plus noise houses sold once
+  const pair = (i: number, zip: string, rise: number, first = "2025-11-10", second = "2026-10-10") => [
+    sale({ address: `${i} PAIR ST`, zip, parcelId: `${zip}-${i}`, saleDate: first, price: 100000 + i * 500 }),
+    sale({ address: `${i} PAIR ST`, zip, parcelId: `${zip}-${i}`, saleDate: second, price: Math.round((100000 + i * 500) * rise) }),
+  ];
+  const pairs = (n: number, zip: string, rise: number) => Array.from({ length: n }, (_, i) => pair(i, zip, rise)).flat();
+
+  it("reads the change from the same houses sold twice, not from which houses sold", () => {
+    // the mix changes a lot (big cheap houses earlier, small dear houses lately) but prices don't
+    const mix = [...run(30, { saleDate: "2026-02-01", price: 60000, sqft: 2000 }), ...run(30, { saleDate: "2026-10-01", price: 120000, sqft: 900 })];
+    const t = zipTrend([...pairs(40, "48202", 1.0), ...mix], "48202", today)!;
+    expect(t.scope).toBe("zip");
+    expect(Math.abs(t.changePct)).toBeLessThan(1);
+    expect(trendLine(t)).toMatch(/flat .*40 houses that sold twice/);
   });
-  it("needs 20 sales on each side, in the ZIP, arm's length, with a size", () => {
-    const sales = [
-      ...run(25, { saleDate: "2026-10-01" }),
-      ...run(19, { saleDate: "2026-03-01" }),
-      sale({ saleDate: "2026-03-01", zip: "48203" }),
-      sale({ saleDate: "2026-03-01", armsLength: false }),
-      sale({ saleDate: "2026-03-01", sqft: null }),
-      sale({ saleDate: "2025-10-01" }), // older than 12 months
-    ];
-    expect(zipTrend(sales, "48202", today)).toBeNull();
-    expect(trendLine(null)).toMatch(/Not enough sales/);
+  it("leaves out houses fixed up in between (over 25% a year)", () => {
+    const flips = Array.from({ length: 40 }, (_, i) => pair(100 + i, "48202", 2.2)).flat();
+    const t = zipTrend([...pairs(30, "48202", 1.0), ...flips], "48202", today)!;
+    expect(t.pairs).toBe(30);
+    expect(Math.abs(t.changePct)).toBeLessThan(1);
+  });
+  it("falls back to the market's trend only when the market's sales are passed, and says so", () => {
+    const zipOnly = pairs(5, "48202", 1.05);
+    expect(zipTrend(zipOnly, "48202", today)).toBeNull();
+    const market = [...zipOnly, ...pairs(40, "48224", 1.05)];
+    const t = zipTrend(market, "48202", today, market)!;
+    expect(t.scope).toBe("market");
+    expect(trendLine(t, "Detroit")).toMatch(/across Detroit \(this ZIP has too few repeat sales/);
+    expect(marketTrend(market, today)!.scope).toBe("market");
+  });
+  it("needs 20 pairs ending in the last 12 months", () => {
+    expect(zipTrend(pairs(19, "48202", 1.03), "48202", today)).toBeNull();
+    expect(trendLine(null)).toMatch(/Not enough houses sold twice/);
   });
 });
 

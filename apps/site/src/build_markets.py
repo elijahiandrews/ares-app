@@ -5,7 +5,7 @@
 Runs in the deploy job after tools/market-pages/snapshot.ts has written the night's snapshot. Writes static files
 into <out-dir> (the Cloudflare Pages build), so visitors never reach the app's database:
 
-  /markets/detroit            every ZIP with enough sales, investor prices, trend and active cash buyers
+  /markets/detroit            every ZIP with enough sales, investor prices, the price trend and active cash buyers
   /markets/detroit/<zip>      one ZIP, for investors and wholesalers
   /sell/detroit               for homeowners thinking of selling
   /sell/detroit/<zip>         what cash buyers paid in that ZIP and how a cash sale works (no per-house number)
@@ -44,18 +44,22 @@ def date_long(iso):
 TIER = {"entry": "under $100k", "mid": "$100k–$500k", "upper": "$500k–$1M", "luxury": "$1M+"}
 
 
-# The six-month trend is kept in the snapshot but not published: on Dec 9 the first real run showed swings of
-# +49% to +60% in ZIPs where Zillow and Redfin show Detroit flat to down, i.e. a change in which houses sold, not
-# in prices. It goes public only once a mix-adjusted trend is checked against an outside index (Command request).
-def trend_text(t):
+# Price trend (published since Dec 18, Command request 20261209-public-price-trend). The Dec 9 median $/sq ft trend
+# swung +49% to +60% with the mix of houses sold, so it was never published. The trend now comes from the same
+# houses sold twice (engine salesTrend, rehabs left out), checked against Case-Shiller on RE-Bench sales
+# (packages/rellm/bench/trend.ts: 0.7 to 2.4 points off on average). A ZIP with too few repeat sales of its own
+# shows the whole market's trend, labeled as such; with neither, the row is left off.
+def trend_text(t, city):
     if not t:
-        return "Not enough sales with a known size in the last 12 months to show a trend."
-    c = t["changePct"]
-    d = "flat" if c == 0 else (f"up {c}%" if c > 0 else f"down {abs(c)}%")
-    return (
-        f"Price per square foot is {d} over six months: a median ${t['priorPpsf']}/sq ft "
-        f"({t['priorSales']} sales) six to twelve months ago, ${t['recentPpsf']}/sq ft ({t['recentSales']} sales) in the last six."
-    )
+        return None
+    c = round(t["changePct"])
+    d = "flat" if c == 0 else (f"up about {c}%" if c > 0 else f"down about {abs(c)}%")
+    where = "" if t["scope"] == "zip" else f" (all of {city}: too few repeat sales in this ZIP alone)"
+    return f"{d}{where}, from {t['pairs']:,} houses that sold twice"
+
+
+def zip_trend(z, snap):
+    return z.get("trend") if z.get("trend") and z["trend"].get("scope") else snap.get("trend")
 
 
 def tiers_text(b):
@@ -78,7 +82,7 @@ CTA_INVESTOR = """<div class="cta-box">
 </div>"""
 
 
-def stat_rows(z):
+def stat_rows(z, snap):
     rows = [
         ("Investor purchases, last 12 months", f"{z['investorBuys']:,}"),
         ("What investors paid (median)", money(z["investorMedian"]) if z["investorMedian"] else "Fewer than 8 sales: not shown"),
@@ -89,6 +93,9 @@ def stat_rows(z):
     rows.append(("Active cash buyers working this ZIP", f"{z['buyers']['active']:,}" + (f" ({tiers_text(z['buyers'])})" if z["buyers"]["active"] else "")))
     if z["medianDaysToResale"]:
         rows.append(("Typical days from investor purchase to resale", f"{z['medianDaysToResale']} days ({z['resales']} resales)"))
+    tt = trend_text(zip_trend(z, snap), snap["label"])
+    if tt:
+        rows.append(("Price trend, last 6 months vs the 6 before", tt))
     rows.append(("All arm's-length sales, last 12 months", f"{z['allSales']:,}"))
     return "\n".join(f"      <tr><th>{ESC(a)}</th><td>{ESC(b)}</td></tr>" for a, b in rows)
 
@@ -104,7 +111,7 @@ def investor_page(z, snap):
     <p class="lede">Every number on this page comes from public county sales records, rounded and counted. Here is what the last 12 months say about buying in {zip_}.</p>
     <div style="overflow-x:auto;margin-top:24px">
     <table>
-{stat_rows(z)}
+{stat_rows(z, snap)}
     </table>
     </div>
     <h2>What this means for your offers</h2>
@@ -175,6 +182,18 @@ def zip_table(snap, base, cols):
     return f'<div style="overflow-x:auto;margin-top:24px"><table><tr>{head}</tr>{"".join(rows)}</table></div>'
 
 
+def market_trend_para(snap):
+    t = snap.get("trend")
+    if not t or t.get("scope") != "market":
+        return ""
+    c = round(t["changePct"])
+    d = "were flat" if c == 0 else (f"rose about {c}%" if c > 0 else f"fell about {abs(c)}%")
+    return (
+        f"<p>Across {ESC(snap['label'])}, prices {d} over the last six months against the six before, measured on "
+        f"{t['pairs']:,} houses that sold twice (each compared only with itself; houses fixed up in between left out).</p>"
+    )
+
+
 def market_index(snap):
     title = f"{snap['label']} real estate investor prices by ZIP code"
     desc = f"What investors paid and how many active cash buyers work every {snap['label']} ZIP code, from county sales records. Updated nightly."
@@ -182,6 +201,7 @@ def market_index(snap):
   <article class="doc" style="margin-top:40px">
     <h1>{ESC(title)}</h1>
     <p class="lede">For every {snap['label']} ZIP with enough sales: what investors paid over the last 12 months and how many active cash buyers work it. Pick a ZIP for the details.</p>
+    {market_trend_para(snap)}
     {zip_table(snap, "/markets/detroit", ["ZIP", "Investors paid (median)", "Investor buys, 12 months", "Active cash buyers"])}
     <p class="date">Source: {ESC(snap['source'])}. Updated {date_long(snap['builtAt'])}. "—" means fewer than 8 sales: not enough to show a fair number.</p>
   </article>

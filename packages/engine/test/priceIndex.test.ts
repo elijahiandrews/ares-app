@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitPriceIndex, indexFactor, repeatSalesPairs } from "../src/priceIndex";
+import { fitPriceIndex, indexFactor, repeatSalesPairs, salesTrend, TREND_RULES } from "../src/priceIndex";
 import type { Sale } from "../src/types";
 
 const sale = (id: string, date: string, price: number, extra: Partial<Sale> = {}): Sale => ({
@@ -33,5 +33,22 @@ describe("repeat-sales price index", () => {
 
   it("never looks past `before`", () => {
     expect(fitPriceIndex(sales, { before: "2026-01-01" })).toBeNull();
+  });
+
+  it("keeps the valuation's 1.6x rule by default; the trend's rules drop anything past 25% a year either way", () => {
+    const up = [sale("U", "2025-01-01", 100000), sale("U", "2026-01-01", 140000)];
+    const down = [sale("D", "2025-01-01", 100000), sale("D", "2026-01-01", 70000)];
+    expect(repeatSalesPairs([...up, ...down])).toHaveLength(2);
+    expect(repeatSalesPairs([...up, ...down], TREND_RULES)).toHaveLength(0);
+  });
+
+  it("salesTrend: a steady rise shows up as a rise, and needs 20 recent pairs", () => {
+    const today = new Date("2026-12-01T12:00:00Z");
+    const rising = Array.from({ length: 40 }, (_, i) => [sale(`T${i}`, "2025-06-15", 100000), sale(`T${i}`, "2026-11-15", 108000)]).flat();
+    const t = salesTrend(rising, today)!;
+    expect(t.recentPairs).toBe(40);
+    expect(t.changePct6).toBeGreaterThan(0.5);
+    expect(t.changePct6).toBeLessThan(8);
+    expect(salesTrend(rising.slice(0, 38), today)).toBeNull();
   });
 });

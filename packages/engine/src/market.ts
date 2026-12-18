@@ -3,6 +3,7 @@
 // and the public side only ever gets ZIP-level aggregates: no address, owner, buyer name or per-house number.
 import type { Sale, Subject } from "./types";
 import { classifySales, isBusiness, pricePerSqft, valueFromSales } from "./valuation";
+import { salesTrend, type SalesTrend } from "./priceIndex";
 
 const median = (xs: number[]): number | null => {
   if (!xs.length) return null;
@@ -19,58 +20,47 @@ const round = (n: number, step = 1000) => Math.round(n / step) * step;
 const DAY = 86400000;
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Fewest sales on each side before a trend is shown (raised from 5 on Dec 9: small halves swing on the mix of houses sold). */
-export const TREND_MIN_SALES = 20;
-
 export interface ZipTrend {
-  /** Median $/sqft of arm's-length sales in the last 6 months. */
-  recentPpsf: number;
-  /** Median $/sqft of arm's-length sales 6-12 months ago. */
-  priorPpsf: number;
-  /** Whole percent, e.g. -4 means prices per square foot are 4% lower than six months before. */
+  /** Percent, one decimal: last 6 months' price level against the 6 months before, from the same houses sold twice. */
   changePct: number;
-  recentSales: number;
-  priorSales: number;
+  /** "zip" when the ZIP has enough repeat sales of its own; "market" when the trend is the whole market's. */
+  scope: "zip" | "market";
+  /** Repeat-sale pairs behind the index, and those whose later sale is in the last 12 months. */
+  pairs: number;
+  recentPairs: number;
   /** The window the numbers cover (ISO dates). */
   from: string;
   to: string;
 }
 
 /**
- * 12-month price trend in a ZIP: median price per square foot of arm's-length sales in the last 6 months
- * against the 6 months before that. Null when either half has fewer than TREND_MIN_SALES sales with a size.
+ * 6-month price trend, mix-adjusted (Command request 20261209-public-price-trend). Until Dec 18 this was the median
+ * $/sq ft of the last 6 months against the 6 before, which swung with which houses sold (+49% to +60% in Detroit
+ * ZIPs while outside indexes were flat; 2-6 points off Case-Shiller on average, sign flips every season). Now it is
+ * the repeat-sales index (engine `salesTrend`): each house compared only with itself, rehabs and gut jobs left out.
+ * On RE-Bench sales it lands 0.7 (Detroit), 0.9 (Chicago) and 2.4 (Cleveland) points from Case-Shiller on average.
+ *
+ * Uses the ZIP's own repeat sales when TREND_MIN_PAIRS of them end in the last 12 months; otherwise, when the caller
+ * passes the whole market's sales, the market's trend, marked scope "market". Null when neither has enough.
  */
-export function zipTrend(sales: Sale[], zip: string, today = new Date()): ZipTrend | null {
-  const now = today.getTime();
-  const half = now - 182 * DAY;
-  const start = now - 365 * DAY;
-  const recent: number[] = [];
-  const prior: number[] = [];
-  for (const s of sales) {
-    if (!s.armsLength || s.zip !== zip) continue;
-    const v = pricePerSqft(s);
-    const t = Date.parse(s.saleDate);
-    if (v === null || Number.isNaN(t) || t > now || t < start) continue;
-    (t >= half ? recent : prior).push(v);
-  }
-  if (recent.length < TREND_MIN_SALES || prior.length < TREND_MIN_SALES) return null;
-  const r = median(recent)!;
-  const p = median(prior)!;
-  return {
-    recentPpsf: Math.round(r),
-    priorPpsf: Math.round(p),
-    changePct: Math.round(((r - p) / p) * 100),
-    recentSales: recent.length,
-    priorSales: prior.length,
-    from: isoDay(new Date(start)),
-    to: isoDay(today),
-  };
+export function zipTrend(sales: Sale[], zip: string, today = new Date(), marketSales?: Sale[]): ZipTrend | null {
+  return toZipTrend(salesTrend(sales.filter((s) => s.zip === zip), today), "zip") ?? (marketSales ? marketTrend(marketSales, today) : null);
 }
 
-export function trendLine(t: ZipTrend | null): string {
-  if (!t) return "Not enough sales in this ZIP in the last 12 months to show a trend.";
-  const dir = t.changePct === 0 ? "flat" : t.changePct > 0 ? `up ${t.changePct}%` : `down ${Math.abs(t.changePct)}%`;
-  return `Price per sq ft of homes sold in this ZIP: ${dir} over 6 months ($${t.priorPpsf} → $${t.recentPpsf}; ${t.priorSales + t.recentSales} sales). Partly reflects which houses sold, not only prices.`;
+/** The whole market's trend (every ZIP's sales together). */
+export function marketTrend(sales: Sale[], today = new Date()): ZipTrend | null {
+  return toZipTrend(salesTrend(sales, today), "market");
+}
+
+const toZipTrend = (t: SalesTrend | null, scope: ZipTrend["scope"]): ZipTrend | null =>
+  t && { changePct: t.changePct6, scope, pairs: t.pairs, recentPairs: t.recentPairs, from: t.from, to: t.to };
+
+export function trendLine(t: ZipTrend | null, market = "this market"): string {
+  if (!t) return "Not enough houses sold twice in the last 12 months to show a price trend yet.";
+  const c = Math.round(t.changePct);
+  const dir = c === 0 ? "flat" : c > 0 ? `up about ${c}%` : `down about ${Math.abs(c)}%`;
+  const where = t.scope === "zip" ? "in this ZIP" : `across ${market} (this ZIP has too few repeat sales for its own)`;
+  return `Prices ${where}: ${dir} over the last 6 months against the 6 before, from ${t.pairs.toLocaleString("en-US")} houses that sold twice (rehabs left out).`;
 }
 
 /** The shape of a Buyer Engine profile this module needs (public.market_buyers rows). */

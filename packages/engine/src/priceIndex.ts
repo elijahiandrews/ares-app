@@ -24,7 +24,15 @@ const monthIndex = (iso: string, start: string) => {
 
 const houseKey = (s: Sale) => s.parcelId ?? `${s.address.toUpperCase().replace(/\s+/g, " ").trim()}|${s.zip}`;
 
-export function repeatSalesPairs(sales: Sale[]): { a: Sale; b: Sale }[] {
+export interface PairRules {
+  /** Largest yearly rise kept (a bigger jump means the house was fixed up). Default 1.6. */
+  maxYearlyRise?: number;
+  /** Also drop pairs that fell faster than 1 / maxYearlyRise a year (default: only drops below half). */
+  symmetric?: boolean;
+}
+
+export function repeatSalesPairs(sales: Sale[], rules: PairRules = {}): { a: Sale; b: Sale }[] {
+  const cap = rules.maxYearlyRise ?? 1.6;
   const byHouse = new Map<string, Sale[]>();
   for (const s of sales) {
     if (!s.armsLength || !(s.price > 0)) continue;
@@ -43,7 +51,9 @@ export function repeatSalesPairs(sales: Sale[]): { a: Sale; b: Sale }[] {
       if (years < 0.5) continue;
       const ratio = b.price / a.price;
       if ((b.rehabSpend ?? 0) > 0) continue; // permits in between: the house changed
-      if (ratio > Math.pow(1.6, Math.max(1, years)) || ratio < 0.5) continue;
+      const span = Math.max(1, years);
+      if (ratio > Math.pow(cap, span) || ratio < 0.5) continue;
+      if (rules.symmetric && ratio < Math.pow(1 / cap, span)) continue;
       pairs.push({ a, b });
     }
   }
@@ -80,9 +90,9 @@ function solve(A: number[][], b: number[]): number[] {
  * Fit the index over the months the sales cover (up to `before`, exclusive). Returns null with fewer than
  * `minPairs` usable pairs: then no time adjustment is made, rather than a noisy one.
  */
-export function fitPriceIndex(sales: Sale[], opts: { before?: string; minPairs?: number; smooth?: number } = {}): PriceIndex | null {
+export function fitPriceIndex(sales: Sale[], opts: { before?: string; minPairs?: number; smooth?: number; rules?: PairRules } = {}): PriceIndex | null {
   const usable = opts.before ? sales.filter((s) => s.saleDate < opts.before!) : sales;
-  const pairs = repeatSalesPairs(usable);
+  const pairs = repeatSalesPairs(usable, opts.rules);
   if (pairs.length < (opts.minPairs ?? 30)) return null;
   const first = pairs.reduce((d, p) => (p.a.saleDate < d ? p.a.saleDate : d), pairs[0].a.saleDate).slice(0, 7);
   const last = (opts.before ?? pairs.reduce((d, p) => (p.b.saleDate > d ? p.b.saleDate : d), "")).slice(0, 7);
@@ -120,4 +130,53 @@ export function indexFactor(ix: PriceIndex | null, fromIso: string, toIso: strin
   const b = ix.levels[clamp(monthIndex(toIso, ix.start))];
   const f = Math.exp(b - a);
   return Math.min(1.5, Math.max(0.67, f));
+}
+
+/** Fewest repeat-sale pairs with the later sale in the last 12 months before a trend is shown. */
+export const TREND_MIN_PAIRS = 20;
+
+/**
+ * Pair rules for the public trend: a house that rose or fell more than 25% a year without a permit was almost
+ * always fixed up or gutted in between, so it says nothing about prices. Checked Dec 18, 2026 on RE-Bench sales
+ * against Case-Shiller (bench/trend.ts): with the valuation's 1.6x rule the trend ran 5-10 points above the outside
+ * index in Chicago and Cleveland; with 25% the mean gap is 0.7-2.5 points. (The 25% was picked on those same months.)
+ */
+export const TREND_RULES: PairRules = { maxYearlyRise: 1.25, symmetric: true };
+
+export interface SalesTrend {
+  /** Whole percent: average price level of the last 6 months against the 6 months before (same houses, sold twice). */
+  changePct6: number;
+  /** All usable pairs behind the index, and those whose later sale is in the last 12 months. */
+  pairs: number;
+  recentPairs: number;
+  from: string;
+  to: string;
+}
+
+/**
+ * Mix-adjusted price trend (Command request 20261209-public-price-trend): fit the repeat-sales index on sales up to
+ * `today` and compare the last 6 months' average level with the 6 months before. Because it compares each house only
+ * with itself, it doesn't swing with which houses happened to sell, as a median $/sq ft does. Null when fewer than
+ * TREND_MIN_PAIRS pairs end in the last 12 months.
+ */
+export function salesTrend(sales: Sale[], today = new Date()): SalesTrend | null {
+  const to = today.toISOString().slice(0, 10);
+  const upTo = sales.filter((s) => s.saleDate <= to);
+  const yearAgo = new Date(today.getTime() - 365 * 86_400_000).toISOString().slice(0, 10);
+  const pairs = repeatSalesPairs(upTo, TREND_RULES);
+  const recentPairs = pairs.filter((p) => p.b.saleDate > yearAgo).length;
+  if (recentPairs < TREND_MIN_PAIRS) return null;
+  const nextMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1)).toISOString().slice(0, 7);
+  const ix = fitPriceIndex(upTo, { before: `${nextMonth}-01`, minPairs: TREND_MIN_PAIRS, rules: TREND_RULES });
+  if (!ix) return null;
+  const last = ix.levels.length - 1;
+  if (last < 11) return null;
+  const mean = (a: number, b: number) => {
+    let s = 0;
+    for (let k = a; k <= b; k++) s += Math.exp(ix.levels[k]);
+    return s / (b - a + 1);
+  };
+  const recent = mean(last - 5, last);
+  const prior = mean(last - 11, last - 6);
+  return { changePct6: Math.round((recent / prior - 1) * 1000) / 10, pairs: ix.pairs, recentPairs, from: yearAgo, to };
 }

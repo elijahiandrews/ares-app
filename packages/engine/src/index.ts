@@ -5,7 +5,7 @@ import { matchNetwork, milesFrom, rankBuyers } from "./buyers";
 
 export * from "./types";
 export { valueFromSales, pricePerSqft, classifySales, isBusiness, rehabTier, factsDistance, VALUE_DEFAULTS, type ValueOptions } from "./valuation";
-export { fitPriceIndex, indexFactor, repeatSalesPairs, type PriceIndex } from "./priceIndex";
+export { fitPriceIndex, indexFactor, repeatSalesPairs, salesTrend, TREND_MIN_PAIRS, TREND_RULES, type PriceIndex, type PairRules, type SalesTrend } from "./priceIndex";
 export { estimateRehab, maxOffer, rehabMath } from "./offer";
 export { rankBuyers, normalizeBuyer, matchNetwork, milesBetween, milesFrom } from "./buyers";
 
@@ -50,7 +50,7 @@ export type { MichiganParcel } from "./sources/michigan";
 export { dekalbParcel, dekalbParcels, dekalbPageUrl, dekalbResidential, augustaSalesUrl, augustaToSales, nextOffset, fetchDekalbPage, fetchAugustaSalesPage, GEORGIA_SOURCES, GEORGIA_PAGE } from "./sources/georgia";
 export { floridaParcel, floridaDeals, flUse, FL_COUNTIES, type FlParcelRow, type FlSaleRow } from "./sources/florida";
 export { buildBuyerProfiles, inferBuyBox, buyBoxCard, buyerFit, buyerKind, isActiveBuyer, tierFor, traceLinks, quarters, BUYER_MARKETS, buyerMarketFor, type BuyerMarketKey, type BuyerProfile, type BuyerPurchase, type InferredBuyBox, type BuyerKind, type BuyerTier, type BuyerStrategy, type FitTarget } from "./buyerEngine";
-export { zipTrend, trendLine, buyersNear, toBuyerLite, rentalValue, rentalsCap, zipPublicStats, calculatorMaxOffer, calculatorRehab, RENTALS_FREE, REHAB_RATES, TREND_MIN_SALES, PUBLIC_MIN_SALES, type ZipTrend, type BuyerLite, type BuyersNear, type RentalValue, type CompLine, type ZipPublicStats } from "./market";
+export { zipTrend, marketTrend, trendLine, buyersNear, toBuyerLite, rentalValue, rentalsCap, zipPublicStats, calculatorMaxOffer, calculatorRehab, RENTALS_FREE, REHAB_RATES, PUBLIC_MIN_SALES, type ZipTrend, type BuyerLite, type BuyersNear, type RentalValue, type CompLine, type ZipPublicStats } from "./market";
 export * from "./sellerOutreach";
 export * from "./ownerResearch";
 export * from "./closerPicks";

@@ -515,7 +515,7 @@ export interface Rental {
   value:
     | { lowArv: number; highArv: number; asIsMedian: number | null; comps: RentalComp[]; compsCount: number; confidence: "county-verified" | "thin" }
     | { note: string };
-  trend: { changePct: number; recentPpsf: number; priorPpsf: number; recentSales: number; priorSales: number; from: string; to: string } | null;
+  trend: { changePct: number; scope: "zip" | "market"; pairs: number; recentPairs: number; from: string; to: string } | null;
   trendLine: string | null;
   buyers: { active: number; byTier: Record<"entry" | "mid" | "upper" | "luxury", number> };
   source: string | null;
