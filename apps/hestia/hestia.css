@@ -1,0 +1,59 @@
+/* Hestia: the market behind Acq.Desk. App palette (claude/Brand and Marketing.md): ghost white page, logo green, ink. */
+:root { --bg: #F8F8FF; --card: #fff; --ink: #1B1F1D; --muted: #5F666D; --line: #CACDD2; --green: #366948; --deep: #24503A; --ok: #2F7D4E; --alert: #8B1A1F; --soft: #EEF3EF; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+a { color: var(--green); }
+[hidden] { display: none !important; }
+.wrap { max-width: 720px; margin: 0 auto; padding: 0 18px 64px; }
+header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+.brand img { width: 34px; height: 34px; }
+.brand strong { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.brand small { display: block; font-size: 12px; color: var(--muted); font-weight: 500; line-height: 1.2; }
+nav.tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 14px; scrollbar-width: none; }
+nav.tabs::-webkit-scrollbar { display: none; }
+nav.tabs a { flex: none; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 600; }
+nav.tabs a[aria-current="page"] { background: var(--green); border-color: var(--green); color: #fff; }
+h1 { font-size: clamp(28px, 7vw, 40px); line-height: 1.1; letter-spacing: -0.03em; font-weight: 800; margin: 10px 0 10px; }
+h2 { font-size: 20px; letter-spacing: -0.01em; font-weight: 800; margin: 0 0 8px; }
+.lede { color: var(--muted); font-size: 17px; margin-bottom: 20px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; margin: 14px 0; }
+.card > p + p { margin-top: 8px; }
+.muted { color: var(--muted); }
+.small { font-size: 13.5px; }
+.kicker { font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--green); margin-bottom: 6px; }
+.big { font-size: clamp(24px, 6.5vw, 32px); font-weight: 800; letter-spacing: -0.02em; color: var(--deep); line-height: 1.15; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.row > * { flex: 1 1 140px; min-width: 0; }
+label { display: block; font-size: 13.5px; font-weight: 600; margin: 12px 0 4px; }
+input[type="text"], input[type="email"], input[type="tel"], input[type="number"], select, textarea { width: 100%; font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-height: 48px; }
+input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3px solid rgba(54, 105, 72, 0.35); outline-offset: 1px; }
+textarea { min-height: 84px; resize: vertical; }
+.check { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 4px; font-weight: 500; font-size: 14px; }
+.check input { width: 22px; height: 22px; flex: none; margin-top: 2px; accent-color: var(--green); }
+button, .btn { display: inline-flex; align-items: center; justify-content: center; font: inherit; font-weight: 700; min-height: 48px; padding: 12px 20px; border-radius: 999px; border: 1px solid var(--green); background: var(--green); color: #fff; cursor: pointer; text-decoration: none; }
+button:hover, .btn:hover { background: var(--deep); }
+button.ghost, .btn.ghost { background: #fff; color: var(--green); }
+button[disabled] { opacity: 0.55; cursor: default; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.msg { margin-top: 12px; font-size: 14.5px; font-weight: 600; }
+.msg.bad { color: var(--alert); }
+.msg.good { color: var(--ok); }
+.note { background: var(--soft); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; color: var(--muted); margin-top: 12px; }
+.sample { display: inline-block; font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; background: #FFF4D6; color: #6B4E00; border-radius: 6px; padding: 2px 8px; margin-bottom: 8px; }
+.pill { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; background: var(--soft); color: var(--deep); }
+.pill.no { background: #F3ECEC; color: var(--alert); }
+ul.plain { list-style: none; }
+ul.plain li { padding: 10px 0; border-top: 1px solid #E6E7EA; }
+ul.plain li:first-child { border-top: 0; padding-top: 2px; }
+.src { display: block; font-size: 12.5px; color: var(--muted); }
+.steps { display: grid; gap: 12px; grid-template-columns: 1fr; counter-reset: s; }
+.steps a { display: block; text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px 16px 16px 58px; position: relative; }
+.steps a::before { counter-increment: s; content: counter(s); position: absolute; left: 16px; top: 16px; width: 30px; height: 30px; border-radius: 50%; background: var(--green); color: #fff; font-weight: 800; display: grid; place-items: center; }
+.steps b { display: block; font-size: 17px; }
+.steps span { color: var(--muted); font-size: 14.5px; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+@media (min-width: 640px) { .steps { grid-template-columns: 1fr 1fr; } }
+@media (prefers-reduced-motion: no-preference) { button, .btn, nav.tabs a { transition: background 0.15s; } }

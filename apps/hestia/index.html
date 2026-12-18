@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hestia · the market behind Acq.Desk</title>
+<meta name="description" content="Owners, cash buyers and deal makers in one place, with every number from public county records." />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#366948" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/hestia/hestia.css" />
+</head>
+<body data-page="home">
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/hestia/"><img src="/logo-512.png" alt="" /><span><strong>Hestia</strong><small>the market behind Acq.Desk</small></span></a>
+</header>
+<nav class="tabs" aria-label="Hestia"><a href="/hestia/" aria-current="page">How it works</a><a href="/hestia/sell.html">Owners</a><a href="/hestia/buy.html">Cash buyers</a><a href="/hestia/lenders.html">Lenders</a><a href="/hestia/desk.html">My desk</a></nav>
+<main>
+
+<h1>One market for off-market houses.</h1>
+<p class="lede">Owners ask to hear from investors. Cash buyers say what they buy. Every house gets a standing bid from county records, and every deal gets a file a lender can check.</p>
+
+<div class="card">
+  <h2>What do cash buyers pay in a ZIP?</h2>
+  <p class="muted">A count and a price range from recorded deeds. No names, no addresses.</p>
+  <form id="zip-form" novalidate>
+    <label for="zip">ZIP code</label>
+    <div class="row"><input id="zip" type="text" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="48224" /><button type="submit">See the range</button></div>
+    <p id="zip-msg" class="msg" role="status"></p>
+  </form>
+</div>
+<div id="zip-out" class="card" hidden aria-live="polite"></div>
+
+<h2 style="margin-top:26px">The loop</h2>
+<div class="steps">
+  <a href="/hestia/desk.html"><b>A standing bid on every house</b><span>What active cash buyers have been paying for houses like it, from county deeds and buyers' own buy boxes.</span></a>
+  <a href="/hestia/sell.html"><b>Owners come to you</b><span>An owner who wants out asks to hear from up to 3 local investors. Their consent is saved word for word.</span></a>
+  <a href="/hestia/desk.html"><b>A deal file everyone accepts</b><span>Value, finished flips nearby, buyers, repairs, taxes and title in one cited file. Open it to checked lenders and title companies and compare their terms.</span></a>
+  <a href="/hestia/desk.html"><b>Track records from the deeds</b><span>What a buyer has actually closed, from the public record.</span></a>
+</div>
+<p class="note">Free pages bring owners and buyers. Their buy boxes sharpen the bid. The bid helps wholesalers and investors make the right offer, and their deals feed the market.</p>
+</main>
+<footer>
+  <p>Hestia is part of <a href="/">Acq.Desk</a>. Numbers come from public county records and name their source. Not an appraisal, an offer or legal advice.</p>
+</footer>
+</div>
+<script src="/hestia/hestia.js"></script>
+</body>
+</html>
