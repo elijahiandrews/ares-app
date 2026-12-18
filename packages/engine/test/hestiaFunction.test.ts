@@ -17,7 +17,7 @@ function mockDb(o: { live?: string; buyers?: Row[]; desks?: Row[]; access?: Reco
   const f = vi.fn(async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
-    if (u.includes("api.resend.com")) {
+    if (new URL(u).hostname === "api.resend.com") {
       writes.push({ table: "email", body: JSON.parse(String(init?.body)) });
       return o.mail === false ? new Response("{}", { status: 500 }) : ok({ id: "m1" });
     }

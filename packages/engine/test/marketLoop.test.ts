@@ -250,6 +250,8 @@ describe("buyers and lenders without an account", () => {
   it("writes one confirmation email that says what happens and how to undo it", () => {
     expect(cleanEmail(" Pat@Example.com ")).toBe("pat@example.com");
     expect(cleanEmail("nope")).toBeNull();
+    for (const bad of ["a@b", "a@@b.co", "@b.co", "a b@c.co", "a@b.", "a@.co", `${"x".repeat(200)}@b.co`]) expect(cleanEmail(bad)).toBeNull();
+    expect(cleanEmail("lee.sample+deals@mail.example.co")).toBe("lee.sample+deals@mail.example.co");
     const b = confirmEmail("buyer", "https://acqdesk.app/hestia/buy.html?c=x");
     expect(b.subject).toBe("Confirm your buy box on Hestia");
     expect(b.text).toContain("https://acqdesk.app/hestia/buy.html?c=x");

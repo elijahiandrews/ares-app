@@ -314,7 +314,15 @@ export interface SellerRequestClean {
   consentVersion: string;
 }
 
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+/** One "@", no spaces, a dot inside the domain. Written without a backtracking pattern, since the input is whatever a stranger typed. */
+function isEmail(e: string): boolean {
+  if (e.length > 160 || e.includes(" ") || e.includes("\t") || e.includes("\n") || e.includes("\r")) return false;
+  const at = e.indexOf("@");
+  if (at < 1 || at !== e.lastIndexOf("@")) return false;
+  const domain = e.slice(at + 1);
+  const dot = domain.lastIndexOf(".");
+  return dot > 0 && dot < domain.length - 1;
+}
 
 /** Checks an owner's request. A request without the ticked, current consent is refused, never saved. */
 export function cleanSellerRequest(input: SellerRequestInput): SellerRequestClean | { problem: string } {
@@ -326,7 +334,7 @@ export function cleanSellerRequest(input: SellerRequestInput): SellerRequestClea
   if (name.length < 2) return { problem: "Tell us your name." };
   if (!/^\d+\s+\S/.test(address)) return { problem: "Type the house number and street, like 123 Main St." };
   if (!/^\d{5}$/.test(zip)) return { problem: "Type the 5-digit ZIP." };
-  if (email && !EMAIL.test(email)) return { problem: "That email doesn't look right." };
+  if (email && !isEmail(email)) return { problem: "That email doesn't look right." };
   if (digits && digits.length !== 10) return { problem: "Type a 10-digit phone number." };
   if (!email && !digits) return { problem: "Add an email or a phone number so an investor can reach you." };
   if (input.consent !== true) return { problem: "Tick the box to say you want local investors to contact you." };
@@ -580,7 +588,7 @@ export function cleanQuote(input: QuoteInput): QuoteClean | { problem: string } 
   const email = String(input.email ?? "").trim().toLowerCase().slice(0, 160);
   if (company.length < 2) return { problem: "Add your company's name." };
   if (name.length < 2) return { problem: "Add your name." };
-  if (!EMAIL.test(email)) return { problem: "Add a work email so they can answer you." };
+  if (!isEmail(email)) return { problem: "Add a work email so they can answer you." };
   const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(String(v).replace(/[$,%\s]/g, "")));
   const amount = num(input.amount), rate = num(input.rate), points = num(input.points), months = num(input.months), fee = num(input.fee);
   for (const [label, n] of [["amount", amount], ["rate", rate], ["points", points], ["months", months], ["fee", fee]] as const) {
@@ -694,7 +702,7 @@ export function deskRecord(closed: { closedAt: string | null }[], today = new Da
 /** An email address worth sending one confirmation to, lowercased; null when it isn't one. */
 export function cleanEmail(v: unknown): string | null {
   const e = String(v ?? "").trim().toLowerCase();
-  return EMAIL.test(e) && e.length <= 160 ? e : null;
+  return isEmail(e) ? e : null;
 }
 
 /**
