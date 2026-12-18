@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Acq.Desk · Connecting Gmail</title>
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#366948" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; background: #F8F8FF; color: #121513; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 16px; -webkit-font-smoothing: antialiased; }
+  .card { width: 100%; max-width: 460px; background: #fff; border: 1px solid #DCDBD5; border-radius: 28px; padding: 40px 32px; text-align: center; box-shadow: 0 30px 60px -30px rgba(18,21,19,.25); }
+  .logo { width: 72px; height: 72px; }
+  h1 { margin-top: 22px; font-size: 30px; line-height: 1.15; letter-spacing: -0.03em; font-weight: 800; }
+  p { margin-top: 12px; color: #5C625F; font-size: 16px; line-height: 1.55; }
+  .btn { display: block; margin-top: 28px; background: #366948; color: #fff; text-decoration: none; font-weight: 700; font-size: 17px; padding: 16px 24px; border-radius: 999px; }
+  .btn:hover { background: #24503A; }
+  .spin { margin: 28px auto 0; width: 34px; height: 34px; border-radius: 50%; border: 3px solid #E2E1DB; border-top-color: #366948; animation: s 0.9s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  .brand { margin-top: 28px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
+  .brand b { color: #366948; }
+  [hidden] { display: none !important; }
+.ai { font-style: normal; font-size: 0.58em; font-weight: 800; letter-spacing: 0.02em; color: #366948; background: rgba(54,105,72,0.12); border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; position: relative; top: -0.1em; }
+</style>
+</head>
+<body>
+  <main class="card" aria-live="polite">
+    <img class="logo" src="/logo-512.png" alt="Acq.Desk" />
+    <section id="wait">
+      <h1>Connecting your Gmail…</h1>
+      <div class="spin" role="progressbar" aria-label="Working"></div>
+    </section>
+    <p class="brand">Acq.<b>Desk</b></p>
+  </main>
+<script>
+  // Google sends people back here after they allow Gmail for buyer intros (Acq.Desk Pro). This page only hands the
+  // one-time code and state to Acq.Desk's server, which finishes the connection and returns to the app.
+  (function () {
+    var q = location.search || "";
+    if (!/[?&](state|error)=/.test(q)) { location.replace("/app"); return; }
+    location.replace("https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/gmail" + q);
+  })();
+</script>
+</body>
+</html>

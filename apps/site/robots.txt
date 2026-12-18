@@ -3,6 +3,7 @@ Allow: /
 Disallow: /app
 Disallow: /confirm
 Disallow: /stop
+Disallow: /gmail
 
 Sitemap: https://acqdesk.app/sitemap.xml
 Sitemap: https://acqdesk.app/sitemap-markets.xml
