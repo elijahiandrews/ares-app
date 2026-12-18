@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   assistantCallBlock,
+  consentProblem,
+  type ConsentRecord,
   assistantGreeting,
   assistantInstructions,
   askedNotToCall,
@@ -67,12 +69,18 @@ describe("calling hours and consent", () => {
     expect(inCallHours("+13135550111", new Date("2026-12-08T02:00:00Z"))).toBe(false); // 9 PM Detroit
   });
   it("the assistant needs consent, no do-not-call, and calling hours", () => {
-    expect(assistantCallBlock("+13135550111", { doNotCall: false, consentAt: null, calledInAt: null }, morning)).toMatch(/agreed to calls/);
-    expect(assistantCallBlock("+13135550111", { doNotCall: true, consentAt: "2026-12-01T00:00:00Z", calledInAt: null }, morning)).toMatch(/asked not to be called/);
-    expect(assistantCallBlock("+13135550111", { doNotCall: false, consentAt: "2026-12-01T00:00:00Z", calledInAt: null }, morning)).toBe(null);
-    expect(assistantCallBlock("+13135550111", { doNotCall: false, consentAt: null, calledInAt: "2026-12-06T00:00:00Z" }, morning)).toBe(null);
-    expect(assistantCallBlock("+13135550111", { doNotCall: false, consentAt: null, calledInAt: "2026-10-01T00:00:00Z" }, morning)).toMatch(/agreed/);
-    expect(assistantCallBlock("+14155550111", { doNotCall: false, consentAt: "2026-12-01T00:00:00Z", calledInAt: null }, morning)).toMatch(/calling hours/);
+    const ok = { at: "2026-12-01T00:00:00Z", how: "written" as const, words: "Yes, your assistant can call me about the house.", business: "Pine Street Homes" };
+    const facts = (consents: ConsentRecord[], business = "Pine Street Homes") => ({ doNotCall: false, consents, business });
+    expect(assistantCallBlock("+13135550111", facts([]), morning)).toMatch(/consent record/);
+    expect(assistantCallBlock("+13135550111", { ...facts([ok]), doNotCall: true }, morning)).toMatch(/asked not to be called/);
+    expect(assistantCallBlock("+13135550111", facts([ok]), morning)).toBe(null);
+    expect(assistantCallBlock("+13135550111", facts([ok], "pine street homes!"), morning)).toBe(null);
+    expect(assistantCallBlock("+13135550111", facts([ok], "Other LLC"), morning)).toMatch(/different business/);
+    expect(assistantCallBlock("+13135550111", facts([{ ...ok, revokedAt: "2026-12-05T00:00:00Z" }]), morning)).toMatch(/consent record/);
+    const onCall = { ...ok, how: "recorded_call" as const, callId: "c1" };
+    expect(assistantCallBlock("+13135550111", facts([{ ...onCall, at: "2026-12-06T00:00:00Z" }]), morning)).toBe(null);
+    expect(assistantCallBlock("+13135550111", facts([{ ...onCall, at: "2026-10-01T00:00:00Z" }]), morning)).toMatch(/consent record/);
+    expect(assistantCallBlock("+14155550111", facts([ok]), morning)).toMatch(/calling hours/);
   });
   it("the user's own call is blocked only by a do-not-call request", () => {
     expect(userCallBlock({ doNotCall: false })).toBe(null);
@@ -128,5 +136,16 @@ describe("after the call", () => {
     expect(gatheredFrom('{"caller_name":"Pat"}')).toEqual({ caller_name: "Pat" });
     expect(gatheredFrom({ a: 1 })).toEqual({ a: 1 });
     expect(gatheredFrom("nope")).toBe(null);
+  });
+});
+
+describe("consent records", () => {
+  it("needs how, their exact words, the business and, on a call, the recording", () => {
+    expect(consentProblem({})).toMatch(/how/);
+    expect(consentProblem({ how: "text", words: "ok", business: "Pine" })).toMatch(/exact words/);
+    expect(consentProblem({ how: "text", words: "Sure, call me about it", business: "" })).toMatch(/business/);
+    expect(consentProblem({ how: "recorded_call", words: "Yes, call me back tomorrow", business: "Pine" })).toMatch(/recording/);
+    expect(consentProblem({ how: "recorded_call", words: "Yes, call me back tomorrow", business: "Pine", recordingUrl: "http://x" })).toMatch(/https/);
+    expect(consentProblem({ how: "text", words: "Sure, call me about it", business: "Pine" })).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
-import { CALL_DNC_WARNING } from "@ares/engine/src/voice";
+import { CALL_DNC_WARNING, CONSENT_HOW_LABEL, consentProblem, type ConsentHow } from "@ares/engine/src/voice";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { C, ui } from "../theme";
 import { nicePhone } from "../format";
 import type { Outcome } from "../compose";
@@ -16,7 +16,10 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
   const [busy, setBusy] = useState<"call" | "ai" | "hangup" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [needConsent, setNeedConsent] = useState(false);
-  const [consent, setConsent] = useState(false);
+  const [how, setHow] = useState<ConsentHow | null>(null);
+  const [words, setWords] = useState("");
+  const [biz, setBiz] = useState("");
+  const [recUrl, setRecUrl] = useState("");
   const [canOverride, setCanOverride] = useState(false);
   const [override, setOverride] = useState(false);
   const [call, setCall] = useState<Call | null>(null);
@@ -66,12 +69,15 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
     setBusy("ai");
     setErr(null);
     try {
-      if (needConsent && consent) await setCallOk(who);
+      if (needConsent && consentReady) await setCallOk(who, { how: how!, words: words.trim(), business: biz.trim(), recordingUrl: recUrl.trim() || undefined });
       const r = await assistantCall({ ...who, purpose: "followup" });
       onDone({ ok: true, status: "logged", note: r.note });
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Couldn't start the assistant's call.");
-      if (e instanceof VoiceError && e.data.needsConsent) setNeedConsent(true);
+      if (e instanceof VoiceError && e.data.needsConsent) {
+        setNeedConsent(true);
+        if (typeof e.data.business === "string" && !biz) setBiz(e.data.business);
+      }
     } finally {
       setBusy(null);
     }
@@ -100,6 +106,7 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
     );
   }
 
+  const consentReady = !!how && !consentProblem({ how, words, business: biz, recordingUrl: recUrl.trim() || null });
   const box = (on: boolean, set: (v: boolean) => void, label: string) => (
     <Pressable onPress={() => set(!on)} style={[ui.row, { alignItems: "flex-start", gap: 10 }]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
       <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: on ? C.gold : C.silver, backgroundColor: on ? C.gold : "transparent", marginTop: 1 }} />
@@ -116,10 +123,26 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
         We ring {s.line?.my_phone ? nicePhone(s.line.my_phone) : "your phone"} first. Answer and press 1, and we connect you. They see your Acq.Desk number. The call is recorded (both sides hear a notice), and the summary goes on the deal.
       </Text>
       {canOverride && box(override, setOverride, "They've asked me to call them since they said not to.")}
-      <Pressable style={[ui.ghost, (busy !== null || (needConsent && !consent)) && { opacity: 0.5 }]} disabled={busy !== null || (needConsent && !consent)} onPress={assistant} accessibilityRole="button">
+      <Pressable style={[ui.ghost, (busy !== null || (needConsent && !consentReady)) && { opacity: 0.5 }]} disabled={busy !== null || (needConsent && !consentReady)} onPress={assistant} accessibilityRole="button">
         {busy === "ai" ? <ActivityIndicator color={C.green} /> : <Text style={ui.ghostText}>HAVE MY ASSISTANT CALL</Text>}
       </Pressable>
-      {needConsent && box(consent, setConsent, "They agreed to get calls from my assistant. It says it's automated, never talks price, and stops if they ask.")}
+      {needConsent && (
+        <View style={{ gap: 8 }}>
+          <Text style={ui.label}>THEIR CONSENT TO ASSISTANT CALLS</Text>
+          <Text style={ui.note}>An automated voice needs their agreement to calls from your business. Record how they agreed and their exact words. The assistant says it's automated, never talks price, and stops if they ask.</Text>
+          <View style={[ui.row, { flexWrap: "wrap", gap: 6 }]}>
+            {(Object.keys(CONSENT_HOW_LABEL) as ConsentHow[]).map((k) => (
+              <Pressable key={k} onPress={() => setHow(k)} style={[ui.ghost, { paddingVertical: 6, paddingHorizontal: 10 }, how === k && { borderColor: C.green, backgroundColor: C.green }]} accessibilityRole="radio" accessibilityState={{ selected: how === k }}>
+                <Text style={[ui.ghostText, how === k && { color: C.bg }]}>{CONSENT_HOW_LABEL[k]}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput style={[ui.input, { minHeight: 60 }]} multiline value={words} onChangeText={setWords} placeholder="Their exact words, e.g. “Yes, have your assistant call me about the house.”" placeholderTextColor={C.silver} />
+          <TextInput style={ui.input} value={biz} onChangeText={setBiz} placeholder="The business they agreed to hear from" placeholderTextColor={C.silver} />
+          {how === "recorded_call" && <TextInput style={ui.input} value={recUrl} onChangeText={setRecUrl} placeholder="Link to the call recording (https://…)" placeholderTextColor={C.silver} autoCapitalize="none" />}
+          {how && consentProblem({ how, words, business: biz, recordingUrl: recUrl.trim() || null }) && <Text style={ui.note}>{consentProblem({ how, words, business: biz, recordingUrl: recUrl.trim() || null })}</Text>}
+        </View>
+      )}
       <Text style={ui.note}>{CALL_DNC_WARNING}</Text>
       {err && <Text style={ui.error}>{err}</Text>}
       <Text style={[ui.note, { textAlign: "center" }]}>or</Text>
