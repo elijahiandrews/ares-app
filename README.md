@@ -2,6 +2,8 @@
 
 **Grow your business with just a zip code.**
 
+**Built in public.** This repository is open source under the [Apache License 2.0](LICENSE) (see [NOTICE](NOTICE)). Credentials, customer data and account brains never live here, and a secret scan runs on every push and pull request.
+
 Acq.Desk is eight AI agents that run the acquisitions side of a real estate business, built for wholesalers and investors. The user sets a buy box once (markets, price range, MAO %, repairs). The agents find off-market owners in free public county records, value every house from dated county sales, work out a max offer for the user to approve, and keep the pipeline moving. Nothing is sent, signed or spent until the user taps yes.
 
 **Hestia** is the brain behind Acq.Desk: one reasoning service every agent calls, with a brain for each account that learns how that user works. Hestia is the Greek goddess of the hearth.

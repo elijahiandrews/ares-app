@@ -1,0 +1,15 @@
+# Gitleaks settings for the secret scan (.github/workflows/secret-scan.yml). Default rules plus these exceptions.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public by design or fictional"
+regexes = [
+  # the Supabase anon (publishable) key is meant to ship in the app; row-level security protects the data
+  '''sb_publishable_[A-Za-z0-9_-]+''',
+  # this project's anon JWT (role "anon"), already in the app and the site
+  '''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0\.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc''',
+]
+paths = [
+  '''package-lock\.json''',
+]
