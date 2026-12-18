@@ -40,7 +40,7 @@ export const NON_DISCLOSURE = new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM",
 
 /** State notes from Atlas's research, for places without their own market. */
 const STATE_NOTES: Record<string, { tier: Tier; note: string }> = {
-  MI: { tier: "B", note: "Michigan publishes no sale prices outside Detroit (they sit in each city's assessing system)" },
+  MI: { tier: "B", note: "Michigan publishes no sale prices outside Detroit (they sit in each city's assessing system); free owner lists in Oakland and Ottawa so far" },
   IL: { tier: "B", note: "Illinois publishes every sale price statewide (MyDec), but without house sizes; owners free in Cook and Lake" },
   OH: { tier: "B", note: "Ohio sale prices are free in Franklin, Cuyahoga, Stark, Hamilton and Summit; other counties not yet" },
   PA: { tier: "B", note: "Pennsylvania suburbs publish owners and one last sale, no sale history" },
