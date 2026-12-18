@@ -43,7 +43,7 @@ export interface Profile {
   rehab_light: number;
   rehab_medium: number;
   rehab_heavy: number;
-  /** Buy box (2026-11-28). min_fee above is the investor's profit target, or the wholesaler's assignment fee. */
+  /** Buy box (2026-11-28). min_fee above is the wholesaler's assignment fee; investors have no profit target (Dec 7). */
   mode: "investor" | "homebuyer" | "wholesaler";
   max_budget: number | null;
   sqft_min: number | null;

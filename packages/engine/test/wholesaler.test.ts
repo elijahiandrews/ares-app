@@ -12,13 +12,13 @@ describe("Wholesaler mode", () => {
     expect(boxFromProfile({ mode: "nonsense" }).mode).toBe("investor");
   });
 
-  it("max offer = fixed-up value x MAO % - repairs - assignment fee (same number as an investor with that profit)", () => {
+  it("max offer = fixed-up value x MAO % - repairs - assignment fee; investors have no fee or profit target", () => {
     const w = maxOffer(150000, 30000, box);
     const i = maxOffer(150000, 30000, boxFromProfile({ mode: "investor", buyer_percent_of_arv: 0.7, min_fee: 10000 }));
     expect(w.maxOffer).toBe(65000);
-    expect(w.maxOffer).toBe(i.maxOffer);
+    expect(i.maxOffer).toBe(75000);
     expect(w.math).toContain("your assignment fee $10,000");
-    expect(i.math).toContain("your profit $10,000");
+    expect(i.math).not.toMatch(/profit|fee/);
   });
 
   it("says the fee, not profit, when repairs eat the margin", () => {

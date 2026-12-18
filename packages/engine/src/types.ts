@@ -60,11 +60,11 @@ export type Mode = "investor" | "wholesaler" | "homebuyer";
 /** What the user told us at onboarding that changes the math. */
 export interface BuyBox {
   strategy: "wholesale" | "flip" | "rental";
-  /** Investor (default): MAO = ARV x % - repairs - profit target. Wholesaler: the same with the assignment fee.
+  /** Investor (default): MAO = ARV x % - repairs (no profit target). Wholesaler: the same with the assignment fee.
    *  Homebuyer: fair as-is value, capped at the budget. */
   mode?: Mode;
   buyerPercentOfArv: number; // e.g. 0.70 (the MAO %)
-  /** Investor: the profit the user wants per deal. Wholesaler: the assignment fee. (Stored as profiles.min_fee.) */
+  /** Wholesaler: the assignment fee (profiles.min_fee). Ignored for investors: no profit target since Dec 7. */
   minFee: number;
   /** Lowest and highest price the user will pay (a second filter on the max offer). */
   priceMin?: number;
