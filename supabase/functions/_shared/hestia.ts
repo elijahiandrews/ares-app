@@ -5,7 +5,7 @@
 // model, brain_model_price has its price, brain_model_budget_usd is above $0 and the ANTHROPIC_API_KEY secret is set.
 // Every model call first reserves its worst-case cost under the monthly budget (brain_reserve, migration 0050) and is
 // settled at its real token cost afterwards. Past the budget or the desk's daily allowance, answers come from rules.
-import { ask, anthropicAdapter, costUsd, parsePrice, worstCaseUsd, type AccountBrain, type BrainAnswer, type BrainRequest, type Memory, type ModelPrice, type Outcome } from "../../../packages/rellm/src";
+import { ask, anthropicAdapter, costUsd, inputTokensAll, parsePrice, worstCaseUsd, type AccountBrain, type BrainAnswer, type BrainRequest, type Memory, type ModelPrice, type Outcome } from "../../../packages/rellm/src";
 import { boxFromProfile, type BuyBoxProfile } from "../../../packages/engine/src/agents";
 import { fetchDetroitSales } from "../../../packages/engine/src/sources/detroit";
 import { coverageFor } from "../../../packages/engine/src/coverage";
@@ -107,7 +107,7 @@ export async function askHestia(deskId: string, request: BrainRequest): Promise<
     // No usage back (the call failed before any reply) settles at $0; the reservation stays counted if this fails.
     const u = modelUsage ?? { inputTokens: 0, outputTokens: 0, calls: 0 };
     await rpc("brain_settle", {
-      p_id: reservation, p_input: u.inputTokens, p_output: u.outputTokens, p_calls: u.calls, p_cost: costUsd(u, cfg.price!), p_path: answer.path,
+      p_id: reservation, p_input: inputTokensAll(u), p_output: u.outputTokens, p_calls: u.calls, p_cost: costUsd(u, cfg.price!), p_path: answer.path,
     }).catch((e) => console.error("brain settle", String(e)));
   }
   return { ...shown, countyAsOf: county.staleSince() };

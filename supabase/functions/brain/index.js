@@ -965,17 +965,47 @@ async function ask(req, ctx, opts = {}) {
 
 // packages/rellm/src/adapter.ts
 function parsePrice(v) {
-  const m = String(v ?? "").match(/^\s*([\d.]+)\s*,\s*([\d.]+)\s*$/);
+  const m = String(v ?? "").match(/^\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*,\s*([\d.]+)\s*)?$/);
   if (!m) return null;
   const p = { inputPerMTok: Number(m[1]), outputPerMTok: Number(m[2]) };
-  return p.inputPerMTok > 0 && p.outputPerMTok > 0 ? p : null;
+  if (!(p.inputPerMTok > 0 && p.outputPerMTok > 0)) return null;
+  if (m[3] != null) {
+    p.cacheWritePerMTok = Number(m[3]);
+    p.cacheReadPerMTok = Number(m[4]);
+    if (!(p.cacheWritePerMTok > 0 && p.cacheReadPerMTok > 0)) return null;
+  }
+  return p;
 }
+var writePrice = (p) => p.cacheWritePerMTok ?? p.inputPerMTok * 1.25;
+var readPrice = (p) => p.cacheReadPerMTok ?? p.inputPerMTok * 0.1;
 function costUsd(u, p) {
-  return (u.inputTokens * p.inputPerMTok + u.outputTokens * p.outputPerMTok) / 1e6;
+  return (u.inputTokens * p.inputPerMTok + (u.cacheWriteTokens ?? 0) * writePrice(p) + (u.cacheReadTokens ?? 0) * readPrice(p) + u.outputTokens * p.outputPerMTok) / 1e6;
 }
 function worstCaseUsd(p, opts = {}) {
   const rounds = (opts.maxSteps ?? 5) + 1;
-  return costUsd({ inputTokens: rounds * (opts.contextTokens ?? 8e3), outputTokens: rounds * (opts.maxTokens ?? 800), calls: rounds }, p);
+  const input = rounds * (opts.contextTokens ?? 8e3);
+  return (input * Math.max(p.inputPerMTok, writePrice(p)) + rounds * (opts.maxTokens ?? 800) * p.outputPerMTok) / 1e6;
+}
+var inputTokensAll = (u) => u.inputTokens + (u.cacheWriteTokens ?? 0) + (u.cacheReadTokens ?? 0);
+var CACHE = { type: "ephemeral" };
+function requestBody(model, system, tools, messages) {
+  const last = messages.length - 1;
+  return {
+    model,
+    max_tokens: 800,
+    system: [{ type: "text", text: system, cache_control: CACHE }],
+    tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input })),
+    messages: messages.map((m, i) => i === last ? { ...m, content: markLast(m.content) } : m)
+  };
+}
+function markLast(content) {
+  if (typeof content === "string") return [{ type: "text", text: content, cache_control: CACHE }];
+  if (Array.isArray(content) && content.length) {
+    const blocks = content.slice();
+    blocks[blocks.length - 1] = { ...blocks[blocks.length - 1], cache_control: CACHE };
+    return blocks;
+  }
+  return content;
 }
 function anthropicAdapter(opts) {
   const f = opts.fetchImpl ?? fetch;
@@ -988,13 +1018,7 @@ function anthropicAdapter(opts) {
         const r = await f("https://api.anthropic.com/v1/messages", {
           method: "POST",
           headers: { "x-api-key": opts.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-          body: JSON.stringify({
-            model: opts.model,
-            max_tokens: 800,
-            system,
-            tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input })),
-            messages
-          }),
+          body: JSON.stringify(requestBody(opts.model, system, tools, messages)),
           signal: AbortSignal.timeout(opts.timeoutMs ?? 25e3)
         });
         if (!r.ok) throw new Error(`model ${r.status}`);
@@ -1002,6 +1026,8 @@ function anthropicAdapter(opts) {
         usage.calls++;
         usage.inputTokens += body.usage?.input_tokens ?? 0;
         usage.outputTokens += body.usage?.output_tokens ?? 0;
+        usage.cacheWriteTokens = (usage.cacheWriteTokens ?? 0) + (body.usage?.cache_creation_input_tokens ?? 0);
+        usage.cacheReadTokens = (usage.cacheReadTokens ?? 0) + (body.usage?.cache_read_input_tokens ?? 0);
         messages.push({ role: "assistant", content: body.content });
         const calls = body.content.filter((b) => b.type === "tool_use");
         if (body.stop_reason !== "tool_use" || calls.length === 0) {
@@ -2077,7 +2103,7 @@ async function askHestia(deskId, request) {
     const u = modelUsage ?? { inputTokens: 0, outputTokens: 0, calls: 0 };
     await rpc("brain_settle", {
       p_id: reservation,
-      p_input: u.inputTokens,
+      p_input: inputTokensAll(u),
       p_output: u.outputTokens,
       p_calls: u.calls,
       p_cost: costUsd(u, cfg.price),
