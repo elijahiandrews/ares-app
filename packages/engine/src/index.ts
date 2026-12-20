@@ -50,6 +50,8 @@ export type { MichiganParcel } from "./sources/michigan";
 export { dekalbParcel, dekalbParcels, dekalbPageUrl, dekalbResidential, augustaSalesUrl, augustaToSales, nextOffset, fetchDekalbPage, fetchAugustaSalesPage, GEORGIA_SOURCES, GEORGIA_PAGE } from "./sources/georgia";
 export { mydecToSales, mydecHomeSales, mydecConditions, mydecPageUrl, readAllMyDec, nextSodaOffset, lakeParcel, winnebagoParcel, illinoisParcels, readAllIllinoisParcels, lakePageUrl, winnebagoPageUrl, ILLINOIS_SOURCES, ILLINOIS_PAGE, MYDEC_HOME_USES } from "./sources/illinois";
 export type { MyDecSale, IllinoisParcel } from "./sources/illinois";
+export { franklinParcel, franklinParcels, franklinParcelPageUrl, starkToSales, starkFeaturesToSales, starkSalesPageUrl, starkPending, starkDistress, ohioResidential, cityStateZipState, readAllOhio, OHIO_SOURCES, OHIO_PAGE } from "./sources/ohio";
+export type { FranklinParcel } from "./sources/ohio";
 export { floridaParcel, floridaDeals, flUse, FL_COUNTIES, type FlParcelRow, type FlSaleRow } from "./sources/florida";
 export { buildBuyerProfiles, inferBuyBox, buyBoxCard, buyerFit, buyerKind, isActiveBuyer, tierFor, traceLinks, quarters, BUYER_MARKETS, buyerMarketFor, type BuyerMarketKey, type BuyerProfile, type BuyerPurchase, type InferredBuyBox, type BuyerKind, type BuyerTier, type BuyerStrategy, type FitTarget } from "./buyerEngine";
 export { zipTrend, trendLine, buyersNear, toBuyerLite, rentalValue, rentalsCap, zipPublicStats, calculatorMaxOffer, calculatorRehab, RENTALS_FREE, REHAB_RATES, TREND_MIN_SALES, PUBLIC_MIN_SALES, type ZipTrend, type BuyerLite, type BuyersNear, type RentalValue, type CompLine, type ZipPublicStats } from "./market";
