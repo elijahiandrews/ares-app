@@ -5,6 +5,7 @@ import { Feather } from "@expo/vector-icons";
 import { useNav } from "../nav";
 import { AGENTS, C, ui } from "../theme";
 import {
+  activeBuyersIn,
   addClosingChecklist,
   addFollowup,
   addParty,
@@ -33,7 +34,7 @@ import {
   type Party,
 } from "../data";
 import { paperwork } from "../compose";
-import { dealPanels, morePanels, PANEL_NAME, type DealPanel } from "@ares/engine";
+import { dealPanels, dealPrinciples, morePanels, PANEL_NAME, type DealPanel, type Principle } from "@ares/engine";
 import { allowedLevel, analystVerdict,buyerBlast, callGate, conditionSeen, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, type RepairLevel } from "@ares/engine";
 import { calibratedRehab, calibrationFrom, type Outcome } from "@ares/rellm";
 import { saveCampaign } from "../messages";
@@ -595,6 +596,7 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
         <Condition deal={deal} events={events} onDeal={onDeal} />
         <RepairTrack estimate={deal.rehab} />
       </View>
+      {a && <HestiaRead deal={deal} />}
       <View style={ui.divider}>
         <Line k="Your offer" v={money(deal.offer_price)} />
         <Line k={wholesale ? "Contract price" : "Accepted price"} v={money(deal.contract_price)} />
@@ -632,6 +634,49 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
         </Pressable>
       )}
     </Section>
+  );
+}
+
+/**
+ * Hestia's read on the deal (Hestia Spec §3a): three measured lines from the deal's own saved comps and the county
+ * deeds, written by engine `dealPrinciples` so they match what Hestia says. Lines, never filters: nothing here changes
+ * the max offer, the verdict or the approval.
+ */
+const TONE: Record<Principle["tone"], string> = { good: C.green, watch: C.red, fact: C.gold, unknown: C.silver };
+
+function HestiaRead({ deal }: { deal: DealRow }) {
+  const [buyers, setBuyers] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    activeBuyersIn(deal.zip).then((n) => live && setBuyers(n)).catch(() => null);
+    return () => {
+      live = false;
+    };
+  }, [deal.zip]);
+  const v = deal.answer?.valuation;
+  if (!v) return null;
+  const lines = dealPrinciples({
+    zip: deal.zip,
+    comps: v.renovatedComps.length,
+    spread: v.spread ?? null,
+    maxOffer: deal.max_offer,
+    asIsMedian: v.asIsMedian,
+    asIsCount: v.asIsComps?.length ?? 0,
+    buyersActive: buyers,
+  });
+  return (
+    <View style={[ui.divider, { gap: 8 }]}>
+      <Text style={ui.label}>HESTIA'S READ</Text>
+      {lines.map((p) => (
+        <View key={p.key} style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }} accessibilityLabel={`${p.title}. ${p.line}`}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: TONE[p.tone] }} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: C.ink, fontSize: 13, fontWeight: "700" }}>{p.title}</Text>
+            <Text style={ui.note}>{p.line}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
 
