@@ -796,150 +796,6 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   return toSales(rows, floorArea).map((s) => s.parcelId && facts.has(s.parcelId) ? { ...s, facts: facts.get(s.parcelId) } : s);
 }
 
-// packages/engine/src/sources/detroitLeads.ts
-var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
-var LEAD_SOURCES = {
-  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
-  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
-  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
-  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
-};
-var SIGNAL_POINTS = {
-  out_of_state: 3,
-  absentee: 2,
-  long_held: 2,
-  blight: 3,
-  vacant: 3,
-  land_bank: 2
-};
-var clean = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-var NOT_PRIVATE = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HOUSING COMMISSION|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL|BOARD OF EDUCATION|CHURCH|MINISTR)\b/;
-function sameStreetAddress(mailing, address) {
-  const m = clean(mailing), a = clean(address);
-  return m === a || m.startsWith(a + " ");
-}
-function parcelSignals(p, today = /* @__PURE__ */ new Date()) {
-  const out = [];
-  const state = clean(p.taxpayer_state);
-  if (state && state !== "MI") out.push("out_of_state");
-  else if (p.taxpayer_address && !sameStreetAddress(p.taxpayer_address, p.address)) out.push("absentee");
-  const cutoff = new Date(today);
-  cutoff.setFullYear(cutoff.getFullYear() - 15);
-  if (p.sale_date == null || new Date(p.sale_date) < cutoff) out.push("long_held");
-  return out;
-}
-var scoreSignals = (signals) => signals.reduce((a, s) => a + SIGNAL_POINTS[s], 0);
-function buildLeads(parcels, extra, today = /* @__PURE__ */ new Date(), limit = Infinity) {
-  const leads = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const p of parcels) {
-    if (!p.parcel_id || seen.has(p.parcel_id)) continue;
-    seen.add(p.parcel_id);
-    if (NOT_PRIVATE.test(clean(p.taxpayer_1))) continue;
-    if (p.property_class_description && !/RESIDENTIAL-IMPROVED/i.test(p.property_class_description)) continue;
-    const signals = parcelSignals(p, today);
-    if (extra.blight.has(p.parcel_id)) signals.push("blight");
-    if (extra.vacant.has(p.parcel_id)) signals.push("vacant");
-    const lb = extra.landBank.get(p.parcel_id);
-    if (lb) signals.push("land_bank");
-    const score = scoreSignals(signals);
-    if (!lb && score < 4) continue;
-    const mailing = [p.taxpayer_address, p.taxpayer_city, p.taxpayer_state].filter(Boolean).join(", ");
-    leads.push({
-      parcel_id: p.parcel_id,
-      address: p.address,
-      zip: String(p.zip_code ?? ""),
-      owner: lb ? "Detroit Land Bank" : p.taxpayer_1 ?? null,
-      owner_mailing: lb ? null : mailing || null,
-      signals,
-      score,
-      market: lb ? "on" : "off",
-      lat: lb?.lat ?? null,
-      lng: lb?.lng ?? null
-    });
-  }
-  return leads.sort((a, b) => b.score - a.score).slice(0, limit);
-}
-var zipList = (zips) => zips.map((z) => `'${z.replace(/\D/g, "")}'`).join(",");
-var q = (url, params) => `${url}?${new URLSearchParams({ returnGeometry: "false", f: "json", ...params })}`;
-var isoDay = (d) => d.toISOString().slice(0, 10);
-function leadQueryUrls(zips, today = /* @__PURE__ */ new Date()) {
-  const fifteen = new Date(today);
-  fifteen.setFullYear(fifteen.getFullYear() - 15);
-  const two = new Date(today);
-  two.setFullYear(two.getFullYear() - 2);
-  const parcelFields = "parcel_id,address,zip_code,taxpayer_1,taxpayer_address,taxpayer_city,taxpayer_state,sale_date,property_class_description,tax_status_description";
-  return {
-    parcels: q(LEAD_SOURCES.parcels, {
-      where: `zip_code IN (${zipList(zips)}) AND property_class_description='RESIDENTIAL-IMPROVED' AND tax_status_description='TAXABLE' AND (taxpayer_state<>'MI' OR sale_date<DATE '${isoDay(fifteen)}' OR sale_date IS NULL)`,
-      outFields: parcelFields,
-      resultRecordCount: "2000"
-    }),
-    blight: q(LEAD_SOURCES.blight, {
-      where: `zip_code IN (${zipList(zips)}) AND ticket_issued_date>=DATE '${isoDay(two)}'`,
-      outFields: "parcel_id",
-      resultRecordCount: "2000"
-    }),
-    vacant: q(LEAD_SOURCES.vacant, {
-      where: `zip_code IN (${zipList(zips)})`,
-      outFields: "parcel_id",
-      resultRecordCount: "2000"
-    }),
-    landBank: q(LEAD_SOURCES.landBank, { where: "1=1", outFields: "parcel_id,address,latitude,longitude,program", resultRecordCount: "2000" }),
-    parcelsById: (ids) => q(LEAD_SOURCES.parcels, {
-      where: `parcel_id IN (${ids.map((i) => `'${i.replace(/'/g, "")}'`).join(",")}) AND zip_code IN (${zipList(zips)})`,
-      outFields: parcelFields
-    }),
-    parcelFields
-  };
-}
-async function getPage(url, fetchImpl) {
-  for (let i = 0; i < 2; i++) {
-    try {
-      const r = await fetchImpl(url, { signal: AbortSignal.timeout(2e4) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const b = await r.json();
-      if (b.error) throw new Error("service error");
-      return b;
-    } catch (e) {
-      if (i === 1) throw e;
-      await new Promise((r) => setTimeout(r, 800));
-    }
-  }
-  return {};
-}
-async function get(url, fetchImpl, maxPages = 100) {
-  const out = [];
-  for (let page = 0; page < maxPages; page++) {
-    const b = await getPage(page ? `${url}&orderByFields=parcel_id&resultOffset=${out.length}` : `${url}&orderByFields=parcel_id`, fetchImpl);
-    const rows = (b.features ?? []).map((f) => f.attributes);
-    out.push(...rows);
-    if (!b.exceededTransferLimit || !rows.length) break;
-  }
-  return out;
-}
-async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl = fetch) {
-  const z = zips.filter((x) => /^\d{5}$/.test(x));
-  if (!z.length) return [];
-  const u = leadQueryUrls(z, today);
-  const [parcels, blight, vacant, landBank] = await Promise.all([
-    get(u.parcels, fetchImpl),
-    get(u.blight, fetchImpl).catch(() => []),
-    get(u.vacant, fetchImpl).catch(() => []),
-    get(u.landBank, fetchImpl).catch(() => [])
-  ]);
-  const blightSet = new Set(blight.map((b) => b.parcel_id).filter(Boolean));
-  const vacantSet = new Set(vacant.map((v) => v.parcel_id).filter(Boolean));
-  const lbMap = new Map(landBank.filter((l) => l.parcel_id).map((l) => [l.parcel_id, { lat: l.latitude ?? null, lng: l.longitude ?? null }]));
-  const have = new Set(parcels.map((p) => p.parcel_id));
-  const missing = [.../* @__PURE__ */ new Set([...blightSet, ...vacantSet, ...lbMap.keys()])].filter((id) => !have.has(id));
-  const more = [];
-  for (let i = 0; i < missing.length; i += 100) {
-    more.push(...await get(u.parcelsById(missing.slice(i, i + 100)), fetchImpl).catch(() => []));
-  }
-  return buildLeads([...parcels, ...more], { blight: blightSet, vacant: vacantSet, landBank: lbMap }, today);
-}
-
 // supabase/functions/_shared/db.ts
 var env = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
 var base = () => `${env("SUPABASE_URL")}/rest/v1`;
@@ -1092,6 +948,323 @@ function countyFetch(timeoutMs = 9e3) {
   f.staleSince = () => oldest;
   f.countyDown = () => down;
   return f;
+}
+
+// packages/engine/src/coverage.ts
+var MARKETS = [
+  { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
+  { id: "cook", name: "Chicago", state: "IL", zips: ["606"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true, note: "Graded on the City of Chicago townships; suburban Cook not yet", value: { lowCushion: 0.15 } },
+  { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule", value: { lowCushion: 0.15 } },
+  { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
+  { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
+  { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
+];
+var NON_DISCLOSURE = /* @__PURE__ */ new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM", "TX", "UT", "WY", "MO"]);
+var STATE_NOTES = {
+  MI: { tier: "B", note: "Michigan publishes no sale prices outside Detroit (they sit in each city's assessing system); free owner lists in Oakland and Ottawa so far" },
+  IL: { tier: "B", note: "Illinois publishes every sale price statewide (MyDec), but without house sizes; owners free in Cook and Lake" },
+  OH: { tier: "B", note: "Ohio sale prices are free in Franklin, Cuyahoga, Stark, Hamilton and Summit; other counties not yet" },
+  PA: { tier: "B", note: "Pennsylvania suburbs publish owners and one last sale, no sale history" },
+  GA: { tier: "B", note: "Georgia sale prices sit in the state's paid PT-61 index; free owner lists in DeKalb and free sale records in Augusta-Richmond only so far" },
+  MO: { tier: "B", note: "Missouri keeps sale prices private except St. Louis City and County, Jackson and St. Charles" }
+};
+var ZIP3 = [
+  [5, 5, "NY"],
+  [6, 9, "PR"],
+  [10, 27, "MA"],
+  [28, 29, "RI"],
+  [30, 38, "NH"],
+  [39, 49, "ME"],
+  [50, 59, "VT"],
+  [60, 69, "CT"],
+  [70, 89, "NJ"],
+  [100, 149, "NY"],
+  [150, 196, "PA"],
+  [197, 199, "DE"],
+  [200, 205, "DC"],
+  [206, 219, "MD"],
+  [220, 246, "VA"],
+  [247, 268, "WV"],
+  [270, 289, "NC"],
+  [290, 299, "SC"],
+  [300, 319, "GA"],
+  [320, 349, "FL"],
+  [350, 369, "AL"],
+  [370, 385, "TN"],
+  [386, 397, "MS"],
+  [398, 399, "GA"],
+  [400, 427, "KY"],
+  [430, 459, "OH"],
+  [460, 479, "IN"],
+  [480, 499, "MI"],
+  [500, 528, "IA"],
+  [530, 549, "WI"],
+  [550, 567, "MN"],
+  [569, 569, "DC"],
+  [570, 577, "SD"],
+  [580, 588, "ND"],
+  [590, 599, "MT"],
+  [600, 629, "IL"],
+  [630, 658, "MO"],
+  [660, 679, "KS"],
+  [680, 693, "NE"],
+  [700, 714, "LA"],
+  [716, 729, "AR"],
+  [730, 749, "OK"],
+  [750, 799, "TX"],
+  [800, 816, "CO"],
+  [820, 831, "WY"],
+  [832, 838, "ID"],
+  [840, 847, "UT"],
+  [850, 865, "AZ"],
+  [870, 884, "NM"],
+  [885, 885, "TX"],
+  [889, 898, "NV"],
+  [900, 961, "CA"],
+  [967, 968, "HI"],
+  [970, 979, "OR"],
+  [980, 994, "WA"],
+  [995, 999, "AK"]
+];
+function stateForZip(zip) {
+  const p = Number(String(zip).replace(/\D/g, "").slice(0, 3));
+  if (!Number.isFinite(p)) return null;
+  return ZIP3.find(([a, b]) => p >= a && p <= b)?.[2] ?? null;
+}
+function coverageFor(zip) {
+  const z = String(zip).replace(/\D/g, "").slice(0, 5);
+  const state = stateForZip(z);
+  const market = MARKETS.filter((m) => m.zips.some((p) => z.startsWith(p))).sort((a, b) => Math.max(...b.zips.map((p) => z.startsWith(p) ? p.length : 0)) - Math.max(...a.zips.map((p) => z.startsWith(p) ? p.length : 0)))[0] ?? null;
+  if (market) {
+    const live = market.status === "live";
+    return {
+      zip: z,
+      state,
+      market,
+      tier: market.tier,
+      valuesHouses: live,
+      why: live ? `${market.name}: values from ${market.prices}.` : `${market.name}: ${market.prices} are mapped and graded, and go live with the markets loader. Until then, VERIFY.`
+    };
+  }
+  if (state && NON_DISCLOSURE.has(state)) {
+    return { zip: z, state, market: null, tier: "B", valuesHouses: false, why: `${state} doesn't make sale prices public, so there are no free county sales to value from. VERIFY with your own comps.` };
+  }
+  const n = state ? STATE_NOTES[state] : void 0;
+  if (n) return { zip: z, state, market: null, tier: n.tier, valuesHouses: false, why: `${n.note}. VERIFY.` };
+  return { zip: z, state, market: null, tier: "C", valuesHouses: false, why: `${state ?? "This area"} isn't mapped yet (Atlas adds a state a night). VERIFY.` };
+}
+
+// packages/engine/src/sources/detroitLeads.ts
+var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
+var LEAD_SOURCES = {
+  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
+  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
+  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
+  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
+};
+var SIGNAL_POINTS = {
+  out_of_state: 3,
+  absentee: 2,
+  long_held: 2,
+  blight: 3,
+  vacant: 3,
+  land_bank: 2
+};
+var clean = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+var NOT_PRIVATE = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HOUSING COMMISSION|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL|BOARD OF EDUCATION|CHURCH|MINISTR)\b/;
+function sameStreetAddress(mailing, address) {
+  const m = clean(mailing), a = clean(address);
+  return m === a || m.startsWith(a + " ");
+}
+function parcelSignals(p, today = /* @__PURE__ */ new Date()) {
+  const out = [];
+  const state = clean(p.taxpayer_state);
+  if (state && state !== "MI") out.push("out_of_state");
+  else if (p.taxpayer_address && !sameStreetAddress(p.taxpayer_address, p.address)) out.push("absentee");
+  const cutoff = new Date(today);
+  cutoff.setFullYear(cutoff.getFullYear() - 15);
+  if (p.sale_date == null || new Date(p.sale_date) < cutoff) out.push("long_held");
+  return out;
+}
+var scoreSignals = (signals) => signals.reduce((a, s) => a + SIGNAL_POINTS[s], 0);
+function buildLeads(parcels, extra, today = /* @__PURE__ */ new Date(), limit = Infinity) {
+  const leads = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const p of parcels) {
+    if (!p.parcel_id || seen.has(p.parcel_id)) continue;
+    seen.add(p.parcel_id);
+    if (NOT_PRIVATE.test(clean(p.taxpayer_1))) continue;
+    if (p.property_class_description && !/RESIDENTIAL-IMPROVED/i.test(p.property_class_description)) continue;
+    const signals = parcelSignals(p, today);
+    if (extra.blight.has(p.parcel_id)) signals.push("blight");
+    if (extra.vacant.has(p.parcel_id)) signals.push("vacant");
+    const lb = extra.landBank.get(p.parcel_id);
+    if (lb) signals.push("land_bank");
+    const score = scoreSignals(signals);
+    if (!lb && score < 4) continue;
+    const mailing = [p.taxpayer_address, p.taxpayer_city, p.taxpayer_state].filter(Boolean).join(", ");
+    leads.push({
+      parcel_id: p.parcel_id,
+      address: p.address,
+      zip: String(p.zip_code ?? ""),
+      owner: lb ? "Detroit Land Bank" : p.taxpayer_1 ?? null,
+      owner_mailing: lb ? null : mailing || null,
+      signals,
+      score,
+      market: lb ? "on" : "off",
+      lat: lb?.lat ?? null,
+      lng: lb?.lng ?? null
+    });
+  }
+  return leads.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+var zipList = (zips) => zips.map((z) => `'${z.replace(/\D/g, "")}'`).join(",");
+var q = (url, params) => `${url}?${new URLSearchParams({ returnGeometry: "false", f: "json", ...params })}`;
+var isoDay = (d) => d.toISOString().slice(0, 10);
+function leadQueryUrls(zips, today = /* @__PURE__ */ new Date()) {
+  const fifteen = new Date(today);
+  fifteen.setFullYear(fifteen.getFullYear() - 15);
+  const two = new Date(today);
+  two.setFullYear(two.getFullYear() - 2);
+  const parcelFields = "parcel_id,address,zip_code,taxpayer_1,taxpayer_address,taxpayer_city,taxpayer_state,sale_date,property_class_description,tax_status_description";
+  return {
+    parcels: q(LEAD_SOURCES.parcels, {
+      where: `zip_code IN (${zipList(zips)}) AND property_class_description='RESIDENTIAL-IMPROVED' AND tax_status_description='TAXABLE' AND (taxpayer_state<>'MI' OR sale_date<DATE '${isoDay(fifteen)}' OR sale_date IS NULL)`,
+      outFields: parcelFields,
+      resultRecordCount: "2000"
+    }),
+    blight: q(LEAD_SOURCES.blight, {
+      where: `zip_code IN (${zipList(zips)}) AND ticket_issued_date>=DATE '${isoDay(two)}'`,
+      outFields: "parcel_id",
+      resultRecordCount: "2000"
+    }),
+    vacant: q(LEAD_SOURCES.vacant, {
+      where: `zip_code IN (${zipList(zips)})`,
+      outFields: "parcel_id",
+      resultRecordCount: "2000"
+    }),
+    landBank: q(LEAD_SOURCES.landBank, { where: "1=1", outFields: "parcel_id,address,latitude,longitude,program", resultRecordCount: "2000" }),
+    parcelsById: (ids) => q(LEAD_SOURCES.parcels, {
+      where: `parcel_id IN (${ids.map((i) => `'${i.replace(/'/g, "")}'`).join(",")}) AND zip_code IN (${zipList(zips)})`,
+      outFields: parcelFields
+    }),
+    parcelFields
+  };
+}
+async function getPage(url, fetchImpl) {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await fetchImpl(url, { signal: AbortSignal.timeout(2e4) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const b = await r.json();
+      if (b.error) throw new Error("service error");
+      return b;
+    } catch (e) {
+      if (i === 1) throw e;
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  return {};
+}
+async function get(url, fetchImpl, maxPages = 100) {
+  const out = [];
+  for (let page = 0; page < maxPages; page++) {
+    const b = await getPage(page ? `${url}&orderByFields=parcel_id&resultOffset=${out.length}` : `${url}&orderByFields=parcel_id`, fetchImpl);
+    const rows = (b.features ?? []).map((f) => f.attributes);
+    out.push(...rows);
+    if (!b.exceededTransferLimit || !rows.length) break;
+  }
+  return out;
+}
+async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl = fetch) {
+  const z = zips.filter((x) => /^\d{5}$/.test(x));
+  if (!z.length) return [];
+  const u = leadQueryUrls(z, today);
+  const [parcels, blight, vacant, landBank] = await Promise.all([
+    get(u.parcels, fetchImpl),
+    get(u.blight, fetchImpl).catch(() => []),
+    get(u.vacant, fetchImpl).catch(() => []),
+    get(u.landBank, fetchImpl).catch(() => [])
+  ]);
+  const blightSet = new Set(blight.map((b) => b.parcel_id).filter(Boolean));
+  const vacantSet = new Set(vacant.map((v) => v.parcel_id).filter(Boolean));
+  const lbMap = new Map(landBank.filter((l) => l.parcel_id).map((l) => [l.parcel_id, { lat: l.latitude ?? null, lng: l.longitude ?? null }]));
+  const have = new Set(parcels.map((p) => p.parcel_id));
+  const missing = [.../* @__PURE__ */ new Set([...blightSet, ...vacantSet, ...lbMap.keys()])].filter((id) => !have.has(id));
+  const more = [];
+  for (let i = 0; i < missing.length; i += 100) {
+    more.push(...await get(u.parcelsById(missing.slice(i, i + 100)), fetchImpl).catch(() => []));
+  }
+  return buildLeads([...parcels, ...more], { blight: blightSet, vacant: vacantSet, landBank: lbMap }, today);
+}
+
+// packages/engine/src/marketLeads.ts
+var LEAD_MIN_SCORE = { withSaleDates: 4, withoutSaleDates: 3 };
+var RESIDENTIAL = /RESIDENTIAL|CONDOMINIUM|MULTIFAMILY/i;
+function mailsToHouse(mailing, address) {
+  const m = clean(mailing.split(",")[0]).split(" ");
+  const a = clean(address).split(" ");
+  if (!m[0] || !a[0]) return true;
+  if (!/^\d/.test(m[0])) return false;
+  return m[0] === a[0] && (m[1] ?? "") === (a[1] ?? "");
+}
+function marketParcelSignals(p, today = /* @__PURE__ */ new Date()) {
+  const out = [];
+  const st = clean(p.ownerState);
+  const home = clean(p.marketState);
+  if (st && home && st !== home) out.push("out_of_state");
+  else if (p.mailing && p.address && !mailsToHouse(p.mailing, p.address)) out.push("absentee");
+  if (p.lastSaleDate) {
+    const cutoff = new Date(today);
+    cutoff.setFullYear(cutoff.getFullYear() - 15);
+    if (new Date(p.lastSaleDate) < cutoff) out.push("long_held");
+  }
+  return out;
+}
+function marketLeads(parcels, today = /* @__PURE__ */ new Date()) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const p of parcels) {
+    if (!p.parcelId || seen.has(p.parcelId)) continue;
+    seen.add(p.parcelId);
+    if (!p.owner || NOT_PRIVATE.test(clean(p.owner))) continue;
+    if (p.propertyClass && !RESIDENTIAL.test(p.propertyClass)) continue;
+    if (!p.address) continue;
+    const signals = marketParcelSignals(p, today);
+    const score = scoreSignals(signals);
+    if (score < (p.lastSaleDate ? LEAD_MIN_SCORE.withSaleDates : LEAD_MIN_SCORE.withoutSaleDates)) continue;
+    out.push({
+      parcel_id: p.parcelId,
+      address: p.address,
+      zip: p.zip,
+      owner: p.owner,
+      owner_mailing: p.mailing,
+      signals,
+      score,
+      market: "off",
+      lat: p.lat,
+      lng: p.lng
+    });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+var MARKET_LEAD_COLUMNS = "parcelId:parcel_id,zip,owner,propertyClass:use_kind,address:data->>address,mailing:data->>mailing,ownerState:data->>ownerState,marketState:data->>marketState,lastSaleDate:data->>lastSaleDate,lat:data->lat,lng:data->lng";
+
+// supabase/functions/_shared/marketLeads.ts
+var isDetroitZip = (zip) => coverageFor(zip).market?.id === "detroit";
+async function parcelsInZip(zip, max = 6e4) {
+  const out = [];
+  for (let off = 0; off < max; off += 5e3) {
+    const page = await select(`market_parcels?zip=eq.${encodeURIComponent(zip)}&select=${MARKET_LEAD_COLUMNS}&order=parcel_id&limit=5000&offset=${off}`);
+    out.push(...page);
+    if (page.length < 5e3) break;
+  }
+  return out;
+}
+async function scoutZip(zip, county, today = /* @__PURE__ */ new Date()) {
+  if (!/^\d{5}$/.test(zip)) return [];
+  if (isDetroitZip(zip)) return scoutDetroit([zip], today, county);
+  return marketLeads(await parcelsInZip(zip), today);
 }
 
 // supabase/functions/_shared/cron.ts
@@ -1299,7 +1472,7 @@ async function valueParcels(deadline) {
       while (queue.length && deadline - Date.now() > 2e4 && misses < 6) {
         const t = queue.shift();
         try {
-          const r = await priceAddress(t.address, box, [], county, t.parcel_id);
+          const r = await priceAddress(t.address, box, [], county, t.parcel_id, t.zip);
           misses = 0;
           await shareValue(t.parcel_id, r, { address: t.address, zip: t.zip });
           if ("note" in r) noted++;
@@ -1330,7 +1503,9 @@ async function insertNewLeads(rows) {
   }
   return out;
 }
-async function priceAddress(address, box, network, county, parcelId) {
+var NOT_DETROIT_NOTE = "Agents value houses automatically in Detroit only so far. Analyze the address to check it.";
+async function priceAddress(address, box, network, county, parcelId, zip) {
+  if (zip && !isDetroitZip(zip)) return { note: NOT_DETROIT_NOTE };
   const parcel = (parcelId ? await findDetroitParcelById(parcelId, county) : null) ?? await findDetroitParcel(address, county);
   if (!parcel) return { note: "Not found in Detroit parcel records" };
   if (!parcel.sqft) return { note: "The county has no size on file" };
@@ -1379,7 +1554,7 @@ async function runUser(p, deadline) {
       let scanned = 0;
       for (const zip of markets) {
         if (left() < 4e4) break;
-        for (const l of await scoutDetroit([zip], /* @__PURE__ */ new Date(), countyFetch(2e4))) {
+        for (const l of await scoutZip(zip, countyFetch(2e4))) {
           if (!seen.has(l.parcel_id)) {
             seen.add(l.parcel_id);
             found.push(l);
@@ -1404,7 +1579,7 @@ async function runUser(p, deadline) {
   await phase(s, "analyst", async () => {
     let priced = 0, fits = 0, added = 0, misses = 0;
     const leads = await select(
-      `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`
+      `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,zip,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`
     );
     const box = boxFor(p);
     const shared = await sharedValues(leads.map((l) => l.parcel_id ?? ""));
@@ -1426,7 +1601,7 @@ async function runUser(p, deadline) {
           lat = hit.lat;
           lng = hit.lng;
         } else {
-          const r = await priceAddress(l.address, box, network, countyFetch(12e3), l.parcel_id);
+          const r = await priceAddress(l.address, box, network, countyFetch(12e3), l.parcel_id, l.zip);
           misses = 0;
           await shareValue(l.parcel_id, r, { address: l.address });
           if ("note" in r) {
