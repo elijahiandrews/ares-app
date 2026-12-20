@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hestia · Lenders and title companies</title>
+<meta name="description" content="List your lending or title company and see deals investors open to lenders." />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#366948" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/hestia/hestia.css" />
+</head>
+<body data-page="lenders">
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/hestia/"><img src="/logo-512.png" alt="" /><span><strong>Hestia</strong><small>the market behind Acq.Desk</small></span></a>
+</header>
+<nav class="tabs" aria-label="Hestia"><a href="/hestia/">How it works</a><a href="/hestia/sell.html">Owners</a><a href="/hestia/buy.html">Cash buyers</a><a href="/hestia/lenders.html" aria-current="page">Lenders</a><a href="/hestia/desk.html">My desk</a></nav>
+<main>
+<h1>Lenders and title companies.</h1>
+<p class="lede">List your company once. After a person at Acq.Desk checks it, you see the deals investors have opened to lenders in your states, each with a cited file, and send your terms.</p>
+<div id="fund-closed" class="card" hidden>
+  <h2>Not open yet</h2>
+  <p>Lender listings aren't switched on yet.</p>
+</div>
+<div id="fund-sent" class="card" hidden aria-live="polite"></div>
+<div id="inbox" hidden>
+  <div class="card"><p class="kicker">Your listing</p><p id="inbox-me" class="big"></p><p id="inbox-state" class="muted"></p></div>
+  <div class="card"><h2>Deals open to you</h2><div id="inbox-out"><p class="muted">Loading…</p></div></div>
+</div>
+<form id="fund-form" class="card" novalidate>
+  <h2>List your company</h2>
+  <label for="f-kind">You are a</label>
+  <select id="f-kind"><option value="lender">Lender</option><option value="title">Title company or closing attorney</option></select>
+  <div class="row">
+    <div><label for="f-company">Company</label><input id="f-company" type="text" maxlength="100" autocomplete="organization" /></div>
+    <div><label for="f-name">Your name</label><input id="f-name" type="text" maxlength="80" autocomplete="name" /></div>
+  </div>
+  <label for="f-email">Work email</label>
+  <input id="f-email" type="email" autocomplete="email" />
+  <label for="f-states">States you work in</label>
+  <input id="f-states" type="text" placeholder="MI, OH" autocapitalize="characters" />
+  <div id="f-loans" class="row">
+    <div><label for="f-min">Smallest loan (optional)</label><input id="f-min" type="text" inputmode="numeric" /></div>
+    <div><label for="f-max">Largest loan (optional)</label><input id="f-max" type="text" inputmode="numeric" /></div>
+  </div>
+  <label for="f-note">What you fund or close (optional)</label>
+  <textarea id="f-note" maxlength="600"></textarea>
+  <div id="ts"></div>
+  <div class="actions"><button type="submit">List my company</button></div>
+  <p id="fund-msg" class="msg" role="status"></p>
+</form>
+<div class="card">
+  <h2>How it works</h2>
+  <ul class="plain">
+    <li>We email you one link to confirm the address is yours. Keep it: it opens your page.</li>
+    <li>A person checks every listing before it sees a single deal.</li>
+    <li>You only see files an investor chose to open to lenders, in the states you listed.</li>
+    <li>Sending terms agrees nothing. The investor picks, and you both sign outside Hestia.</li>
+    <li>Listing is free. Hestia takes no fee from a loan or a closing.</li>
+  </ul>
+</div>
+</main>
+<footer>
+  <p>Hestia is part of <a href="/">Acq.Desk</a>. Numbers come from public county records and name their source. Not an appraisal, an offer or legal advice.</p>
+</footer>
+</div>
+<script src="/config.js"></script>
+<script src="/hestia/hestia.js"></script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hestia · Hear from local investors</title>
+<meta name="description" content="Own a house you may sell as-is? Ask to hear from up to 3 local investors. You are not agreeing to sell." />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#366948" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/hestia/hestia.css" />
+</head>
+<body data-page="sell">
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/hestia/"><img src="/logo-512.png" alt="" /><span><strong>Hestia</strong><small>the market behind Acq.Desk</small></span></a>
+</header>
+<nav class="tabs" aria-label="Hestia"><a href="/hestia/">How it works</a><a href="/hestia/sell.html" aria-current="page">Owners</a><a href="/hestia/buy.html">Cash buyers</a><a href="/hestia/lenders.html">Lenders</a><a href="/hestia/desk.html">My desk</a></nav>
+<main>
+
+<h1>Thinking about selling as-is?</h1>
+<p class="lede">Ask to hear from up to 3 local investors who buy in your ZIP. It costs nothing, it isn't a listing, and you aren't agreeing to sell.</p>
+
+<div id="sell-closed" class="card" hidden>
+  <h2>Not open yet</h2>
+  <p>Owner requests aren't switched on yet. You can still see what cash buyers have paid in your ZIP on the <a href="/hestia/">first page</a>.</p>
+</div>
+
+<form id="sell-form" class="card" novalidate>
+  <h2>Your house</h2>
+  <label for="s-name">Your name</label>
+  <input id="s-name" type="text" autocomplete="name" maxlength="80" />
+  <div class="row">
+    <div><label for="s-address">House number and street</label><input id="s-address" type="text" autocomplete="address-line1" maxlength="120" placeholder="123 Main St" /></div>
+    <div><label for="s-zip">ZIP</label><input id="s-zip" type="text" inputmode="numeric" maxlength="5" autocomplete="postal-code" /></div>
+  </div>
+  <div class="row">
+    <div><label for="s-phone">Phone</label><input id="s-phone" type="tel" autocomplete="tel" /></div>
+    <div><label for="s-email">Email</label><input id="s-email" type="email" autocomplete="email" /></div>
+  </div>
+  <p class="muted small">One of the two is enough.</p>
+  <label for="s-note">Anything they should know (optional)</label>
+  <textarea id="s-note" maxlength="500"></textarea>
+  <label class="check"><input id="s-consent" type="checkbox" /><span id="consent-text">Loading the consent wording…</span></label>
+  <div id="ts"></div>
+  <div class="actions"><button type="submit">Ask investors to contact me</button></div>
+  <p id="sell-msg" class="msg" role="status"></p>
+</form>
+<div id="sell-done" class="card" hidden aria-live="polite"></div>
+
+<div class="card">
+  <h2>Before you decide</h2>
+  <ul class="plain">
+    <li>An investor's price is usually below what a fixed-up house sells for, because they pay for the repairs and take the risk. Listing with an agent is another option, and it's fine to do both and compare.</li>
+    <li>Nobody here will send you a price in writing. An investor gives a number by phone after looking at your house's facts.</li>
+    <li>You can stop at any time. Reply STOP or tell them to stop, and use the stop link you get after you send this.</li>
+    <li>If your house is tax-forfeited, you may be able to redeem it or claim money left after a tax sale. Ask your county treasurer or a lawyer before you sign anything. This isn't legal advice.</li>
+  </ul>
+</div>
+</main>
+<footer>
+  <p>Hestia is part of <a href="/">Acq.Desk</a>. Numbers come from public county records and name their source. Not an appraisal, an offer or legal advice.</p>
+</footer>
+</div>
+<script src="/config.js"></script>
+<script src="/hestia/hestia.js"></script>
+</body>
+</html>

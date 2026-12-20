@@ -44,6 +44,7 @@ import DealPackage from "./DealPackage";
 import Buyers from "./Buyers";
 import IntrosPanel from "./IntrosPanel";
 import OwnerPanel from "./OwnerPanel";
+import MarketPanel from "./MarketPanel";
 import TaxesPanel from "./TaxesPanel";
 import { stageColor } from "./Deals";
 
@@ -146,6 +147,7 @@ export default function DealScreen({ id }: { id: string }) {
       <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>
         <View style={{ flex: 1, gap: 14, width: "100%" }}>
           <Numbers deal={deal} mode={mode} events={events} onDeal={onDeal} />
+          {mode !== "homebuyer" && <MarketPanel dealId={deal.id} zip={deal.zip} />}
           {placed.owner === "show" && owner}
           {placed.taxes === "show" && taxes}
           {placed.documents === "show" && documents}

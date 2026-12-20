@@ -48,6 +48,8 @@ export { fetchCookLand, cookParcel, cookDeals, cookBuyerSales, cookLevel, cookCl
 export { oaklandParcel, ottawaParcel, oaklandPageUrl, ottawaPageUrl, michiganParcels, michiganResidential, mailingState, readAllMichigan, MICHIGAN_SOURCES, MICHIGAN_PAGE } from "./sources/michigan";
 export type { MichiganParcel } from "./sources/michigan";
 export { dekalbParcel, dekalbParcels, dekalbPageUrl, dekalbResidential, augustaSalesUrl, augustaToSales, nextOffset, fetchDekalbPage, fetchAugustaSalesPage, GEORGIA_SOURCES, GEORGIA_PAGE } from "./sources/georgia";
+export { mydecToSales, mydecHomeSales, mydecConditions, mydecPageUrl, readAllMyDec, nextSodaOffset, lakeParcel, winnebagoParcel, illinoisParcels, readAllIllinoisParcels, lakePageUrl, winnebagoPageUrl, ILLINOIS_SOURCES, ILLINOIS_PAGE, MYDEC_HOME_USES } from "./sources/illinois";
+export type { MyDecSale, IllinoisParcel } from "./sources/illinois";
 export { franklinParcel, franklinParcels, franklinParcelPageUrl, starkToSales, starkFeaturesToSales, starkSalesPageUrl, starkPending, starkDistress, ohioResidential, cityStateZipState, readAllOhio, OHIO_SOURCES, OHIO_PAGE } from "./sources/ohio";
 export type { FranklinParcel } from "./sources/ohio";
 export { floridaParcel, floridaDeals, flUse, FL_COUNTIES, type FlParcelRow, type FlSaleRow } from "./sources/florida";
@@ -59,3 +61,4 @@ export * from "./closerPicks";
 export * from "./rehabCondition";
 export * from "./wholesaleRules";
 export * from "./simplify";
+export * from "./marketLoop";

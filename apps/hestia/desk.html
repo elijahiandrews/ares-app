@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hestia · My desk</title>
+<meta name="description" content="Standing bids, owner requests, deal files and track records for your Acq.Desk." />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#366948" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/hestia/hestia.css" />
+</head>
+<body data-page="desk">
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/hestia/"><img src="/logo-512.png" alt="" /><span><strong>Hestia</strong><small>the market behind Acq.Desk</small></span></a>
+</header>
+<nav class="tabs" aria-label="Hestia"><a href="/hestia/">How it works</a><a href="/hestia/sell.html">Owners</a><a href="/hestia/buy.html">Cash buyers</a><a href="/hestia/lenders.html">Lenders</a><a href="/hestia/desk.html" aria-current="page">My desk</a></nav>
+<main>
+
+<h1>My desk</h1>
+<p class="lede">What the market gives your deals: the bid, owners who asked, a file to fund and close with, and who really closes.</p>
+<div id="signin" class="card" hidden>
+  <h2>Sign in first</h2>
+  <p>This page uses your Acq.Desk account. <a href="/app">Open Acq.Desk</a>, sign in, then come back.</p>
+</div>
+
+<div class="card">
+  <h2>Standing bid on a house</h2>
+  <form id="bid-form" novalidate>
+    <div class="row">
+      <div><label for="bid-zip">ZIP</label><input id="bid-zip" type="text" inputmode="numeric" maxlength="5" /></div>
+      <div><label for="bid-sqft">Size, sq ft (optional)</label><input id="bid-sqft" type="text" inputmode="numeric" /></div>
+    </div>
+    <div class="actions"><button type="submit">Get the bid</button></div>
+    <p id="bid-msg" class="msg" role="status"></p>
+  </form>
+  <div id="bid-out" hidden aria-live="polite" style="margin-top:14px"></div>
+  <p class="note">A line of evidence beside your max offer. It never changes the max offer, and you still approve every one.</p>
+</div>
+
+<div class="card">
+  <h2>Who really closes there</h2>
+  <div id="rec-out"><p class="muted">Get a bid above to see the buyers behind it.</p></div>
+</div>
+
+<div class="card">
+  <h2>Owners who asked for investors</h2>
+  <div id="req-out"><p class="muted">Loading…</p></div>
+</div>
+
+<div class="card">
+  <h2>Deal files</h2>
+  <form id="file-form" novalidate>
+    <label for="deal-pick">Deal under contract</label>
+    <select id="deal-pick"><option value="">Loading…</option></select>
+    <label for="deal-exit">Wholesaling it?</label>
+    <select id="deal-exit"><option value="">I'm buying it myself</option><option value="assignment">Assigning the contract</option><option value="double_close">Double closing</option></select>
+    <div class="actions"><button id="file-make" type="submit">Make the deal file</button></div>
+    <p id="file-msg" class="msg" role="status"></p>
+  </form>
+  <div id="files-out" style="margin-top:14px"><p class="muted">Loading…</p></div>
+  <p class="note">Hestia never sends the file. You copy the link and give it to the lenders and title companies you choose.</p>
+</div>
+
+<div class="card">
+  <h2>Your own record</h2>
+  <div id="me-out"><p class="muted">Loading…</p></div>
+</div>
+</main>
+<footer>
+  <p>Hestia is part of <a href="/">Acq.Desk</a>. Numbers come from public county records and name their source. Not an appraisal, an offer or legal advice.</p>
+</footer>
+</div>
+<script src="/hestia/hestia.js"></script>
+</body>
+</html>
