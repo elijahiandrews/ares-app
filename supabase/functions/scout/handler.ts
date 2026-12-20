@@ -1,9 +1,10 @@
 // Source for the `scout` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST {} with the user's token -> finds leads in the user's ZIPs and saves them to their leads (row-level security applies).
-import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
+import { scoutDetroit, type ScoutLead } from "../../../packages/engine/src/sources/detroitLeads";
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 import { hasAccess, NO_ACCESS } from "../_shared/db";
+import { isDetroitZip, scoutZip } from "../_shared/marketLeads";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -32,7 +33,13 @@ export async function handle(req: Request): Promise<Response> {
     if (!zips.length) return json({ error: "Add your ZIP codes in Settings first." }, 400);
 
     const county = countyFetch(20000);
-    const leads = await scoutDetroit(zips.slice(0, 10), new Date(), county);
+    const picked = zips.slice(0, 10);
+    const detroit = picked.filter(isDetroitZip);
+    // Detroit ZIPs in one county query; every other ZIP from the parcel records already loaded for its market
+    const found: ScoutLead[] = detroit.length ? await scoutDetroit(detroit, new Date(), county) : [];
+    for (const z of picked.filter((z) => !isDetroitZip(z))) found.push(...(await scoutZip(z, county)));
+    const seen = new Set<string>();
+    const leads = found.filter((l) => !seen.has(l.parcel_id) && !!seen.add(l.parcel_id));
     for (let i = 0; i < leads.length; i += 500) {
       const r = await fetch(`${url}/rest/v1/leads?on_conflict=user_id,parcel_id`, {
         method: "POST",

@@ -8,6 +8,7 @@ import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
+import { isDetroitZip, scoutZip } from "../_shared/marketLeads";
 import { fromCron } from "../_shared/cron";
 import { env, eq, hasAccess, insert, NO_ACCESS, rpc, select, update } from "../_shared/db";
 import { makeDraft } from "../_shared/drafts";
@@ -163,7 +164,7 @@ async function valueParcels(deadline: number) {
       while (queue.length && deadline - Date.now() > 20_000 && misses < 6) {
         const t = queue.shift()!;
         try {
-          const r = await priceAddress(t.address, box, [], county, t.parcel_id);
+          const r = await priceAddress(t.address, box, [], county, t.parcel_id, t.zip);
           misses = 0;
           await shareValue(t.parcel_id, r, { address: t.address, zip: t.zip });
           if ("note" in r) noted++;
@@ -200,7 +201,11 @@ async function insertNewLeads(rows: unknown[]): Promise<{ market: string }[]> {
 }
 
 /** Price one address with the user's buy box. Null when the county can't price it. */
-async function priceAddress(address: string, box: BuyBox, network: NetworkBuyer[], county: ReturnType<typeof countyFetch>, parcelId?: string | null): Promise<{ a: DealAnswer } | { note: string }> {
+/** Agents value houses automatically from Detroit's county records only; other markets are valued from Analyze. */
+export const NOT_DETROIT_NOTE = "Agents value houses automatically in Detroit only so far. Analyze the address to check it.";
+
+async function priceAddress(address: string, box: BuyBox, network: NetworkBuyer[], county: ReturnType<typeof countyFetch>, parcelId?: string | null, zip?: string | null): Promise<{ a: DealAnswer } | { note: string }> {
+  if (zip && !isDetroitZip(zip)) return { note: NOT_DETROIT_NOTE };
   const parcel = (parcelId ? await findDetroitParcelById(parcelId, county) : null) ?? (await findDetroitParcel(address, county));
   if (!parcel) return { note: "Not found in Detroit parcel records" };
   if (!parcel.sqft) return { note: "The county has no size on file" };
@@ -260,7 +265,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       let scanned = 0;
       for (const zip of markets) {
         if (left() < 40_000) break;
-        for (const l of await scoutDetroit([zip], new Date(), countyFetch(20000))) {
+        for (const l of await scoutZip(zip, countyFetch(20000))) {
           if (!seen.has(l.parcel_id)) {
             seen.add(l.parcel_id);
             found.push(l);
@@ -290,8 +295,8 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   await phase(s, "analyst", async () => {
     let priced = 0, fits = 0, added = 0, misses = 0;
     // Leads the county didn't answer for last time (price_note set) go to the back of the line.
-    const leads = await select<{ id: string; address: string; parcel_id: string | null; owner_mailing: string | null }>(
-      `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`,
+    const leads = await select<{ id: string; address: string; zip: string | null; parcel_id: string | null; owner_mailing: string | null }>(
+      `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,zip,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`,
     );
     const box = boxFor(p);
     const shared = await sharedValues(leads.map((l) => l.parcel_id ?? ""));
@@ -316,7 +321,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           lat = hit.lat;
           lng = hit.lng;
         } else {
-          const r = await priceAddress(l.address, box, network, countyFetch(12000), l.parcel_id);
+          const r = await priceAddress(l.address, box, network, countyFetch(12000), l.parcel_id, l.zip);
           misses = 0;
           await shareValue(l.parcel_id, r, { address: l.address });
           if ("note" in r) {
