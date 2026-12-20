@@ -1,0 +1,150 @@
+// Loaders for the free county sources Atlas mapped (project doc "National Coverage"): one registry, one resumable
+// `markets` action (`atlas_refresh`), so each new county is an entry here instead of new function code.
+// Parcels/owners go to `market_parcels` (leads, owners, owner-occupancy; county values are context, never an ARV);
+// deed sales without house sizes go to `market_deals` (Buyer Engine and "last sold for", not comps).
+// Nothing here is shown to customers: every market stays off until Elijah switches it on.
+import type { LandParcel } from "./land";
+import type { Sale } from "./types";
+import { nextOffset } from "./sources/georgia";
+import { michiganParcels, oaklandPageUrl, ottawaPageUrl, MICHIGAN_PAGE } from "./sources/michigan";
+import { illinoisParcels, lakePageUrl, winnebagoPageUrl, mydecHomeSales, mydecPageUrl, nextSodaOffset, ILLINOIS_PAGE, type MyDecSale } from "./sources/illinois";
+import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSalesPageUrl, OHIO_PAGE } from "./sources/ohio";
+
+type ArcPage = { features?: { attributes: Record<string, any> }[]; exceededTransferLimit?: boolean };
+
+export interface AtlasLoadSource {
+  /** Market key in the shared tables, e.g. "mi-oakland" or "il-mydec-boone". */
+  id: string;
+  state: string;
+  table: "market_parcels" | "market_deals";
+  /** Where the rows come from, shown in the data catalog. */
+  label: string;
+  /** Days to rest after a complete pass. */
+  restDays: number;
+  /** Months of sales to read (sales sources only). */
+  months?: number;
+  pageUrl(offset: number, sinceIso: string): string;
+  /** Rows the source returned on a page (for paging) and the table rows to save. */
+  read(page: unknown, asOf: string): { returned: number; exceeded?: boolean; rows: Record<string, unknown>[] };
+  /** Next offset, or null when done. */
+  next(offset: number, returned: number, exceeded?: boolean): number | null;
+}
+
+const now = () => new Date().toISOString();
+
+/** A parcel lead as a `market_parcels` row. */
+export function parcelRow(market: string, p: LandParcel, asOf: string): Record<string, unknown> {
+  return {
+    market, parcel_id: p.parcelId, value: Math.round((p as { marketValue?: number }).marketValue ?? p.assessed ?? 0), owner: p.owner || null,
+    zip: p.zip || null, use_kind: p.propertyClass, year_built: (p as { yearBuilt?: number | null }).yearBuilt ?? null,
+    data: p, source_as_of: asOf, updated_at: now(),
+  };
+}
+
+/** A deed sale as a `market_deals` row; one row per deed (document number when the source has one). */
+export function saleDealRow(market: string, s: Sale, key: string, source: string, asOf: string): Record<string, unknown> {
+  return {
+    market, deal_key: key, sale_date: s.saleDate, price: Math.round(s.price), buyer: s.buyer || "", zip: s.zip || null,
+    data: { ...s, source }, source_as_of: asOf, updated_at: now(),
+  };
+}
+
+const arcNext = (asked: number) => (offset: number, returned: number, exceeded?: boolean) => nextOffset(offset, returned, exceeded ?? false, asked);
+
+function arcParcels(id: string, state: string, label: string, url: (o: number) => string, asked: number, map: (f: ArcPage["features"] & object) => LandParcel[]): AtlasLoadSource {
+  return {
+    id, state, table: "market_parcels", label, restDays: 30,
+    pageUrl: (o) => url(o),
+    read(page, asOf) {
+      const p = page as ArcPage;
+      const feats = p.features ?? [];
+      return { returned: feats.length, exceeded: p.exceededTransferLimit, rows: map(feats).map((x) => parcelRow(id, x, asOf)) };
+    },
+    next: arcNext(asked),
+  };
+}
+
+/** MyDec counties loaded for buyers and "last sold for" (Cook loads through its own sales feed). Boone first: home market. */
+export const MYDEC_COUNTIES = ["Boone", "Winnebago", "Lake", "DuPage", "Will", "Kane", "McHenry", "Kendall", "Madison", "St. Clair", "Sangamon", "Peoria", "Champaign"] as const;
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+
+function mydecSource(county: string): AtlasLoadSource {
+  const id = `il-mydec-${slug(county)}`;
+  const label = `Illinois Department of Revenue MyDec (PTAX-203), ${county} County`;
+  return {
+    id, state: "IL", table: "market_deals", label, restDays: 7, months: 24,
+    pageUrl: (o, since) => mydecPageUrl(county, since, o),
+    read(page, asOf) {
+      const rows = Array.isArray(page) ? (page as Record<string, any>[]) : [];
+      const sales = mydecHomeSales(rows) as MyDecSale[];
+      return { returned: rows.length, rows: sales.map((s) => saleDealRow(id, s, s.documentNumber || `${s.parcelId}|${s.saleDate}|${Math.round(s.price)}`, label, asOf)) };
+    },
+    next: (o, n) => nextSodaOffset(o, n, ILLINOIS_PAGE.mydec),
+  };
+}
+
+const starkLabel = "Stark County Auditor sales (Canton, OH)";
+const stark: AtlasLoadSource = {
+  id: "oh-stark", state: "OH", table: "market_deals", label: starkLabel, restDays: 7, months: 24,
+  pageUrl: (o, since) => starkSalesPageUrl(since, o),
+  read(page, asOf) {
+    const p = page as ArcPage;
+    const feats = p.features ?? [];
+    const sales = starkFeaturesToSales(feats as never);
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, rows: sales.map((s) => saleDealRow("oh-stark", s, `${s.parcelId}|${s.saleDate}|${Math.round(s.price)}`, starkLabel, asOf)) };
+  },
+  next: arcNext(OHIO_PAGE.stark),
+};
+
+/** Every source the `atlas_refresh` action loads, in order. */
+export const ATLAS_LOADS: AtlasLoadSource[] = [
+  arcParcels("mi-oakland", "MI", "Oakland County OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f as never)),
+  arcParcels("mi-ottawa", "MI", "Ottawa County Parcels (Public)", (o) => ottawaPageUrl(o), MICHIGAN_PAGE.ottawa, (f) => michiganParcels("ottawa", f as never)),
+  arcParcels("il-lake", "IL", "Lake County (IL) parcel polygons, taxpayer name and mailing", (o) => lakePageUrl(o), ILLINOIS_PAGE.lake, (f) => illinoisParcels("lake", f as never)),
+  arcParcels("il-winnebago", "IL", "City of Rockford / WinGIS parcel ownership (OptOut rows dropped)", (o) => winnebagoPageUrl(o), ILLINOIS_PAGE.winnebago, (f) => illinoisParcels("winnebago", f as never)),
+  arcParcels("oh-franklin", "OH", "Franklin County Auditor tax parcels (Columbus)", (o) => franklinParcelPageUrl(o), OHIO_PAGE.franklin, (f) => franklinParcels(f as never)),
+  ...MYDEC_COUNTIES.map(mydecSource),
+  stark,
+];
+
+export interface AtlasProgress { offset: number; rows: number; pages: number; started: string; finished?: string; error?: string; errors?: number }
+export type AtlasState = Record<string, AtlasProgress>;
+
+/** First day of the month `months` back, as YYYY-MM-DD. */
+export function sinceFor(months: number, at = new Date()): string {
+  return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - months, 1)).toISOString().slice(0, 10);
+}
+
+/**
+ * Which sources to work on now, in registry order: a source is resting for `restDays` after a complete pass; a source
+ * that failed 3 times in a row waits 6 hours before trying again, so one dead county never blocks the rest.
+ */
+export function dueSources(state: AtlasState, at = new Date(), sources = ATLAS_LOADS): AtlasLoadSource[] {
+  return sources.filter((s) => {
+    const p = state[s.id];
+    if (!p) return true;
+    if (p.finished) return at.getTime() - Date.parse(p.finished) > s.restDays * 864e5;
+    if ((p.errors ?? 0) >= 3 && p.error) return at.getTime() - Date.parse(p.started) > 6 * 3600e3;
+    return true;
+  });
+}
+
+/** Progress after one page: advance, or finish (and start fresh next time it's due). */
+export function advance(p: AtlasProgress | undefined, s: AtlasLoadSource, returned: number, saved: number, exceeded: boolean | undefined, at = new Date()): AtlasProgress {
+  const cur: AtlasProgress = p && !p.finished ? { ...p } : { offset: 0, rows: 0, pages: 0, started: at.toISOString() };
+  delete cur.error; cur.errors = 0;
+  cur.rows += saved; cur.pages += 1;
+  const nxt = s.next(cur.offset, returned, exceeded);
+  if (nxt == null) cur.finished = at.toISOString(); else cur.offset = nxt;
+  return cur;
+}
+
+/** Progress after a failed page: keep the offset, count the failure. */
+export function failed(p: AtlasProgress | undefined, err: unknown, at = new Date()): AtlasProgress {
+  const cur: AtlasProgress = p && !p.finished ? { ...p } : { offset: 0, rows: 0, pages: 0, started: at.toISOString() };
+  cur.error = String(err instanceof Error ? err.message : err).slice(0, 200);
+  cur.errors = (cur.errors ?? 0) + 1;
+  if (cur.errors >= 3) cur.started = at.toISOString();
+  return cur;
+}

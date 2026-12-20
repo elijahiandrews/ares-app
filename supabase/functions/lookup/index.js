@@ -953,12 +953,19 @@ var iso = (v) => {
 var zip5 = (z) => String(z ?? "").replace(/\D/g, "").slice(0, 5);
 function phillySalesSql(sinceIso2, limit, offset, toIso) {
   return `SELECT r.document_id, r.opa_account_num, r.street_address, r.document_date, r.recording_date, r.total_consideration, r.adjusted_total_consideration,
-    r.fair_market_value, r.property_count, r.grantors, r.grantees, r.zip_code,
+    r.fair_market_value, r.property_count, r.grantors, r.grantees, r.zip_code, o.zip_code AS opa_zip,
     o.total_livable_area, o.year_built, o.number_of_bedrooms, o.number_of_bathrooms, o.number_stories, o.total_area,
     o.category_code, o.interior_condition, o.building_code_description, ST_Y(o.the_geom) AS lat, ST_X(o.the_geom) AS lng
   FROM rtt_summary r JOIN opa_properties_public o ON o.parcel_number = r.opa_account_num
   WHERE r.document_type = 'DEED' AND r.recording_date >= '${sinceIso2}'${toIso ? ` AND r.recording_date < '${toIso}'` : ""} AND o.category_code = '1'
   ORDER BY r.cartodb_id LIMIT ${limit} OFFSET ${offset}`;
+}
+function phillySaleDate(documentDate, recordingDate) {
+  const doc = iso(documentDate), rec = iso(recordingDate);
+  if (!rec) return doc && doc >= "1990-01-01" ? doc : null;
+  if (!doc) return rec;
+  const gap = (Date.parse(rec) - Date.parse(doc)) / 864e5;
+  return gap >= -1 && gap <= 365 ? doc : rec;
 }
 function phillyToSales(rows) {
   const seen = /* @__PURE__ */ new Set();
@@ -967,13 +974,13 @@ function phillyToSales(rows) {
     if (seen.has(r.document_id)) continue;
     seen.add(r.document_id);
     const price = num2(r.adjusted_total_consideration) ?? num2(r.total_consideration);
-    const date = iso(r.document_date) ?? iso(r.recording_date);
+    const date = phillySaleDate(r.document_date, r.recording_date);
     if (!price || !date) continue;
     const fmv = num2(r.fair_market_value);
     const arms = Number(r.property_count ?? 1) <= 1 && price >= 1e4 && (!fmv || price >= 0.5 * fmv);
     out.push({
       address: String(r.street_address || r.opa_account_num),
-      zip: zip5(r.zip_code),
+      zip: zip5(r.zip_code) || zip5(r.opa_zip),
       saleDate: date,
       price,
       sqft: num2(r.total_livable_area),
