@@ -2,8 +2,8 @@
 -- (Build, Dec 20, 2026: Elijah, "tonight we are going to work on continuing to aggregate and organize the data we've collected".)
 --  * cron `markets-atlas` (hourly at :11) calls `markets` {"action":"atlas_refresh"}: Michigan, Illinois and Ohio
 --    parcels/owners into market_parcels, MyDec and Stark deed sales into market_deals (engine ATLAS_LOADS).
---  * cron `markets-georgia` (every 6 hours at :33) calls {"action":"ga_refresh"} (DeKalb parcels, Augusta sales);
---    it rests 30 days after a full pass, so most calls return at once.
+--  * Georgia keeps its own cron, `markets-georgia` (job 16, created by hand Dec 20 by Command, :08 and :38), calling
+--    {"action":"ga_refresh"}; it is not scheduled again here.
 --  * data_inventory(): rows, freshness and what each market's data can do, per table and market. Service role only.
 -- Nothing here is shown to customers; markets_live is unchanged.
 
@@ -12,15 +12,6 @@ select cron.schedule('markets-atlas', '11 * * * *', $$
     url := 'https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/markets',
     headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || (select substring(command from 'Bearer ([A-Za-z0-9._-]+)') from cron.job where jobname = 'sms-worker'), 'x-cron-key', (select value from public.app_config where key = 'cron_token')),
     body := '{"action":"atlas_refresh"}'::jsonb,
-    timeout_milliseconds := 150000
-  );
-$$);
-
-select cron.schedule('markets-georgia', '33 */6 * * *', $$
-  select net.http_post(
-    url := 'https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/markets',
-    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || (select substring(command from 'Bearer ([A-Za-z0-9._-]+)') from cron.job where jobname = 'sms-worker'), 'x-cron-key', (select value from public.app_config where key = 'cron_token')),
-    body := '{"action":"ga_refresh"}'::jsonb,
     timeout_milliseconds := 150000
   );
 $$);
