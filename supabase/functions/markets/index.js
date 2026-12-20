@@ -287,12 +287,19 @@ var iso = (v) => {
 var zip5 = (z) => String(z ?? "").replace(/\D/g, "").slice(0, 5);
 function phillySalesSql(sinceIso, limit, offset, toIso) {
   return `SELECT r.document_id, r.opa_account_num, r.street_address, r.document_date, r.recording_date, r.total_consideration, r.adjusted_total_consideration,
-    r.fair_market_value, r.property_count, r.grantors, r.grantees, r.zip_code,
+    r.fair_market_value, r.property_count, r.grantors, r.grantees, r.zip_code, o.zip_code AS opa_zip,
     o.total_livable_area, o.year_built, o.number_of_bedrooms, o.number_of_bathrooms, o.number_stories, o.total_area,
     o.category_code, o.interior_condition, o.building_code_description, ST_Y(o.the_geom) AS lat, ST_X(o.the_geom) AS lng
   FROM rtt_summary r JOIN opa_properties_public o ON o.parcel_number = r.opa_account_num
   WHERE r.document_type = 'DEED' AND r.recording_date >= '${sinceIso}'${toIso ? ` AND r.recording_date < '${toIso}'` : ""} AND o.category_code = '1'
   ORDER BY r.cartodb_id LIMIT ${limit} OFFSET ${offset}`;
+}
+function phillySaleDate(documentDate, recordingDate) {
+  const doc = iso(documentDate), rec = iso(recordingDate);
+  if (!rec) return doc && doc >= "1990-01-01" ? doc : null;
+  if (!doc) return rec;
+  const gap = (Date.parse(rec) - Date.parse(doc)) / 864e5;
+  return gap >= -1 && gap <= 365 ? doc : rec;
 }
 function phillyToSales(rows) {
   const seen = /* @__PURE__ */ new Set();
@@ -301,13 +308,13 @@ function phillyToSales(rows) {
     if (seen.has(r.document_id)) continue;
     seen.add(r.document_id);
     const price = num2(r.adjusted_total_consideration) ?? num2(r.total_consideration);
-    const date = iso(r.document_date) ?? iso(r.recording_date);
+    const date = phillySaleDate(r.document_date, r.recording_date);
     if (!price || !date) continue;
     const fmv = num2(r.fair_market_value);
     const arms = Number(r.property_count ?? 1) <= 1 && price >= 1e4 && (!fmv || price >= 0.5 * fmv);
     out.push({
       address: String(r.street_address || r.opa_account_num),
-      zip: zip5(r.zip_code),
+      zip: zip5(r.zip_code) || zip5(r.opa_zip),
       saleDate: date,
       price,
       sqft: num2(r.total_livable_area),
@@ -784,6 +791,723 @@ async function fetchAugustaSalesPage(sinceIso, offset, dateFilter = true, fetchI
   return { sales, rows: rows.length, next: nextOffset(offset, rows.length, j.exceededTransferLimit ?? false, GEORGIA_PAGE.augusta) };
 }
 
+// packages/engine/src/sources/michigan.ts
+var MICHIGAN_SOURCES = {
+  oaklandParcels: "https://gisservices.oakgov.com/arcgis/rest/services/Enterprise/EnterpriseOpenParcelDataMapService/MapServer/1/query",
+  ottawaParcels: "https://gis.miottawa.org/arcgis/rest/services/HostedServices/ParcelsPublic/MapServer/0/query"
+};
+var MICHIGAN_PAGE = { oakland: 2e3, ottawa: 2e3 };
+var num5 = (v) => {
+  const n2 = Number(v);
+  return Number.isFinite(n2) && n2 > 0 ? n2 : null;
+};
+var clean3 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var zip52 = (v) => clean3(v).replace(/\D/g, "").slice(0, 5);
+function michiganResidential(classCode, description) {
+  const c = clean3(classCode);
+  return /^4\d\d/.test(c) || /RESIDENTIAL/i.test(clean3(description));
+}
+var vacantClass = (c) => /^(402|102|202|302|602|702)$/.test(c);
+function mailingState(mailing) {
+  const m = clean3(mailing).toUpperCase().match(/\b([A-Z]{2})(?:, ?| )\d{5}(?:-\d{4})?$/);
+  return m ? m[1] : null;
+}
+function point(f) {
+  return f.centroid ?? (f.geometry?.x != null && f.geometry?.y != null ? { x: f.geometry.x, y: f.geometry.y } : null);
+}
+function pageUrl(base2, fields, offset, limit, order) {
+  const p = new URLSearchParams({
+    where: "1=1",
+    outFields: fields.join(","),
+    returnGeometry: "true",
+    returnCentroid: "true",
+    outSR: "4326",
+    orderByFields: order,
+    resultOffset: String(offset),
+    resultRecordCount: String(limit),
+    f: "json"
+  });
+  return `${base2}?${p}`;
+}
+var OAKLAND_FIELDS = [
+  "KEYPIN",
+  "PIN",
+  "CLASSCODE",
+  "NAME1",
+  "NAME2",
+  "SITEADDRESS",
+  "SITECITY",
+  "SITEZIP5",
+  "POSTALADDRESS",
+  "ASSESSEDVALUE",
+  "TAXABLEVALUE",
+  "NUM_BEDS",
+  "NUM_BATHS",
+  "STRUCTURE_DESC",
+  "LIVING_AREA_SQFT"
+];
+function oaklandPageUrl(offset, limit = MICHIGAN_PAGE.oakland) {
+  return pageUrl(MICHIGAN_SOURCES.oaklandParcels, OAKLAND_FIELDS, offset, limit, "KEYPIN");
+}
+function oaklandParcel(f) {
+  const a = f.attributes;
+  const id = clean3(a.PIN) || clean3(a.KEYPIN);
+  const owner = [clean3(a.NAME1), clean3(a.NAME2)].filter(Boolean).join(" & ");
+  if (!id || !owner) return null;
+  const mailing = clean3(a.POSTALADDRESS);
+  const cls = clean3(a.CLASSCODE);
+  const assessed = num5(a.ASSESSEDVALUE) ?? 0;
+  const sqft = num5(a.LIVING_AREA_SQFT);
+  const pt = point(f);
+  return {
+    parcelId: id,
+    address: clean3(a.SITEADDRESS),
+    zip: zip52(a.SITEZIP5),
+    owner,
+    careOf: null,
+    mailing: mailing || null,
+    ownerState: mailing ? mailingState(mailing) : null,
+    propertyClass: michiganResidential(cls) ? "RESIDENTIAL" : cls ? `MI class ${cls}` : "UNKNOWN",
+    use: clean3(a.STRUCTURE_DESC) || (cls ? `Michigan class ${cls}` : null),
+    zoning: null,
+    improved: sqft != null || cls !== "" && !vacantClass(cls),
+    acres: 0,
+    assessed,
+    landValue: 0,
+    taxable: (num5(a.TAXABLEVALUE) ?? 0) > 0,
+    lastSaleDate: null,
+    lastSalePrice: null,
+    floodZone: null,
+    historicDistrict: null,
+    nez: null,
+    relatedParcelId: null,
+    lat: pt ? pt.y : null,
+    lng: pt ? pt.x : null,
+    market: "mi-oakland",
+    marketState: "MI",
+    yearBuilt: null,
+    ownerOccupied: null,
+    livingSqft: sqft,
+    beds: num5(a.NUM_BEDS),
+    baths: num5(a.NUM_BATHS)
+  };
+}
+var OTTAWA_FIELDS = [
+  "FinalPIN",
+  "ParentPIN",
+  "IsCondo",
+  "OwnerName",
+  "PropertyAddress",
+  "PropertyCity",
+  "PropertyZip",
+  "MailingAddress",
+  "MailingCity",
+  "MailingState",
+  "MailingZip",
+  "PropertyClass",
+  "PropertyClassDescription",
+  "AssessedValue",
+  "SEVValue",
+  "TaxableValue",
+  "PrincipalResidenceExemption",
+  "Acreage"
+];
+function ottawaPageUrl(offset, limit = MICHIGAN_PAGE.ottawa) {
+  return pageUrl(MICHIGAN_SOURCES.ottawaParcels, OTTAWA_FIELDS, offset, limit, "OBJECTID");
+}
+function ottawaParcel(f) {
+  const a = f.attributes;
+  const id = clean3(a.FinalPIN) || clean3(a.ParentPIN);
+  const owner = clean3(a.OwnerName);
+  if (!id || !owner) return null;
+  const st = clean3(a.MailingState).toUpperCase();
+  const mailing = [clean3(a.MailingAddress), clean3(a.MailingCity), st, zip52(a.MailingZip)].filter(Boolean).join(", ");
+  const cls = clean3(a.PropertyClass);
+  const pre = a.PrincipalResidenceExemption;
+  const preN = pre == null || pre === "" ? null : Number(pre);
+  const pt = point(f);
+  return {
+    parcelId: id,
+    address: clean3(a.PropertyAddress),
+    zip: zip52(a.PropertyZip),
+    owner,
+    careOf: null,
+    mailing: mailing || null,
+    ownerState: st.length === 2 ? st : null,
+    propertyClass: michiganResidential(cls, a.PropertyClassDescription) ? "RESIDENTIAL" : clean3(a.PropertyClassDescription).toUpperCase() || (cls ? `MI class ${cls}` : "UNKNOWN"),
+    use: clean3(a.PropertyClassDescription) || null,
+    zoning: null,
+    improved: cls !== "" && !vacantClass(cls),
+    acres: num5(a.Acreage) ?? 0,
+    assessed: num5(a.AssessedValue) ?? 0,
+    landValue: 0,
+    taxable: (num5(a.TaxableValue) ?? 0) > 0,
+    lastSaleDate: null,
+    lastSalePrice: null,
+    floodZone: null,
+    historicDistrict: null,
+    nez: null,
+    relatedParcelId: clean3(a.ParentPIN) && clean3(a.ParentPIN) !== id ? clean3(a.ParentPIN) : null,
+    lat: pt ? pt.y : null,
+    lng: pt ? pt.x : null,
+    market: "mi-ottawa",
+    marketState: "MI",
+    yearBuilt: null,
+    ownerOccupied: preN == null || !Number.isFinite(preN) ? null : preN > 0,
+    livingSqft: null,
+    beds: null,
+    baths: null
+  };
+}
+function michiganParcels(county, features, residentialOnly = true) {
+  const map = county === "oakland" ? oaklandParcel : ottawaParcel;
+  const out = /* @__PURE__ */ new Map();
+  for (const f of features) {
+    const p = map(f);
+    if (!p) continue;
+    if (residentialOnly && p.propertyClass !== "RESIDENTIAL") continue;
+    if (!out.has(p.parcelId)) out.set(p.parcelId, p);
+  }
+  return [...out.values()];
+}
+
+// packages/engine/src/sources/illinois.ts
+var ILLINOIS_SOURCES = {
+  mydec: "https://data.illinois.gov/resource/it54-y4c6.json",
+  lakeParcels: "https://services3.arcgis.com/HESxeTbDliKKvec2/arcgis/rest/services/OpenData_ParcelPolygons/FeatureServer/1/query",
+  winnebagoParcels: "https://rockgis.rockfordil.gov/arcgissvr/rest/services/Parcel_Ownership/FeatureServer/0/query"
+};
+var ILLINOIS_PAGE = { mydec: 1e3, lake: 2e3, winnebago: 2e3 };
+var clean4 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var num6 = (v) => {
+  const n2 = Number(String(v ?? "").replace(/[$,]/g, ""));
+  return Number.isFinite(n2) && n2 > 0 ? n2 : null;
+};
+var zip53 = (v) => {
+  const d = clean4(v).replace(/\D/g, "");
+  return d.length >= 5 ? d.slice(0, 5) : "";
+};
+var iso3 = (v) => {
+  const s = clean4(v);
+  if (!s) return null;
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
+};
+var flag = (v) => v === true || /^(true|t|y|yes|1|x)$/i.test(clean4(v));
+function pick(a, names) {
+  const lower = new Map(Object.keys(a).map((k) => [k.toLowerCase(), k]));
+  for (const n2 of names) {
+    const k = lower.get(n2.toLowerCase());
+    if (k != null && clean4(a[k]) !== "") return a[k];
+  }
+  return void 0;
+}
+var MYDEC_CONDITIONS = [
+  "line_10a",
+  "line_10b",
+  "line_10c",
+  "line_10d",
+  "line_10e",
+  "line_10f",
+  "line_10g",
+  "line_10h",
+  "line_10i",
+  "line_10j",
+  "line_10k",
+  "line_10l",
+  "line_10m",
+  "line_10n",
+  "line_10o",
+  "line_10p",
+  "line_10q",
+  "line_10r"
+];
+var DISTRESS_LINES = ["line_10d", "line_10e", "line_10g", "line_10h", "line_10i"];
+var soql = (s) => s.replace(/'/g, "''");
+function mydecPageUrl(county, sinceIso, offset, limit = ILLINOIS_PAGE.mydec) {
+  const p = new URLSearchParams({
+    $where: `upper(county) = '${soql(county.toUpperCase())}' AND date_recorded >= '${soql(sinceIso)}T00:00:00' AND status = 'Deed Recorded'`,
+    $order: ":id",
+    $limit: String(limit),
+    $offset: String(offset)
+  });
+  return `${ILLINOIS_SOURCES.mydec}?${p}`;
+}
+function mydecConditions(r) {
+  const keys = Object.keys(r);
+  return MYDEC_CONDITIONS.filter((c) => keys.some((k) => (k.toLowerCase() === c || k.toLowerCase().startsWith(`${c}_`)) && flag(r[k])));
+}
+var lineKey = (r, prefix) => {
+  const k = Object.keys(r).find((x) => x.toLowerCase() === prefix || x.toLowerCase().startsWith(`${prefix}_`));
+  return k == null ? void 0 : r[k];
+};
+var MYDEC_HOME_USES = /* @__PURE__ */ new Set(["B", "C", "D"]);
+function mydecToSales(rows) {
+  const byDoc = /* @__PURE__ */ new Map();
+  for (const r of rows) {
+    if (clean4(r.status) && !/deed recorded/i.test(clean4(r.status))) continue;
+    const doc = clean4(r.document_number) || clean4(r.declaration_id);
+    if (!doc) continue;
+    const prev = byDoc.get(doc);
+    if (!prev || Number(clean4(r.declaration_id)) > Number(clean4(prev.declaration_id))) byDoc.set(doc, r);
+  }
+  const out = [];
+  for (const r of byDoc.values()) {
+    const use = clean4(lineKey(r, "line_8_current_use")).toUpperCase().slice(0, 1);
+    if (!use) continue;
+    const date = iso3(r.date_recorded) ?? iso3(lineKey(r, "line_4_instrument_date"));
+    const price = num6(lineKey(r, "line_13_net_consideration")) ?? num6(lineKey(r, "line_11_full_consideration"));
+    if (!date || !price) continue;
+    const parcels = num6(lineKey(r, "line_2_total_parcels")) ?? 1;
+    const conditions = mydecConditions(r);
+    const res = lineKey(r, "line_6_principal_residence");
+    out.push({
+      address: clean4(pick(r, ["line_1_street_address", "street_address", "address"])),
+      zip: zip53(pick(r, ["line_1_zip", "zip", "zip_code"])),
+      saleDate: date,
+      price,
+      sqft: null,
+      buyer: clean4(pick(r, ["buyer_name", "buyer_organization", "grantee_name"])),
+      seller: clean4(pick(r, ["seller_name", "seller_organization", "grantor_name"])),
+      armsLength: conditions.length === 0 && parcels <= 1 && price >= 1e4,
+      condition: flag(lineKey(r, "line_9_major_remodeling")) || flag(lineKey(r, "line_9_new_construction")) ? "renovated" : "unknown",
+      parcelId: clean4(pick(r, ["line_1_primary_pin", "primary_pin", "pin"])).replace(/\D/g, "") || void 0,
+      county: clean4(r.county),
+      documentNumber: clean4(r.document_number),
+      parcels,
+      use,
+      buyerHome: res == null || clean4(res) === "" ? null : flag(res),
+      remodeled: flag(lineKey(r, "line_9_major_remodeling")) || flag(lineKey(r, "line_9_new_construction")),
+      conditions,
+      distress: conditions.some((c) => DISTRESS_LINES.includes(c))
+    });
+  }
+  return out;
+}
+var mydecHomeSales = (rows) => mydecToSales(rows).filter((s) => MYDEC_HOME_USES.has(s.use));
+function nextSodaOffset(offset, returned, asked) {
+  if (returned <= 0 || returned < asked) return null;
+  return offset + returned;
+}
+var point2 = (f) => f.centroid ?? (f.geometry?.x != null && f.geometry?.y != null ? { x: f.geometry.x, y: f.geometry.y } : null);
+function cityStateZip(s) {
+  const m = clean4(s).toUpperCase().match(/\b([A-Z]{2}),? (\d{5})(?:-?\d{4})?$/);
+  return m ? { state: m[1], zip: m[2] } : { state: null, zip: "" };
+}
+function arcUrl(base2, offset, limit) {
+  const p = new URLSearchParams({
+    where: "1=1",
+    outFields: "*",
+    returnGeometry: "true",
+    returnCentroid: "true",
+    outSR: "4326",
+    orderByFields: "OBJECTID",
+    resultOffset: String(offset),
+    resultRecordCount: String(limit),
+    f: "json"
+  });
+  return `${base2}?${p}`;
+}
+var lakePageUrl = (offset, limit = ILLINOIS_PAGE.lake) => arcUrl(ILLINOIS_SOURCES.lakeParcels, offset, limit);
+var winnebagoPageUrl = (offset, limit = ILLINOIS_PAGE.winnebago) => arcUrl(ILLINOIS_SOURCES.winnebagoParcels, offset, limit);
+function baseParcel(id, market) {
+  return {
+    parcelId: id,
+    address: "",
+    zip: "",
+    owner: "",
+    careOf: null,
+    mailing: null,
+    ownerState: null,
+    propertyClass: "UNKNOWN",
+    use: null,
+    zoning: null,
+    improved: true,
+    acres: 0,
+    assessed: 0,
+    landValue: 0,
+    taxable: true,
+    lastSaleDate: null,
+    lastSalePrice: null,
+    floodZone: null,
+    historicDistrict: null,
+    nez: null,
+    relatedParcelId: null,
+    lat: null,
+    lng: null,
+    market,
+    marketState: "IL",
+    yearBuilt: null
+  };
+}
+function parts(a, prefix, n2) {
+  const out = [];
+  for (let i = 1; i <= n2; i++) {
+    const v = clean4(pick(a, [`${prefix}${i}`, `${prefix}_${i}`]));
+    if (v) out.push(v);
+  }
+  return out;
+}
+function lakeParcel(f) {
+  const a = f.attributes;
+  const id = clean4(pick(a, ["pin", "PARCEL_NUM", "pin10", "parcel_id"])).replace(/\D/g, "");
+  const owner = clean4(pick(a, ["taxpayer_n", "taxpayer_name", "owner_name"]));
+  if (!id || !owner) return null;
+  const situs = [clean4(pick(a, ["situs_addr", "situs_address"])), ...parts(a, "situs_ad_", 5)].filter(Boolean);
+  const mail = [clean4(pick(a, ["taxpayer_a", "taxpayer_address"])), ...parts(a, "taxpayer_", 7)].filter(Boolean);
+  const mailing = [...new Set(mail)].join(", ");
+  const situsZip = situs.map(zip53).find((z) => z) ?? "";
+  const pt = point2(f);
+  return {
+    ...baseParcel(id, "il-lake"),
+    address: situs[0] ?? "",
+    zip: situsZip,
+    owner,
+    mailing: mailing || null,
+    ownerState: mailing ? cityStateZip(mailing).state : null,
+    lat: pt ? pt.y : null,
+    lng: pt ? pt.x : null
+  };
+}
+function winnebagoParcel(f) {
+  const a = f.attributes;
+  if (flag(pick(a, ["OptOut", "opt_out"]))) return null;
+  const id = clean4(pick(a, ["PIN", "PARCEL", "PARCELID"])).replace(/\D/g, "");
+  const owner = clean4(pick(a, ["OwnerName", "Owner_Name", "OWNER", "TaxpayerName", "Taxpayer_Name"]));
+  if (!id || !owner) return null;
+  const site = clean4(pick(a, ["SiteAddress", "Site_Address", "SITEADDR"])) || [pick(a, ["SiteHouseNum", "HouseNum", "ADDNUM"]), pick(a, ["SiteStreet", "Street", "STREETNAME"])].map(clean4).filter(Boolean).join(" ");
+  const ownerStreet = clean4(pick(a, ["OwnerAddress", "Owner_Address", "OwnerAddr", "TaxpayerAddress"]));
+  const ownerCity = clean4(pick(a, ["OwnerCity", "Owner_City", "TaxpayerCity"]));
+  const ownerSt = clean4(pick(a, ["OwnerState", "Owner_State", "TaxpayerState"])).toUpperCase();
+  const ownerZip = zip53(pick(a, ["OwnerZip", "Owner_Zip", "TaxpayerZip"]));
+  const mailing = [ownerStreet, ownerCity, ownerSt, ownerZip].filter(Boolean).join(", ");
+  const pt = point2(f);
+  return {
+    ...baseParcel(id, "il-winnebago"),
+    address: site,
+    zip: zip53(pick(a, ["SiteZip", "Site_Zip", "ZIP", "ZIPCODE"])),
+    owner,
+    mailing: mailing || null,
+    ownerState: ownerSt.length === 2 ? ownerSt : mailing ? cityStateZip(mailing).state : null,
+    lat: pt ? pt.y : null,
+    lng: pt ? pt.x : null
+  };
+}
+function illinoisParcels(county, features) {
+  const map = county === "lake" ? lakeParcel : winnebagoParcel;
+  const out = /* @__PURE__ */ new Map();
+  for (const f of features) {
+    const p = map(f);
+    if (p && !out.has(p.parcelId)) out.set(p.parcelId, p);
+  }
+  return [...out.values()];
+}
+
+// packages/engine/src/sources/ohio.ts
+var OHIO_SOURCES = {
+  franklinParcels: "https://gis.franklincountyohio.gov/hosting/rest/services/ParcelFeatures/Parcel_Features/MapServer/0/query",
+  starkSales: "https://scgisa.starkcountyohio.gov/arcgis/rest/services/Auditor/StarkCountySales/FeatureServer/0/query"
+};
+var OHIO_PAGE = { franklin: 3e3, stark: 2e3 };
+var num7 = (v) => {
+  const n2 = Number(v);
+  return Number.isFinite(n2) && n2 > 0 ? n2 : null;
+};
+var clean5 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var zip54 = (v) => clean5(v).replace(/\D/g, "").slice(0, 5);
+var iso4 = (v) => {
+  if (v == null || v === "") return null;
+  const t = typeof v === "number" ? v : Date.parse(String(v));
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
+};
+var pick2 = (a, ...names) => {
+  for (const n2 of names) if (a[n2] != null && a[n2] !== "") return a[n2];
+  return null;
+};
+var yes = (v) => {
+  const s = clean5(v).toUpperCase();
+  if (!s) return null;
+  if (["Y", "YES", "TRUE", "1", "T"].includes(s)) return true;
+  if (["N", "NO", "FALSE", "0", "F"].includes(s)) return false;
+  return null;
+};
+function point3(f) {
+  return f.centroid ?? (f.geometry?.x != null && f.geometry?.y != null ? { x: f.geometry.x, y: f.geometry.y } : null);
+}
+function ohioResidential(code) {
+  return /^5\d\d/.test(clean5(code));
+}
+function cityStateZipState(v) {
+  const m = clean5(v).toUpperCase().match(/\b([A-Z]{2}),? \d{5}(?:-?\d{4})?$/);
+  return m ? m[1] : null;
+}
+function franklinParcelPageUrl(offset, limit = OHIO_PAGE.franklin) {
+  const p = new URLSearchParams({
+    where: "1=1",
+    outFields: "*",
+    returnGeometry: "false",
+    outSR: "4326",
+    orderByFields: "OBJECTID",
+    resultOffset: String(offset),
+    resultRecordCount: String(limit),
+    f: "json"
+  });
+  return `${OHIO_SOURCES.franklinParcels}?${p}`;
+}
+function franklinParcel(f) {
+  const a = f.attributes;
+  const id = clean5(pick2(a, "PARCELID", "PARCEL_ID"));
+  const owner = [a.OWNERNME1, a.OWNERNME2, a.OWNERNME3].map(clean5).filter(Boolean).join(" & ");
+  if (!id || !owner) return null;
+  const street = clean5(pick2(a, "PSTLADDRES", "PSTLADDRESS"));
+  const csz = clean5(pick2(a, "PSTLCITYSTZIP", "PSTLCITYSTZP"));
+  const mailName = [a.MAILNME1, a.MAILNME2].map(clean5).filter((s) => s && !owner.includes(s)).join(" ");
+  const mailing = [street, csz].filter(Boolean).join(", ");
+  const cls = clean5(pick2(a, "CLASSCD", "CLASS"));
+  const use = clean5(pick2(a, "USECD", "LUC"));
+  const useText = clean5(pick2(a, "USEDSCRP", "USEDESC", "CLASSDSCRP"));
+  const sqft = num7(pick2(a, "RESFLRAREA"));
+  const total = num7(pick2(a, "APPRTOT", "TOTVALUEBASE", "TOTAPPR", "CNTASSDVAL", "TOTVALUE"));
+  const land = num7(pick2(a, "APPRLAND", "LNDVALUEBASE", "LNDVALUE", "LANDVALUE"));
+  const pt = point3(f);
+  const x = Number(pick2(a, "X", "LONGITUDE") ?? NaN), y = Number(pick2(a, "Y", "LATITUDE") ?? NaN);
+  const lonLat = Number.isFinite(x) && Number.isFinite(y) && x !== 0 && Math.abs(x) <= 180 && y > 0 && y < 90;
+  const lat = pt ? pt.y : lonLat ? y : null;
+  const lng = pt ? pt.x : lonLat ? x : null;
+  const residential = ohioResidential(use) || ohioResidential(cls) || /^R$|RESIDENTIAL/i.test(cls);
+  return {
+    parcelId: id,
+    address: clean5(pick2(a, "SITEADDRESS", "SITEADDR")),
+    zip: zip54(pick2(a, "ZIPCD", "ZIP")),
+    owner,
+    careOf: mailName || null,
+    mailing: mailing || null,
+    ownerState: cityStateZipState(csz),
+    propertyClass: residential ? "RESIDENTIAL" : cls ? `OH class ${cls}` : "UNKNOWN",
+    use: useText || (use ? `Ohio land use ${use}` : null),
+    zoning: null,
+    improved: sqft != null || use !== "" && use !== "500",
+    acres: num7(pick2(a, "ACRES", "ACREAGE")) ?? 0,
+    assessed: total ?? 0,
+    landValue: land ?? 0,
+    taxable: !/^(6|EX)/i.test(cls),
+    lastSaleDate: iso4(pick2(a, "SALEDATE")),
+    lastSalePrice: num7(pick2(a, "SALEPRICE")),
+    floodZone: null,
+    historicDistrict: null,
+    nez: null,
+    relatedParcelId: null,
+    lat,
+    lng,
+    market: "oh-franklin",
+    marketState: "OH",
+    yearBuilt: num7(pick2(a, "RESYRBLT")),
+    ownerOccupied: yes(pick2(a, "OWNEROCCUPIED", "OWNOCC")),
+    homestead: yes(pick2(a, "HOMSTD", "HOMESTEAD")),
+    rental: yes(pick2(a, "RENTAL")),
+    livingSqft: sqft,
+    beds: num7(pick2(a, "BEDRMS")),
+    baths: num7(pick2(a, "BATHS")),
+    condition: clean5(pick2(a, "COND", "CONDITION")) || null,
+    grade: clean5(pick2(a, "GRADE")) || null
+  };
+}
+function franklinParcels(features, residentialOnly = true) {
+  const out = /* @__PURE__ */ new Map();
+  for (const f of features) {
+    const p = franklinParcel(f);
+    if (!p) continue;
+    if (residentialOnly && p.propertyClass !== "RESIDENTIAL") continue;
+    if (!out.has(p.parcelId)) out.set(p.parcelId, p);
+  }
+  return [...out.values()];
+}
+function starkSalesPageUrl(sinceIso, offset, limit = OHIO_PAGE.stark) {
+  const p = new URLSearchParams({
+    where: `TRANSFER_DATE >= DATE '${sinceIso}' AND SALE_PRICE > 0`,
+    outFields: "PARID,SITE_ADDRESS,TRANSFER_DATE,FORMER_OWNER,NEW_OWNER,SALE_PRICE,NUMBER_OF_PARCELS,ARMS_LENGTH,INSTR_TYPE_DESC,SALE_VALIDITY,SALE_TYPE,CONVEYANCE_NUMBER,INSTRUMENT_NUMBER",
+    returnGeometry: "false",
+    returnCentroid: "true",
+    outSR: "4326",
+    orderByFields: "OBJECTID",
+    resultOffset: String(offset),
+    resultRecordCount: String(limit),
+    f: "json"
+  });
+  return `${OHIO_SOURCES.starkSales}?${p}`;
+}
+var MARKET_DEED = /WARRANTY|SURVIVORSHIP|FIDUCIARY|LIMITED WARRANTY|GENERAL/i;
+var NON_MARKET_DEED2 = /QUIT|AFFIDAVIT|CERTIFICATE|SHERIFF|EXECUTOR|EASEMENT|LAND CONTRACT|LEASE/i;
+function starkPending(r) {
+  return /PENDING/i.test(clean5(r.SALE_VALIDITY));
+}
+function starkToSales(rows, opts = {}) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const r of rows) {
+    const date = iso4(r.TRANSFER_DATE), price = num7(r.SALE_PRICE);
+    if (!date || !price) continue;
+    const conv = clean5(r.CONVEYANCE_NUMBER) || clean5(r.INSTRUMENT_NUMBER);
+    const key = conv ? `c|${conv}|${date}` : `d|${date}|${price}|${clean5(r.NEW_OWNER).toUpperCase()}`;
+    const g = groups.get(key) ?? [];
+    if (!g.some((x) => clean5(x.PARID) === clean5(r.PARID))) g.push(r);
+    groups.set(key, g);
+  }
+  const out = [];
+  for (const g of groups.values()) {
+    const r = g[0];
+    const date = iso4(r.TRANSFER_DATE), price = num7(r.SALE_PRICE);
+    const parcels = Math.max(g.length, Number(r.NUMBER_OF_PARCELS) || 1);
+    const deed = clean5(r.INSTR_TYPE_DESC);
+    const arms = yes(r.ARMS_LENGTH);
+    const single = parcels <= 1 && price >= 1e4;
+    const armsLength = single && (arms === true || !!opts.includePending && arms !== false && starkPending(r) && MARKET_DEED.test(deed) && !NON_MARKET_DEED2.test(deed));
+    const addr = clean5(r.SITE_ADDRESS);
+    const pt = r.__centroid;
+    out.push({
+      address: addr || clean5(r.PARID),
+      zip: addr.match(/\b(44[0-9]{3})\b/)?.[1] ?? "",
+      saleDate: date,
+      price,
+      sqft: null,
+      buyer: clean5(r.NEW_OWNER),
+      seller: clean5(r.FORMER_OWNER),
+      armsLength,
+      condition: "unknown",
+      lat: pt?.y ?? null,
+      lng: pt?.x ?? null,
+      parcelId: clean5(r.PARID)
+    });
+  }
+  return out;
+}
+function starkFeaturesToSales(features, opts = {}) {
+  return starkToSales(features.map((f) => ({ ...f.attributes, __centroid: f.centroid })), opts);
+}
+
+// packages/engine/src/atlasLoad.ts
+var now = () => (/* @__PURE__ */ new Date()).toISOString();
+function parcelRow(market, p, asOf) {
+  return {
+    market,
+    parcel_id: p.parcelId,
+    value: Math.round(p.marketValue ?? p.assessed ?? 0),
+    owner: p.owner || null,
+    zip: p.zip || null,
+    use_kind: p.propertyClass,
+    year_built: p.yearBuilt ?? null,
+    data: p,
+    source_as_of: asOf,
+    updated_at: now()
+  };
+}
+function saleDealRow(market, s, key, source, asOf) {
+  return {
+    market,
+    deal_key: key,
+    sale_date: s.saleDate,
+    price: Math.round(s.price),
+    buyer: s.buyer || "",
+    zip: s.zip || null,
+    data: { ...s, source },
+    source_as_of: asOf,
+    updated_at: now()
+  };
+}
+var arcNext = (asked) => (offset, returned, exceeded) => nextOffset(offset, returned, exceeded ?? false, asked);
+function arcParcels(id, state, label, url, asked, map) {
+  return {
+    id,
+    state,
+    table: "market_parcels",
+    label,
+    restDays: 30,
+    pageUrl: (o) => url(o),
+    read(page, asOf) {
+      const p = page;
+      const feats = p.features ?? [];
+      return { returned: feats.length, exceeded: p.exceededTransferLimit, rows: map(feats).map((x) => parcelRow(id, x, asOf)) };
+    },
+    next: arcNext(asked)
+  };
+}
+var MYDEC_COUNTIES = ["Boone", "Winnebago", "Lake", "DuPage", "Will", "Kane", "McHenry", "Kendall", "Madison", "St. Clair", "Sangamon", "Peoria", "Champaign"];
+var slug = (s) => s.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+function mydecSource(county) {
+  const id = `il-mydec-${slug(county)}`;
+  const label = `Illinois Department of Revenue MyDec (PTAX-203), ${county} County`;
+  return {
+    id,
+    state: "IL",
+    table: "market_deals",
+    label,
+    restDays: 7,
+    months: 24,
+    pageUrl: (o, since) => mydecPageUrl(county, since, o),
+    read(page, asOf) {
+      const rows = Array.isArray(page) ? page : [];
+      const sales = mydecHomeSales(rows);
+      return { returned: rows.length, rows: sales.map((s) => saleDealRow(id, s, s.documentNumber || `${s.parcelId}|${s.saleDate}|${Math.round(s.price)}`, label, asOf)) };
+    },
+    next: (o, n2) => nextSodaOffset(o, n2, ILLINOIS_PAGE.mydec)
+  };
+}
+var starkLabel = "Stark County Auditor sales (Canton, OH)";
+var stark = {
+  id: "oh-stark",
+  state: "OH",
+  table: "market_deals",
+  label: starkLabel,
+  restDays: 7,
+  months: 24,
+  pageUrl: (o, since) => starkSalesPageUrl(since, o),
+  read(page, asOf) {
+    const p = page;
+    const feats = p.features ?? [];
+    const sales = starkFeaturesToSales(feats);
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, rows: sales.map((s) => saleDealRow("oh-stark", s, `${s.parcelId}|${s.saleDate}|${Math.round(s.price)}`, starkLabel, asOf)) };
+  },
+  next: arcNext(OHIO_PAGE.stark)
+};
+var ATLAS_LOADS = [
+  arcParcels("mi-oakland", "MI", "Oakland County OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f)),
+  arcParcels("mi-ottawa", "MI", "Ottawa County Parcels (Public)", (o) => ottawaPageUrl(o), MICHIGAN_PAGE.ottawa, (f) => michiganParcels("ottawa", f)),
+  arcParcels("il-lake", "IL", "Lake County (IL) parcel polygons, taxpayer name and mailing", (o) => lakePageUrl(o), ILLINOIS_PAGE.lake, (f) => illinoisParcels("lake", f)),
+  arcParcels("il-winnebago", "IL", "City of Rockford / WinGIS parcel ownership (OptOut rows dropped)", (o) => winnebagoPageUrl(o), ILLINOIS_PAGE.winnebago, (f) => illinoisParcels("winnebago", f)),
+  arcParcels("oh-franklin", "OH", "Franklin County Auditor tax parcels (Columbus)", (o) => franklinParcelPageUrl(o), OHIO_PAGE.franklin, (f) => franklinParcels(f)),
+  ...MYDEC_COUNTIES.map(mydecSource),
+  stark
+];
+function sinceFor(months, at = /* @__PURE__ */ new Date()) {
+  return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - months, 1)).toISOString().slice(0, 10);
+}
+function dueSources(state, at = /* @__PURE__ */ new Date(), sources = ATLAS_LOADS) {
+  return sources.filter((s) => {
+    const p = state[s.id];
+    if (!p) return true;
+    if (p.finished) return at.getTime() - Date.parse(p.finished) > s.restDays * 864e5;
+    if ((p.errors ?? 0) >= 3 && p.error) return at.getTime() - Date.parse(p.started) > 6 * 36e5;
+    return true;
+  });
+}
+function advance(p, s, returned, saved, exceeded, at = /* @__PURE__ */ new Date()) {
+  const cur = p && !p.finished ? { ...p } : { offset: 0, rows: 0, pages: 0, started: at.toISOString() };
+  delete cur.error;
+  cur.errors = 0;
+  cur.rows += saved;
+  cur.pages += 1;
+  const nxt = s.next(cur.offset, returned, exceeded);
+  if (nxt == null) cur.finished = at.toISOString();
+  else cur.offset = nxt;
+  return cur;
+}
+function failed(p, err, at = /* @__PURE__ */ new Date()) {
+  const cur = p && !p.finished ? { ...p } : { offset: 0, rows: 0, pages: 0, started: at.toISOString() };
+  cur.error = String(err instanceof Error ? err.message : err).slice(0, 200);
+  cur.errors = (cur.errors ?? 0) + 1;
+  if (cur.errors >= 3) cur.started = at.toISOString();
+  return cur;
+}
+
 // supabase/functions/markets/handler.ts
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 var MIN_VALUE = 2e6;
@@ -798,7 +1522,7 @@ async function getProgress() {
   }
 }
 var setProgress = (p) => insert("app_config", [{ key: "cook_refresh", value: JSON.stringify(p) }], { upsert: "key", returning: false });
-var parcelRow = (p, asOf) => ({
+var parcelRow2 = (p, asOf) => ({
   market: "cook",
   parcel_id: p.parcelId,
   value: Math.round(p.marketValue ?? 0),
@@ -824,25 +1548,25 @@ var dealRow = (d, key, asOf) => ({
 async function saveBatches(table, rows, key) {
   for (let i = 0; i < rows.length; i += 500) await insert(table, rows.slice(i, i + 500), { upsert: key, returning: false });
 }
-async function cookRefresh(now = /* @__PURE__ */ new Date()) {
+async function cookRefresh(now2 = /* @__PURE__ */ new Date()) {
   const t0 = Date.now();
   let p = await getProgress();
-  if (!p || p.phase === "rest" && p.finished && now.getTime() - Date.parse(p.finished) > REFRESH_DAYS * 864e5) {
-    p = { phase: "parcels", offset: 0, year: now.getUTCFullYear(), started: now.toISOString(), saved: 0 };
+  if (!p || p.phase === "rest" && p.finished && now2.getTime() - Date.parse(p.finished) > REFRESH_DAYS * 864e5) {
+    p = { phase: "parcels", offset: 0, year: now2.getUTCFullYear(), started: now2.toISOString(), saved: 0 };
   }
   if (p.phase === "rest") return { resting: true, finished: p.finished, saved: p.saved };
-  const asOf = now.toISOString().slice(0, 10);
-  const since = new Date(now);
+  const asOf = now2.toISOString().slice(0, 10);
+  const since = new Date(now2);
   since.setUTCFullYear(since.getUTCFullYear() - 3);
   let pages = 0;
   while (Date.now() - t0 < BUDGET_MS && p.phase !== "rest") {
     if (p.phase === "parcels") {
       const page = await fetchCookParcelsPage(MIN_VALUE, p.year, p.offset, 2e3);
-      if (p.offset === 0 && page.rows === 0 && p.year === now.getUTCFullYear()) {
+      if (p.offset === 0 && page.rows === 0 && p.year === now2.getUTCFullYear()) {
         p.year -= 1;
         continue;
       }
-      await saveBatches("market_parcels", page.parcels.map((x) => parcelRow(x, asOf)), "market,parcel_id");
+      await saveBatches("market_parcels", page.parcels.map((x) => parcelRow2(x, asOf)), "market,parcel_id");
       p.saved += page.parcels.length;
       p.offset += 2e3;
       if (page.done) {
@@ -898,15 +1622,15 @@ var gaSaleRow = (s, asOf) => ({
   source_as_of: asOf,
   updated_at: (/* @__PURE__ */ new Date()).toISOString()
 });
-async function gaRefresh(now = /* @__PURE__ */ new Date()) {
+async function gaRefresh(now2 = /* @__PURE__ */ new Date()) {
   const t0 = Date.now();
   let p = await gaProgress();
-  if (!p || p.phase === "rest" && p.finished && now.getTime() - Date.parse(p.finished) > GA_REST_DAYS * 864e5) {
-    p = { phase: "dekalb", offset: 0, started: now.toISOString(), parcels: 0, sales: 0 };
+  if (!p || p.phase === "rest" && p.finished && now2.getTime() - Date.parse(p.finished) > GA_REST_DAYS * 864e5) {
+    p = { phase: "dekalb", offset: 0, started: now2.toISOString(), parcels: 0, sales: 0 };
   }
   if (p.phase === "rest") return { resting: true, finished: p.finished, parcels: p.parcels, sales: p.sales };
-  const asOf = now.toISOString().slice(0, 10);
-  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - SALES_MONTHS, 1)).toISOString().slice(0, 10);
+  const asOf = now2.toISOString().slice(0, 10);
+  const since = new Date(Date.UTC(now2.getUTCFullYear(), now2.getUTCMonth() - SALES_MONTHS, 1)).toISOString().slice(0, 10);
   let pages = 0;
   while (Date.now() - t0 < BUDGET_MS && p.phase !== "rest") {
     if (p.phase === "dekalb") {
@@ -939,13 +1663,13 @@ async function gaRefresh(now = /* @__PURE__ */ new Date()) {
   }
   return { phase: p.phase, offset: p.offset, pages, parcels: p.parcels, sales: p.sales, seconds: Math.round((Date.now() - t0) / 1e3) };
 }
-var iso3 = (d) => d.toISOString().slice(0, 10);
-function saleQuarters(now = /* @__PURE__ */ new Date(), months = SALES_MONTHS) {
-  const s = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1));
+var iso5 = (d) => d.toISOString().slice(0, 10);
+function saleQuarters(now2 = /* @__PURE__ */ new Date(), months = SALES_MONTHS) {
+  const s = new Date(Date.UTC(now2.getUTCFullYear(), now2.getUTCMonth() - months, 1));
   let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
   const out = [];
-  while (Date.UTC(y, q * 3, 1) <= now.getTime()) {
-    out.push({ from: iso3(new Date(Date.UTC(y, q * 3, 1))), to: iso3(new Date(Date.UTC(y, q * 3 + 3, 1))) });
+  while (Date.UTC(y, q * 3, 1) <= now2.getTime()) {
+    out.push({ from: iso5(new Date(Date.UTC(y, q * 3, 1))), to: iso5(new Date(Date.UTC(y, q * 3 + 3, 1))) });
     if (++q === 4) {
       q = 0;
       y++;
@@ -953,22 +1677,22 @@ function saleQuarters(now = /* @__PURE__ */ new Date(), months = SALES_MONTHS) {
   }
   return out;
 }
-function nextQuarter(qs, loads, now = /* @__PURE__ */ new Date()) {
+function nextQuarter(qs, loads, now2 = /* @__PURE__ */ new Date()) {
   const done = new Set(loads.filter((l) => l.complete).map((l) => l.quarter_start));
-  const open = qs.find((q) => !done.has(q.from) && Date.parse(q.to) + 60 * 864e5 < now.getTime());
+  const open = qs.find((q) => !done.has(q.from) && Date.parse(q.to) + 60 * 864e5 < now2.getTime());
   if (open) return open;
   const last = qs[qs.length - 1];
   const prev = loads.find((l) => l.quarter_start === last?.from);
-  if (last && (!prev || now.getTime() - Date.parse(prev.loaded_at) > 20 * 36e5)) return last;
-  const recent = qs.filter((q) => Date.parse(q.to) + 60 * 864e5 >= now.getTime() && q !== last);
+  if (last && (!prev || now2.getTime() - Date.parse(prev.loaded_at) > 20 * 36e5)) return last;
+  const recent = qs.filter((q) => Date.parse(q.to) + 60 * 864e5 >= now2.getTime() && q !== last);
   return recent.find((q) => {
     const l = loads.find((x) => x.quarter_start === q.from);
-    return !l || now.getTime() - Date.parse(l.loaded_at) > 20 * 36e5;
+    return !l || now2.getTime() - Date.parse(l.loaded_at) > 20 * 36e5;
   }) ?? null;
 }
-async function loadSales(only, now = /* @__PURE__ */ new Date()) {
+async function loadSales(only, now2 = /* @__PURE__ */ new Date()) {
   const t0 = Date.now();
-  const qs = saleQuarters(now);
+  const qs = saleQuarters(now2);
   const out = {};
   for (const [id, m] of Object.entries(LIVE_MARKETS)) {
     if (only && id !== only) continue;
@@ -977,22 +1701,64 @@ async function loadSales(only, now = /* @__PURE__ */ new Date()) {
       continue;
     }
     const loads = await select(`market_sales_loads?market=eq.${id}&select=market,quarter_start,complete,loaded_at`);
-    const q = nextQuarter(qs, loads, now);
+    const q = nextQuarter(qs, loads, now2);
     if (!q) {
       out[id] = "up to date";
       continue;
     }
     try {
       const rows = toMarketRows(id, await m.load(q.from, q.to));
-      await saveBatches("market_sales", rows.map((r) => ({ ...r, loaded_at: now.toISOString() })), "market,sale_key");
-      const complete = Date.parse(q.to) + 60 * 864e5 < now.getTime();
-      await insert("market_sales_loads", { market: id, quarter_start: q.from, rows: rows.length, complete, loaded_at: now.toISOString() }, { upsert: "market,quarter_start", returning: false });
+      await saveBatches("market_sales", rows.map((r) => ({ ...r, loaded_at: now2.toISOString() })), "market,sale_key");
+      const complete = Date.parse(q.to) + 60 * 864e5 < now2.getTime();
+      await insert("market_sales_loads", { market: id, quarter_start: q.from, rows: rows.length, complete, loaded_at: now2.toISOString() }, { upsert: "market,quarter_start", returning: false });
       out[id] = { quarter: q.from, rows: rows.length, complete };
     } catch (e) {
       out[id] = { quarter: q.from, error: String(e instanceof Error ? e.message : e).slice(0, 200) };
     }
   }
   return { ...out, seconds: Math.round((Date.now() - t0) / 1e3) };
+}
+async function atlasState() {
+  const r = await select("app_config?key=eq.atlas_refresh&select=value");
+  try {
+    return r[0] ? JSON.parse(r[0].value) : {};
+  } catch {
+    return {};
+  }
+}
+var setAtlasState = (s) => insert("app_config", [{ key: "atlas_refresh", value: JSON.stringify(s) }], { upsert: "key", returning: false });
+async function getPage(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(45e3), headers: { Accept: "application/json" } });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const b = await r.json();
+  if (b && !Array.isArray(b) && b.error) throw new Error(`service error ${JSON.stringify(b.error).slice(0, 120)}`);
+  return b;
+}
+async function atlasRefresh(only, at = /* @__PURE__ */ new Date()) {
+  const t0 = Date.now();
+  const state = await atlasState();
+  const asOf = at.toISOString().slice(0, 10);
+  const worked = {};
+  for (const s of dueSources(state, at, only ? ATLAS_LOADS.filter((x) => x.id === only) : ATLAS_LOADS)) {
+    while (Date.now() - t0 < BUDGET_MS) {
+      const p = state[s.id];
+      const offset = p && !p.finished ? p.offset : 0;
+      try {
+        const page = s.read(await getPage(s.pageUrl(offset, sinceFor(s.months ?? 24, at))), asOf);
+        const key = s.table === "market_parcels" ? "market,parcel_id" : "market,deal_key";
+        const seen = new Map(page.rows.map((r) => [String(s.table === "market_parcels" ? r.parcel_id : r.deal_key), r]));
+        await saveBatches(s.table, [...seen.values()], key);
+        state[s.id] = advance(p, s, page.returned, seen.size, page.exceeded, /* @__PURE__ */ new Date());
+      } catch (e) {
+        state[s.id] = failed(p, e, /* @__PURE__ */ new Date());
+      }
+      await setAtlasState(state);
+      worked[s.id] = state[s.id];
+      if (state[s.id].finished || state[s.id].error) break;
+    }
+    if (Date.now() - t0 >= BUDGET_MS) break;
+  }
+  return { worked, seconds: Math.round((Date.now() - t0) / 1e3) };
 }
 async function handle(req) {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -1001,6 +1767,7 @@ async function handle(req) {
   try {
     if (body.action === "cook_refresh") return json(await cookRefresh());
     if (body.action === "ga_refresh") return json(await gaRefresh());
+    if (body.action === "atlas_refresh") return json(await atlasRefresh(body.source));
     if (body.action === "load_sales") return json(await loadSales(body.market));
     if (body.action === "status") {
       const [progress, parcels, deals] = await Promise.all([

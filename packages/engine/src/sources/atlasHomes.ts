@@ -34,12 +34,25 @@ const zip5 = (z: unknown) => String(z ?? "").replace(/\D/g, "").slice(0, 5);
 /** One Carto query: DEED transfers since a date, joined to the OPA property for size, details and location. */
 export function phillySalesSql(sinceIso: string, limit: number, offset: number, toIso?: string): string {
   return `SELECT r.document_id, r.opa_account_num, r.street_address, r.document_date, r.recording_date, r.total_consideration, r.adjusted_total_consideration,
-    r.fair_market_value, r.property_count, r.grantors, r.grantees, r.zip_code,
+    r.fair_market_value, r.property_count, r.grantors, r.grantees, r.zip_code, o.zip_code AS opa_zip,
     o.total_livable_area, o.year_built, o.number_of_bedrooms, o.number_of_bathrooms, o.number_stories, o.total_area,
     o.category_code, o.interior_condition, o.building_code_description, ST_Y(o.the_geom) AS lat, ST_X(o.the_geom) AS lng
   FROM rtt_summary r JOIN opa_properties_public o ON o.parcel_number = r.opa_account_num
   WHERE r.document_type = 'DEED' AND r.recording_date >= '${sinceIso}'${toIso ? ` AND r.recording_date < '${toIso}'` : ""} AND o.category_code = '1'
   ORDER BY r.cartodb_id LIMIT ${limit} OFFSET ${offset}`;
+}
+
+/**
+ * The sale date for a Philadelphia deed: the signing date when it is a real date within a year before recording
+ * (deeds are signed, then recorded weeks later); otherwise the recording date. The city's document_date holds typos
+ * (years 1016, 1292) and the Unix-zero placeholder 1969-12-31, which would date a 2026 sale decades back.
+ */
+export function phillySaleDate(documentDate: unknown, recordingDate: unknown): string | null {
+  const doc = iso(documentDate), rec = iso(recordingDate);
+  if (!rec) return doc && doc >= "1990-01-01" ? doc : null;
+  if (!doc) return rec;
+  const gap = (Date.parse(rec) - Date.parse(doc)) / 864e5;
+  return gap >= -1 && gap <= 365 ? doc : rec;
 }
 
 /**
@@ -53,12 +66,12 @@ export function phillyToSales(rows: Record<string, any>[]): Sale[] {
     if (seen.has(r.document_id)) continue;
     seen.add(r.document_id);
     const price = num(r.adjusted_total_consideration) ?? num(r.total_consideration);
-    const date = iso(r.document_date) ?? iso(r.recording_date);
+    const date = phillySaleDate(r.document_date, r.recording_date);
     if (!price || !date) continue;
     const fmv = num(r.fair_market_value);
     const arms = Number(r.property_count ?? 1) <= 1 && price >= 10000 && (!fmv || price >= 0.5 * fmv);
     out.push({
-      address: String(r.street_address || r.opa_account_num), zip: zip5(r.zip_code), saleDate: date, price,
+      address: String(r.street_address || r.opa_account_num), zip: zip5(r.zip_code) || zip5(r.opa_zip), saleDate: date, price,
       sqft: num(r.total_livable_area), buyer: r.grantees ?? "", seller: r.grantors ?? "", armsLength: arms, condition: "unknown",
       lat: num(r.lat), lng: r.lng != null ? Number(r.lng) || null : null, parcelId: String(r.opa_account_num),
       facts: {

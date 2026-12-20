@@ -4,6 +4,10 @@
 //                                    once every page is saved it rests for 7 days.
 //   POST {"action":"ga_refresh"}    Georgia: DeKalb residential parcels (market_parcels "ga-dekalb"), then the last
 //                                    SALES_MONTHS of Augusta-Richmond sales (market_deals "ga-augusta"); rests 30 days.
+//   POST {"action":"atlas_refresh"} the county sources in engine ATLAS_LOADS (Michigan, Illinois, Ohio parcels/owners into
+//                                    market_parcels; MyDec and Stark deed sales into market_deals), page by page for up to
+//                                    ~110 s, resuming where the last call stopped; each source rests after a full pass.
+//                                    {"source":"<id>"} works on one source only.
 //   POST {"action":"status"}        row counts and refresh progress.
 // Florida statewide rows are loaded from the CI job's files (tools/ingest/florida_dor.py), not here.
 import { fetchCookDealsPage, fetchCookParcelsPage } from "../../../packages/engine/src/sources/cook";
@@ -14,6 +18,7 @@ import { LIVE_MARKETS, toMarketRows } from "../../../packages/engine/src/markets
 import { SALES_MONTHS } from "../../../packages/engine/src/sources/detroit";
 import { fetchAugustaSalesPage, fetchDekalbPage } from "../../../packages/engine/src/sources/georgia";
 import type { Sale } from "../../../packages/engine/src/types";
+import { ATLAS_LOADS, advance, dueSources, failed, sinceFor, type AtlasState } from "../../../packages/engine/src/atlasLoad";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -182,6 +187,48 @@ async function loadSales(only?: string, now = new Date()) {
   return { ...out, seconds: Math.round((Date.now() - t0) / 1000) };
 }
 
+// ---------- Atlas's county sources (engine ATLAS_LOADS) ----------
+async function atlasState(): Promise<AtlasState> {
+  const r = await select<{ value: string }>("app_config?key=eq.atlas_refresh&select=value");
+  try { return r[0] ? (JSON.parse(r[0].value) as AtlasState) : {}; } catch { return {}; }
+}
+const setAtlasState = (s: AtlasState) => insert("app_config", [{ key: "atlas_refresh", value: JSON.stringify(s) }], { upsert: "key", returning: false });
+
+async function getPage(url: string): Promise<unknown> {
+  const r = await fetch(url, { signal: AbortSignal.timeout(45_000), headers: { Accept: "application/json" } });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const b = await r.json();
+  if (b && !Array.isArray(b) && (b as { error?: unknown }).error) throw new Error(`service error ${JSON.stringify((b as { error: unknown }).error).slice(0, 120)}`);
+  return b;
+}
+
+export async function atlasRefresh(only?: string, at = new Date()) {
+  const t0 = Date.now();
+  const state = await atlasState();
+  const asOf = at.toISOString().slice(0, 10);
+  const worked: Record<string, unknown> = {};
+  for (const s of dueSources(state, at, only ? ATLAS_LOADS.filter((x) => x.id === only) : ATLAS_LOADS)) {
+    while (Date.now() - t0 < BUDGET_MS) {
+      const p = state[s.id];
+      const offset = p && !p.finished ? p.offset : 0;
+      try {
+        const page = s.read(await getPage(s.pageUrl(offset, sinceFor(s.months ?? 24, at))), asOf);
+        const key = s.table === "market_parcels" ? "market,parcel_id" : "market,deal_key";
+        const seen = new Map(page.rows.map((r) => [String(s.table === "market_parcels" ? r.parcel_id : r.deal_key), r] as const));
+        await saveBatches(s.table, [...seen.values()], key);
+        state[s.id] = advance(p, s, page.returned, seen.size, page.exceeded, new Date());
+      } catch (e) {
+        state[s.id] = failed(p, e, new Date());
+      }
+      await setAtlasState(state);
+      worked[s.id] = state[s.id];
+      if (state[s.id].finished || state[s.id].error) break;
+    }
+    if (Date.now() - t0 >= BUDGET_MS) break;
+  }
+  return { worked, seconds: Math.round((Date.now() - t0) / 1000) };
+}
+
 export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   if (!(await fromCron(req))) return json({ error: "Not allowed" }, 403);
@@ -189,6 +236,7 @@ export async function handle(req: Request): Promise<Response> {
   try {
     if (body.action === "cook_refresh") return json(await cookRefresh());
     if (body.action === "ga_refresh") return json(await gaRefresh());
+    if (body.action === "atlas_refresh") return json(await atlasRefresh((body as { source?: string }).source));
     if (body.action === "load_sales") return json(await loadSales((body as { market?: string }).market));
     if (body.action === "status") {
       const [progress, parcels, deals] = await Promise.all([

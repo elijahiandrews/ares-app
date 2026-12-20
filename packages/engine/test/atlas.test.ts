@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coverageFor, stateForZip } from "../src/coverage";
-import { alleghenyRowsToSales, cuyahogaToSales, featurePoint, franklinToSales, phillyToSales } from "../src/sources/atlasHomes";
+import { alleghenyRowsToSales, cuyahogaToSales, featurePoint, franklinToSales, phillySaleDate, phillyToSales } from "../src/sources/atlasHomes";
 
 describe("coverage", () => {
   it("maps ZIPs to states", () => {
@@ -32,6 +32,17 @@ describe("Philadelphia", () => {
     expect(s[0]).toMatchObject({ zip: "19154", price: 210000, sqft: 1200, armsLength: true, saleDate: "2025-03-01", parcelId: "662492500" });
     expect(s[0].facts?.yearBuilt).toBe(1972);
     expect(s.slice(1).every((x) => !x.armsLength)).toBe(true);
+  });
+  it("dates a deed by recording when the signing date is a typo or placeholder", () => {
+    expect(phillySaleDate("2026-08-01", "2026-08-20")).toBe("2026-08-01");
+    expect(phillySaleDate("1016-08-05", "2026-08-20")).toBe("2026-08-20");
+    expect(phillySaleDate("1969-12-31T00:00:00Z", "2025-02-03")).toBe("2025-02-03");
+    expect(phillySaleDate("2019-05-01", "2025-02-03")).toBe("2025-02-03");
+    expect(phillySaleDate("2026-09-01", "2026-08-20")).toBe("2026-08-20");
+    expect(phillySaleDate(null, "2026-08-20")).toBe("2026-08-20");
+    expect(phillySaleDate("1969-12-31", null)).toBeNull();
+    const [s] = phillyToSales([{ ...row, document_date: "1969-12-31T00:00:00Z", recording_date: "2025-04-02T00:00:00Z", zip_code: "", opa_zip: "191541234" }]);
+    expect(s).toMatchObject({ saleDate: "2025-04-02", zip: "19154" });
   });
 });
 
