@@ -128,6 +128,11 @@ jobs:
           npx esbuild tools/market-pages/snapshot.ts --bundle --platform=node --format=esm --target=node22 --outfile=/tmp/snapshot.mjs
           node /tmp/snapshot.mjs /tmp/markets.json https://acqdesk.app/markets/data.json || echo "snapshot failed; building tools only"
           python3 apps/site/src/build_markets.py /tmp/markets.json apps/mobile/dist
+      # Homepage numbers (states, counties, properties, sales) from public.site_stats(): totals only, saved as a
+      # static file each build, so visitors never reach the database. If it fails the page keeps Detroit's numbers.
+      - name: Homepage numbers from what's loaded
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: node tools/site-stats.mjs apps/mobile/dist/stats.json || echo "site stats failed; homepage uses the county snapshot only"
       - name: Create the Pages project (first run only)
         if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: apps/mobile
@@ -171,6 +176,9 @@ jobs:
           npx esbuild tools/market-pages/snapshot.ts --bundle --platform=node --format=esm --target=node22 --outfile=/tmp/snapshot.mjs
           node /tmp/snapshot.mjs /tmp/markets.json https://acqdesk.app/markets/data.json || echo "snapshot failed; building tools only"
           python3 apps/site/src/build_markets.py /tmp/markets.json apps/mobile/dist
+      - name: Homepage numbers from what's loaded
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: node tools/site-stats.mjs apps/mobile/dist/stats.json || echo "site stats failed; homepage uses the county snapshot only"
       - name: Deploy a preview
         if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: apps/mobile

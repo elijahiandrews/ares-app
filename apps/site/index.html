@@ -526,13 +526,13 @@
 <section class="block proof-block" id="proof" hidden>
   <div class="wrap center">
     <h2>Real numbers, read from county records</h2>
-    <p class="sub">Every value and every buyer on Acq.Desk comes from public sales records. Here is what the agents read in the last 12 months.</p>
+    <p class="sub">Every value, owner and buyer on Acq.Desk comes from free public records. This is what your agents can read today, and it grows every night.</p>
   </div>
   <div class="wrap proof">
-    <div class="pf"><b data-total="sales">–</b><span>home sales read from county records</span></div>
-    <div class="pf"><b data-total="renovatedSales">–</b><span>renovated sales to price houses from</span></div>
-    <div class="pf"><b data-total="activeBuyers">–</b><span>active cash buyers tracked from deeds</span></div>
-    <div class="pf"><b data-total="zips">–</b><span>ZIP codes with <a href="/markets/detroit">free price pages</a></span></div>
+    <div class="pf"><b data-stat="states">–</b><span>states with county records loaded</span></div>
+    <div class="pf"><b data-stat="counties">–</b><span>counties your agents can work</span></div>
+    <div class="pf"><b data-stat="properties">–</b><span>properties with the owner on file</span></div>
+    <div class="pf"><b data-stat="sales">–</b><span>home sales from the last two years to <a href="/markets/detroit">price houses</a> from</span></div>
   </div>
   <p class="wrap proof-src" id="proof-src"></p>
 </section>
@@ -743,24 +743,27 @@
 <script src="/topbar.js" defer></script>
 <script src="/waitlist.js" defer></script>
 <script>
-// Proof numbers from the nightly county snapshot (same file the market pages use; no database call per visit).
+// Homepage numbers: /stats.json (public.site_stats() totals, saved at each build and nightly) plus Detroit's sales from
+// the nightly county snapshot. Static files only: no database call per visit. A number that's missing stays hidden.
 (function () {
-  fetch("/markets/data.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-    if (!d || !d.zips || !d.zips.length) return;
+  var get = function (u) { return fetch(u).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
+  Promise.all([get("/stats.json"), get("/markets/data.json")]).then(function (res) {
+    var s = res[0] || {}, d = res[1] || {};
     var t = d.totals || {};
-    var sum = function (k) { return d.zips.reduce(function (a, z) { return a + (Number(z[k]) || 0); }, 0); };
-    var v = { sales: t.sales || sum("allSales"), renovatedSales: t.renovatedSales || sum("renovatedSales"), activeBuyers: t.activeBuyers || 0, zips: t.zips || d.zips.length };
+    var detroit = Number(t.sales) || (d.zips || []).reduce(function (a, z) { return a + (Number(z.allSales) || 0); }, 0);
+    var v = { states: Number(s.states) || 0, counties: Number(s.counties) || 0, properties: Number(s.properties) || 0, sales: (Number(s.sales24) || 0) + detroit };
     var shown = 0;
-    document.querySelectorAll("[data-total]").forEach(function (el) {
-      var n = v[el.getAttribute("data-total")];
+    document.querySelectorAll("[data-stat]").forEach(function (el) {
+      var n = v[el.getAttribute("data-stat")];
       if (n > 0) { el.textContent = n.toLocaleString("en-US"); shown++; } else el.closest(".pf").style.display = "none";
     });
     if (shown < 2) return;
     var day = function (iso) { var x = new Date(iso + "T12:00:00"); return isNaN(x) ? iso : x.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
     var src = document.getElementById("proof-src");
-    if (src) src.textContent = "Source: " + (d.source || "county property sales") + (t.from ? ", " + day(t.from) + " to " + day(t.to) : "") + ". Updated nightly.";
+    var asOf = s.asOf || t.to;
+    if (src) src.textContent = "Source: free county property records and sales" + (asOf ? ", as of " + day(asOf) : "") + ". Updated every night.";
     document.getElementById("proof").hidden = false;
-  }).catch(function () {});
+  });
 })();
 </script>
 </body>
