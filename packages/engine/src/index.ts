@@ -52,6 +52,8 @@ export { mydecToSales, mydecHomeSales, mydecConditions, mydecPageUrl, readAllMyD
 export type { MyDecSale, IllinoisParcel } from "./sources/illinois";
 export { franklinParcel, franklinParcels, franklinParcelPageUrl, starkToSales, starkFeaturesToSales, starkSalesPageUrl, starkPending, starkDistress, ohioResidential, cityStateZipState, readAllOhio, OHIO_SOURCES, OHIO_PAGE } from "./sources/ohio";
 export type { FranklinParcel } from "./sources/ohio";
+export { phillyParcel, phillyParcels, phillyOpaSql, phillyOpaPageUrl, nextCartoOffset, montgomeryParcel, montgomeryParcels, montgomeryPageUrl, alleghenyParcel, alleghenyParcels, readAllPasda, paCityStateZipState, ALLEGHENY_NO_NAME, PA_SOURCES, PA_PAGE } from "./sources/pennsylvania";
+export type { PaParcel } from "./sources/pennsylvania";
 export { floridaParcel, floridaDeals, flUse, FL_COUNTIES, type FlParcelRow, type FlSaleRow } from "./sources/florida";
 export { buildBuyerProfiles, inferBuyBox, buyBoxCard, buyerFit, buyerKind, isActiveBuyer, tierFor, traceLinks, quarters, BUYER_MARKETS, buyerMarketFor, type BuyerMarketKey, type BuyerProfile, type BuyerPurchase, type InferredBuyBox, type BuyerKind, type BuyerTier, type BuyerStrategy, type FitTarget } from "./buyerEngine";
 export { zipTrend, trendLine, buyersNear, toBuyerLite, rentalValue, rentalsCap, zipPublicStats, calculatorMaxOffer, calculatorRehab, RENTALS_FREE, REHAB_RATES, TREND_MIN_SALES, PUBLIC_MIN_SALES, type ZipTrend, type BuyerLite, type BuyersNear, type RentalValue, type CompLine, type ZipPublicStats } from "./market";

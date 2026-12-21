@@ -9,6 +9,7 @@ import { nextOffset } from "./sources/georgia";
 import { michiganParcels, oaklandPageUrl, ottawaPageUrl, MICHIGAN_PAGE } from "./sources/michigan";
 import { illinoisParcels, lakePageUrl, winnebagoPageUrl, mydecHomeSales, mydecPageUrl, nextSodaOffset, ILLINOIS_PAGE, type MyDecSale } from "./sources/illinois";
 import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSalesPageUrl, OHIO_PAGE } from "./sources/ohio";
+import { montgomeryPageUrl, montgomeryParcels, nextCartoOffset, phillyOpaPageUrl, phillyParcels, PA_PAGE } from "./sources/pennsylvania";
 
 type ArcPage = { features?: { attributes: Record<string, any> }[]; exceededTransferLimit?: boolean };
 
@@ -97,6 +98,16 @@ const stark: AtlasLoadSource = {
   next: arcNext(OHIO_PAGE.stark),
 };
 
+const phillyOpa: AtlasLoadSource = {
+  id: "pa-philadelphia", state: "PA", table: "market_parcels", label: "Philadelphia OPA properties (owners, mailing, homestead)", restDays: 30,
+  pageUrl: (o) => phillyOpaPageUrl(o),
+  read(page, asOf) {
+    const rows = ((page as { rows?: Record<string, any>[] })?.rows) ?? [];
+    return { returned: rows.length, rows: phillyParcels(rows).map((x) => parcelRow("pa-philadelphia", x, asOf)) };
+  },
+  next: (o, n) => nextCartoOffset(o, n, PA_PAGE.philly),
+};
+
 /** Every source the `atlas_refresh` action loads, in order. */
 export const ATLAS_LOADS: AtlasLoadSource[] = [
   arcParcels("mi-oakland", "MI", "Oakland County OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f as never)),
@@ -104,6 +115,8 @@ export const ATLAS_LOADS: AtlasLoadSource[] = [
   arcParcels("il-lake", "IL", "Lake County (IL) parcel polygons, taxpayer name and mailing", (o) => lakePageUrl(o), ILLINOIS_PAGE.lake, (f) => illinoisParcels("lake", f as never)),
   arcParcels("il-winnebago", "IL", "City of Rockford / WinGIS parcel ownership (OptOut rows dropped)", (o) => winnebagoPageUrl(o), ILLINOIS_PAGE.winnebago, (f) => illinoisParcels("winnebago", f as never)),
   arcParcels("oh-franklin", "OH", "Franklin County Auditor tax parcels (Columbus)", (o) => franklinParcelPageUrl(o), OHIO_PAGE.franklin, (f) => franklinParcels(f as never)),
+  phillyOpa,
+  arcParcels("pa-montgomery", "PA", "Montgomery County (PA) parcels via PASDA", (o) => montgomeryPageUrl(o), PA_PAGE.montgomery, (f) => montgomeryParcels(f as never)),
   ...MYDEC_COUNTIES.map(mydecSource),
   stark,
 ];

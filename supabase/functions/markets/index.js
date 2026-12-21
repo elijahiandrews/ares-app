@@ -485,7 +485,7 @@ async function cookPlaces(pins, f) {
   const streets = /* @__PURE__ */ new Map();
   for (const b of chunks(pins, 200)) {
     const list = b.map((p) => `'${p}'`).join(",");
-    const q = (base2, p) => `${base2}?${new URLSearchParams({ ...p, $limit: "5000" })}`;
+    const q = (base3, p) => `${base3}?${new URLSearchParams({ ...p, $limit: "5000" })}`;
     const [c, u, a] = await Promise.all([
       getJson2(q(COOK_HOMES.chars, { $select: "pin,year,card,char_yrblt,char_bldg_sf,char_land_sf,char_beds,char_fbath,char_hbath,char_cnst_qlty,char_type_resd", $where: `pin in (${list}) AND year >= 2023` }), f).catch(() => []),
       getJson2(q(COOK_HOMES.universe, { $select: "pin,lat,lon,zip_code", $where: `pin in (${list})` }), f).catch(() => []),
@@ -815,7 +815,7 @@ function mailingState(mailing) {
 function point(f) {
   return f.centroid ?? (f.geometry?.x != null && f.geometry?.y != null ? { x: f.geometry.x, y: f.geometry.y } : null);
 }
-function pageUrl(base2, fields, offset, limit, order) {
+function pageUrl(base3, fields, offset, limit, order) {
   const p = new URLSearchParams({
     where: "1=1",
     outFields: fields.join(","),
@@ -827,7 +827,7 @@ function pageUrl(base2, fields, offset, limit, order) {
     resultRecordCount: String(limit),
     f: "json"
   });
-  return `${base2}?${p}`;
+  return `${base3}?${p}`;
 }
 var OAKLAND_FIELDS = [
   "KEYPIN",
@@ -1094,7 +1094,7 @@ function cityStateZip(s) {
   const m = clean4(s).toUpperCase().match(/\b([A-Z]{2}),? (\d{5})(?:-?\d{4})?$/);
   return m ? { state: m[1], zip: m[2] } : { state: null, zip: "" };
 }
-function arcUrl(base2, offset, limit) {
+function arcUrl(base3, offset, limit) {
   const p = new URLSearchParams({
     where: "1=1",
     outFields: "*",
@@ -1106,7 +1106,7 @@ function arcUrl(base2, offset, limit) {
     resultRecordCount: String(limit),
     f: "json"
   });
-  return `${base2}?${p}`;
+  return `${base3}?${p}`;
 }
 var lakePageUrl = (offset, limit = ILLINOIS_PAGE.lake) => arcUrl(ILLINOIS_SOURCES.lakeParcels, offset, limit);
 var winnebagoPageUrl = (offset, limit = ILLINOIS_PAGE.winnebago) => arcUrl(ILLINOIS_SOURCES.winnebagoParcels, offset, limit);
@@ -1384,6 +1384,208 @@ function starkFeaturesToSales(features, opts = {}) {
   return starkToSales(features.map((f) => ({ ...f.attributes, __centroid: f.centroid })), opts);
 }
 
+// packages/engine/src/sources/pennsylvania.ts
+var PA_SOURCES = {
+  phillyCarto: "https://phl.carto.com/api/v2/sql",
+  montgomeryParcels: "https://services.pasda.psu.edu/server/rest/services/pasda/MontgomeryCounty/MapServer/14/query",
+  alleghenyAssessmentsCsv: "https://data.wprdc.org/datastore/dump/9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5"
+};
+var PA_PAGE = { philly: 5e3, montgomery: 2e3 };
+var num8 = (v) => {
+  const n2 = Number(v);
+  return Number.isFinite(n2) && n2 > 0 ? n2 : null;
+};
+var clean6 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var zip55 = (v) => clean6(v).replace(/\D/g, "").slice(0, 5);
+var iso5 = (v) => {
+  if (v == null || v === "") return null;
+  const s = String(v).trim();
+  const m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (m) return `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+  const t = typeof v === "number" ? v : Date.parse(s);
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t).toISOString().slice(0, 10);
+  return d >= "1900-01-01" ? d : null;
+};
+function paCityStateZipState(v) {
+  const m = clean6(v).toUpperCase().match(/\b([A-Z]{2}),? \d{5}(?:-?\d{4})?$/);
+  return m ? m[1] : null;
+}
+var base2 = (market) => ({
+  zoning: null,
+  floodZone: null,
+  historicDistrict: null,
+  nez: null,
+  relatedParcelId: null,
+  market,
+  marketState: "PA"
+});
+var PHILLY_COLUMNS = [
+  "parcel_number",
+  "location",
+  "unit",
+  "zip_code",
+  "owner_1",
+  "owner_2",
+  "mailing_care_of",
+  "mailing_street",
+  "mailing_address_1",
+  "mailing_address_2",
+  "mailing_city_state",
+  "mailing_zip",
+  "category_code",
+  "category_code_description",
+  "building_code_description",
+  "zoning",
+  "total_livable_area",
+  "total_area",
+  "year_built",
+  "number_of_bedrooms",
+  "number_of_bathrooms",
+  "exterior_condition",
+  "interior_condition",
+  "market_value",
+  "taxable_land",
+  "taxable_building",
+  "exempt_land",
+  "exempt_building",
+  "homestead_exemption",
+  "sale_date",
+  "sale_price"
+];
+function phillyOpaSql(limit, offset, residentialOnly = true) {
+  return `SELECT ${PHILLY_COLUMNS.join(", ")}, ST_Y(the_geom) AS lat, ST_X(the_geom) AS lng FROM opa_properties_public${residentialOnly ? " WHERE category_code = '1'" : ""} ORDER BY cartodb_id LIMIT ${limit} OFFSET ${offset}`;
+}
+function phillyOpaPageUrl(offset, limit = PA_PAGE.philly) {
+  return `${PA_SOURCES.phillyCarto}?${new URLSearchParams({ q: phillyOpaSql(limit, offset) })}`;
+}
+function phillyParcel(r) {
+  const id = clean6(r.parcel_number);
+  const owner = [r.owner_1, r.owner_2].map(clean6).filter(Boolean).join(" & ");
+  if (!id || !owner) return null;
+  const street = clean6(r.mailing_street) || [r.mailing_address_1, r.mailing_address_2].map(clean6).filter(Boolean).join(" ");
+  const csz = [clean6(r.mailing_city_state), zip55(r.mailing_zip)].filter(Boolean).join(" ");
+  const mailing = [street, csz].filter(Boolean).join(", ");
+  const cat = clean6(r.category_code);
+  const market = num8(r.market_value);
+  const exempt = (num8(r.exempt_land) ?? 0) + (num8(r.exempt_building) ?? 0);
+  const sqft = num8(r.total_livable_area);
+  const lat = Number(r.lat), lng = Number(r.lng);
+  const hasPt = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
+  const homestead = Number(r.homestead_exemption);
+  return {
+    ...base2("pa-philadelphia"),
+    parcelId: id,
+    address: [clean6(r.location), clean6(r.unit) ? `UNIT ${clean6(r.unit)}` : ""].filter(Boolean).join(" "),
+    zip: zip55(r.zip_code),
+    owner,
+    careOf: clean6(r.mailing_care_of) || null,
+    mailing: mailing || null,
+    ownerState: paCityStateZipState(csz) ?? (clean6(r.mailing_city_state).toUpperCase().match(/\b([A-Z]{2})$/)?.[1] ?? null),
+    propertyClass: cat === "1" ? "RESIDENTIAL" : cat === "6" ? "VACANT" : cat ? `PA Philadelphia category ${cat}` : "UNKNOWN",
+    use: clean6(r.building_code_description) || clean6(r.category_code_description) || null,
+    zoning: clean6(r.zoning) || null,
+    improved: sqft != null,
+    acres: (num8(r.total_area) ?? 0) / 43560,
+    assessed: market ?? 0,
+    marketValue: market ?? void 0,
+    marketValueSource: market ? "Philadelphia OPA market value (county appraisal, not an ARV)" : void 0,
+    landValue: num8(r.taxable_land) ?? 0,
+    taxable: !(market != null && exempt >= market),
+    lastSaleDate: iso5(r.sale_date),
+    lastSalePrice: num8(r.sale_price),
+    lat: hasPt ? lat : null,
+    lng: hasPt ? lng : null,
+    yearBuilt: num8(r.year_built),
+    ownerOccupied: Number.isFinite(homestead) ? homestead > 0 : null,
+    livingSqft: sqft,
+    beds: num8(r.number_of_bedrooms),
+    baths: num8(r.number_of_bathrooms),
+    condition: [clean6(r.interior_condition) && `interior ${clean6(r.interior_condition)}`, clean6(r.exterior_condition) && `exterior ${clean6(r.exterior_condition)}`].filter(Boolean).join(", ") || null
+  };
+}
+function phillyParcels(rows, residentialOnly = true) {
+  return dedupe(rows.map(phillyParcel), residentialOnly);
+}
+function nextCartoOffset(offset, returned, asked) {
+  return returned <= 0 || returned < asked ? null : offset + returned;
+}
+function montgomeryPageUrl(offset, limit = PA_PAGE.montgomery) {
+  const p = new URLSearchParams({
+    where: "1=1",
+    outFields: "*",
+    returnGeometry: "false",
+    returnCentroid: "true",
+    outSR: "4326",
+    orderByFields: "OBJECTID",
+    resultOffset: String(offset),
+    resultRecordCount: String(limit),
+    f: "json"
+  });
+  return `${PA_SOURCES.montgomeryParcels}?${p}`;
+}
+var MONT_RES_USE = /^1\d\d|RES|DWELL|SINGLE|TWIN|ROW|CONDO|APART/i;
+function montgomeryParcel(f) {
+  const a = f.attributes;
+  const id = clean6(a.PARCEL) || clean6(a.TAXPIN);
+  const owner = [a.OWN1, a.OWN2].map(clean6).filter(Boolean).join(" & ");
+  if (!id || !owner) return null;
+  const lines = [a.ADDR1, a.ADDR2, a.ADDR3].map(clean6).filter(Boolean);
+  const zip = clean6(a.ZIP1_ZIP2).replace(/[^\d-]/g, "");
+  const mailing = [...lines, zip].filter(Boolean).join(", ");
+  const last = lines[lines.length - 1] ?? "";
+  const ownerState = paCityStateZipState(`${last} ${zip.slice(0, 5)}`) ?? (last.toUpperCase().match(/\b([A-Z]{2})$/)?.[1] ?? null);
+  const cls = clean6(a.CLASS).toUpperCase();
+  const use = clean6(a.LAND_USE);
+  const sqft = num8(a.SFLA);
+  const site = clean6(a.LOCATION1) || [a.LOC_NO, a.LOC_DIR, a.LOC_STR, a.LOC_SUF].map(clean6).filter(Boolean).join(" ");
+  const appr = num8(a.TOTAL_APPR);
+  const residential = cls === "R" || !cls && MONT_RES_USE.test(use);
+  const pt = f.centroid;
+  const baths = (num8(a.BATHS) ?? 0) + 0.5 * (num8(a.HALF_BATHS) ?? 0);
+  return {
+    ...base2("pa-montgomery"),
+    parcelId: id,
+    address: site,
+    zip: zip55(a.LOC_ZIP1_Z),
+    owner,
+    careOf: clean6(a.CAREOF) || null,
+    mailing: mailing || null,
+    ownerState,
+    propertyClass: residential ? "RESIDENTIAL" : cls === "E" ? "EXEMPT" : cls ? `PA Montgomery class ${cls}` : "UNKNOWN",
+    use: use ? `Montgomery land use ${use}` : null,
+    improved: sqft != null || num8(a.YEAR_BUILT) != null,
+    acres: num8(a.LAND_ACRES) ?? 0,
+    assessed: num8(a.TOTAL_ASSE) ?? num8(a.ASSESSMENT) ?? 0,
+    marketValue: appr ?? void 0,
+    marketValueSource: appr ? "Montgomery County total appraisal (county value, not an ARV)" : void 0,
+    landValue: 0,
+    taxable: cls !== "E",
+    lastSaleDate: iso5(a.SALE_DATE),
+    lastSalePrice: num8(a.CONSIDERAT),
+    lat: pt?.y ?? null,
+    lng: pt?.x ?? null,
+    yearBuilt: num8(a.YEAR_BUILT),
+    ownerOccupied: null,
+    livingSqft: sqft,
+    beds: num8(a.BEDROOMS),
+    baths: baths || null,
+    condition: clean6(a.CONDITION) || null
+  };
+}
+function montgomeryParcels(features, residentialOnly = true) {
+  return dedupe(features.map(montgomeryParcel), residentialOnly);
+}
+function dedupe(ps, residentialOnly) {
+  const out = /* @__PURE__ */ new Map();
+  for (const p of ps) {
+    if (!p) continue;
+    if (residentialOnly && p.propertyClass !== "RESIDENTIAL") continue;
+    if (!out.has(p.parcelId)) out.set(p.parcelId, p);
+  }
+  return [...out.values()];
+}
+
 // packages/engine/src/atlasLoad.ts
 var now = () => (/* @__PURE__ */ new Date()).toISOString();
 function parcelRow(market, p, asOf) {
@@ -1468,12 +1670,27 @@ var stark = {
   },
   next: arcNext(OHIO_PAGE.stark)
 };
+var phillyOpa = {
+  id: "pa-philadelphia",
+  state: "PA",
+  table: "market_parcels",
+  label: "Philadelphia OPA properties (owners, mailing, homestead)",
+  restDays: 30,
+  pageUrl: (o) => phillyOpaPageUrl(o),
+  read(page, asOf) {
+    const rows = page?.rows ?? [];
+    return { returned: rows.length, rows: phillyParcels(rows).map((x) => parcelRow("pa-philadelphia", x, asOf)) };
+  },
+  next: (o, n2) => nextCartoOffset(o, n2, PA_PAGE.philly)
+};
 var ATLAS_LOADS = [
   arcParcels("mi-oakland", "MI", "Oakland County OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f)),
   arcParcels("mi-ottawa", "MI", "Ottawa County Parcels (Public)", (o) => ottawaPageUrl(o), MICHIGAN_PAGE.ottawa, (f) => michiganParcels("ottawa", f)),
   arcParcels("il-lake", "IL", "Lake County (IL) parcel polygons, taxpayer name and mailing", (o) => lakePageUrl(o), ILLINOIS_PAGE.lake, (f) => illinoisParcels("lake", f)),
   arcParcels("il-winnebago", "IL", "City of Rockford / WinGIS parcel ownership (OptOut rows dropped)", (o) => winnebagoPageUrl(o), ILLINOIS_PAGE.winnebago, (f) => illinoisParcels("winnebago", f)),
   arcParcels("oh-franklin", "OH", "Franklin County Auditor tax parcels (Columbus)", (o) => franklinParcelPageUrl(o), OHIO_PAGE.franklin, (f) => franklinParcels(f)),
+  phillyOpa,
+  arcParcels("pa-montgomery", "PA", "Montgomery County (PA) parcels via PASDA", (o) => montgomeryPageUrl(o), PA_PAGE.montgomery, (f) => montgomeryParcels(f)),
   ...MYDEC_COUNTIES.map(mydecSource),
   stark
 ];
@@ -1663,13 +1880,13 @@ async function gaRefresh(now2 = /* @__PURE__ */ new Date()) {
   }
   return { phase: p.phase, offset: p.offset, pages, parcels: p.parcels, sales: p.sales, seconds: Math.round((Date.now() - t0) / 1e3) };
 }
-var iso5 = (d) => d.toISOString().slice(0, 10);
+var iso6 = (d) => d.toISOString().slice(0, 10);
 function saleQuarters(now2 = /* @__PURE__ */ new Date(), months = SALES_MONTHS) {
   const s = new Date(Date.UTC(now2.getUTCFullYear(), now2.getUTCMonth() - months, 1));
   let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
   const out = [];
   while (Date.UTC(y, q * 3, 1) <= now2.getTime()) {
-    out.push({ from: iso5(new Date(Date.UTC(y, q * 3, 1))), to: iso5(new Date(Date.UTC(y, q * 3 + 3, 1))) });
+    out.push({ from: iso6(new Date(Date.UTC(y, q * 3, 1))), to: iso6(new Date(Date.UTC(y, q * 3 + 3, 1))) });
     if (++q === 4) {
       q = 0;
       y++;
