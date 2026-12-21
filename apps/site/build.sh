@@ -33,6 +33,8 @@ cat > "$OUT/_headers" <<'EOF'
   Cache-Control: no-cache
 /markets/data.json
   Cache-Control: no-cache
+/stats.json
+  Cache-Control: no-cache
 /hestia/*
   Cache-Control: no-cache
 EOF
