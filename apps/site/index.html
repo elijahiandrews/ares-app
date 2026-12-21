@@ -352,8 +352,13 @@
   .proof .pf b { display: block; font-size: 40px; font-weight: 800; letter-spacing: -0.03em; color: var(--green-dk); font-variant-numeric: tabular-nums; }
   .proof .pf span { display: block; margin-top: 6px; color: var(--muted); font-size: 15px; font-weight: 500; }
   .proof .pf a { color: var(--green); }
+  /* Numbers sit right under the hero: no stacked hero + section + grid spacing */
+  section.proof-block { padding-top: 0; }
+  .proof-block .proof { margin-top: 0; }
+  .hero:has(+ .proof-block:not([hidden])) { padding-bottom: 56px; }
+  @media (max-width: 720px) { .hero:has(+ .proof-block:not([hidden])) { padding-bottom: 36px; } }
   .proof-src { margin-top: 16px; text-align: center; color: var(--muted); font-size: 13px; }
-  @media (max-width: 900px) { .proof { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 900px) { .proof { grid-template-columns: repeat(2, minmax(0, 1fr)); } .proof .pf b { font-size: clamp(26px, 7vw, 40px); } .proof .pf { padding: 20px 12px; } }
   #how .eyebrow { display: inline-block; font-size: 13px; font-weight: 800; letter-spacing: .14em; color: var(--green); margin-bottom: 10px; }
   .flow { list-style: none; padding-left: 0; margin-top: 48px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; position: relative; }
   .flow::before { content: ""; position: absolute; left: 6%; right: 6%; top: 37px; height: 2px; background: var(--line); z-index: 0; }
