@@ -35,11 +35,8 @@
     var toApp = /[?&]d=/.test(q) || /access_token|refresh_token|type=recovery|type=signup|error_description/.test(h);
     var signedIn = false;
     try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^sb-.*-auth-token$/.test(k) && localStorage.getItem(k)) signedIn = true; } } catch (e) {}
-    // Signed in: go to the app, unless they came for the homepage (?home, from the app's wordmark or
-    // Settings). That choice lasts for this tab, so the logo and page links don't bounce them back.
-    var stay = false;
-    try { if (/[?&]home\b/.test(q)) sessionStorage.setItem("acq_home", "1"); stay = sessionStorage.getItem("acq_home") === "1"; } catch (e) { stay = /[?&]home\b/.test(q); }
-    if (toApp || (signedIn && !stay)) location.replace("/app" + q + h);
+    // Signed-in visitors stay on the homepage (Elijah, Dec 22, 2026); the nav's "My desk" takes them to the app.
+    if (toApp) location.replace("/app" + q + h);
     if (signedIn) document.documentElement.classList.add("signed-in");
   })();
 </script>

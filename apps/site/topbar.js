@@ -35,7 +35,7 @@
     // A landmark, not a live region: the countdown changes every minute and shouldn't interrupt a screen reader.
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Launch");
-    var href = live ? "/app" : "/#waitlist";
+    var href = live ? "/app" : document.getElementById("waitlist") ? "#waitlist" : "/#waitlist";
     bar.innerHTML = '<a href="' + href + '"><i></i><span data-tb-when></span><span class="sep" data-tb-sep hidden>·</span><span data-tb-seats hidden><b data-tb-n></b> of 100 Founder seats left</span></a>';
     var skip = document.querySelector("a.skip");
     document.body.insertBefore(bar, skip ? skip.nextSibling : document.body.firstChild);
