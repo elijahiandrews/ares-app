@@ -491,7 +491,7 @@ function isoMonthsBefore(iso2, months) {
 }
 
 // packages/engine/src/offer.ts
-var roundDown = (n, step = 100) => Math.floor(n / step) * step;
+var roundDown = (n, step = 100) => Math.floor(Math.round(n * 100) / 100 / step) * step;
 function estimateRehab(subject, perSqft = 40) {
   const ageBump = subject.yearBuilt && subject.yearBuilt < 1950 ? 1.15 : 1;
   return roundDown(subject.sqft * perSqft * ageBump, 500);

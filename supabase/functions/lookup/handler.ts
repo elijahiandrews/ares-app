@@ -104,6 +104,27 @@ async function parcelFromPastSearches(address: string): Promise<DetroitParcel | 
 const BOX_FIELDS = "strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy";
 
 /**
+ * Year built for the houses older than the buy box allows, from the shared house values (leads don't store it). Asked
+ * only when "Built in or after" is set. A failed read throws: saving scores that skip the filter would let old houses in.
+ */
+async function olderHouses(rows: { parcel_id?: string | null }[], min: number): Promise<Map<string, number>> {
+  const ids = [...new Set(rows.map((r) => r.parcel_id).filter((x): x is string => !!x))];
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+  const out = new Map<string, number>();
+  for (let i = 0; i < chunks.length; i += 6) {
+    const got = await Promise.all(
+      chunks.slice(i, i + 6).map((c) => {
+        const list = `(${c.map((x) => `"${x.replace(/["\\]/g, "\\$&")}"`).join(",")})`;
+        return select<{ parcel_id: string; year_built: number }>(`parcel_values?parcel_id=in.${encodeURIComponent(list)}&year_built=lt.${min}&select=parcel_id,year_built`);
+      }),
+    );
+    for (const r of got.flat()) out.set(r.parcel_id, r.year_built);
+  }
+  return out;
+}
+
+/**
  * Buy box, server side (Scale Plan fix C): score the user's valued leads here instead of downloading them all.
  * Runs with the caller's own token, so row-level security limits it to their leads.
  * box_preview { box }: how many fit, typical max offer, top reasons the rest miss, leads still waiting.
@@ -126,12 +147,17 @@ async function buyBox(req: Request, action: "box_preview" | "box_rescore", draft
   if (!saved) return json({ error: "Finish setting up your account first." }, 400);
   const profile = { ...saved, ...(action === "box_preview" ? draft ?? {} : {}) } as BuyBoxProfile;
 
-  const rows: BoxLead[] = [];
+  const rows: (BoxLead & { parcel_id?: string | null })[] = [];
   for (let from = 0; from < 100000; from += 1000) {
-    const r = await get(`leads?select=id,arv_low,rehab,sqft,comps,max_offer,fits_box,price_note&priced_at=not.is.null&arv_low=not.is.null&status=neq.dismissed&order=id`, { Range: `${from}-${from + 999}` });
-    const page = (await r.json()) as BoxLead[];
+    const r = await get(`leads?select=id,parcel_id,arv_low,rehab,sqft,comps,max_offer,fits_box,price_note&priced_at=not.is.null&arv_low=not.is.null&status=neq.dismissed&order=id`, { Range: `${from}-${from + 999}` });
+    const page = (await r.json()) as (BoxLead & { parcel_id?: string | null })[];
     rows.push(...page);
     if (page.length < 1000) break;
+  }
+  const minYear = Math.trunc(Number(profile.year_built_min)) || 0;
+  if (minYear > 0 && rows.length) {
+    const older = await olderHouses(rows, minYear);
+    for (const r of rows) r.year_built = (r.parcel_id && older.get(r.parcel_id)) || null;
   }
   const score = scoreBuyBox(rows, profile);
 
