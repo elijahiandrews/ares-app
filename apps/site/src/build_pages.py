@@ -12,17 +12,26 @@ from posts import POSTS
 SITE = pathlib.Path(__file__).resolve().parent.parent
 ROOT = SITE.parent.parent
 BASE = "https://acqdesk.app"
+# The browser-tab and search title of every page ends with the name and this line
+# (Elijah, 2026-12-22). Share titles (og, twitter) keep the page's own title.
+TAGLINE = "AI-native real estate software"
+
+
+def tab_title(title):
+    return f"{title} | {TAGLINE}" if title.endswith("Acq.Desk") else f"{title} · Acq.Desk | {TAGLINE}"
+
 
 def page(path, title, description, body, ld=None, og_type="website"):
     url = f"{BASE}{path}"
     ld_tag = f'<script type="application/ld+json">{json.dumps(ld)}</script>' if ld else ""
     t, d = html.escape(title), html.escape(description)
+    tt = html.escape(tab_title(title))
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>{t}</title>
+<title>{tt}</title>
 <meta name="description" content="{d}" />
 <meta name="theme-color" content="#366948" />
 <link rel="canonical" href="{url}" />
