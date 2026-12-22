@@ -45,8 +45,6 @@ export {
 } from "./land";
 export { skipTrace, freeTrace, callable, normalizePhone, textableFromTrace, type TracedContact, type SkipTraceInput, type SkipTraceProvider } from "./skiptrace";
 export { fetchCookLand, cookParcel, cookDeals, cookBuyerSales, cookLevel, cookClassDescription, COOK } from "./sources/cook";
-export { ARC_COUNTIES, arcCountyParcel, arcCountyLeads, arcCountyPageUrl, stateOfMailing, dayOf, NO_OWNER_NAME } from "./sources/arcCounties";
-export type { ArcCounty } from "./sources/arcCounties";
 export { oaklandParcel, ottawaParcel, oaklandPageUrl, ottawaPageUrl, michiganParcels, michiganResidential, mailingState, readAllMichigan, MICHIGAN_SOURCES, MICHIGAN_PAGE } from "./sources/michigan";
 export type { MichiganParcel } from "./sources/michigan";
 export { dekalbParcel, dekalbParcels, dekalbPageUrl, dekalbResidential, augustaSalesUrl, augustaToSales, nextOffset, fetchDekalbPage, fetchAugustaSalesPage, GEORGIA_SOURCES, GEORGIA_PAGE } from "./sources/georgia";

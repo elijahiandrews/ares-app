@@ -25,6 +25,11 @@ describe("county layers as settings", () => {
     const rows = [row(), row({ PIN: "2", CSZ: "CLEVELAND OH 44101", M1: "12 ELM ST" }), row({ PIN: "3", SD: Date.parse("2024-01-01") }), row({ PIN: "4", SD: null }), row(), row({ PIN: "5", O1: "CITY OF TESTVILLE", O2: "" })];
     expect(arcCountyLeads(C, rows, at).map((p) => p.parcelId).sort()).toEqual(["1", "4"]);
   });
+  it("drops homes whose mailing address is a bill-paying company shared by many owners", () => {
+    const rows = Array.from({ length: 25 }, (_, i) => row({ PIN: `s${i}`, O1: `OWNER ${i}`, O2: "", M1: "PO BOX 1", CSZ: "COPPELL TX 75019" }));
+    const landlord = Array.from({ length: 25 }, (_, i) => row({ PIN: `l${i}`, O1: "ONE LLC", O2: "", M1: "PO BOX 2" }));
+    expect(arcCountyLeads(C, [...rows, ...landlord], at)).toHaveLength(25);
+  });
   it("asks only for the columns it uses", () => {
     const u = new URL(arcCountyPageUrl(C, 2000));
     expect(u.pathname).toBe("/FeatureServer/0/query");

@@ -108,6 +108,25 @@ export function arcCountyParcel(c: ArcCounty, a: Attrs): LandParcel | null {
   };
 }
 
+/** Different owners sharing one mailing address on a page before it reads as a bill-paying company, not a landlord. */
+const SHARED_ADDRESS_OWNERS = 20;
+
+/**
+ * Mailing addresses that belong to a mortgage or tax service, not to owners: one address, many unrelated owners. Some
+ * counties print where the tax bill goes, and those homes would all look out of state. Where a county publishes no
+ * names, the same address on 20+ houses of one page counts.
+ */
+export function serviceAddresses(parcels: { owner: string; mailing: string | null; parcelId: string }[]): Set<string> {
+  const who = new Map<string, Set<string>>();
+  for (const p of parcels) {
+    if (!p.mailing) continue;
+    const s = who.get(p.mailing) ?? new Set();
+    s.add(p.owner === NO_OWNER_NAME ? p.parcelId : p.owner);
+    who.set(p.mailing, s);
+  }
+  return new Set([...who].filter(([, s]) => s.size >= SHARED_ADDRESS_OWNERS).map(([m]) => m));
+}
+
 /** The Scout leads on one page: each parcel once, only the ones that qualify today. */
 export function arcCountyLeads(c: ArcCounty, rows: Attrs[], today = new Date()): LandParcel[] {
   const all = new Map<string, LandParcel>();
@@ -115,7 +134,8 @@ export function arcCountyLeads(c: ArcCounty, rows: Attrs[], today = new Date()):
     const p = arcCountyParcel(c, a);
     if (p && !all.has(p.parcelId)) all.set(p.parcelId, p);
   }
-  const keep = marketLeads([...all.values()].map((p) => ({ ...p, marketState: p.marketState ?? null, lastSaleDate: p.lastSaleDate })), today);
+  const service = serviceAddresses([...all.values()]);
+  const keep = marketLeads([...all.values()].filter((p) => !service.has(p.mailing ?? "")).map((p) => ({ ...p, marketState: p.marketState ?? null, lastSaleDate: p.lastSaleDate })), today);
   return keep.map((l) => all.get(l.parcel_id)!);
 }
 
