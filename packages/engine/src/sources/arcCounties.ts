@@ -23,6 +23,8 @@ export interface ArcCounty {
   where?: string;
   /** The layer's numeric object id column. Pages ask for ids above the last one read: big layers fail on deep offsets. */
   order: string;
+  /** The server can't filter on its object id: page by position instead, sorted by `order` (any unique column). Only for layers whose deep offsets were tested. */
+  byOffset?: boolean;
   fields: {
     id: string;
     /** Site address: one column, or parts joined with a space. */
@@ -107,7 +109,7 @@ export function arcCountyPageUrl(c: ArcCounty, afterId: number): string {
   const f = c.fields;
   const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, f.use, c.residential?.field, c.optOut, c.zipFromStreet?.street, c.zipFromStreet?.town, c.zipFromStreet?.mailZip].flat().filter(Boolean) as string[];
   const p = new URLSearchParams({
-    where: `${c.where ? `(${c.where}) AND ` : ""}${c.order} > ${afterId}`, outFields: [...new Set(cols)].join(","), returnGeometry: "false",
+    where: c.byOffset ? c.where || "1=1" : `${c.where ? `(${c.where}) AND ` : ""}${c.order} > ${afterId}`, ...(c.byOffset ? { resultOffset: String(afterId) } : {}), outFields: [...new Set(cols)].join(","), returnGeometry: "false",
     orderByFields: c.order, resultRecordCount: String(c.page), f: "json",
   });
   return `${c.layer}/query?${p}`;
