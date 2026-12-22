@@ -27,6 +27,7 @@
     if (Date.now() >= at || /[?&]live=1\b/.test(location.search)) document.documentElement.classList.add("is-live");
   })();
 </script>
+<script>try { if (localStorage.getItem("acq_theme") === "dark") document.documentElement.classList.add("dark"); } catch (e) {}</script>
 <script src="/analytics.js" defer></script>
 <script>
   // Old links and sign-in emails land here: send them on to the app.
@@ -46,15 +47,26 @@
 <style>
   /* Plan: the site's own brand (ghost white, logo green, Inter), one light theme by choice.
      Layout idea: every section is one moving product visual with a single short line beside it. */
+  /* Colors are the app redesign's shared set (its --bg, --tile, --line, --ink, --mut, --acc, --btn, --btnink,
+     --hero, --heroline, --red), under this page's names. Light is the default; html.dark is the dark set. */
   :root {
     color-scheme: light;
-    --bg: #F8F8FF; --card: #FFFFFF; --ink: #121513; --muted: #5C625F;
-    --green: #366948; --green-dk: #24503A; --sage: #D9E2D6; --sage-dk: #B9C9B5;
-    --silver: #CACDD2; --line: #DDDEE3; --night: #121513;
+    --bg: #F8F8FF; --card: #FFFFFF; --raise: #EFF0F5; --ink: #1B1F1D; --muted: #5F666D;
+    --green: #366948; --green-dk: #2A6B45; --on-green: #FFFFFF; --on-ink: #FFFFFF;
+    --sage: #E3EADB; --sage-dk: #C7D3BB; --line: #E1E4E9; --night: #121513; --red: #8B1A1F;
+    --nav: rgba(248,248,255,.86);
     --display: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --mono: "Share Tech Mono", ui-monospace, Menlo, monospace;
-    --r: 22px;
+    --r: 28px;
   }
+  html.dark {
+    color-scheme: dark;
+    --bg: #0B0D0C; --card: #151917; --raise: #1C211E; --ink: #F4F3EE; --muted: #A3ACA6;
+    --green: #3DBE7F; --green-dk: #5FD08A; --on-green: #06140C; --on-ink: #0B0D0C;
+    --sage: #1F271C; --sage-dk: #3B4835; --line: #262C28; --night: #151917; --red: #FF8A8F;
+    --nav: rgba(11,13,12,.86);
+  }
+  body, nav, .deal, .mode, .plan, .marquee span, .signup input, .steps li { transition: background-color .28s ease, border-color .28s ease, color .28s ease; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; scroll-padding-top: 80px; }
   body { background: var(--bg); color: var(--ink); font-family: var(--display); line-height: 1.5; -webkit-font-smoothing: antialiased; overflow-x: clip; }
@@ -66,8 +78,8 @@
   .sample { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .pill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 12px 22px; border-radius: 999px; font: 700 15px var(--display); border: 0; cursor: pointer; white-space: nowrap; transition: transform .15s ease, background .15s ease; }
   .pill:hover { transform: translateY(-1px); }
-  .pill.dark { background: var(--ink); color: #fff; }
-  .pill.green { background: var(--green); color: #fff; box-shadow: 0 14px 28px -14px rgba(36,80,58,.7); }
+  .pill.dark { background: var(--ink); color: var(--on-ink); }
+  .pill.green { background: var(--green); color: var(--on-green); box-shadow: 0 14px 28px -14px rgba(36,80,58,.7); }
   .pill.green:hover { background: var(--green-dk); }
   .skip { position: absolute; left: -9999px; }
   .skip:focus { left: 12px; top: 12px; z-index: 100; background: #fff; color: #24503A; padding: 12px 18px; border-radius: 10px; font-weight: 700; }
@@ -86,10 +98,15 @@
 <!-- nav (the launch bar above it is added by /topbar.js) -->
 <style>
   @keyframes pulse { 50% { opacity: .55; } 0%,100% { box-shadow: 0 0 0 0 rgba(111,207,151,.5); } }
-  nav { position: sticky; top: 0; z-index: 20; background: rgba(248,248,255,.86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  nav { position: sticky; top: 0; z-index: 20; background: var(--nav); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
   nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 68px; gap: 16px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; letter-spacing: -.02em; }
   .brand img { width: 34px; height: 34px; }
+  .theme { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); display: grid; place-items: center; cursor: pointer; flex: none; transition: transform .12s ease, background-color .28s ease, border-color .28s ease, color .28s ease; }
+  .theme:hover { transform: translateY(-1px); }
+  .theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .theme .sun, html.dark .theme .moon { display: none; }
+  html.dark .theme .sun { display: block; }
   .brand b { color: var(--green); }
   nav .links { display: flex; align-items: center; gap: 26px; font-size: 15px; font-weight: 500; }
   @media (max-width: 720px) { nav .links a.text:not(.acct) { display: none; } nav .links { gap: 14px; } }
@@ -101,6 +118,7 @@
       <a class="text" href="#how">How it works</a>
       <a class="text" href="#pricing">Pricing</a>
       <a class="text" href="#faq">FAQ</a>
+      <button class="theme" type="button" id="theme" aria-pressed="false" aria-label="Dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
       <a class="text acct signed-out" href="/app">Log in</a><a class="text acct signed-in-only pre-only" href="/app">My desk</a>
       <a class="pill dark pre-only" href="#waitlist">Start free</a><a class="pill green live-only" href="/app">Open my desk</a>
     </div>
@@ -122,7 +140,7 @@
   .fine { margin-top: 12px; font-size: 14px; color: var(--muted); }
   .fine a { text-decoration: underline; }
   .wl-msg { flex-basis: 100%; font-size: 15px; font-weight: 600; }
-  .wl-msg.ok { color: var(--green-dk); } .wl-msg.err { color: #9B2C2C; }
+  .wl-msg.ok { color: var(--green-dk); } .wl-msg.err { color: var(--red); }
   .wl-msg a { text-decoration: underline; }
   .wl-form button[disabled] { opacity: .6; }
   .wl-done input, .wl-done button { display: none; }
@@ -230,7 +248,7 @@
   .story.on .panel.act { opacity: 1; transform: none; }
   .story.on .steps li { opacity: .42; }
   .story.on .steps li.act { opacity: 1; background: var(--card); border-color: var(--line); box-shadow: 0 18px 40px -28px rgba(18,21,19,.5); }
-  .story.on .steps li.act .n { background: var(--green); color: #fff; }
+  .story.on .steps li.act .n { background: var(--green); color: var(--on-green); }
 
   /* panel 1: buy box */
   .box { width: min(440px, 100%); display: grid; gap: 18px; }
@@ -423,6 +441,7 @@
   .plans { margin: 36px auto 0; max-width: 860px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .plan { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 30px; }
   .plan.feat { background: var(--night); color: #fff; border-color: var(--night); }
+  html.dark .plan.feat, html.dark .cta, html.dark .stage { box-shadow: 0 0 0 1px var(--line); }
   .plan .badge { position: absolute; top: 22px; right: 22px; font: 400 12px var(--mono); letter-spacing: .14em; background: #6FCF97; color: var(--night); border-radius: 999px; padding: 4px 10px; }
   .plan h3 { font-size: 22px; font-weight: 800; }
   .plan .price { margin-top: 14px; font-size: 64px; font-weight: 800; letter-spacing: -.05em; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -535,6 +554,19 @@
   var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (n) { return Math.round(n).toLocaleString("en-US"); };
+
+  /* light by default, dark by choice; the choice is remembered in this browser */
+  (function () {
+    var root = document.documentElement, btn = $("theme");
+    var show = function () { var d = root.classList.contains("dark"); btn.setAttribute("aria-pressed", d); btn.setAttribute("aria-label", d ? "Light mode" : "Dark mode"); };
+    try { if (localStorage.getItem("acq_theme") === "dark") root.classList.add("dark"); } catch (e) {}
+    show();
+    btn.addEventListener("click", function () {
+      var d = root.classList.toggle("dark");
+      try { localStorage.setItem("acq_theme", d ? "dark" : "light"); } catch (e) {}
+      show();
+    });
+  })();
 
 
   /* hero: the app's own command center drawing, fed sample events */
