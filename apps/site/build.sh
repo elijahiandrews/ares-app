@@ -8,7 +8,8 @@ mv "$OUT/index.html" "$OUT/app.html"
 ( cd ../site && tar --exclude=./src --exclude=./build.sh -cf - . ) | ( cd "$OUT" && tar -xf - )
 # Hestia, the market behind Acq.Desk (apps/hestia): its own small app, served at /hestia/.
 mkdir -p "$OUT/hestia" && cp ../hestia/*.html ../hestia/*.css ../hestia/*.js "$OUT/hestia/"
-printf '/app/*  /app.html  200\n' > "$OUT/_redirects"
+# /home was the new homepage's address for a few hours on Dec 22, 2026, before it became /.
+printf '/app/*  /app.html  200\n/home  /  301\n' > "$OUT/_redirects"
 # Open tabs compare this with the build they run (apps/mobile/src/freshness.ts) and offer a reload.
 printf '{"build":"%s","at":"%s"}\n' "${EXPO_PUBLIC_BUILD:-}" "${EXPO_PUBLIC_BUILD_AT:-}" > "$OUT/version.json"
 # Never cache the build id or the app page, so a reload always gets the newest build (hashed JS/CSS stay cacheable).

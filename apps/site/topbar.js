@@ -1,4 +1,4 @@
-// One thin launch bar at the top of every site page: the launch countdown and the real Founder seats left
+// The site's shared header behavior. One thin launch bar at the top of every site page: the launch countdown and the real Founder seats left
 // (founder_seats_left(): paid Founder seats plus seats held by waitlist spots until public signup, migration 0044). It is the only urgency on the site.
 // It also makes the one main button say the same thing everywhere: "Join the waitlist" (→ /#waitlist)
 // before launch, "Open my desk" (→ /app) from window.ACQ.liveAt. ?live=1 previews the launch state.
@@ -12,7 +12,37 @@
 
   function ready(fn) { if (document.readyState !== "loading") fn(); else document.addEventListener("DOMContentLoaded", fn); }
 
+  // The logo in every page's header and footer stands alone (no wordmark beside it). While the pointer or
+  // keyboard focus is on it, the roof draws itself and the circle changes color. Same shapes as logo-512.png.
+  function liveLogo() {
+    var imgs = [].filter.call(document.querySelectorAll(".brand img"), function (i) { return /logo-512\.png/.test(i.getAttribute("src") || ""); });
+    if (!imgs.length) return;
+    var css = document.createElement("style");
+    css.textContent =
+      ".brand .logo{display:block;flex:none;overflow:visible}"
+      + ".brand .logo .bg{fill:#366948;transition:fill .6s ease}"
+      + ".brand .logo .roof{fill:none;stroke:#F4F3EE;stroke-width:37;stroke-linejoin:miter;stroke-dasharray:1;stroke-dashoffset:0}"
+      + ".brand .logo .door{fill:#CACDD2;transform-box:fill-box;transform-origin:50% 100%}"
+      + "@media (prefers-reduced-motion:no-preference){"
+      + ".brand:hover .logo .bg,.brand:focus-visible .logo .bg{animation:logo-hue 5s linear infinite}"
+      + ".brand:hover .logo .roof,.brand:focus-visible .logo .roof{animation:logo-draw .9s cubic-bezier(.6,0,.2,1) both}"
+      + ".brand:hover .logo .door,.brand:focus-visible .logo .door{animation:logo-door 1.1s ease both}}"
+      + "@keyframes logo-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}"
+      + "@keyframes logo-door{0%,65%{opacity:0;transform:scaleY(0)}100%{opacity:1;transform:none}}"
+      + "@keyframes logo-hue{0%,100%{fill:#366948}20%{fill:#2F7D7A}40%{fill:#3D5A80}60%{fill:#7A4E7E}80%{fill:#B5722A}}";
+    document.head.appendChild(css);
+    imgs.forEach(function (img) {
+      var size = Math.round(parseFloat(getComputedStyle(img).width)) || 34;
+      var box = document.createElement("span");
+      box.innerHTML = '<svg class="logo" viewBox="0 0 512 512" width="' + size + '" height="' + size + '" aria-hidden="true" focusable="false">'
+        + '<circle class="bg" cx="256" cy="256" r="256"/><path class="roof" pathLength="1" d="M124 352 256 125 388 352"/>'
+        + '<rect class="door" x="222" y="279" width="68" height="85"/></svg>';
+      img.parentNode.replaceChild(box.firstChild, img);
+    });
+  }
+
   ready(function () {
+    liveLogo();
     // Pages outside the homepage: the nav button follows the launch switch too.
     if (live) {
       [].forEach.call(document.querySelectorAll('nav a.pill[href="/#waitlist"]'), function (a) {
@@ -35,7 +65,7 @@
     // A landmark, not a live region: the countdown changes every minute and shouldn't interrupt a screen reader.
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Launch");
-    var href = live ? "/app" : "/#waitlist";
+    var href = live ? "/app" : document.getElementById("waitlist") ? "#waitlist" : "/#waitlist";
     bar.innerHTML = '<a href="' + href + '"><i></i><span data-tb-when></span><span class="sep" data-tb-sep hidden>·</span><span data-tb-seats hidden><b data-tb-n></b> of 100 Founder seats left</span></a>';
     var skip = document.querySelector("a.skip");
     document.body.insertBefore(bar, skip ? skip.nextSibling : document.body.firstChild);
