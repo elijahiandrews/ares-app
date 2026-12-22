@@ -276,7 +276,7 @@ function isoMonthsBefore(iso2, months) {
 }
 
 // packages/engine/src/offer.ts
-var roundDown = (n, step = 100) => Math.floor(n / step) * step;
+var roundDown = (n, step = 100) => Math.floor(Math.round(n * 100) / 100 / step) * step;
 function estimateRehab(subject, perSqft = 40) {
   const ageBump = subject.yearBuilt && subject.yearBuilt < 1950 ? 1.15 : 1;
   return roundDown(subject.sqft * perSqft * ageBump, 500);
@@ -336,7 +336,7 @@ function dealUpside(d, mode) {
     if (d.price == null) return null;
     if (d.buyerPrice != null) return { label: "Assignment fee", amount: d.buyerPrice - d.price };
     if (d.arvLow == null) return null;
-    const buyer = Math.floor((d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0)) / 100) * 100;
+    const buyer = roundDown(d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0));
     return { label: "Projected fee", amount: buyer - d.price };
   }
   if (d.arvLow == null || d.price == null) return null;
@@ -344,7 +344,7 @@ function dealUpside(d, mode) {
     const room = d.arvLow - (d.rehab ?? 0) - d.price;
     return { label: room >= 0 ? "Under fair value by" : "Over fair value by", amount: Math.abs(room) };
   }
-  const line = Math.floor((d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0)) / 100) * 100;
+  const line = roundDown(d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0));
   return { label: "Projected profit", amount: line - d.price };
 }
 function analystVerdict(n) {
