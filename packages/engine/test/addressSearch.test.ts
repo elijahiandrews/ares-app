@@ -194,6 +194,15 @@ describe("every county's spelling", () => {
     expect(rank("1637 Poplar St", houses)).toEqual(["1637-39 POPLAR ST UNIT 2F"]);
     expect(pick("1637 Poplar St", houses)).toBeNull(); // offered, not assumed
   });
+  it("stays fast on hostile text", () => {
+    expect(streetOf("WEST ST 011")).toBe("11 WEST ST");
+    const t = Date.now();
+    for (const bad of [`A 0${"00".repeat(50_000)}x`, `A${" 0".repeat(50_000)}`]) {
+      streetOf(bad);
+      matchScore(readAddress("1 A St"), H(bad));
+    }
+    expect(Date.now() - t).toBeLessThan(2000);
+  });
   it("reads any state and a city it doesn't know", () => {
     expect(readAddress("100 Main St, Davenport, IA")).toMatchObject({ state: "IA", elsewhere: true, zip: null, line: "100 MAIN ST" });
     expect(readAddress("100 Main St Hoboken New Jersey 07030")).toMatchObject({ state: "NJ", zip: "07030", line: "100 MAIN ST" });

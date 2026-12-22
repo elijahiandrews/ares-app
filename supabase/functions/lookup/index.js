@@ -726,16 +726,21 @@ function streetWords(line) {
   const u = s.findIndex((x, i) => i > 1 && /^(APT|UNIT|STE|SUITE)$/.test(x));
   return u > 0 ? s.slice(0, u + 2) : dropCity(s);
 }
+function numberFirst(w) {
+  const last = w[w.length - 1] ?? "";
+  if (w.length < 2 || last[0] !== "0" || !/^\d+$/.test(last) || w.slice(0, -1).some((x) => !/^[A-Za-z]+$/.test(x))) return null;
+  const n = Number(last);
+  return n > 0 && Number.isSafeInteger(n) ? [String(n), ...w.slice(0, -1)] : null;
+}
 var streetOf = (address) => {
   const n = streetWords(address).length;
-  const back = /^([A-Za-z ]+) 0+(\d+)$/.exec(address.trim());
-  if (back) return `${back[2]} ${back[1]}`;
+  const back = numberFirst(address.trim().split(/\s+/));
+  if (back) return back.join(" ");
   return address.split(",")[0].trim().split(/\s+/).slice(0, n).join(" ");
 };
 function keyOf(line, unit = null) {
   let w = streetWords(line);
-  const back = /^([A-Z ]+) 0+(\d+)$/.exec(w.join(" "));
-  if (back) w = `${back[2]} ${back[1]}`.split(" ");
+  w = numberFirst(w) ?? w;
   const number = (w[0] ?? "").replace(/^0+(?=\d)/, "");
   w = w.slice(1);
   let own = unit ?? "";

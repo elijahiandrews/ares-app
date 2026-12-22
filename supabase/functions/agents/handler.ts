@@ -545,7 +545,9 @@ async function runOne(p: Profile, deadline: number) {
   try {
     const summary = await runUser(p, deadline);
     await update("agent_runs", `id=eq.${run.id}`, { finished_at: new Date().toISOString(), summary });
-    return summary;
+    // the caller gets the counts; what went wrong in a step stays in agent_runs and the function log
+    const n = (k: string) => Number(summary[k] ?? 0) || 0;
+    return { scout: n("scout"), priced: n("priced"), reused: n("reused"), fits: n("fits"), added: n("added"), repriced: n("repriced"), tasks: n("tasks"), drafts: n("drafts"), brief: n("brief") };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("agents run failed", p.id, msg);

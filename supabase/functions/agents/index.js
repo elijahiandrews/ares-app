@@ -780,10 +780,15 @@ function streetWords(line) {
   const u = s.findIndex((x, i) => i > 1 && /^(APT|UNIT|STE|SUITE)$/.test(x));
   return u > 0 ? s.slice(0, u + 2) : dropCity(s);
 }
+function numberFirst(w) {
+  const last = w[w.length - 1] ?? "";
+  if (w.length < 2 || last[0] !== "0" || !/^\d+$/.test(last) || w.slice(0, -1).some((x) => !/^[A-Za-z]+$/.test(x))) return null;
+  const n = Number(last);
+  return n > 0 && Number.isSafeInteger(n) ? [String(n), ...w.slice(0, -1)] : null;
+}
 function keyOf(line, unit = null) {
   let w = streetWords(line);
-  const back = /^([A-Z ]+) 0+(\d+)$/.exec(w.join(" "));
-  if (back) w = `${back[2]} ${back[1]}`.split(" ");
+  w = numberFirst(w) ?? w;
   const number = (w[0] ?? "").replace(/^0+(?=\d)/, "");
   w = w.slice(1);
   let own = unit ?? "";
@@ -2133,7 +2138,8 @@ async function runOne(p, deadline) {
   try {
     const summary = await runUser(p, deadline);
     await update("agent_runs", `id=eq.${run.id}`, { finished_at: (/* @__PURE__ */ new Date()).toISOString(), summary });
-    return summary;
+    const n = (k2) => Number(summary[k2] ?? 0) || 0;
+    return { scout: n("scout"), priced: n("priced"), reused: n("reused"), fits: n("fits"), added: n("added"), repriced: n("repriced"), tasks: n("tasks"), drafts: n("drafts"), brief: n("brief") };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("agents run failed", p.id, msg);
