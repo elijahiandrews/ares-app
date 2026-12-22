@@ -3,6 +3,7 @@ import { Animated, Easing, Text, View } from "react-native";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { C } from "../theme";
+import { addImagery, houseZoom } from "../mapTiles";
 
 type LatLng = { lat: number; lng: number };
 
@@ -63,11 +64,7 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
       touchZoom: false,
       attributionControl: true,
     });
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-      maxZoom: 19,
-      attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
-    }).addTo(m);
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, opacity: 0.55 }).addTo(m);
+    addImagery(m);
     m.on("move", () => {
       const c = m.getCenter();
       setCenter({ lat: c.lat, lng: c.lng });
@@ -116,7 +113,7 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
     }
     const m = map.current;
     m?.stop();
-    m?.flyTo([target.lat, target.lng], 18, { duration: 2.6, easeLinearity: 0.2 });
+    m?.flyTo([target.lat, target.lng], houseZoom(), { duration: 2.6, easeLinearity: 0.2 });
     let marker: L.Marker | null = null;
     const a = setTimeout(() => {
       setLocked(true);

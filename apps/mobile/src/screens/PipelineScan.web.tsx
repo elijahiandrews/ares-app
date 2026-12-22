@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { listDeals, modeOf, money, stageLabel, type DealListRow, type DealRow } from "../data";
 import { nice } from "../format";
 import { useNav } from "../nav";
+import { addImagery } from "../mapTiles";
 import { C } from "../theme";
 import { useScreenshotMode } from "../privacy";
 
@@ -69,8 +70,7 @@ export default function PipelineScan() {
     const el = host.current as unknown as HTMLElement;
     el.classList.add("ares-map");
     const m = L.map(el, { center: DETROIT, zoom: 12, zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, attributionControl: true });
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" }).addTo(m);
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, opacity: 0.55 }).addTo(m);
+    addImagery(m);
     map.current = m;
     const loop = Animated.loop(Animated.timing(sweep, { toValue: 1, duration: 2200, easing: Easing.linear, useNativeDriver: false }));
     loop.start();

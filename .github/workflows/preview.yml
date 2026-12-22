@@ -98,6 +98,9 @@ jobs:
       EXPO_PUBLIC_BUILD_AT: ${{ github.event.head_commit.timestamp }}
       # links in buyer texts point at the site they were made on
       EXPO_PUBLIC_SITE_URL: https://acqdesk.app
+      # Esri map key (src/mapTiles.ts). A repository variable, not a secret: it ships in the page and is
+      # limited to acqdesk.app at Esri. Unset = the maps use the free USGS pictures.
+      EXPO_PUBLIC_ESRI_KEY: ${{ vars.ESRI_MAP_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -152,6 +155,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: 038f0ef4c30d2bb4caf432b331684676
       EXPO_PUBLIC_BUILD: ${{ github.sha }}
       EXPO_PUBLIC_SITE_URL: https://acqdesk.app
+      # previews show Esri only if the key's allowed sites include the preview address; else USGS
+      EXPO_PUBLIC_ESRI_KEY: ${{ vars.ESRI_MAP_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
