@@ -105,12 +105,12 @@ export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean;
               <Text style={[ui.note, { fontSize: 12 }]}>{res.source ?? "County deed records"} · checked {niceDate(b.asOf.slice(0, 10))}</Text>
               <View style={[ui.row, { flexWrap: "wrap", marginTop: 6 }]}>
                 {b.research.map((l) => (
-                  <Pressable key={l.url} style={[ui.ghost, ui.small]} onPress={() => Linking.openURL(l.url)}>
+                  <Pressable accessibilityRole="button" key={l.url} style={[ui.ghost, ui.small]} onPress={() => Linking.openURL(l.url)}>
                     <Text style={ui.ghostText}>{l.label.toUpperCase()}</Text>
                   </Pressable>
                 ))}
                 {wholesale && (
-                  <Pressable style={[ui.button, ui.small]} disabled={added[b.key]} onPress={() => add(b)}>
+                  <Pressable accessibilityRole="button" style={[ui.button, ui.small]} disabled={added[b.key]} onPress={() => add(b)}>
                     <Text style={ui.buttonText}>{added[b.key] ? "ADDED" : "ADD TO MY BUYERS"}</Text>
                   </Pressable>
                 )}

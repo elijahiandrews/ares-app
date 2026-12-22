@@ -33,13 +33,13 @@ export default function Deals() {
 
   return (
     <View style={{ gap: 14 }}>
-      <Text style={ui.h1}>Deals</Text>
+      <Text accessibilityRole="header" style={ui.h1}>Deals</Text>
       <ExportButton what="deals" run={exportDealsCsv} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {filters.map((f) => {
           const n = (deals ?? []).filter((d) => (f.key === "active" ? d.stage !== "closed" && d.stage !== "dead" : f.key === "all" ? true : stageKey(d.stage, mode) === f.key)).length;
           return (
-            <Pressable key={f.key} onPress={() => setFilter(f.key)} style={[ui.chip, filter === f.key && ui.chipOn]}>
+            <Pressable accessibilityRole="button" key={f.key} onPress={() => setFilter(f.key)} style={[ui.chip, filter === f.key && ui.chipOn]}>
               <Text style={ui.chipText}>
                 {f.label} {n}
               </Text>
@@ -54,7 +54,7 @@ export default function Deals() {
         <View style={ui.card}>
           <Text style={ui.body}>No deals here yet.</Text>
           <Text style={ui.note}>Analyze an address and tap START THIS DEAL. It lands here and moves through each stage to closed.</Text>
-          <Pressable style={[ui.button, { marginTop: 8 }]} onPress={() => nav.go({ tab: "search" })}>
+          <Pressable accessibilityRole="button" style={[ui.button, { marginTop: 8 }]} onPress={() => nav.go({ tab: "search" })}>
             <Text style={ui.buttonText}>ANALYZE AN ADDRESS</Text>
           </Pressable>
         </View>
@@ -91,7 +91,7 @@ export default function Deals() {
         {shown.map((d) => {
           const u = upsideText(d);
           return (
-            <Pressable key={d.id} onPress={() => nav.go({ tab: "deals", dealId: d.id })} style={({ pressed }) => [ui.card, pressed && { opacity: 0.85 }]}>
+            <Pressable accessibilityRole="button" key={d.id} onPress={() => nav.go({ tab: "deals", dealId: d.id })} style={({ pressed }) => [ui.card, pressed && { opacity: 0.85 }]}>
               <View style={ui.between}>
                 <Text style={[ui.chipText, { color: stageColor(d.stage, mode) }]}>{stageLabel(d.stage, mode).toUpperCase()}</Text>
                 <Text style={ui.note}>{ago(d.updated_at)}</Text>

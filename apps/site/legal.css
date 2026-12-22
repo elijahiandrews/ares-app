@@ -56,3 +56,10 @@ footer a { color: #5C625F; text-decoration: none; }
 @media (max-width: 600px) { .kit { grid-template-columns: 1fr 1fr; } .navlinks a.t { display: none; } }
 
 .ai { font-style: normal; font-size: 0.58em; font-weight: 800; letter-spacing: 0.02em; color: #366948; background: rgba(54,105,72,0.12); border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; position: relative; top: -0.1em; }
+
+/* keyboard and screen-reader access */
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 100; background: #fff; color: #24503A; padding: 12px 18px; border-radius: 10px; font-weight: 700; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid #24503A; outline-offset: 2px; }
+.cta-box a:focus-visible { outline-color: #fff; }
+.scroll-x { overflow-x: auto; }

@@ -127,7 +127,7 @@ export default function DealScreen({ id }: { id: string }) {
       <Back />
       <View>
         <Text style={[ui.chipText, { color: stageColor(deal.stage, mode) }]}>{stageLabel(deal.stage, mode).toUpperCase()}</Text>
-        <Text style={[ui.h1, { fontSize: 26 }]}>{deal.address}</Text>
+        <Text accessibilityRole="header" style={[ui.h1, { fontSize: 26 }]}>{deal.address}</Text>
         <Text style={ui.note}>
           {cityLine(deal.zip)}{deal.sqft ? ` · ${deal.sqft.toLocaleString("en-US")} sq ft` : ""}{deal.year_built ? ` · built ${deal.year_built}` : ""}
         </Text>
@@ -170,7 +170,7 @@ export default function DealScreen({ id }: { id: string }) {
       </View>
 
       {deal.stage !== "dead" && deal.stage !== "closed" && (
-        <Pressable onPress={async () => onDeal(await setStage(deal, "dead", {}, "auditor"))} style={{ alignSelf: "center", padding: 10 }}>
+        <Pressable accessibilityRole="button" onPress={async () => onDeal(await setStage(deal, "dead", {}, "auditor"))} style={{ alignSelf: "center", padding: 10 }}>
           <Text style={ui.note}>Mark this deal dead</Text>
         </Pressable>
       )}
@@ -227,8 +227,8 @@ function QuickBar({ deal, parties, events, onDeal, reload }: { deal: DealRow; pa
       </View>
       {note !== null && (
         <View style={[ui.card, { gap: 8 }]}>
-          <TextInput style={[ui.input, { minHeight: 70 }]} multiline autoFocus placeholder="Who did you talk to, and what did they say?" placeholderTextColor={C.muted} value={note} onChangeText={setNote} />
-          <Pressable
+          <TextInput accessibilityLabel="What was said on the call" style={[ui.input, { minHeight: 70 }]} multiline autoFocus placeholder="Who did you talk to, and what did they say?" placeholderTextColor={C.muted} value={note} onChangeText={setNote} />
+          <Pressable accessibilityRole="button"
             style={[ui.button, ui.small]}
             onPress={async () => {
               if (!note.trim()) return;
@@ -346,7 +346,7 @@ export function NextAction({
     </Pressable>
   );
   const Amount = ({ placeholder }: { placeholder: string }) => (
-    <TextInput style={ui.input} keyboardType="number-pad" placeholder={placeholder} placeholderTextColor={C.muted} value={amount} onChangeText={setAmount} />
+    <TextInput accessibilityLabel={placeholder} style={ui.input} keyboardType="number-pad" placeholder={placeholder} placeholderTextColor={C.muted} value={amount} onChangeText={setAmount} />
   );
 
   const up = upside(deal, mode, nav.profile.buyer_percent_of_arv);
@@ -397,7 +397,7 @@ export function NextAction({
   const [buyerName, setBuyerName] = [amountBuyer.name, (t: string) => setAmountBuyer({ ...amountBuyer, name: t })];
   const buyerFound = (
     <>
-      <TextInput style={ui.input} placeholder="Your buyer's name or company" placeholderTextColor={C.muted} value={buyerName} onChangeText={setBuyerName} />
+      <TextInput accessibilityLabel="Your buyer's name or company" style={ui.input} placeholder="Your buyer's name or company" placeholderTextColor={C.muted} value={buyerName} onChangeText={setBuyerName} />
       {Amount({ placeholder: "Their price (what they pay you)" })}
       <Btn
         text="BUYER FOUND: ASSIGN IT"
@@ -608,12 +608,12 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
       </View>
       {edit ? (
         <View style={{ gap: 8 }}>
-          <TextInput style={ui.input} keyboardType="number-pad" placeholder={`Your offer (${deal.offer_price ?? "—"})`} placeholderTextColor={C.muted} value={v.offer} onChangeText={(t) => setV({ ...v, offer: t })} />
-          <TextInput style={ui.input} keyboardType="number-pad" placeholder={`${wholesale ? "Contract" : "Accepted"} price (${deal.contract_price ?? "—"})`} placeholderTextColor={C.muted} value={v.contract} onChangeText={(t) => setV({ ...v, contract: t })} />
+          <TextInput accessibilityLabel={`Your offer (${deal.offer_price ?? "—"})`} style={ui.input} keyboardType="number-pad" placeholder={`Your offer (${deal.offer_price ?? "—"})`} placeholderTextColor={C.muted} value={v.offer} onChangeText={(t) => setV({ ...v, offer: t })} />
+          <TextInput accessibilityLabel={`${wholesale ? "Contract" : "Accepted"} price (${deal.contract_price ?? "—"})`} style={ui.input} keyboardType="number-pad" placeholder={`${wholesale ? "Contract" : "Accepted"} price (${deal.contract_price ?? "—"})`} placeholderTextColor={C.muted} value={v.contract} onChangeText={(t) => setV({ ...v, contract: t })} />
           {wholesale && (
-            <TextInput style={ui.input} keyboardType="number-pad" placeholder={`Buyer's price (${deal.assignment_price ?? "—"})`} placeholderTextColor={C.muted} value={v.buyer} onChangeText={(t) => setV({ ...v, buyer: t })} />
+            <TextInput accessibilityLabel={`Buyer's price (${deal.assignment_price ?? "—"})`} style={ui.input} keyboardType="number-pad" placeholder={`Buyer's price (${deal.assignment_price ?? "—"})`} placeholderTextColor={C.muted} value={v.buyer} onChangeText={(t) => setV({ ...v, buyer: t })} />
           )}
-          <Pressable
+          <Pressable accessibilityRole="button"
             style={ui.button}
             onPress={async () => {
               const patch: Partial<DealRow> = {};
@@ -629,7 +629,7 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
           </Pressable>
         </View>
       ) : (
-        <Pressable onPress={() => setEdit(true)}>
+        <Pressable accessibilityRole="button" onPress={() => setEdit(true)}>
           <Text style={[ui.note, { color: C.gold }]}>Edit prices</Text>
         </Pressable>
       )}
@@ -731,7 +731,7 @@ function OutcomeForm({ deal }: { deal: DealRow }) {
   const field = (label: string, key: "paid" | "rehab" | "resale", hint: string) => (
     <View style={{ gap: 4 }}>
       <Text style={ui.note}>{label}</Text>
-      <TextInput style={ui.input} value={f[key]} onChangeText={(t) => setF({ ...f, [key]: t })} keyboardType="number-pad" placeholder={hint} placeholderTextColor={C.muted} />
+      <TextInput accessibilityLabel={label} style={ui.input} value={f[key]} onChangeText={(t) => setF({ ...f, [key]: t })} keyboardType="number-pad" placeholder={hint} placeholderTextColor={C.muted} />
     </View>
   );
   return (
@@ -767,7 +767,7 @@ function Followups({ deal, items, reload }: { deal: DealRow; items: DealEvent[];
             <Text style={{ color: C.ink, fontWeight: "600" }}>{f.body}</Text>
             <Text style={[ui.note, new Date(f.due_at!) < new Date() && { color: C.red }]}>Due {shortDate(f.due_at!)}</Text>
           </View>
-          <Pressable
+          <Pressable accessibilityRole="button"
             style={[ui.ghost, ui.small]}
             onPress={async () => {
               await completeFollowup(f.id);
@@ -779,10 +779,10 @@ function Followups({ deal, items, reload }: { deal: DealRow; items: DealEvent[];
         </View>
       ))}
       <View style={[ui.divider, { gap: 8 }]}>
-        <TextInput style={ui.input} placeholder="Add a follow-up (e.g. call the seller)" placeholderTextColor={C.muted} value={note} onChangeText={setNote} />
+        <TextInput accessibilityLabel="Add a follow-up" style={ui.input} placeholder="Add a follow-up (e.g. call the seller)" placeholderTextColor={C.muted} value={note} onChangeText={setNote} />
         <View style={ui.row}>
           {[1, 3, 7].map((d) => (
-            <Pressable
+            <Pressable accessibilityRole="button"
               key={d}
               style={[ui.chip, { flex: 1, alignItems: "center" }]}
               onPress={async () => {
@@ -848,7 +848,7 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
               <Text style={{ color: C.ink, fontWeight: "700" }}>{p.name}</Text>
               <Text style={ui.note}>{p.role.toUpperCase()}{p.phone ? ` · ${nicePhone(p.phone)}` : ""}{p.email ? ` · ${p.email}` : ""}</Text>
             </View>
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${p.name}`}
               onPress={async () => {
                 await removeParty(p.id);
                 reload();
@@ -860,12 +860,12 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
           </View>
           <View style={ui.row}>
             {p.phone && (
-              <Pressable style={[ui.chip, { flex: 1, alignItems: "center" }]} onPress={() => call(p)}>
+              <Pressable accessibilityRole="button" style={[ui.chip, { flex: 1, alignItems: "center" }]} onPress={() => call(p)}>
                 <Text style={ui.chipText}>CALL</Text>
               </Pressable>
             )}
             {p.phone && (
-              <Pressable
+              <Pressable accessibilityRole="button"
                 style={[ui.chip, { flex: 1, alignItems: "center" }]}
                 onPress={async () => {
                   if (callGate(p.phone, events).found) return nav.toast("A number you found isn't consent to text. Call first, and text only if they say it's OK.");
@@ -880,7 +880,7 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
               </Pressable>
             )}
             {(p.email || p.phone) && (
-              <Pressable style={[ui.chip, ui.chipOn, { flex: 2, alignItems: "center" }]} onPress={() => sendDocs(p)}>
+              <Pressable accessibilityRole="button" style={[ui.chip, ui.chipOn, { flex: 2, alignItems: "center" }]} onPress={() => sendDocs(p)}>
                 <Text style={ui.chipText}>SEND PAPERWORK</Text>
               </Pressable>
             )}
@@ -891,16 +891,16 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
         <View style={[ui.divider, { gap: 8 }]}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {ROLES.map((r) => (
-              <Pressable key={r} style={[ui.chip, f.role === r && ui.chipOn]} onPress={() => setF({ ...f, role: r })}>
+              <Pressable accessibilityRole="button" key={r} style={[ui.chip, f.role === r && ui.chipOn]} onPress={() => setF({ ...f, role: r })}>
                 <Text style={ui.chipText}>{r.toUpperCase()}</Text>
               </Pressable>
             ))}
           </View>
-          <TextInput style={ui.input} placeholder="Name or company" placeholderTextColor={C.muted} value={f.name} onChangeText={(t) => setF({ ...f, name: t })} />
-          <TextInput style={ui.input} placeholder="Phone" placeholderTextColor={C.muted} keyboardType="phone-pad" value={f.phone} onChangeText={(t) => setF({ ...f, phone: t })} />
-          <TextInput style={ui.input} placeholder="Email" placeholderTextColor={C.muted} keyboardType="email-address" autoCapitalize="none" value={f.email} onChangeText={(t) => setF({ ...f, email: t })} />
+          <TextInput accessibilityLabel="Name or company" style={ui.input} placeholder="Name or company" placeholderTextColor={C.muted} value={f.name} onChangeText={(t) => setF({ ...f, name: t })} />
+          <TextInput accessibilityLabel="Phone" style={ui.input} placeholder="Phone" placeholderTextColor={C.muted} keyboardType="phone-pad" value={f.phone} onChangeText={(t) => setF({ ...f, phone: t })} />
+          <TextInput accessibilityLabel="Email" style={ui.input} placeholder="Email" placeholderTextColor={C.muted} keyboardType="email-address" autoCapitalize="none" value={f.email} onChangeText={(t) => setF({ ...f, email: t })} />
           {err && <Text style={ui.error}>{err}</Text>}
-          <Pressable
+          <Pressable accessibilityRole="button"
             style={ui.button}
             onPress={async () => {
               setErr(null);
@@ -919,7 +919,7 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
           </Pressable>
         </View>
       ) : (
-        <Pressable style={[ui.ghost, ui.small, { marginTop: 6 }]} onPress={() => setOpen(true)}>
+        <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { marginTop: 6 }]} onPress={() => setOpen(true)}>
           <Text style={ui.ghostText}>ADD A PERSON</Text>
         </Pressable>
       )}
@@ -936,12 +936,12 @@ function Activity({ deal, events, reload }: { deal: DealRow; events: DealEvent[]
       <View style={{ gap: 8 }}>
         <View style={ui.row}>
           {(["call", "text", "note"] as const).map((k) => (
-            <Pressable key={k} style={[ui.chip, kind === k && ui.chipOn, { flex: 1, alignItems: "center" }]} onPress={() => setKind(k)}>
+            <Pressable accessibilityRole="button" key={k} style={[ui.chip, kind === k && ui.chipOn, { flex: 1, alignItems: "center" }]} onPress={() => setKind(k)}>
               <Text style={ui.chipText}>{k === "call" ? "LOG A CALL" : k === "text" ? "LOG A TEXT" : "NOTE"}</Text>
             </Pressable>
           ))}
         </View>
-        <TextInput
+        <TextInput accessibilityLabel={kind === "call" ? "Who, and what was said?" : kind === "text" ? "Who, and what was said?" : "Anything worth remembering"}
           style={ui.input}
           placeholder={kind === "call" ? "Who, and what was said?" : kind === "text" ? "Who, and what was said?" : "Anything worth remembering"}
           placeholderTextColor={C.muted}
@@ -949,7 +949,7 @@ function Activity({ deal, events, reload }: { deal: DealRow; events: DealEvent[]
           onChangeText={setText}
           multiline
         />
-        <Pressable
+        <Pressable accessibilityRole="button"
           style={[ui.ghost, ui.small]}
           onPress={async () => {
             if (!text.trim()) return;

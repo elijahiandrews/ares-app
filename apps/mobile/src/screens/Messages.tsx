@@ -62,7 +62,7 @@ export default function Messages({ blastId }: { blastId?: string }) {
   return (
     <View style={{ gap: 14 }}>
       <View style={ui.between}>
-        <Text style={ui.h1}>Messages</Text>
+        <Text accessibilityRole="header" style={ui.h1}>Messages</Text>
         <Text style={ui.agent}>ENVOY</Text>
       </View>
       {status === undefined && <ActivityIndicator color={C.gold} />}
@@ -824,8 +824,8 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
           </View>
         </View>
       )}
-      <TextInput style={ui.input} placeholder="Name (only you see it)" placeholderTextColor={C.muted} value={name} onChangeText={setName} />
-      <TextInput style={[ui.input, { minHeight: 140, textAlignVertical: "top" }]} multiline placeholder="The text your buyers get" placeholderTextColor={C.muted} value={body} onChangeText={setBody} />
+      <TextInput accessibilityLabel="Name (only you see it)" style={ui.input} placeholder="Name (only you see it)" placeholderTextColor={C.muted} value={name} onChangeText={setName} />
+      <TextInput accessibilityLabel="The text your buyers get" style={[ui.input, { minHeight: 140, textAlignVertical: "top" }]} multiline placeholder="The text your buyers get" placeholderTextColor={C.muted} value={body} onChangeText={setBody} />
       <Text style={ui.note}>"Reply STOP to opt out." is added to the end automatically. Check the price before it goes out.</Text>
 
       <Text style={ui.label}>WHO GETS IT</Text>

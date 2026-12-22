@@ -13,25 +13,6 @@ SITE = pathlib.Path(__file__).resolve().parent.parent
 ROOT = SITE.parent.parent
 BASE = "https://acqdesk.app"
 
-PIXEL = """<!-- Meta Pixel Code -->
-<script>
-!function(f,b,e,v,n,t,s)
-{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-n.queue=[];t=b.createElement(e);t.async=!0;
-t.src=v;s=b.getElementsByTagName(e)[0];
-s.parentNode.insertBefore(t,s)}(window, document,'script',
-'https://connect.facebook.net/en_US/fbevents.js');
-fbq('init', '1267893002564871');
-fbq('track', 'PageView');
-</script>
-<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1267893002564871&ev=PageView&noscript=1" /></noscript>
-<!-- End Meta Pixel Code -->
-<!-- Metricool tracker -->
-<script>function loadScript(a){var b=document.getElementsByTagName("head")[0],c=document.createElement("script");c.type="text/javascript",c.src="https://tracker.metricool.com/resources/be.js",c.onreadystatechange=a,c.onload=a,b.appendChild(c)}loadScript(function(){beTracker.t({hash:"ea2676c773f499297aba2a0137dd661f"})});</script>"""
-
-
 def page(path, title, description, body, ld=None, og_type="website"):
     url = f"{BASE}{path}"
     ld_tag = f'<script type="application/ld+json">{json.dumps(ld)}</script>' if ld else ""
@@ -64,17 +45,17 @@ def page(path, title, description, body, ld=None, og_type="website"):
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/legal.css" />
 {ld_tag}
-{PIXEL}
 </head>
 <body>
-<nav><div class="wrap">
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Main"><div class="wrap">
   <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b></span></a>
   <div class="navlinks"><a class="t" href="/blog">Blog</a><a class="t" href="/press">Press</a><a class="pill" href="/#waitlist">Join the waitlist</a></div>
 </div></nav>
 {body}
 <footer><div class="wrap">
   <span>© 2026 Acq.Desk</span>
-  <span class="links"><a href="/?home">Home</a><a href="/compare/propstream">vs. PropStream</a><a href="/compare/batchleads">vs. BatchLeads</a><a href="/compare/resimpli">vs. REsimpli</a><a href="/laws">Wholesaling laws</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
+  <span class="links"><a href="/?home">Home</a><a href="/compare/propstream">vs. PropStream</a><a href="/compare/batchleads">vs. BatchLeads</a><a href="/compare/resimpli">vs. REsimpli</a><a href="/laws">Wholesaling laws</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
 </div></footer>
 <script src="/topbar.js" defer></script>
 <script src="/waitlist.js" defer></script>
@@ -181,16 +162,16 @@ def also_src(c):
 
 def compare_body(c):
     rows = "\n".join(
-        f"      <tr><th>{html.escape(k)}</th><td>{html.escape(ACQ[k])}</td><td>{html.escape(v)}</td></tr>" for k, v in c["rows"].items()
+        f"      <tr><th scope='row'>{html.escape(k)}</th><td>{html.escape(ACQ[k])}</td><td>{html.escape(v)}</td></tr>" for k, v in c["rows"].items()
     )
-    return f"""<main class="wrap">
+    return f"""<main class="wrap" id="main">
   <article class="doc" style="margin-top:40px">
     <h1>Acq.Desk vs. {html.escape(c['name'])}</h1>
     <p class="date">Checked {nice_date(c.get('checked', CHECKED))}. Prices are before tax and can change; check each site for the latest.</p>
     <p class="lede">{html.escape(c['intro'])}</p>
-    <div style="overflow-x:auto;margin-top:24px">
+    <div class="scroll-x" role="region" aria-label="Table" tabindex="0" style="margin-top:24px">
     <table>
-      <tr><th></th><th>Acq.Desk</th><th>{html.escape(c['name'])}</th></tr>
+      <tr><td></td><th scope="col">Acq.Desk</th><th scope="col">{html.escape(c['name'])}</th></tr>
 {rows}
     </table>
     </div>
@@ -224,12 +205,12 @@ def laws_body(rows):
         f"      <tr><th>{html.escape(STATE_NAMES.get(st, st))}</th><td>{html.escape(rule[0].upper() + rule[1:])}.</td><td>{html.escape(source)}, checked {nice_date(day)}</td></tr>"
         for st, rule, source, day in rows
     )
-    return f"""<main class="wrap">
+    return f"""<main class="wrap" id="main">
   <article class="doc" style="margin-top:40px">
     <h1>Wholesaling laws by state, 2026</h1>
     <p class="date">Checked {nice_date(checked)}. Not legal advice: laws change, and your title company or a real estate attorney in your state has the final word.</p>
     <p class="lede">Wholesaling is legal across the country. A growing number of states now regulate it: registration, written disclosures to the seller, cancellation rights or limits on how often you can assign a contract without a license. Here is what we've checked so far, state by state, with the source for each.</p>
-    <div style="overflow-x:auto;margin-top:24px">
+    <div class="scroll-x" role="region" aria-label="Table" tabindex="0" style="margin-top:24px">
     <table>
       <tr><th>State</th><th>What applies</th><th>Source</th></tr>
 {trs}
@@ -266,7 +247,7 @@ def build():
             "mainEntityOfPage": f"{BASE}{path}",
             "image": f"{BASE}/og.png",
         }
-        body = f"""<main class="wrap">
+        body = f"""<main class="wrap" id="main">
   <div class="crumbs"><a href="/blog">Blog</a> · {html.escape(p['tag'])}</div>
   <article class="doc">
     <h1>{html.escape(p['title'])}</h1>
@@ -282,7 +263,7 @@ def build():
         f"""  <a class="post" href="/blog/{p['slug']}"><div class="tag">{html.escape(p['tag'].upper())}</div><h2>{html.escape(p['title'])}</h2><p>{html.escape(p['description'])}</p><p class="meta" style="margin-top:10px">{nice_date(p['date'])} · {p['minutes']} min read</p></a>"""
         for p in posts
     )
-    body = f"""<main class="wrap">
+    body = f"""<main class="wrap" id="main">
   <div style="margin-top:40px">
     <h1>The Acq.Desk Blog</h1>
     <p class="lede">Plain-English guides for real estate investors and wholesalers: valuing houses from county records, making offers that work, and finding the buyers who close.</p>
@@ -295,7 +276,7 @@ def build():
     (SITE / "blog" / "index.html").write_text(page("/blog", "Blog · Acq.Desk", "Guides for real estate investors and wholesalers on ARV, max offers, cash buyers and AI deal analysis.", body, ld))
     written.append(("/blog", posts[0]["date"]))
 
-    press_body = """<main class="wrap">
+    press_body = """<main class="wrap" id="main">
   <article class="doc" style="margin-top:40px">
     <h1>Press</h1>
     <p class="lede">Everything you need to write about Acq.Desk.</p>

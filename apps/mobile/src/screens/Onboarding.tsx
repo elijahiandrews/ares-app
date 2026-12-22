@@ -158,14 +158,14 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
       {step === "name" && (
         <>
-          <Text style={ui.h1}>What's your name?</Text>
+          <Text accessibilityRole="header" style={ui.h1}>What's your name?</Text>
           <TextInput style={ui.input} value={a.fullName} onChangeText={(v) => set({ fullName: v })} placeholder="Full name" placeholderTextColor={C.muted} autoComplete="name" accessibilityLabel="Full name" />
         </>
       )}
 
       {step === "phone" && (
         <>
-          <Text style={ui.h1}>Your phone number</Text>
+          <Text accessibilityRole="header" style={ui.h1}>Your phone number</Text>
           <TextInput style={ui.input} value={a.phone} onChangeText={(v) => set({ phone: v })} placeholder="(313) 555-0100" placeholderTextColor={C.muted} keyboardType="phone-pad" autoComplete="tel" accessibilityLabel="Phone number" />
           <View style={[ui.card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
             <View style={{ flex: 1, gap: 4 }}>
@@ -181,7 +181,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
       {step === "markets" && (
         <>
-          <Text style={ui.h1}>Where do you buy?</Text>
+          <Text accessibilityRole="header" style={ui.h1}>Where do you buy?</Text>
           <Text style={ui.note}>ZIP codes, separated by commas.</Text>
           <TextInput style={ui.input} value={a.markets} onChangeText={(v) => set({ markets: v })} placeholder="48202, 48207" placeholderTextColor={C.muted} keyboardType="numbers-and-punctuation" accessibilityLabel="ZIP codes" />
         </>
@@ -189,7 +189,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
       {step === "mode" && (
         <>
-          <Text style={ui.h1}>What are you buying for?</Text>
+          <Text accessibilityRole="header" style={ui.h1}>What are you buying for?</Text>
           {pick(a.mode === "investor", () => set({ mode: "investor" }), "investor", "I'm an investor", "Flip it or rent it out. Your agents find motivated owners and work out your max offer.")}
           {pick(a.mode === "wholesaler", () => set({ mode: "wholesaler" }), "wholesaler", "I'm a wholesaler", "Get it under contract and assign it to a cash buyer. Your agents find the sellers, set your max offer and line up buyers.")}
           {/* First-time homebuyer mode was removed Dec 6 (Elijah): Acq.Desk is for investors and wholesalers. */}
@@ -199,7 +199,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
       {step === "strategy" && (
         <>
-          <Text style={ui.h1}>What's your plan for the houses you buy?</Text>
+          <Text accessibilityRole="header" style={ui.h1}>What's your plan for the houses you buy?</Text>
           {pick(a.strategy === "flip", () => set({ strategy: "flip" }), "flip", "Fix and flip", "Buy it, renovate it, sell it.")}
           {pick(a.strategy === "rental", () => set({ strategy: "rental" }), "rental", "Buy and hold", "Buy it, fix it, rent it out.")}
         </>
@@ -207,7 +207,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
       {step === "budget" && (
         <>
-          <Text style={ui.h1}>What's the most you can spend?</Text>
+          <Text accessibilityRole="header" style={ui.h1}>What's the most you can spend?</Text>
           <Text style={ui.note}>Your agents suggest offers at or under each home's fair value and never above this. Talk to a lender about what you can borrow. Leave it blank for no limit.</Text>
           <TextInput style={ui.input} value={a.budget} onChangeText={(v) => set({ budget: v })} placeholder="150000" placeholderTextColor={C.muted} keyboardType="number-pad" accessibilityLabel="Max budget" />
           <View style={[ui.card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
@@ -222,7 +222,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
       {step === "buybox" && (
         <>
-          <Text style={ui.h1}>Your buy box</Text>
+          <Text accessibilityRole="header" style={ui.h1}>Your buy box</Text>
           <Text style={ui.note}>Leave a price blank for no limit.</Text>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <TextInput style={[ui.input, { flex: 1 }]} value={a.priceMin} onChangeText={(v) => set({ priceMin: v })} placeholder="Lowest price" placeholderTextColor={C.muted} keyboardType="number-pad" accessibilityLabel="Lowest price" />
@@ -242,7 +242,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
       {step === "repairs" && (
         <>
-          <Text style={ui.h1}>What do repairs cost where you buy?</Text>
+          <Text accessibilityRole="header" style={ui.h1}>What do repairs cost where you buy?</Text>
           <Text style={ui.note}>
             {a.mode === "homebuyer"
               ? "Dollars per square foot. Your agents subtract repairs from each home's fixed-up value to get its fair value. Not sure? Keep these starting numbers; you can change them anytime in Settings."
@@ -265,7 +265,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
       {step === "state" && (
         <>
-          <Text style={ui.h1}>Which state are you buying in?</Text>
+          <Text accessibilityRole="header" style={ui.h1}>Which state are you buying in?</Text>
           <Text style={ui.note}>{a.mode === "wholesaler" ? "Closer's checklists point you to your state's wholesaling rules; your title company or attorney has the details." : "Closer's closing checklists follow your state's rules."}</Text>
           <TextInput style={ui.input} value={a.homeState} onChangeText={(v) => set({ homeState: v })} autoCapitalize="characters" maxLength={2} accessibilityLabel="State" />
         </>

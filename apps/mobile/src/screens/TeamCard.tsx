@@ -146,7 +146,7 @@ export default function TeamCard() {
       ))}
       {team.seats > 1 && left > 0 && (
         <View style={{ gap: 8 }}>
-          <TextInput
+          <TextInput accessibilityLabel="Teammate's email"
             style={ui.input}
             value={email}
             onChangeText={setEmail}

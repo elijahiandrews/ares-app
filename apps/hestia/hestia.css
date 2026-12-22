@@ -57,3 +57,4 @@ ul.plain li:first-child { border-top: 0; padding-top: 2px; }
 footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
 @media (min-width: 640px) { .steps { grid-template-columns: 1fr 1fr; } }
 @media (prefers-reduced-motion: no-preference) { button, .btn, nav.tabs a { transition: background 0.15s; } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

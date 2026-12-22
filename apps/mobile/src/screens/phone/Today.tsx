@@ -29,7 +29,7 @@ export default function Today() {
     <TodayBody
       between={(focusCard) => (
         <View style={{ gap: 16 }}>
-          <Text style={[ui.h1, { fontSize: 22 }]}>Command center</Text>
+          <Text accessibilityRole="header" style={[ui.h1, { fontSize: 22 }]}>Command center</Text>
           <PhoneCommand events={events} stats={stats} afterVisual={focusCard} />
         </View>
       )}
@@ -91,7 +91,7 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
     <View style={{ gap: 16 }}>
       {heading && (
         <View style={{ gap: 2 }}>
-          <Text style={[ui.h1, { fontSize: 22 }]}>Today</Text>
+          <Text accessibilityRole="header" style={[ui.h1, { fontSize: 22 }]}>Today</Text>
           <Text style={ui.note}>{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</Text>
         </View>
       )}
@@ -116,18 +116,18 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
         {deals && cards === 0 && <Text style={ui.note}>Nothing due. Your agents add tasks here as they work your leads and deals.</Text>}
         {leadReach.length > 0 && (
           <View style={[ui.card, { gap: 8 }]}>
-            <Pressable onPress={openReach}>
+            <Pressable accessibilityRole="button" onPress={openReach}>
               <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }}>
                 {leadReach.length === 1 ? clean(leadReach[0].body) : `Reach the owners of ${leadReach.length.toLocaleString("en-US")} leads that fit your buy box`}
               </Text>
               {leadReach.length > 1 && <Text style={ui.note}>Each one is a Lead-stage deal with a max offer ready.</Text>}
             </Pressable>
             <View style={ui.row}>
-              <Pressable style={[ui.ghost, ui.small, { flex: 2 }]} onPress={openReach}>
+              <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { flex: 2 }]} onPress={openReach}>
                 <Text style={ui.ghostText}>{reachBtn}</Text>
               </Pressable>
               {leadReach.length === 1 && (
-                <Pressable
+                <Pressable accessibilityRole="button"
                   style={[ui.ghost, ui.small, { flex: 1 }]}
                   onPress={async () => {
                     await completeFollowup(leadReach[0].id);
@@ -144,28 +144,28 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
           const phone = f.party ? phones[f.party] : undefined;
           return (
             <View key={f.id} style={[ui.card, { gap: 8 }]}>
-              <Pressable onPress={() => open(f)}>
+              <Pressable accessibilityRole="button" onPress={() => open(f)}>
                 <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }}>{clean(f.body)}</Text>
                 {f.deals?.address && !f.body?.includes(f.deals.address) ? <Text style={ui.note}>{f.deals.address}</Text> : null}
               </Pressable>
               <View style={ui.row}>
                 {phone ? (
                   <>
-                    <Pressable style={[ui.button, ui.small, { flex: 1, flexDirection: "row", gap: 6 }]} onPress={() => act(f, "call")}>
+                    <Pressable accessibilityRole="button" style={[ui.button, ui.small, { flex: 1, flexDirection: "row", gap: 6 }]} onPress={() => act(f, "call")}>
                       <Feather name="phone" size={14} color={C.bg} />
                       <Text style={ui.buttonText}>CALL</Text>
                     </Pressable>
-                    <Pressable style={[ui.ghost, ui.small, { flex: 1, flexDirection: "row", gap: 6 }]} onPress={() => act(f, "text")}>
+                    <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { flex: 1, flexDirection: "row", gap: 6 }]} onPress={() => act(f, "text")}>
                       <Feather name="message-square" size={14} color={C.ink} />
                       <Text style={ui.ghostText}>TEXT</Text>
                     </Pressable>
                   </>
                 ) : (
-                  <Pressable style={[ui.ghost, ui.small, { flex: 2 }]} onPress={() => open(f)}>
+                  <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { flex: 2 }]} onPress={() => open(f)}>
                     <Text style={ui.ghostText}>{f.deal_id ? "OPEN DEAL" : "OPEN LEADS"}</Text>
                   </Pressable>
                 )}
-                <Pressable
+                <Pressable accessibilityRole="button"
                   style={[ui.ghost, ui.small, { flex: 1 }]}
                   onPress={async () => {
                     await completeFollowup(f.id);

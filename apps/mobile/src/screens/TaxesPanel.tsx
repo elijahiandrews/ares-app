@@ -80,15 +80,15 @@ export default function TaxesPanel({ deal, mode, onDeal }: { deal: DealRow; mode
             ))}
           </View>
           {(status === "delinquent" || status === "forfeited") && (
-            <TextInput style={ui.input} keyboardType="number-pad" placeholder="Amount owed, as the county shows it" placeholderTextColor={C.muted} value={owed} onChangeText={setOwed} />
+            <TextInput accessibilityLabel="Amount owed, as the county shows it" style={ui.input} keyboardType="number-pad" placeholder="Amount owed, as the county shows it" placeholderTextColor={C.muted} value={owed} onChangeText={setOwed} />
           )}
-          <TextInput style={ui.input} placeholder="Where you checked" placeholderTextColor={C.muted} value={source} onChangeText={setSource} />
+          <TextInput accessibilityLabel="Where you checked" style={ui.input} placeholder="Where you checked" placeholderTextColor={C.muted} value={source} onChangeText={setSource} />
           <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={save} disabled={busy} accessibilityRole="button">
             {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
           </Pressable>
         </View>
       ) : (
-        <Pressable onPress={() => setEdit(true)}>
+        <Pressable accessibilityRole="button" onPress={() => setEdit(true)}>
           <Text style={[ui.note, { color: C.gold }]}>Update</Text>
         </Pressable>
       )}

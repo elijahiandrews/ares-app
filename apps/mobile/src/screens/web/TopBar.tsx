@@ -68,7 +68,7 @@ export default function TopBar() {
           </>
         )}
       </Pressable>
-      <Pressable
+      <Pressable accessibilityRole="button"
         onPress={() => nav.go({ tab: "me" })}
         style={{ flexDirection: "row", alignItems: "center", gap: 8, borderColor: live ? C.green : C.line, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 }}
       >
@@ -77,7 +77,7 @@ export default function TopBar() {
           {phone === undefined ? "Phone…" : phone ? `${phone.label ?? "Phone"} · ${ago(phone.last_seen)}` : "Link your phone"}
         </Text>
       </Pressable>
-      <Pressable onPress={() => nav.go({ tab: "me" })} hitSlop={8} accessibilityLabel="Settings">
+      <Pressable accessibilityRole="button" onPress={() => nav.go({ tab: "me" })} hitSlop={8} accessibilityLabel="Settings">
         <View style={{ width: 34, height: 34, borderRadius: 17, borderColor: C.gold, borderWidth: 1, alignItems: "center", justifyContent: "center" }}>
           <Feather name="user" size={16} color={C.gold} />
         </View>

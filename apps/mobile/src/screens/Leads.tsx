@@ -77,7 +77,7 @@ export default function Leads() {
   return (
     <View style={{ gap: 14 }}>
       <View style={ui.between}>
-        <Text style={ui.h1}>Leads</Text>
+        <Text accessibilityRole="header" style={ui.h1}>Leads</Text>
         <Text style={ui.agent}>SCOUT</Text>
       </View>
       <Text style={ui.note}>
@@ -99,7 +99,7 @@ export default function Leads() {
             ["saved", "Saved"],
           ] as const
         ).map(([k, label]) => (
-          <Pressable key={k} style={[ui.chip, filter === k && ui.chipOn]} onPress={() => setFilter(k)}>
+          <Pressable accessibilityRole="button" key={k} style={[ui.chip, filter === k && ui.chipOn]} onPress={() => setFilter(k)}>
             <Text style={ui.chipText}>{label}</Text>
           </Pressable>
         ))}
@@ -142,10 +142,10 @@ export default function Leads() {
               align: "right",
               render: (l) => (
                 <View style={[ui.row, { gap: 6 }]}>
-                  <Pressable style={[ui.button, { paddingHorizontal: 10, paddingVertical: 6 }]} onPress={() => nav.go({ tab: "search", address: l.address })}>
+                  <Pressable accessibilityRole="button" style={[ui.button, { paddingHorizontal: 10, paddingVertical: 6 }]} onPress={() => nav.go({ tab: "search", address: l.address })}>
                     <Text style={[ui.buttonText, { fontSize: 11 }]}>ANALYZE</Text>
                   </Pressable>
-                  <Pressable
+                  <Pressable accessibilityRole="button"
                     style={[ui.ghost, { paddingHorizontal: 10, paddingVertical: 6 }]}
                     onPress={() => setStatus(l, "dismissed")}
                   >
@@ -188,16 +188,16 @@ export default function Leads() {
               ))}
             </View>
             <View style={[ui.row, { marginTop: 8 }]}>
-              <Pressable style={[ui.button, ui.small, { flex: 2 }]} onPress={() => nav.go({ tab: "search", address: l.address })}>
+              <Pressable accessibilityRole="button" style={[ui.button, ui.small, { flex: 2 }]} onPress={() => nav.go({ tab: "search", address: l.address })}>
                 <Text style={ui.buttonText}>ANALYZE</Text>
               </Pressable>
-              <Pressable
+              <Pressable accessibilityRole="button"
                 style={[ui.ghost, ui.small, { flex: 1 }]}
                 onPress={() => setStatus(l, l.status === "saved" ? "new" : "saved")}
               >
                 <Text style={ui.ghostText}>{l.status === "saved" ? "SAVED" : "SAVE"}</Text>
               </Pressable>
-              <Pressable
+              <Pressable accessibilityRole="button"
                 style={[ui.ghost, ui.small, { flex: 1 }]}
                 onPress={() => setStatus(l, "dismissed")}
               >

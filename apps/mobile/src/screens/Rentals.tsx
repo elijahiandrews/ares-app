@@ -80,10 +80,10 @@ export default function Rentals() {
 
       <View style={ui.card}>
         <Text style={ui.label}>ADD A RENTAL</Text>
-        <TextInput
+        <TextInput accessibilityLabel="House number and street"
           style={ui.input}
           placeholder="House number and street, like 123 Main St"
-          placeholderTextColor={C.silver}
+          placeholderTextColor={C.muted}
           value={address}
           onChangeText={setAddress}
           editable={!busy && !full}
@@ -91,10 +91,10 @@ export default function Rentals() {
           autoCapitalize="words"
         />
         <View style={ui.row}>
-          <TextInput
+          <TextInput accessibilityLabel="ZIP (needed outside Detroit)"
             style={[ui.input, { flex: 1 }]}
             placeholder="ZIP (needed outside Detroit)"
-            placeholderTextColor={C.silver}
+            placeholderTextColor={C.muted}
             value={zip}
             onChangeText={(t) => setZip(t.replace(/\D/g, "").slice(0, 5))}
             keyboardType="number-pad"

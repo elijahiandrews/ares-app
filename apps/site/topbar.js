@@ -32,10 +32,13 @@
 
     var bar = document.createElement("div");
     bar.className = "topbar";
-    bar.setAttribute("role", "status");
+    // A landmark, not a live region: the countdown changes every minute and shouldn't interrupt a screen reader.
+    bar.setAttribute("role", "region");
+    bar.setAttribute("aria-label", "Launch");
     var href = live ? "/app" : "/#waitlist";
     bar.innerHTML = '<a href="' + href + '"><i></i><span data-tb-when></span><span class="sep" data-tb-sep hidden>·</span><span data-tb-seats hidden><b data-tb-n></b> of 100 Founder seats left</span></a>';
-    document.body.insertBefore(bar, document.body.firstChild);
+    var skip = document.querySelector("a.skip");
+    document.body.insertBefore(bar, skip ? skip.nextSibling : document.body.firstChild);
 
     var when = bar.querySelector("[data-tb-when]");
     function tick() {
