@@ -9,6 +9,7 @@ import AgentNetwork from "./AgentNetwork";
 import { AgentGrid } from "../phone/PhoneCommand";
 import { useAgentFeed } from "../useAgentFeed";
 import FocusCard from "../FocusCard";
+import SetupCard from "../SetupCard";
 
 /**
  * WEB HOME: the command center (the live agent network on the user's real deals, unchanged), then Your 3
@@ -57,6 +58,7 @@ export default function Command() {
       </View>
 
       <FocusCard deals={deals} />
+      <SetupCard />
 
       {deals === null ? (
         <ActivityIndicator color={C.gold} />

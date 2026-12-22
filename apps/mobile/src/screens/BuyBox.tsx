@@ -243,6 +243,13 @@ export default function BuyBox() {
                 {field("Lowest price you'll pay", "priceMin", "No minimum", "$")}
                 {field("Highest price you'll pay", "priceMax", "No limit", "$")}
               </View>
+              {p.team?.role !== "member" && (
+                <Pressable onPress={() => nav.go({ tab: "me" })} accessibilityRole="button">
+                  <Text style={ui.note}>
+                    Repairs per sq ft: ${p.rehab_light ?? 25} light, ${p.rehab_medium ?? 40} medium, ${p.rehab_heavy ?? 60} full gut. <Text style={{ color: C.gold, fontWeight: "700" }}>Change in Settings →</Text>
+                  </Text>
+                </Pressable>
+              )}
             </View>
           ) : (
             <View style={[ui.card, { gap: 10 }]}>

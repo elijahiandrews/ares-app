@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { boxFromProfile, quietLine } from "../src";
-import { bestLevel, coverageLines, firstDeal, parseZips, planNotice, searchAddress, setupProfile, zipLevel } from "../src/setup";
+import { boxFromProfile, fitsBuyBox, quietLine } from "../src";
+import { bestLevel, boxExample, boxProblem, boxStart, setupLeft, coverageLines, firstDeal, parseZips, planNotice, searchAddress, setupProfile, zipLevel } from "../src/setup";
 import { splitAddress } from "../src/markets";
 
-describe("two-question setup", () => {
+describe("setup", () => {
   it("reads ZIPs however they're typed, each once, and ignores the rest", () => {
     expect(parseZips("48202, 48207 48202;19134\n123 480")).toEqual(["48202", "48207", "19134"]);
     expect(parseZips("")).toEqual([]);
@@ -18,6 +18,53 @@ describe("two-question setup", () => {
     const box = boxFromProfile(setupProfile(["48202"], "wholesaler"));
     expect(box.mode).toBe("wholesaler");
     expect(box.minFee).toBe(10000);
+  });
+});
+
+describe("the buy box step", () => {
+  const typed = (x: object) => ({ ...boxStart(), ...x });
+  it("left alone, it saves the standard numbers and no limits", () => {
+    expect(setupProfile(["48202"], "investor", boxStart())).toEqual(setupProfile(["48202"], "investor"));
+    expect(setupProfile(["48202"], "investor")).toMatchObject({ price_max: null, sqft_min: null, sqft_max: null, rehab_heavy: 60, buyer_percent_of_arv: 0.7 });
+  });
+  it("what they type is what the agents use", () => {
+    const box = boxFromProfile(setupProfile(["48202"], "wholesaler", typed({ priceMax: "$60,000", sqftMin: "900", sqftMax: "1,800", percent: "65", fee: "7500", gut: "80" })));
+    expect(box).toMatchObject({ priceMax: 60000, sqftMin: 900, sqftMax: 1800, buyerPercentOfArv: 0.65, minFee: 7500, rehabPerSqft: 80 });
+    expect(fitsBuyBox({ maxOffer: 61000, comps: 5, sqft: 1200 }, box).fits).toBe(false);
+    expect(fitsBuyBox({ maxOffer: 50000, comps: 5, sqft: 800 }, box).fits).toBe(false);
+    expect(fitsBuyBox({ maxOffer: 50000, comps: 5, sqft: 1200 }, box).fits).toBe(true);
+  });
+  it("blank numbers fall back to standard; a $0 fee stays $0; investors never carry a fee", () => {
+    expect(setupProfile([], "wholesaler", typed({ percent: "", fee: "", gut: "" }))).toMatchObject({ buyer_percent_of_arv: 0.7, min_fee: 10000, rehab_heavy: 60 });
+    expect(setupProfile([], "wholesaler", typed({ fee: "0" })).min_fee).toBe(0);
+    expect(setupProfile([], "investor", typed({ fee: "9000" })).min_fee).toBe(0);
+  });
+  it("a cheap full gut keeps lighter repairs at or under it", () => {
+    expect(setupProfile([], "investor", typed({ gut: "30" }))).toMatchObject({ rehab_light: 25, rehab_medium: 30, rehab_heavy: 30 });
+  });
+  it("says what's wrong in plain words", () => {
+    expect(boxProblem(boxStart())).toBeNull();
+    expect(boxProblem(typed({ percent: "170" }))).toMatch(/percent/);
+    expect(boxProblem(typed({ percent: "0" }))).toMatch(/percent/);
+    expect(boxProblem(typed({ gut: "0" }))).toMatch(/Repairs/);
+    expect(boxProblem(typed({ priceMax: "0" }))).toMatch(/blank/);
+    expect(boxProblem(typed({ sqftMin: "2000", sqftMax: "1000" }))).toMatch(/smallest/);
+  });
+  it("the example is the real max offer math", () => {
+    expect(boxExample("investor", boxStart())).toContain("offer up to $68,000");
+    expect(boxExample("wholesaler", boxStart())).toMatch(/minus your \$10,000 fee: offer up to \$58,000/);
+    expect(boxExample("investor", typed({ gut: "200" }))).toContain("nothing left");
+  });
+});
+
+describe("what's left to set up", () => {
+  it("a wholesaler needs a buyer, an investor doesn't", () => {
+    expect(setupLeft({ mode: "wholesaler" }, 0).map((x) => x.key)).toEqual(["caller", "buyer", "title"]);
+    expect(setupLeft({ mode: "investor" }, 0).map((x) => x.key)).toEqual(["caller", "title"]);
+  });
+  it("goes away when it's done, and doesn't claim there are no buyers when that isn't known", () => {
+    expect(setupLeft({ mode: "wholesaler", full_name: "A B", phone: "1", title_company: "T" }, 1)).toEqual([]);
+    expect(setupLeft({ mode: "wholesaler", full_name: "A B", phone: "1", title_company: "T" }, null)).toEqual([]);
   });
 });
 
@@ -51,6 +98,11 @@ describe("where setup ends", () => {
   });
   it("waits while the agents work", () => {
     expect(firstDeal({ ...base, leads: 40 }).kind).toBe("working");
+  });
+  it("a buy box nothing fits says so, instead of still working", () => {
+    const r = firstDeal({ ...base, leads: 400, priced: 25, fits: 0, finished: true });
+    expect(r).toMatchObject({ kind: "nofit", title: "Nothing fits your buy box yet" });
+    expect(firstDeal({ ...base, leads: 400, priced: 25, fits: 2, finished: true })).toMatchObject({ title: "Your agents found 400 owners" });
   });
   it("Philadelphia ends on its best lead, ready to value", () => {
     const r = firstDeal({ ...base, zips: ["19134"], leads: 1200, topLead: { address: "1 A ST", zip: "19134" }, finished: true });

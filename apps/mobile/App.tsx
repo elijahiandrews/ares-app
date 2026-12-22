@@ -255,7 +255,7 @@ function useExtraTabs(userId: string, tab: Tab) {
 }
 
 /** Signed in and onboarded: tabs at the bottom on phones, a sidebar on wide screens (the dashboard). */
-// Setup ends on one real deal (Elijah, Dec 22): right after the second question the agents run and FirstDeal opens
+// Setup ends on one real deal (Elijah, Dec 22): right after the buy box step the agents run and FirstDeal opens
 // the best deal they find, or says plainly what works in that market.
 let justOnboarded = false;
 

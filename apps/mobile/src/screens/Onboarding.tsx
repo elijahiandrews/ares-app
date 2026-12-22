@@ -1,18 +1,21 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
-import { coverageLines, parseZips, setupProfile, type SetupMode } from "@ares/engine/src/setup";
+import { bestLevel, boxExample, boxProblem, boxStart, coverageLines, parseZips, setupProfile, type BoxAnswers, type SetupMode } from "@ares/engine/src/setup";
 import { supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
 
 /**
- * SETUP: two questions (Elijah, Dec 22: make the journey simpler). Where do you buy, and are you an investor or a
- * wholesaler; the second tap finishes. The rest starts on standard numbers (engine setupProfile) that live on the Buy
- * box and in Settings, and the name and phone are asked for on the first deal's call script. Then: FirstDeal.
+ * SETUP: three short steps (Elijah, Dec 22). Where do you buy; investor or wholesaler; then the buy box on one screen,
+ * already filled in with standard numbers, so someone in a hurry taps once and someone who knows their numbers sets
+ * them before the agents pick anything. Only settings that change what the agents do are asked (engine setupProfile).
+ * Name and phone are asked for on the first call script; the rest is on the Command center's setup card. Then: FirstDeal.
  */
 export default function Onboarding({ userId, email, onDone }: { userId: string; email: string; onDone: (p: Profile) => void }) {
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [text, setText] = useState("");
-  const [saving, setSaving] = useState<SetupMode | null>(null);
+  const [mode, setMode] = useState<SetupMode>("investor");
+  const [box, setBox] = useState<BoxAnswers>(boxStart);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const zips = parseZips(text);
 
@@ -22,45 +25,63 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
     setStep(2);
   }
 
-  async function finish(mode: SetupMode) {
+  async function finish() {
     if (saving) return;
-    setSaving(mode);
+    const wrong = boxProblem(box);
+    if (wrong) return setError(wrong);
+    setSaving(true);
     setError(null);
     try {
       const { data, error: e1 } = await supabase
         .from("profiles")
-        .upsert({ id: userId, email, ...setupProfile(zips, mode), onboarded_at: new Date().toISOString() })
+        .upsert({ id: userId, email, ...setupProfile(zips, mode, box), onboarded_at: new Date().toISOString() })
         .select()
         .single();
       if (e1) throw e1;
       onDone(data as Profile);
     } catch {
       setError("Couldn't save. Check your connection and tap again.");
-      setSaving(null);
+      setSaving(false);
     }
   }
 
-  const pick = (mode: SetupMode, title: string, sub: string) => (
+  const pick = (m: SetupMode, title: string, sub: string) => (
     <Pressable
-      onPress={() => finish(mode)}
-      disabled={!!saving}
-      style={({ pressed }) => [ui.card, { gap: 4 }, (pressed || saving === mode) && { borderColor: C.gold, backgroundColor: C.tint }, !!saving && saving !== mode && { opacity: 0.5 }]}
+      onPress={() => { setMode(m); setError(null); setStep(3); }}
+      style={({ pressed }) => [ui.card, { gap: 4 }, pressed && { borderColor: C.gold, backgroundColor: C.tint }]}
       accessibilityRole="button"
       accessibilityLabel={title}
     >
-      <View style={ui.between}>
-        <Text style={[ui.body, { fontWeight: "800", fontSize: 18 }]}>{title}</Text>
-        {saving === mode && <ActivityIndicator color={C.gold} />}
-      </View>
+      <Text style={[ui.body, { fontWeight: "800", fontSize: 18 }]}>{title}</Text>
       <Text style={ui.note}>{sub}</Text>
     </Pressable>
   );
 
+  const field = (label: string, key: keyof BoxAnswers, o: { hint?: string; before?: string; after?: string } = {}) => (
+    <View style={{ gap: 4, flex: 1, minWidth: 130 }}>
+      <Text style={ui.note}>{label}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        {o.before && <Text style={ui.note}>{o.before}</Text>}
+        <TextInput
+          style={[ui.input, { flex: 1, minWidth: 0 }]}
+          value={box[key]}
+          onChangeText={(t) => { setBox((b) => ({ ...b, [key]: t.replace(/[^\d]/g, "") })); setError(null); }}
+          keyboardType="number-pad"
+          placeholder={o.hint}
+          placeholderTextColor={C.muted}
+          accessibilityLabel={label}
+        />
+        {o.after && <Text style={ui.note}>{o.after}</Text>}
+      </View>
+    </View>
+  );
+  const row = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
+
   return (
     <View style={{ gap: 16, flex: 1 }}>
-      <Text style={ui.label}>STEP {step} OF 2</Text>
+      <Text style={ui.label}>STEP {step} OF 3</Text>
       <View style={{ height: 3, backgroundColor: C.line }}>
-        <View style={{ height: 3, width: `${step * 50}%`, backgroundColor: C.gold }} />
+        <View style={{ height: 3, width: `${Math.round((step / 3) * 100)}%`, backgroundColor: C.gold }} />
       </View>
 
       {step === 1 ? (
@@ -84,25 +105,46 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
             <Text key={l} style={ui.note}>{l}</Text>
           ))}
         </>
-      ) : (
+      ) : step === 2 ? (
         <>
           <Text accessibilityRole="header" style={ui.h1}>Which one are you?</Text>
           {pick("investor", "Investor", "I buy houses to flip or rent.")}
           {pick("wholesaler", "Wholesaler", "I put houses under contract and assign them to cash buyers.")}
-          <Text style={ui.note}>
-            We'll start you on common numbers: a max offer of 70% of the fixed-up value, minus repairs. Wholesalers also take off a $10,000 fee. Change them anytime on the Buy box.
-          </Text>
+        </>
+      ) : (
+        <>
+          <Text accessibilityRole="header" style={ui.h1}>Your buy box</Text>
+          <Text style={ui.note}>Your agents only bring you houses that fit this. It's filled in with common numbers, so change what you know and leave the rest.</Text>
+          <View style={[ui.card, { gap: 12 }]}>
+            <Text style={ui.label}>THE HOUSE</Text>
+            {field("Highest price you'll pay", "priceMax", { hint: "No limit", before: "$" })}
+            <View style={row}>
+              {field("Smallest (sq ft)", "sqftMin", { hint: "Any" })}
+              {field("Largest (sq ft)", "sqftMax", { hint: "Any" })}
+            </View>
+          </View>
+          <View style={[ui.card, { gap: 12 }]}>
+            <Text style={ui.label}>YOUR NUMBERS</Text>
+            <View style={row}>
+              {field(mode === "wholesaler" ? "Buyers pay, % fixed up" : "The most you'll pay, % of fixed-up value", "percent", { hint: "70", after: "%" })}
+              {mode === "wholesaler" && field("Your fee per deal", "fee", { hint: "10000", before: "$" })}
+            </View>
+            {field("Full gut repairs, per sq ft", "gut", { hint: "60", before: "$" })}
+            <Text style={ui.note}>Your agents price every house as a full gut until you've seen it.</Text>
+            {!boxProblem(box) && <Text style={ui.body}>{boxExample(mode, box)}</Text>}
+          </View>
         </>
       )}
 
       {error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
       <View style={{ flex: 1 }} />
-      {step === 1 ? (
-        <Pressable style={({ pressed }) => [ui.button, pressed && { opacity: 0.8 }]} onPress={next} accessibilityRole="button">
-          <Text style={ui.buttonText}>NEXT</Text>
+      {step !== 2 && (
+        <Pressable style={({ pressed }) => [ui.button, (pressed || saving) && { opacity: 0.8 }]} onPress={step === 1 ? next : finish} disabled={saving} accessibilityRole="button">
+          {saving ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{step === 1 ? "NEXT" : bestLevel(zips) === "auto" ? "FIND MY FIRST DEAL" : "FIND OWNERS"}</Text>}
         </Pressable>
-      ) : (
-        <Pressable style={ui.ghost} onPress={() => { setError(null); setStep(1); }} disabled={!!saving} accessibilityRole="button">
+      )}
+      {step !== 1 && (
+        <Pressable style={ui.ghost} onPress={() => { setError(null); setStep(step === 3 ? 2 : 1); }} disabled={saving} accessibilityRole="button">
           <Text style={ui.ghostText}>BACK</Text>
         </Pressable>
       )}

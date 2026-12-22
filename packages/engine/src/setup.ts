@@ -1,8 +1,10 @@
-// The two-question setup (Elijah, Dec 22: make the journey simpler): where do you buy, and are you an investor or a
-// wholesaler. Everything else starts on standard numbers the user can change later. Setup then ends on a real deal
-// where the market allows it, and says plainly what works there where it doesn't.
+// Setup (Elijah, Dec 22: make the journey simpler; same day: "there needs to be more ... what about the buybox?"):
+// where do you buy, investor or wholesaler, then the buy box on one screen, already filled in with standard numbers.
+// Setup then ends on a real deal where the market allows it, and says plainly what works there where it doesn't.
+import { boxFromProfile } from "./agents";
 import { coverageFor, stateForZip } from "./coverage";
 import { LIVE_MARKETS } from "./markets";
+import { maxOffer } from "./offer";
 
 export type SetupMode = "investor" | "wholesaler";
 
@@ -12,21 +14,85 @@ export const parseZips = (text: string): string[] => [...new Set((text ?? "").sp
 /** The standard starting numbers. The same ones setup used to pre-fill on five separate screens. */
 export const SETUP_DEFAULTS = { percentOfArv: 0.7, assignmentFee: 10000, rehabLight: 25, rehabMedium: 40, rehabHeavy: 60 } as const;
 
-/** The profile two answers make. The state comes from the first ZIP; nothing about a market is assumed. */
-export function setupProfile(zips: string[], mode: SetupMode) {
+/** The buy box as typed on setup's last step. Blank means no limit for prices and sizes, the standard number otherwise. */
+export interface BoxAnswers {
+  priceMax: string;
+  sqftMin: string;
+  sqftMax: string;
+  percent: string;
+  fee: string;
+  gut: string;
+}
+export const boxStart = (): BoxAnswers => ({
+  priceMax: "",
+  sqftMin: "",
+  sqftMax: "",
+  percent: String(Math.round(SETUP_DEFAULTS.percentOfArv * 100)),
+  fee: String(SETUP_DEFAULTS.assignmentFee),
+  gut: String(SETUP_DEFAULTS.rehabHeavy),
+});
+
+const whole = (s: string) => {
+  const d = (s ?? "").replace(/\..*$/, "").replace(/\D/g, "");
+  return d ? Number(d) : null;
+};
+
+/** What's wrong with the buy box as typed, in one plain line, or null. */
+export function boxProblem(a: BoxAnswers): string | null {
+  const [pct, gut, lo, hi, max] = [whole(a.percent), whole(a.gut), whole(a.sqftMin), whole(a.sqftMax), whole(a.priceMax)];
+  if (pct != null && (pct < 1 || pct > 100)) return "The percent has to be between 1 and 100.";
+  if (gut != null && (gut < 1 || gut > 500)) return "Repairs have to be between $1 and $500 per sq ft.";
+  if (max === 0) return "Enter a highest price above $0, or leave it blank for no limit.";
+  if (lo != null && hi != null && lo > hi) return "The smallest house is bigger than the largest one.";
+  return null;
+}
+
+/** The profile setup saves. The state comes from the first ZIP; nothing about a market is assumed. */
+export function setupProfile(zips: string[], mode: SetupMode, a: BoxAnswers = boxStart()) {
+  const heavy = whole(a.gut) ?? SETUP_DEFAULTS.rehabHeavy;
   return {
     markets: zips,
     mode,
     strategy: mode === "wholesaler" ? ("wholesale" as const) : ("flip" as const),
-    min_fee: mode === "wholesaler" ? SETUP_DEFAULTS.assignmentFee : 0,
-    buyer_percent_of_arv: SETUP_DEFAULTS.percentOfArv,
-    rehab_light: SETUP_DEFAULTS.rehabLight,
-    rehab_medium: SETUP_DEFAULTS.rehabMedium,
-    rehab_heavy: SETUP_DEFAULTS.rehabHeavy,
+    min_fee: mode === "wholesaler" ? (whole(a.fee) ?? SETUP_DEFAULTS.assignmentFee) : 0,
+    buyer_percent_of_arv: (whole(a.percent) ?? SETUP_DEFAULTS.percentOfArv * 100) / 100,
+    // a lighter job never costs more than the full gut they told us
+    rehab_light: Math.min(SETUP_DEFAULTS.rehabLight, heavy),
+    rehab_medium: Math.min(SETUP_DEFAULTS.rehabMedium, heavy),
+    rehab_heavy: heavy,
     price_min: null,
-    price_max: null,
+    price_max: whole(a.priceMax),
+    sqft_min: whole(a.sqftMin),
+    sqft_max: whole(a.sqftMax),
     home_state: zips.length ? stateForZip(zips[0]) : null,
   };
+}
+
+/** What these numbers do to one made-up house, with the same math as every max offer. */
+export function boxExample(mode: SetupMode, a: BoxAnswers): string {
+  const [arv, sqft] = [200000, 1200];
+  const box = boxFromProfile(setupProfile([], mode, a), "heavy");
+  const o = maxOffer(arv, sqft * box.rehabPerSqft!, box);
+  const $ = (n: number) => `$${n.toLocaleString("en-US")}`;
+  return (
+    `Example: a ${sqft.toLocaleString("en-US")} sq ft house worth ${$(arv)} fixed up. ${Math.round(box.buyerPercentOfArv * 100)}% is ${$(o.buyerMaxPrice)}, minus ${$(o.rehab)} repairs` +
+    (o.fee ? `, minus your ${$(o.fee)} fee` : "") +
+    (o.maxOffer > 0 ? `: offer up to ${$(o.maxOffer)}.` : ": nothing left to offer, so your agents would skip it.")
+  );
+}
+
+export interface SetupItem {
+  key: "caller" | "title" | "buyer";
+  title: string;
+  why: string;
+}
+/** What's still missing for a desk to work start to finish. Empty when it's all there. Never holds anything up. */
+export function setupLeft(p: { mode: string | null | undefined; full_name?: string | null; phone?: string | null; title_company?: string | null }, buyers: number | null): SetupItem[] {
+  return [
+    ...(p.full_name && p.phone ? [] : [{ key: "caller" as const, title: "Add your name and phone", why: "They go in your call scripts, and your phone is the one that rings when you call an owner." }]),
+    ...(p.mode === "wholesaler" && buyers === 0 ? [{ key: "buyer" as const, title: "Add your first cash buyer", why: "So there's someone to send a deal to once it's under contract." }] : []),
+    ...(p.title_company ? [] : [{ key: "title" as const, title: "Add your title company", why: "Your closing checklist names them, so you know who gets the contract." }]),
+  ];
 }
 
 /**
@@ -72,6 +138,9 @@ export interface FirstDealInput {
   /** Leads found so far, and the best one. */
   leads: number;
   topLead: { address: string; zip: string | null } | null;
+  /** Houses valued so far, and how many of them fit the buy box. */
+  priced?: number;
+  fits?: number;
   /** The first run has ended (or we've waited long enough). */
   finished: boolean;
   /** The run ended because time ran out on our side, not because the agents were done. */
@@ -83,6 +152,7 @@ export type FirstDeal =
   | { kind: "deal"; dealId: string }
   | { kind: "check"; address: string; title: string; body: string }
   | { kind: "leads"; title: string; body: string }
+  | { kind: "nofit"; title: string; body: string }
   | { kind: "later"; title: string; body: string };
 
 /** Where setup ends: a real deal when there is one, otherwise the most useful true thing. Nothing is invented. */
@@ -97,6 +167,12 @@ export function firstDeal(p: FirstDealInput): FirstDeal {
       address: searchAddress(p.topLead.address, p.topLead.zip),
       title: `Your agents found ${owners}`,
       body: "Start with the strongest one. Acq.Desk values it from county sales and works out your max offer.",
+    };
+  if (bestLevel(p.zips) === "auto" && (p.priced ?? 0) > 0 && p.fits === 0)
+    return {
+      kind: "nofit",
+      title: "Nothing fits your buy box yet",
+      body: `Your agents valued ${p.priced === 1 ? "1 house and it doesn't" : `${p.priced!.toLocaleString("en-US")} houses and none of them`} fit. They keep going every day. A higher price, a wider size range or another ZIP gives them more to bring you.`,
     };
   if (bestLevel(p.zips) === "auto")
     return p.leads > 0 || p.timedOut
