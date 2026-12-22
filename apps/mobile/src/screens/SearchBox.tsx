@@ -141,7 +141,7 @@ export default function SearchBox({ floating, initial = "", onAnalyze }: { float
           autoCorrect={false}
           returnKeyType="search"
           // the whole box shows focus (thicker green edge), so the field inside doesn't draw its own ring
-          style={{ flex: 1, minWidth: 0, color: C.ink, outlineWidth: 0, fontSize: floating ? 15 : 16, paddingVertical: floating ? 11 : 14, paddingHorizontal: 10 }}
+          style={{ flex: 1, minWidth: 0, color: C.ink, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null), fontSize: floating ? 15 : 16, paddingVertical: floating ? 11 : 14, paddingHorizontal: 10 }}
           accessibilityLabel="Search an address, owner or contact"
         />
         {busy && <ActivityIndicator size="small" color={C.gold} />}
