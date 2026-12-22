@@ -8,6 +8,11 @@
  * judged house by house: a house whose file shows a sale date gets Detroit's rule (long held when that sale is 15+
  * years old; two signals, score 4+). A house with no sale date on file never counts as long held, and an out-of-state
  * owner alone qualifies it (score 3+): the strongest signal its record does show.
+ *
+ * Some counties hide owner names and print only the street line of the owner's mailing address (Oakland, MI). There a
+ * house needs two signals too: its mail goes somewhere else, and that same address gets the mail for 2 to 9 houses in
+ * the ZIP (`several_homes`). It says where the mail goes, not who owns it. 10 or more is left out: in Oakland's file
+ * those addresses are mostly builders, managers and public offices.
  */
 import { clean, NOT_PRIVATE, scoreSignals, type ScoutLead, type Signal } from "./sources/detroitLeads";
 
@@ -24,9 +29,17 @@ export interface MarketParcelRow {
   lastSaleDate: string | null;
   lat: number | null;
   lng: number | null;
+  /** False when the county shows no building on it. */
+  improved?: boolean | null;
 }
 
 export const LEAD_MIN_SCORE = { withSaleDates: 4, withoutSaleDates: 3 } as const;
+
+/** What the loaders store when a county publishes no owner name. Never contains COUNTY, CITY or STATE (`NOT_PRIVATE`). */
+export const NO_OWNER_NAME = "Owner name not published";
+/** Mailing addresses that are plainly a public office. */
+const PUBLIC_OFFICE = /\b(PUBLIC WORKS|CIVIC CENTER|CITY HALL|TOWNSHIP HALL|MUNICIPAL)\b/;
+const SEVERAL_HOMES = { min: 2, max: 9 } as const;
 
 const RESIDENTIAL = /RESIDENTIAL|CONDOMINIUM|MULTIFAMILY/i;
 
@@ -58,10 +71,20 @@ export function marketParcelSignals(p: MarketParcelRow, today = new Date()): Sig
   return out;
 }
 
+/** A house whose owner isn't named and whose mail goes to another address, not a public office. */
+const unnamedAbsentee = (p: MarketParcelRow) =>
+  p.owner === NO_OWNER_NAME && p.improved !== false && !!p.address && !!p.mailing && !mailsToHouse(p.mailing, p.address) && !PUBLIC_OFFICE.test(clean(p.mailing));
+
 /** Ranked leads from one batch of a market's parcels (normally one ZIP). */
 export function marketLeads(parcels: MarketParcelRow[], today = new Date()): ScoutLead[] {
   const seen = new Set<string>();
   const out: ScoutLead[] = [];
+  const homesAt = new Map<string, Set<string>>();
+  for (const p of parcels) {
+    if (!p.parcelId || !unnamedAbsentee(p) || (p.propertyClass && !RESIDENTIAL.test(p.propertyClass))) continue;
+    const k = clean(p.mailing);
+    homesAt.set(k, (homesAt.get(k) ?? new Set()).add(p.parcelId));
+  }
   for (const p of parcels) {
     if (!p.parcelId || seen.has(p.parcelId)) continue;
     seen.add(p.parcelId);
@@ -69,6 +92,8 @@ export function marketLeads(parcels: MarketParcelRow[], today = new Date()): Sco
     if (p.propertyClass && !RESIDENTIAL.test(p.propertyClass)) continue;
     if (!p.address) continue;
     const signals = marketParcelSignals(p, today);
+    const homes = unnamedAbsentee(p) ? homesAt.get(clean(p.mailing))?.size ?? 0 : 0;
+    if (homes >= SEVERAL_HOMES.min && homes <= SEVERAL_HOMES.max) signals.push("several_homes");
     const score = scoreSignals(signals);
     if (score < (p.lastSaleDate ? LEAD_MIN_SCORE.withSaleDates : LEAD_MIN_SCORE.withoutSaleDates)) continue;
     out.push({
@@ -89,4 +114,4 @@ export function marketLeads(parcels: MarketParcelRow[], today = new Date()): Sco
 
 /** PostgREST columns for `market_parcels`, read straight into `MarketParcelRow`. */
 export const MARKET_LEAD_COLUMNS =
-  "parcelId:parcel_id,zip,owner,propertyClass:use_kind,address:data->>address,mailing:data->>mailing,ownerState:data->>ownerState,marketState:data->>marketState,lastSaleDate:data->>lastSaleDate,lat:data->lat,lng:data->lng";
+  "parcelId:parcel_id,zip,owner,propertyClass:use_kind,address:data->>address,mailing:data->>mailing,ownerState:data->>ownerState,marketState:data->>marketState,lastSaleDate:data->>lastSaleDate,lat:data->lat,lng:data->lng,improved:data->improved";

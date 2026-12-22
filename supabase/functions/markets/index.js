@@ -1119,6 +1119,90 @@ async function fetchAugustaSalesPage(sinceIso, offset, dateFilter = true, fetchI
   return { sales, rows: rows.length, next: nextOffset(offset, rows.length, j.exceededTransferLimit ?? false, GEORGIA_PAGE.augusta) };
 }
 
+// packages/engine/src/sources/detroitLeads.ts
+var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
+var LEAD_SOURCES = {
+  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
+  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
+  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
+  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
+};
+var SIGNAL_POINTS = {
+  out_of_state: 3,
+  absentee: 2,
+  long_held: 2,
+  blight: 3,
+  vacant: 3,
+  land_bank: 2,
+  several_homes: 2
+};
+var clean3 = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+var NOT_PRIVATE = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HOUSING COMMISSION|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL|BOARD OF EDUCATION|CHURCH|MINISTR)\b/;
+var scoreSignals = (signals) => signals.reduce((a, s) => a + SIGNAL_POINTS[s], 0);
+
+// packages/engine/src/marketLeads.ts
+var LEAD_MIN_SCORE = { withSaleDates: 4, withoutSaleDates: 3 };
+var NO_OWNER_NAME = "Owner name not published";
+var PUBLIC_OFFICE = /\b(PUBLIC WORKS|CIVIC CENTER|CITY HALL|TOWNSHIP HALL|MUNICIPAL)\b/;
+var SEVERAL_HOMES = { min: 2, max: 9 };
+var RESIDENTIAL = /RESIDENTIAL|CONDOMINIUM|MULTIFAMILY/i;
+function mailsToHouse(mailing, address) {
+  const m = clean3(mailing.split(",")[0]).split(" ");
+  const a = clean3(address).split(" ");
+  if (!m[0] || !a[0]) return true;
+  if (!/^\d/.test(m[0])) return false;
+  return m[0] === a[0] && (m[1] ?? "") === (a[1] ?? "");
+}
+function marketParcelSignals(p, today = /* @__PURE__ */ new Date()) {
+  const out = [];
+  const st = clean3(p.ownerState);
+  const home = clean3(p.marketState);
+  if (st && home && st !== home) out.push("out_of_state");
+  else if (p.mailing && p.address && !mailsToHouse(p.mailing, p.address)) out.push("absentee");
+  if (p.lastSaleDate) {
+    const cutoff = new Date(today);
+    cutoff.setFullYear(cutoff.getFullYear() - 15);
+    if (new Date(p.lastSaleDate) < cutoff) out.push("long_held");
+  }
+  return out;
+}
+var unnamedAbsentee = (p) => p.owner === NO_OWNER_NAME && p.improved !== false && !!p.address && !!p.mailing && !mailsToHouse(p.mailing, p.address) && !PUBLIC_OFFICE.test(clean3(p.mailing));
+function marketLeads(parcels, today = /* @__PURE__ */ new Date()) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  const homesAt = /* @__PURE__ */ new Map();
+  for (const p of parcels) {
+    if (!p.parcelId || !unnamedAbsentee(p) || p.propertyClass && !RESIDENTIAL.test(p.propertyClass)) continue;
+    const k = clean3(p.mailing);
+    homesAt.set(k, (homesAt.get(k) ?? /* @__PURE__ */ new Set()).add(p.parcelId));
+  }
+  for (const p of parcels) {
+    if (!p.parcelId || seen.has(p.parcelId)) continue;
+    seen.add(p.parcelId);
+    if (!p.owner || NOT_PRIVATE.test(clean3(p.owner))) continue;
+    if (p.propertyClass && !RESIDENTIAL.test(p.propertyClass)) continue;
+    if (!p.address) continue;
+    const signals = marketParcelSignals(p, today);
+    const homes = unnamedAbsentee(p) ? homesAt.get(clean3(p.mailing))?.size ?? 0 : 0;
+    if (homes >= SEVERAL_HOMES.min && homes <= SEVERAL_HOMES.max) signals.push("several_homes");
+    const score = scoreSignals(signals);
+    if (score < (p.lastSaleDate ? LEAD_MIN_SCORE.withSaleDates : LEAD_MIN_SCORE.withoutSaleDates)) continue;
+    out.push({
+      parcel_id: p.parcelId,
+      address: p.address,
+      zip: p.zip,
+      owner: p.owner,
+      owner_mailing: p.mailing,
+      signals,
+      score,
+      market: "off",
+      lat: p.lat,
+      lng: p.lng
+    });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+
 // packages/engine/src/sources/michigan.ts
 var MICHIGAN_SOURCES = {
   oaklandParcels: "https://gisservices.oakgov.com/arcgis/rest/services/Enterprise/EnterpriseOpenParcelDataMapService/MapServer/1/query",
@@ -1129,15 +1213,15 @@ var num5 = (v) => {
   const n2 = Number(v);
   return Number.isFinite(n2) && n2 > 0 ? n2 : null;
 };
-var clean3 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
-var zip52 = (v) => clean3(v).replace(/\D/g, "").slice(0, 5);
+var clean4 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var zip52 = (v) => clean4(v).replace(/\D/g, "").slice(0, 5);
 function michiganResidential(classCode, description) {
-  const c = clean3(classCode);
-  return /^4\d\d/.test(c) || /RESIDENTIAL/i.test(clean3(description));
+  const c = clean4(classCode);
+  return /^4\d\d/.test(c) || /RESIDENTIAL/i.test(clean4(description));
 }
 var vacantClass = (c) => /^(402|102|202|302|602|702)$/.test(c);
 function mailingState(mailing) {
-  const m = clean3(mailing).toUpperCase().match(/\b([A-Z]{2})(?:, ?| )\d{5}(?:-\d{4})?$/);
+  const m = clean4(mailing).toUpperCase().match(/\b([A-Z]{2})(?:, ?| )\d{5}(?:-\d{4})?$/);
   return m ? m[1] : null;
 }
 function point(f) {
@@ -1157,26 +1241,46 @@ function pageUrl(base3, fields, offset, limit, order) {
   });
   return `${base3}?${p}`;
 }
+var OAKLAND_FIELDS = [
+  "KEYPIN",
+  "PIN",
+  "CLASSCODE",
+  "NAME1",
+  "NAME2",
+  "SITEADDRESS",
+  "SITECITY",
+  "SITEZIP5",
+  "POSTALADDRESS",
+  "ASSESSEDVALUE",
+  "TAXABLEVALUE",
+  "NUM_BEDS",
+  "NUM_BATHS",
+  "STRUCTURE_DESC",
+  "LIVING_AREA_SQFT"
+];
+function oaklandPageUrl(offset, limit = MICHIGAN_PAGE.oakland) {
+  return pageUrl(MICHIGAN_SOURCES.oaklandParcels, OAKLAND_FIELDS, offset, limit, "KEYPIN");
+}
 function oaklandParcel(f) {
   const a = f.attributes;
-  const id = clean3(a.PIN) || clean3(a.KEYPIN);
-  const mailing = clean3(a.POSTALADDRESS);
-  const owner = [clean3(a.NAME1), clean3(a.NAME2)].filter(Boolean).join(" & ") || "Owner name not published";
+  const id = clean4(a.PIN) || clean4(a.KEYPIN);
+  const mailing = clean4(a.POSTALADDRESS);
+  const owner = [clean4(a.NAME1), clean4(a.NAME2)].filter(Boolean).join(" & ") || NO_OWNER_NAME;
   if (!id || !mailing) return null;
-  const cls = clean3(a.CLASSCODE);
+  const cls = clean4(a.CLASSCODE);
   const assessed = num5(a.ASSESSEDVALUE) ?? 0;
   const sqft = num5(a.LIVING_AREA_SQFT);
   const pt = point(f);
   return {
     parcelId: id,
-    address: clean3(a.SITEADDRESS),
+    address: clean4(a.SITEADDRESS),
     zip: zip52(a.SITEZIP5),
     owner,
     careOf: null,
     mailing: mailing || null,
     ownerState: mailing ? mailingState(mailing) : null,
     propertyClass: michiganResidential(cls) ? "RESIDENTIAL" : cls ? `MI class ${cls}` : "UNKNOWN",
-    use: clean3(a.STRUCTURE_DESC) || (cls ? `Michigan class ${cls}` : null),
+    use: clean4(a.STRUCTURE_DESC) || (cls ? `Michigan class ${cls}` : null),
     zoning: null,
     improved: sqft != null || cls !== "" && !vacantClass(cls),
     acres: 0,
@@ -1225,25 +1329,25 @@ function ottawaPageUrl(offset, limit = MICHIGAN_PAGE.ottawa) {
 }
 function ottawaParcel(f) {
   const a = f.attributes;
-  const id = clean3(a.FinalPIN) || clean3(a.ParentPIN);
-  const owner = clean3(a.OwnerName);
+  const id = clean4(a.FinalPIN) || clean4(a.ParentPIN);
+  const owner = clean4(a.OwnerName);
   if (!id || !owner) return null;
-  const st = clean3(a.MailingState).toUpperCase();
-  const mailing = [clean3(a.MailingAddress), clean3(a.MailingCity), st, zip52(a.MailingZip)].filter(Boolean).join(", ");
-  const cls = clean3(a.PropertyClass);
+  const st = clean4(a.MailingState).toUpperCase();
+  const mailing = [clean4(a.MailingAddress), clean4(a.MailingCity), st, zip52(a.MailingZip)].filter(Boolean).join(", ");
+  const cls = clean4(a.PropertyClass);
   const pre = a.PrincipalResidenceExemption;
   const preN = pre == null || pre === "" ? null : Number(pre);
   const pt = point(f);
   return {
     parcelId: id,
-    address: clean3(a.PropertyAddress),
+    address: clean4(a.PropertyAddress),
     zip: zip52(a.PropertyZip),
     owner,
     careOf: null,
     mailing: mailing || null,
     ownerState: st.length === 2 ? st : null,
-    propertyClass: michiganResidential(cls, a.PropertyClassDescription) ? "RESIDENTIAL" : clean3(a.PropertyClassDescription).toUpperCase() || (cls ? `MI class ${cls}` : "UNKNOWN"),
-    use: clean3(a.PropertyClassDescription) || null,
+    propertyClass: michiganResidential(cls, a.PropertyClassDescription) ? "RESIDENTIAL" : clean4(a.PropertyClassDescription).toUpperCase() || (cls ? `MI class ${cls}` : "UNKNOWN"),
+    use: clean4(a.PropertyClassDescription) || null,
     zoning: null,
     improved: cls !== "" && !vacantClass(cls),
     acres: num5(a.Acreage) ?? 0,
@@ -1255,7 +1359,7 @@ function ottawaParcel(f) {
     floodZone: null,
     historicDistrict: null,
     nez: null,
-    relatedParcelId: clean3(a.ParentPIN) && clean3(a.ParentPIN) !== id ? clean3(a.ParentPIN) : null,
+    relatedParcelId: clean4(a.ParentPIN) && clean4(a.ParentPIN) !== id ? clean4(a.ParentPIN) : null,
     lat: pt ? pt.y : null,
     lng: pt ? pt.x : null,
     market: "mi-ottawa",
@@ -1286,27 +1390,27 @@ var ILLINOIS_SOURCES = {
   winnebagoParcels: "https://rockgis.rockfordil.gov/arcgissvr/rest/services/Parcel_Ownership/FeatureServer/0/query"
 };
 var ILLINOIS_PAGE = { mydec: 1e3, lake: 2e3, winnebago: 2e3 };
-var clean4 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var clean5 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
 var num6 = (v) => {
   const n2 = Number(String(v ?? "").replace(/[$,]/g, ""));
   return Number.isFinite(n2) && n2 > 0 ? n2 : null;
 };
 var zip53 = (v) => {
-  const d = clean4(v).replace(/\D/g, "");
+  const d = clean5(v).replace(/\D/g, "");
   return d.length >= 5 ? d.slice(0, 5) : "";
 };
 var iso3 = (v) => {
-  const s = clean4(v);
+  const s = clean5(v);
   if (!s) return null;
   const t = Date.parse(s);
   return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
 };
-var flag = (v) => v === true || /^(true|t|y|yes|1|x)$/i.test(clean4(v));
+var flag = (v) => v === true || /^(true|t|y|yes|1|x)$/i.test(clean5(v));
 function pick(a, names) {
   const lower = new Map(Object.keys(a).map((k) => [k.toLowerCase(), k]));
   for (const n2 of names) {
     const k = lower.get(n2.toLowerCase());
-    if (k != null && clean4(a[k]) !== "") return a[k];
+    if (k != null && clean5(a[k]) !== "") return a[k];
   }
   return void 0;
 }
@@ -1353,15 +1457,15 @@ var MYDEC_HOME_USES = /* @__PURE__ */ new Set(["B", "C", "D"]);
 function mydecToSales(rows) {
   const byDoc = /* @__PURE__ */ new Map();
   for (const r of rows) {
-    if (clean4(r.status) && !/deed recorded/i.test(clean4(r.status))) continue;
-    const doc = clean4(r.document_number) || clean4(r.declaration_id);
+    if (clean5(r.status) && !/deed recorded/i.test(clean5(r.status))) continue;
+    const doc = clean5(r.document_number) || clean5(r.declaration_id);
     if (!doc) continue;
     const prev = byDoc.get(doc);
-    if (!prev || Number(clean4(r.declaration_id)) > Number(clean4(prev.declaration_id))) byDoc.set(doc, r);
+    if (!prev || Number(clean5(r.declaration_id)) > Number(clean5(prev.declaration_id))) byDoc.set(doc, r);
   }
   const out = [];
   for (const r of byDoc.values()) {
-    const use = clean4(lineKey(r, "line_8_current_use")).toUpperCase().slice(0, 1);
+    const use = clean5(lineKey(r, "line_8_current_use")).toUpperCase().slice(0, 1);
     if (!use) continue;
     const date = iso3(r.date_recorded) ?? iso3(lineKey(r, "line_4_instrument_date"));
     const price = num6(lineKey(r, "line_13_net_consideration")) ?? num6(lineKey(r, "line_11_full_consideration"));
@@ -1370,21 +1474,21 @@ function mydecToSales(rows) {
     const conditions = mydecConditions(r);
     const res = lineKey(r, "line_6_principal_residence");
     out.push({
-      address: clean4(pick(r, ["line_1_street", "line_1_street_address", "address"])),
+      address: clean5(pick(r, ["line_1_street", "line_1_street_address", "address"])),
       zip: zip53(pick(r, ["line_1_zip_code", "line_1_zip", "zip"])),
       saleDate: date,
       price,
       sqft: null,
-      buyer: clean4(pick(r, ["step_4_buyer_name", "buyer_name", "buyer_organization", "grantee_name"])),
-      seller: clean4(pick(r, ["step_4_seller_name", "seller_name", "seller_organization", "grantor_name"])),
+      buyer: clean5(pick(r, ["step_4_buyer_name", "buyer_name", "buyer_organization", "grantee_name"])),
+      seller: clean5(pick(r, ["step_4_seller_name", "seller_name", "seller_organization", "grantor_name"])),
       armsLength: conditions.length === 0 && parcels <= 1 && price >= 1e4,
       condition: flag(lineKey(r, "line_9_major_remodeling")) || flag(lineKey(r, "line_9_new_construction")) ? "renovated" : "unknown",
-      parcelId: clean4(pick(r, ["line_1_primary_pin", "primary_pin", "pin"])).replace(/\D/g, "") || void 0,
-      county: clean4(pick(r, ["line_1_county", "county"])),
-      documentNumber: clean4(r.document_number),
+      parcelId: clean5(pick(r, ["line_1_primary_pin", "primary_pin", "pin"])).replace(/\D/g, "") || void 0,
+      county: clean5(pick(r, ["line_1_county", "county"])),
+      documentNumber: clean5(r.document_number),
       parcels,
       use,
-      buyerHome: res == null || clean4(res) === "" ? null : flag(res),
+      buyerHome: res == null || clean5(res) === "" ? null : flag(res),
       remodeled: flag(lineKey(r, "line_9_major_remodeling")) || flag(lineKey(r, "line_9_new_construction")),
       conditions,
       distress: conditions.some((c) => DISTRESS_LINES.includes(c))
@@ -1408,8 +1512,8 @@ var num7 = (v) => {
   const n2 = Number(v);
   return Number.isFinite(n2) && n2 > 0 ? n2 : null;
 };
-var clean5 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
-var zip54 = (v) => clean5(v).replace(/\D/g, "").slice(0, 5);
+var clean6 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var zip54 = (v) => clean6(v).replace(/\D/g, "").slice(0, 5);
 var iso4 = (v) => {
   if (v == null || v === "") return null;
   const t = typeof v === "number" ? v : Date.parse(String(v));
@@ -1420,7 +1524,7 @@ var pick2 = (a, ...names) => {
   return null;
 };
 var yes = (v) => {
-  const s = clean5(v).toUpperCase();
+  const s = clean6(v).toUpperCase();
   if (!s) return null;
   if (["Y", "YES", "TRUE", "1", "T"].includes(s)) return true;
   if (["N", "NO", "FALSE", "0", "F"].includes(s)) return false;
@@ -1430,10 +1534,10 @@ function point2(f) {
   return f.centroid ?? (f.geometry?.x != null && f.geometry?.y != null ? { x: f.geometry.x, y: f.geometry.y } : null);
 }
 function ohioResidential(code) {
-  return /^5\d\d/.test(clean5(code));
+  return /^5\d\d/.test(clean6(code));
 }
 function cityStateZipState(v) {
-  const m = clean5(v).toUpperCase().match(/\b([A-Z]{2}),? \d{5}(?:-?\d{4})?$/);
+  const m = clean6(v).toUpperCase().match(/\b([A-Z]{2}),? \d{5}(?:-?\d{4})?$/);
   return m ? m[1] : null;
 }
 var FRANKLIN_FIELDS = [
@@ -1479,15 +1583,15 @@ function franklinParcelPageUrl(offset, limit = OHIO_PAGE.franklin) {
 }
 function franklinParcel(f) {
   const a = f.attributes;
-  const id = clean5(pick2(a, "PARCELID", "PARCEL_ID"));
-  const owner = [a.OWNERNME1, a.OWNERNME2, a.OWNERNME3].map(clean5).filter(Boolean).join(" & ");
+  const id = clean6(pick2(a, "PARCELID", "PARCEL_ID"));
+  const owner = [a.OWNERNME1, a.OWNERNME2, a.OWNERNME3].map(clean6).filter(Boolean).join(" & ");
   if (!id || !owner) return null;
-  const street = clean5(a.MAILNME1);
-  const csz = clean5(a.MAILNME2);
+  const street = clean6(a.MAILNME1);
+  const csz = clean6(a.MAILNME2);
   const mailing = [street, csz].filter(Boolean).join(", ");
-  const cls = clean5(pick2(a, "CLASSCD", "CLASS"));
-  const use = clean5(pick2(a, "USECD", "LUC"));
-  const useText = clean5(pick2(a, "USEDSCRP", "USEDESC", "CLASSDSCRP"));
+  const cls = clean6(pick2(a, "CLASSCD", "CLASS"));
+  const use = clean6(pick2(a, "USECD", "LUC"));
+  const useText = clean6(pick2(a, "USEDSCRP", "USEDESC", "CLASSDSCRP"));
   const sqft = num7(pick2(a, "RESFLRAREA"));
   const total = num7(pick2(a, "APPRTOT", "TOTVALUEBASE", "TOTAPPR", "CNTASSDVAL", "TOTVALUE"));
   const land = num7(pick2(a, "APPRLAND", "LNDVALUEBASE", "LNDVALUE", "LANDVALUE"));
@@ -1499,7 +1603,7 @@ function franklinParcel(f) {
   const residential = ohioResidential(use) || ohioResidential(cls) || /^R$|RESIDENTIAL/i.test(cls);
   return {
     parcelId: id,
-    address: clean5(pick2(a, "SITEADDRESS", "SITEADDR")),
+    address: clean6(pick2(a, "SITEADDRESS", "SITEADDR")),
     zip: zip54(pick2(a, "ZIPCD", "ZIP")),
     owner,
     careOf: null,
@@ -1530,8 +1634,8 @@ function franklinParcel(f) {
     livingSqft: sqft,
     beds: num7(pick2(a, "BEDRMS")),
     baths: num7(pick2(a, "BATHS")),
-    condition: clean5(pick2(a, "COND", "CONDITION")) || null,
-    grade: clean5(pick2(a, "GRADE")) || null
+    condition: clean6(pick2(a, "COND", "CONDITION")) || null,
+    grade: clean6(pick2(a, "GRADE")) || null
   };
 }
 function franklinParcels(features, residentialOnly = true) {
@@ -1561,17 +1665,17 @@ function starkSalesPageUrl(sinceIso, offset, limit = OHIO_PAGE.stark) {
 var MARKET_DEED = /WARRANTY|SURVIVORSHIP|FIDUCIARY|LIMITED WARRANTY|GENERAL/i;
 var NON_MARKET_DEED2 = /QUIT|AFFIDAVIT|CERTIFICATE|SHERIFF|EXECUTOR|EASEMENT|LAND CONTRACT|LEASE/i;
 function starkPending(r) {
-  return /PENDING/i.test(clean5(r.SALE_VALIDITY));
+  return /PENDING/i.test(clean6(r.SALE_VALIDITY));
 }
 function starkToSales(rows, opts = {}) {
   const groups = /* @__PURE__ */ new Map();
   for (const r of rows) {
     const date = iso4(r.TRANSFER_DATE), price = num7(r.SALE_PRICE);
     if (!date || !price) continue;
-    const conv = clean5(r.CONVEYANCE_NUMBER) || clean5(r.INSTRUMENT_NUMBER);
-    const key = conv ? `c|${conv}|${date}` : `d|${date}|${price}|${clean5(r.NEW_OWNER).toUpperCase()}`;
+    const conv = clean6(r.CONVEYANCE_NUMBER) || clean6(r.INSTRUMENT_NUMBER);
+    const key = conv ? `c|${conv}|${date}` : `d|${date}|${price}|${clean6(r.NEW_OWNER).toUpperCase()}`;
     const g = groups.get(key) ?? [];
-    if (!g.some((x) => clean5(x.PARID) === clean5(r.PARID))) g.push(r);
+    if (!g.some((x) => clean6(x.PARID) === clean6(r.PARID))) g.push(r);
     groups.set(key, g);
   }
   const out = [];
@@ -1579,102 +1683,31 @@ function starkToSales(rows, opts = {}) {
     const r = g[0];
     const date = iso4(r.TRANSFER_DATE), price = num7(r.SALE_PRICE);
     const parcels = Math.max(g.length, Number(r.NUMBER_OF_PARCELS) || 1);
-    const deed = clean5(r.INSTR_TYPE_DESC);
+    const deed = clean6(r.INSTR_TYPE_DESC);
     const arms = yes(r.ARMS_LENGTH);
     const single = parcels <= 1 && price >= 1e4;
     const armsLength = single && (arms === true || !!opts.includePending && arms !== false && starkPending(r) && MARKET_DEED.test(deed) && !NON_MARKET_DEED2.test(deed));
-    const addr = clean5(r.SITE_ADDRESS);
+    const addr = clean6(r.SITE_ADDRESS);
     const pt = r.__centroid;
     out.push({
-      address: addr || clean5(r.PARID),
+      address: addr || clean6(r.PARID),
       zip: addr.match(/\b(44[0-9]{3})\b/)?.[1] ?? "",
       saleDate: date,
       price,
       sqft: null,
-      buyer: clean5(r.NEW_OWNER),
-      seller: clean5(r.FORMER_OWNER),
+      buyer: clean6(r.NEW_OWNER),
+      seller: clean6(r.FORMER_OWNER),
       armsLength,
       condition: "unknown",
       lat: pt?.y ?? null,
       lng: pt?.x ?? null,
-      parcelId: clean5(r.PARID)
+      parcelId: clean6(r.PARID)
     });
   }
   return out;
 }
 function starkFeaturesToSales(features, opts = {}) {
   return starkToSales(features.map((f) => ({ ...f.attributes, __centroid: f.centroid })), opts);
-}
-
-// packages/engine/src/sources/detroitLeads.ts
-var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
-var LEAD_SOURCES = {
-  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
-  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
-  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
-  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
-};
-var SIGNAL_POINTS = {
-  out_of_state: 3,
-  absentee: 2,
-  long_held: 2,
-  blight: 3,
-  vacant: 3,
-  land_bank: 2
-};
-var clean6 = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-var NOT_PRIVATE = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HOUSING COMMISSION|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL|BOARD OF EDUCATION|CHURCH|MINISTR)\b/;
-var scoreSignals = (signals) => signals.reduce((a, s) => a + SIGNAL_POINTS[s], 0);
-
-// packages/engine/src/marketLeads.ts
-var LEAD_MIN_SCORE = { withSaleDates: 4, withoutSaleDates: 3 };
-var RESIDENTIAL = /RESIDENTIAL|CONDOMINIUM|MULTIFAMILY/i;
-function mailsToHouse(mailing, address) {
-  const m = clean6(mailing.split(",")[0]).split(" ");
-  const a = clean6(address).split(" ");
-  if (!m[0] || !a[0]) return true;
-  if (!/^\d/.test(m[0])) return false;
-  return m[0] === a[0] && (m[1] ?? "") === (a[1] ?? "");
-}
-function marketParcelSignals(p, today = /* @__PURE__ */ new Date()) {
-  const out = [];
-  const st = clean6(p.ownerState);
-  const home = clean6(p.marketState);
-  if (st && home && st !== home) out.push("out_of_state");
-  else if (p.mailing && p.address && !mailsToHouse(p.mailing, p.address)) out.push("absentee");
-  if (p.lastSaleDate) {
-    const cutoff = new Date(today);
-    cutoff.setFullYear(cutoff.getFullYear() - 15);
-    if (new Date(p.lastSaleDate) < cutoff) out.push("long_held");
-  }
-  return out;
-}
-function marketLeads(parcels, today = /* @__PURE__ */ new Date()) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const p of parcels) {
-    if (!p.parcelId || seen.has(p.parcelId)) continue;
-    seen.add(p.parcelId);
-    if (!p.owner || NOT_PRIVATE.test(clean6(p.owner))) continue;
-    if (p.propertyClass && !RESIDENTIAL.test(p.propertyClass)) continue;
-    if (!p.address) continue;
-    const signals = marketParcelSignals(p, today);
-    const score = scoreSignals(signals);
-    if (score < (p.lastSaleDate ? LEAD_MIN_SCORE.withSaleDates : LEAD_MIN_SCORE.withoutSaleDates)) continue;
-    out.push({
-      parcel_id: p.parcelId,
-      address: p.address,
-      zip: p.zip,
-      owner: p.owner,
-      owner_mailing: p.mailing,
-      signals,
-      score,
-      market: "off",
-      lat: p.lat,
-      lng: p.lng
-    });
-  }
-  return out.sort((a, b) => b.score - a.score);
 }
 
 // packages/engine/src/sources/arcCountyList.ts
@@ -1765,7 +1798,6 @@ var ARC_COUNTY_LIST = [
 ];
 
 // packages/engine/src/sources/arcCounties.ts
-var NO_OWNER_NAME = "Owner name not published";
 var text = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
 var num8 = (v) => {
   const n2 = Number(v);
@@ -2220,7 +2252,8 @@ var arcCountySource = (c) => ({
 });
 var ATLAS_LOADS = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
-  // Oakland County, MI is out: it publishes no owner names and its mailing column repeats the site address (Dec 21, 2026)
+  // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
+  arcParcels("mi-oakland", "MI", "OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f)),
   arcParcels("mi-ottawa", "MI", "Ottawa County Parcels (Public)", (o) => ottawaPageUrl(o), MICHIGAN_PAGE.ottawa, (f) => michiganParcels("ottawa", f)),
   arcParcels("oh-franklin", "OH", "Franklin County Auditor tax parcels (Columbus)", (o) => franklinParcelPageUrl(o), OHIO_PAGE.franklin, (f) => franklinParcels(f)),
   phillyOpa,

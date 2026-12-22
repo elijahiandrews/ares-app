@@ -126,7 +126,8 @@ const arcCountySource = (c: ArcCounty): AtlasLoadSource => ({
 /** Every source the `atlas_refresh` action loads, in order. */
 export const ATLAS_LOADS: AtlasLoadSource[] = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
-  // Oakland County, MI is out: it publishes no owner names and its mailing column repeats the site address (Dec 21, 2026)
+  // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
+  arcParcels("mi-oakland", "MI", "OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f as never)),
   arcParcels("mi-ottawa", "MI", "Ottawa County Parcels (Public)", (o) => ottawaPageUrl(o), MICHIGAN_PAGE.ottawa, (f) => michiganParcels("ottawa", f as never)),
   arcParcels("oh-franklin", "OH", "Franklin County Auditor tax parcels (Columbus)", (o) => franklinParcelPageUrl(o), OHIO_PAGE.franklin, (f) => franklinParcels(f as never)),
   phillyOpa,

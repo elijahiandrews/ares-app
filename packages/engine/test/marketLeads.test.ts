@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mailsToHouse, marketLeads, type MarketParcelRow } from "../src/marketLeads";
+import { mailsToHouse, marketLeads, NO_OWNER_NAME, type MarketParcelRow } from "../src/marketLeads";
 
 const row = (o: Partial<MarketParcelRow>): MarketParcelRow => ({
   parcelId: "1", address: "2925 Aspen Woods Entry Doraville, GA 30360", zip: "30360", owner: "SMITH JANE",
@@ -15,6 +15,32 @@ describe("mailsToHouse", () => {
   it("a different street or a PO box is not the house", () => {
     expect(mailsToHouse("9620 HAVERHILL LN, ATLANTA, GA", "2929 Aspen Woods Entry")).toBe(false);
     expect(mailsToHouse("PO BOX 12, ATLANTA, GA", "2929 Aspen Woods Entry")).toBe(false);
+  });
+});
+
+describe("counties that hide owner names", () => {
+  const u = (parcelId: string, address: string, mailing: string, o: Partial<MarketParcelRow> = {}) =>
+    row({ parcelId, address, mailing, owner: NO_OWNER_NAME, ownerState: null, marketState: "MI", improved: true, ...o });
+  it("a house qualifies when its mail goes to an address that gets mail for 2 to 9 houses in the ZIP", () => {
+    const leads = marketLeads([
+      u("a", "1 TEST ST", "9 OTHER RD"), u("b", "2 TEST ST", "9 OTHER RD"),
+      u("c", "3 TEST ST", "8 SINGLE LN"), u("d", "4 TEST ST", "4 TEST ST"),
+    ], today);
+    expect(leads.map((l) => l.parcel_id).sort()).toEqual(["a", "b"]);
+    expect(leads[0].signals).toEqual(["absentee", "several_homes"]);
+    expect(leads[0].score).toBe(4);
+  });
+  it("leaves out empty lots, public offices, and addresses with 10 or more houses; a repeated parcel counts once", () => {
+    const many = Array.from({ length: 10 }, (_, i) => u(`m${i}`, `${i + 1} TEST ST`, "100 BUILDER PKWY"));
+    expect(marketLeads(many, today)).toEqual([]);
+    expect(marketLeads(many.slice(0, 9), today)).toHaveLength(9);
+    expect(marketLeads([u("a", "1 TEST ST", "9 OTHER RD"), u("b", "2 TEST ST", "9 OTHER RD", { improved: false })], today)).toEqual([]);
+    expect(marketLeads([u("a", "1 TEST ST", "1 PUBLIC WORKS DR"), u("b", "2 TEST ST", "1 PUBLIC WORKS DR")], today)).toEqual([]);
+    expect(marketLeads([u("a", "1 TEST ST", "9 OTHER RD"), u("a", "1 TEST ST", "9 OTHER RD")], today)).toEqual([]);
+  });
+  it("changes nothing where the owner is named", () => {
+    const n = { ownerState: "GA", marketState: "GA", mailing: "9 OTHER RD, ATLANTA, GA" };
+    expect(marketLeads([row({ parcelId: "a", ...n }), row({ parcelId: "b", address: "2 TEST ST", ...n })], today)).toEqual([]);
   });
 });
 

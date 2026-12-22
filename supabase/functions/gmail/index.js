@@ -104,9 +104,6 @@ var COOK = {
   sales: `${HOST}/wvhk-k5uv.json`
 };
 
-// packages/engine/src/addressSearch.ts
-var STATE_CODES = new Set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" "));
-
 // packages/engine/src/sources/detroitLeads.ts
 var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
 var LEAD_SOURCES = {
@@ -115,6 +112,9 @@ var LEAD_SOURCES = {
   vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
   landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
 };
+
+// packages/engine/src/addressSearch.ts
+var STATE_CODES = new Set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" "));
 
 // supabase/functions/_shared/db.ts
 var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";

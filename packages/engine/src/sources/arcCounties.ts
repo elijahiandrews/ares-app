@@ -1,4 +1,4 @@
-import { mailsToHouse, marketLeads } from "../marketLeads";
+import { mailsToHouse, marketLeads, NO_OWNER_NAME } from "../marketLeads";
 import type { LandParcel } from "../land";
 import { ARC_COUNTY_LIST } from "./arcCountyList";
 
@@ -69,7 +69,7 @@ export interface ArcCounty {
 }
 
 /** Never put COUNTY, CITY or STATE in this: Scout reads those words as a government owner and skips the house. */
-export const NO_OWNER_NAME = "Owner name not published";
+export { NO_OWNER_NAME };
 
 type Attrs = Record<string, unknown>;
 const text = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
