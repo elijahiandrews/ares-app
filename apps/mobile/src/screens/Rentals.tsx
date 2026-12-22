@@ -157,7 +157,7 @@ export default function Rentals() {
                 {r.source && <Text style={[ui.note, { fontSize: 12 }]}>{r.source} · checked {niceDate(res.checkedAt.slice(0, 10))}</Text>}
                 <View style={[ui.row, { flexWrap: "wrap", marginTop: 6 }]}>
                   {r.covered && (
-                    <Pressable style={[ui.button, ui.small]} onPress={() => nav.go({ tab: "search", address: r.address })} accessibilityRole="button">
+                    <Pressable style={[ui.button, ui.small]} onPress={() => nav.go({ tab: "search", address: r.zip ? `${r.address}, ${r.zip}` : r.address })} accessibilityRole="button">
                       <Text style={ui.buttonText}>WHAT WOULD A CASH BUYER PAY?</Text>
                     </Pressable>
                   )}

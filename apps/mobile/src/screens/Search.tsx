@@ -1,7 +1,9 @@
-import { cityLine, niceDate } from "../format";
+import { cityLine, nice, niceDate } from "../format";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { CountyDown, lookup, type LiveAnswer } from "../api";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { CountyDown, lookup, WhichHouse, type LiveAnswer } from "../api";
+import type { CountyHouse } from "../search";
+import SearchBox from "./SearchBox";
 import { PlanLimit } from "../limits";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
@@ -21,6 +23,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cap, setCap] = useState<string | null>(null);
+  const [choices, setChoices] = useState<CountyHouse[]>([]);
   const [countyDown, setCountyDown] = useState(false);
   // 0 = normal, 1 = county is slow, 2 = very slow
   const [slow, setSlow] = useState(0);
@@ -35,8 +38,10 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
 
   const rates = { light: nav.profile.rehab_light ?? 25, medium: nav.profile.rehab_medium ?? 40, heavy: nav.profile.rehab_heavy ?? 60 };
 
-  async function run(lvl: Level = level, quiet = false) {
-    if (busy || !address.trim()) return;
+  async function run(lvl: Level = level, quiet = false, typed = address) {
+    if (busy || !typed.trim()) return;
+    setAddress(typed);
+    setChoices([]);
     setBusy(true);
     setError(null);
     setCap(null);
@@ -50,7 +55,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
       setScanning(true);
     }
     try {
-      const r = await lookup(address, lvl);
+      const r = await lookup(typed, lvl);
       pending.current = r;
       setPulledAt(new Date());
       setExisting(await findDealByAddress(r.subject.address).catch(() => null));
@@ -63,7 +68,10 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
       setBusy(false);
       if (e instanceof CountyDown) setCountyDown(true);
       else if (e instanceof PlanLimit) setCap(e.message);
-      else setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+      else if (e instanceof WhichHouse) {
+        setChoices(e.choices);
+        setError(e.message);
+      } else setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
     } finally {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -105,23 +113,11 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
         <View style={s.dot} />
         <Text style={s.live}>LIVE · COUNTY RECORDS</Text>
       </View>
-      <Text style={ui.note}>Every search pulls the county's sales and deeds the moment you hit GO.</Text>
+      <Text style={ui.note}>Every search pulls the county's sales and deeds the moment you pick a house.</Text>
 
       <View style={s.searchRow}>
-        <TextInput
-          style={[ui.input, { flex: 1 }]}
-          placeholder="Street address, e.g. 123 Main St"
-          placeholderTextColor={C.muted}
-          value={address}
-          onChangeText={setAddress}
-          onSubmitEditing={() => run()}
-          returnKeyType="search"
-          autoCapitalize="words"
-          accessibilityLabel="Property address"
-        />
-        <Pressable style={({ pressed }) => [s.go, pressed && { opacity: 0.8 }]} onPress={() => run()} accessibilityRole="button">
-          {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>GO</Text>}
-        </Pressable>
+        <SearchBox key={address} initial={address} onAnalyze={(a) => run(level, false, a)} />
+        {busy && <ActivityIndicator color={C.gold} />}
       </View>
 
       <View style={ui.row}>
@@ -143,7 +139,13 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
         ))}
       </View>
 
-      {error && <Text style={ui.error}>{error}</Text>}
+      {error && <Text style={choices.length ? ui.body : ui.error}>{error}</Text>}
+      {choices.map((c) => (
+        <Pressable key={c.line} style={({ pressed }) => [ui.card, { gap: 2 }, pressed && { opacity: 0.8 }]} onPress={() => run(level, false, c.line)} accessibilityRole="button">
+          <Text style={[ui.body, { fontWeight: "700" }]}>{nice(c.address)}</Text>
+          <Text style={ui.note}>{c.place} {c.zip}</Text>
+        </Pressable>
+      ))}
       {cap && (
         <View style={[ui.card, { gap: 8, borderColor: C.green }]}>
           <Text style={ui.label}>THIS PLAN IS FULL</Text>
@@ -189,7 +191,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
               <Text style={[ui.label, { color: C.steel }]}>SAVED COUNTY DATA</Text>
               <Text style={ui.note}>
                 The county's records didn't answer, so these numbers use county data Acq.Desk saved{" "}
-                {new Date(result.countyAsOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Tap GO later for a fresh pull.
+                {new Date(result.countyAsOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Search it again later for a fresh pull.
               </Text>
             </View>
           ) : (
@@ -258,8 +260,7 @@ const s = StyleSheet.create({
   live: { color: C.green, fontSize: 11, letterSpacing: 2 },
   liveRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.green },
-  searchRow: { flexDirection: "row", gap: 8 },
-  go: { backgroundColor: C.gold, paddingHorizontal: 20, justifyContent: "center" },
+  searchRow: { flexDirection: "row", gap: 8, alignItems: "center", zIndex: 50 },
   found: { borderColor: C.gold, borderWidth: 1, backgroundColor: C.card, padding: 18, gap: 4, alignItems: "center" },
   foundTitle: { color: C.hot, fontSize: 20, fontWeight: "900", letterSpacing: 2, textAlign: "center" },
   foundAddr: { color: C.ink, fontSize: 14, letterSpacing: 2 },

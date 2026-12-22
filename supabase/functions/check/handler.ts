@@ -12,7 +12,8 @@
 // Guards: Cloudflare Turnstile on every value check, rate_allow per network (value 20/hour, offer 30/hour),
 // county answers through the shared county_cache, Detroit addresses only (the rest get an honest "not yet").
 import { answer, analystVerdict, REHAB_RATES } from "../../../packages/engine/src/index";
-import { fetchDetroitSales, findDetroitParcel, normalizeAddress, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
+import { countyLine, readAddress } from "../../../packages/engine/src/addressSearch";
+import { fetchDetroitSales, findDetroitParcel, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import type { BuyBox } from "../../../packages/engine/src/types";
 import { countyFetch } from "../_shared/countyCache";
 import { verifyTurnstile } from "../_shared/turnstile";
@@ -96,7 +97,7 @@ function boxFor(b: { maoPct?: unknown; level?: unknown; fee?: unknown }): BuyBox
 
 async function value(b: { address?: string; turnstile?: string }, ip: string): Promise<Response> {
   const address = String(b.address ?? "").trim().slice(0, 120);
-  if (!/^\d+\s+\S/.test(normalizeAddress(address))) return json({ error: "Type the house number and street, like 123 Main St." }, 400);
+  if (!/^\d+\s+\S/.test(countyLine(readAddress(address)))) return json({ error: "Type the house number and street, like 123 Main St." }, 400);
   if (!(await allowed(`check:value:${ip || "unknown"}`, 20))) return json({ error: "Too many checks from this network. Please wait a bit and try again." }, 429);
   if (!(await turnstileOk(b.turnstile, ip))) return json({ error: "Confirm you're a person, then try again." }, 400);
   const p = await priced(address, boxFor({}));
@@ -132,7 +133,7 @@ async function offer(b: { address?: string; email?: string; maoPct?: unknown; le
   const address = String(b.address ?? "").trim().slice(0, 120);
   const email = String(b.email ?? "").trim().toLowerCase();
   if (!EMAIL.test(email) || email.length > 254) return json({ error: "Enter a valid email." }, 400);
-  if (!/^\d+\s+\S/.test(normalizeAddress(address))) return json({ error: "Type the house number and street, like 123 Main St." }, 400);
+  if (!/^\d+\s+\S/.test(countyLine(readAddress(address)))) return json({ error: "Type the house number and street, like 123 Main St." }, 400);
   if (!(await allowed(`check:offer:${ip || "unknown"}`, 30))) return json({ error: "Too many checks from this network. Please wait a bit and try again." }, 429);
   const [row] = await select<{ email: string }>(`waitlist?email=${eq(email)}&unsubscribed_at=is.null&select=email`);
   if (!row) return json({ error: "Get early access with this email first.", needsEmail: true }, 403);

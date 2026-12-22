@@ -13,6 +13,8 @@ export interface Route {
   address?: string;
   /** Messages: open this text blast (wholesaler mode) */
   blastId?: string;
+  /** Contacts: show the people matching this name */
+  find?: string;
 }
 
 export interface Nav {

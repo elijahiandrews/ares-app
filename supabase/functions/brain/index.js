@@ -1018,6 +1018,178 @@ function anthropicAdapter(opts) {
   };
 }
 
+// packages/engine/src/addressSearch.ts
+var SUFFIX = {
+  STREET: "ST",
+  STR: "ST",
+  ST: "ST",
+  AVENUE: "AVE",
+  AVE: "AVE",
+  AV: "AVE",
+  ROAD: "RD",
+  RD: "RD",
+  BOULEVARD: "BLVD",
+  BLVD: "BLVD",
+  DRIVE: "DR",
+  DR: "DR",
+  COURT: "CT",
+  CT: "CT",
+  PLACE: "PL",
+  PL: "PL",
+  LANE: "LN",
+  LN: "LN",
+  PARKWAY: "PKWY",
+  PKWY: "PKWY",
+  TERRACE: "TER",
+  TER: "TER",
+  CIRCLE: "CIR",
+  CIR: "CIR",
+  TRAIL: "TRL",
+  TRL: "TRL",
+  HIGHWAY: "HWY",
+  HWY: "HWY"
+};
+var DIRECTION = { NORTH: "N", SOUTH: "S", EAST: "E", WEST: "W", N: "N", S: "S", E: "E", W: "W" };
+var WORD = {
+  SAINT: "ST",
+  MOUNT: "MT",
+  FORT: "FT",
+  FIRST: "1",
+  SECOND: "2",
+  THIRD: "3",
+  FOURTH: "4",
+  FIFTH: "5",
+  SIXTH: "6",
+  SEVENTH: "7",
+  EIGHTH: "8",
+  NINTH: "9",
+  TENTH: "10"
+};
+var STATE = /* @__PURE__ */ new Set(["MI", "IL", "PA", "OH", "MICHIGAN", "ILLINOIS", "PENNSYLVANIA", "OHIO"]);
+var CITY = { DETROIT: "detroit", CHICAGO: "cook", PHILADELPHIA: "philadelphia", PHILLY: "philadelphia", CLEVELAND: "cuyahoga" };
+var words = (s) => s.toUpperCase().replace(/[.#,]/g, (c) => c === "#" ? " # " : " ").split(/\s+/).filter(Boolean);
+var hasStreet = (w) => w.slice(1).some((x) => !DIRECTION[x]);
+function readAddress(input) {
+  const parts = input.split(",");
+  let w = words(parts[0] ?? "");
+  const rest = words(parts.slice(1).join(" "));
+  const isNumber = /^\d+[A-Z]?$/.test(w[0] ?? "");
+  let zip = null, market = null, unit = null;
+  const zipOf = (x) => /^(\d{5})(?:-\d{4})?$/.exec(x ?? "")?.[1] ?? null;
+  for (const x of rest) {
+    zip = zipOf(x) ?? zip;
+    market = CITY[x] ?? market;
+  }
+  const loose = zipOf(w[w.length - 1]);
+  if (loose && w.length > 1 && (!isNumber || w.length > 2)) {
+    zip = zip ?? loose;
+    w = w.slice(0, -1);
+  }
+  let sawState = false;
+  const last = w[w.length - 1];
+  if (w.length > 2 && STATE.has(last) && hasStreet(w.slice(0, -1)) && (last.length === 2 || CITY[w[w.length - 2]])) {
+    w = w.slice(0, -1);
+    sawState = true;
+  }
+  const city = CITY[w[w.length - 1]];
+  if (city && w.length > 2 && hasStreet(w.slice(0, -1)) && (sawState || w[w.length - 1] === "DETROIT" || SUFFIX[w[w.length - 2]] || loose)) {
+    market = market ?? city;
+    w = w.slice(0, -1);
+  }
+  const u = w.findIndex((x, i) => i > 1 && /^(APT|UNIT|STE|SUITE|#)$/.test(x));
+  if (u > 0) {
+    unit = w.slice(u + 1).filter((x) => x !== "#").join(" ") || null;
+    w = w.slice(0, u);
+  }
+  if (isNumber) w[0] = w[0].replace(/^0+(?=\d)/, "");
+  return { number: isNumber ? w[0] : null, line: w.join(" "), zip, market, unit };
+}
+function countyLine(t, longSaint = false) {
+  const w = words(t.line);
+  if (w.length > 2 && DIRECTION[w[1]] && !(w.length === 3 && SUFFIX[w[2]])) w[1] = DIRECTION[w[1]];
+  if (w.length > 2 && SUFFIX[w[w.length - 1]]) w.pop();
+  const at = w.length > 3 && DIRECTION[w[1]] ? 2 : 1;
+  if (at < w.length - 1) {
+    if (/^(ST|SAINT)$/.test(w[at])) w[at] = longSaint ? "SAINT" : "ST";
+    if (/^(MT|MOUNT)$/.test(w[at])) w[at] = longSaint ? "MOUNT" : "MT";
+  }
+  return w.join(" ");
+}
+function keyOf(line, unit = null) {
+  let w = words(line);
+  const number = (w[0] ?? "").replace(/^0+(?=\d)/, "");
+  w = w.slice(1);
+  let own = unit ?? "";
+  const u = w.findIndex((x, i) => i > 0 && /^(APT|UNIT|STE|SUITE|#)$/.test(x));
+  if (u > 0) {
+    own = own || w.slice(u + 1).filter((x) => x !== "#").join(" ");
+    w = w.slice(0, u);
+  }
+  if (w.length > 2 && /^(\d+[A-Z]?|[A-Z])$/.test(w[w.length - 1]) && SUFFIX[w[w.length - 2]] && !(w.length === 3 && DIRECTION[w[0]])) {
+    own = own || w[w.length - 1];
+    w = w.slice(0, -1);
+  }
+  let dir = "";
+  if (w.length > 1 && DIRECTION[w[0]] && !(w.length === 2 && SUFFIX[w[1]])) {
+    dir = DIRECTION[w[0]];
+    w = w.slice(1);
+  }
+  let suffix = "";
+  if (w.length > 1 && SUFFIX[w[w.length - 1]]) {
+    suffix = SUFFIX[w[w.length - 1]];
+    w = w.slice(0, -1);
+  }
+  const name = w.map((x) => {
+    const n = WORD[x] ?? x;
+    return /^\d+(ST|ND|RD|TH)?$/.test(n) ? n.replace(/(ST|ND|RD|TH)$/, "").replace(/^0+(?=\d)/, "") : n;
+  });
+  return { number, dir, name, suffix, unit: own };
+}
+function edits(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  return Math.min(3, d[a.length][b.length]);
+}
+function matchScore(typed, house) {
+  if (!typed.number) return 0;
+  const a = keyOf(typed.line, typed.unit), b = keyOf(house.address);
+  if (a.number !== b.number || !b.name.length) return 0;
+  const an = a.name.join(" "), bn = b.name.join(" ");
+  if (!an) return a.dir && a.dir !== b.dir ? 0 : 40;
+  let s;
+  if (an === bn) s = 100;
+  else if (bn.startsWith(an)) s = 80;
+  else if (/^\d+$/.test(an) || /^\d+$/.test(bn)) return 0;
+  else {
+    const e = edits(an, bn);
+    const part = an.length >= 4 && bn.length > an.length ? edits(an, bn.slice(0, an.length)) : 3;
+    if (e <= (an.length >= 7 ? 2 : an.length >= 4 ? 1 : 0)) s = 60 - e * 5;
+    else if (part <= 1) s = 45;
+    else return 0;
+  }
+  if (a.dir !== b.dir) s -= a.dir && b.dir ? 35 : 10;
+  if (a.suffix && b.suffix && a.suffix !== b.suffix) s -= 15;
+  if (a.unit && b.unit && a.unit !== b.unit) s -= 15;
+  if (typed.zip && house.zip && typed.zip !== house.zip.slice(0, 5)) s -= 25;
+  return Math.max(0, s);
+}
+var sameHouse = (h) => `${h.address}|${h.zip}`;
+function rankHouses(typed, houses, max = 6) {
+  const seen = /* @__PURE__ */ new Set();
+  return houses.map((h) => ({ h, s: matchScore(typed, h) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || a.h.address.length - b.h.address.length || a.h.address.localeCompare(b.h.address)).filter(({ h }) => !seen.has(sameHouse(h)) && !!seen.add(sameHouse(h))).slice(0, max).map((x) => x.h);
+}
+function pickHouse(typed, houses) {
+  const exact = rankHouses(typed, houses.filter((h) => matchScore(typed, h) === 100), 20);
+  if (exact.length <= 1) return exact[0] ?? null;
+  return null;
+}
+
 // packages/engine/src/sources/detroit.ts
 var DETROIT = {
   sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
@@ -1089,10 +1261,6 @@ function detroitFacts(a) {
     lotSqft: lot ? Math.round(lot) : null,
     style: a.building_style?.trim() || null
   };
-}
-function normalizeAddress(input) {
-  const first = input.split(",")[0] ?? "";
-  return first.toUpperCase().replace(/[.#]/g, " ").replace(/\b(STREET|ST|AVENUE|AVE|ROAD|RD|BOULEVARD|BLVD|DRIVE|DR|COURT|CT|PLACE|PL|LANE|LN|PARKWAY|PKWY|TERRACE|TER)\b\s*$/, "").replace(/\s+/g, " ").trim();
 }
 async function getJson(url, fetchImpl, tries = 2) {
   let last;
@@ -1196,7 +1364,7 @@ function freshFor(url) {
   if (/sale_date|sales/i.test(url)) return 6 * HOUR;
   return 30 * 24 * HOUR;
 }
-var keyOf = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
+var keyOf2 = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
 function countyFetch(timeoutMs = 9e3) {
   const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
@@ -1226,7 +1394,7 @@ function countyFetch(timeoutMs = 9e3) {
   const answer = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
   const f = async (input) => {
     const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const k = keyOf(target);
+    const k = keyOf2(target);
     const saved = await read(k);
     if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer(saved.body);
     const useSaved = () => {
@@ -1498,8 +1666,8 @@ var num3 = (v) => {
 var chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 var sqlText = (s) => s.replace(/'/g, "''");
 function splitAddress(input) {
-  const zip = input.match(/\b(\d{5})(?:-\d{4})?\s*$/)?.[1] ?? input.match(/\b(\d{5})\b(?!.*\b\d{5}\b)/)?.[1] ?? null;
-  return { street: normalizeAddress(input), zip };
+  const t = readAddress(input);
+  return { street: countyLine(t, true), zip: t.zip };
 }
 var philly = {
   id: "philadelphia",
@@ -1518,19 +1686,20 @@ var philly = {
     if (!/^\d+\s+\S/.test(street)) return null;
     const cols = "parcel_number, location, zip_code, total_livable_area, year_built, total_area, number_of_bedrooms, number_of_bathrooms, number_stories, ST_Y(the_geom) AS lat, ST_X(the_geom) AS lng";
     const zipSql = zip ? ` AND left(zip_code, 5) = '${zip}'` : "";
-    for (const where of [`location = '${sqlText(street)}'`, `location LIKE '${sqlText(street)} %'`]) {
-      const q = `SELECT ${cols} FROM opa_properties_public WHERE ${where}${zipSql} AND category_code = '1' LIMIT 1`;
-      const r = (await getJson2(`${ATLAS_SOURCES.phillyCarto}?q=${encodeURIComponent(q)}`, f)).rows?.[0];
-      if (r) return {
-        parcelId: String(r.parcel_number),
-        address: String(r.location).trim(),
-        zip: String(r.zip_code ?? "").slice(0, 5),
-        sqft: num3(r.total_livable_area),
-        yearBuilt: num3(r.year_built),
-        location: r.lat != null && r.lng != null ? { lat: Number(r.lat), lng: Number(r.lng) } : null,
-        facts: { yearBuilt: num3(r.year_built), lotSqft: num3(r.total_area), beds: num3(r.number_of_bedrooms), baths: num3(r.number_of_bathrooms), stories: num3(r.number_stories) }
-      };
-    }
+    const q = `SELECT ${cols} FROM opa_properties_public WHERE (location = '${sqlText(street)}' OR location LIKE '${sqlText(street)} %')${zipSql} AND category_code = '1' LIMIT 50`;
+    const rows = (await getJson2(`${ATLAS_SOURCES.phillyCarto}?q=${encodeURIComponent(q)}`, f)).rows ?? [];
+    const houses = rows.map((r2) => ({ address: String(r2.location).trim(), zip: String(r2.zip_code ?? "").slice(0, 5), market: "philadelphia" }));
+    const picked = pickHouse(readAddress(address), houses);
+    const r = picked && rows[houses.findIndex((h) => h.address === picked.address && h.zip === picked.zip)];
+    if (r) return {
+      parcelId: String(r.parcel_number),
+      address: String(r.location).trim(),
+      zip: String(r.zip_code ?? "").slice(0, 5),
+      sqft: num3(r.total_livable_area),
+      yearBuilt: num3(r.year_built),
+      location: r.lat != null && r.lng != null ? { lat: Number(r.lat), lng: Number(r.lng) } : null,
+      facts: { yearBuilt: num3(r.year_built), lotSqft: num3(r.total_area), beds: num3(r.number_of_bedrooms), baths: num3(r.number_of_bathrooms), stories: num3(r.number_stories) }
+    };
     return null;
   }
 };
@@ -1581,11 +1750,14 @@ var cook = {
     if (!/^\d+\s+\S/.test(street)) return null;
     const p = new URLSearchParams({
       $select: "pin,prop_address_full,prop_address_zipcode_1,year",
-      $where: `starts_with(upper(prop_address_full), '${sqlText(street)}')${zip ? ` AND prop_address_zipcode_1 = '${zip}'` : ""}`,
+      $where: `(upper(prop_address_full) = '${sqlText(street)}' OR starts_with(upper(prop_address_full), '${sqlText(street)} '))${zip ? ` AND prop_address_zipcode_1 = '${zip}'` : ""}`,
       $order: "year DESC",
-      $limit: "1"
+      $limit: "200"
     });
-    const hit = (await getJson2(`${COOK_HOMES.addresses}?${p}`, f))?.[0];
+    const rows = await getJson2(`${COOK_HOMES.addresses}?${p}`, f) ?? [];
+    const houses = rows.map((r) => ({ address: String(r.prop_address_full).trim(), zip: String(r.prop_address_zipcode_1 ?? "").slice(0, 5), market: "cook" }));
+    const picked = pickHouse(readAddress(address), houses);
+    const hit = picked && rows[houses.findIndex((h) => h.address === picked.address && h.zip === picked.zip)];
     if (!hit) return null;
     const pin = pin14(hit.pin);
     const { chars, places } = await cookPlaces([pin], f);

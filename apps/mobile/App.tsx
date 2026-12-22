@@ -326,7 +326,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   else if (route.tab === "leads") screen = <Leads />;
   else if (route.tab === "search") screen = <Search key={route.address ?? "search"} initialAddress={route.address} />;
   else if (route.tab === "deals") screen = <Deals />;
-  else if (route.tab === "buyers") screen = <Network />;
+  else if (route.tab === "buyers") screen = <Network key={route.find ?? "contacts"} />;
   else if (route.tab === "messages") screen = <Messages key={route.blastId ?? "messages"} blastId={route.blastId} />;
   else if (route.tab === "buybox") screen = <BuyBox />;
   else if (route.tab === "billing") screen = <Billing />;
@@ -413,10 +413,10 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
               <Wordmark size={22} />
             </Pressable>
             <View style={{ flexDirection: "row", gap: 10 }}>
-            <Pressable onPress={() => setRoute({ tab: "search" })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Analyze an address">
+            <Pressable onPress={() => setRoute({ tab: "search" })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Search or analyze an address">
               <View style={{ height: 36, borderRadius: 18, borderColor: C.gold, borderWidth: 1, backgroundColor: route.tab === "search" ? C.tint : "transparent", flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12 }}>
                 <Feather name="search" size={16} color={C.gold} />
-                <Text style={{ color: C.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1 }}>ANALYZE</Text>
+                <Text style={{ color: C.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1 }}>SEARCH</Text>
               </View>
             </Pressable>
             </View>

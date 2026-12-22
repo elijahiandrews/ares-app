@@ -1,4 +1,5 @@
 import type { HouseFacts, Sale } from "../types";
+import { countyLine, pickHouse, readAddress, type House } from "../addressSearch";
 
 /**
  * City of Detroit open data (Office of the Assessor), ArcGIS feature services.
@@ -248,18 +249,42 @@ export async function findDetroitParcelById(parcelId: string, fetchImpl: typeof 
   return toParcel(await getJson<ParcelBody>(parcelByIdQueryUrl(parcelId), fetchImpl));
 }
 
-/** Find the parcel for a typed address. Returns null when Detroit has no match. */
+/** Every Detroit parcel with this house number (one small, cacheable answer; it serves typo and "did you mean" checks). */
+export function houseNumberQueryUrl(number: string): string {
+  const p = new URLSearchParams({
+    where: `address LIKE '${number.replace(/[^0-9A-Z]/gi, "")} %'`,
+    outFields: "parcel_id,address,zip_code",
+    returnGeometry: "false",
+    resultRecordCount: "1000",
+    f: "json",
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+
+export async function detroitHousesAt(number: string, fetchImpl: typeof fetch = fetch): Promise<House[]> {
+  const b = await getJson<ParcelBody>(houseNumberQueryUrl(number), fetchImpl);
+  return (b.features ?? [])
+    .filter((f) => f.attributes?.address)
+    .map((f) => ({ address: f.attributes.address.trim(), zip: String(f.attributes.zip_code ?? "").slice(0, 5), market: "detroit", parcelId: f.attributes.parcel_id }));
+}
+
+/**
+ * Find the parcel for a typed address. Returns null when no Detroit record says what was typed, or when several do:
+ * the caller offers choices (rankHouses) instead of pricing a house the person didn't ask for.
+ */
 export async function findDetroitParcel(
   input: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<DetroitParcel | null> {
-  const norm = normalizeAddress(input);
-  if (!/^\d+\s+\S/.test(norm)) return null;
-  for (const exact of [true, false]) {
-    const hit = toParcel(await getJson<ParcelBody>(parcelQueryUrl(norm, exact), fetchImpl));
-    if (hit) return hit;
+  const typed = readAddress(input);
+  const norm = countyLine(typed);
+  if (!typed.number || !/^\d+[A-Z]?\s+\S/.test(norm)) return null;
+  if (!typed.unit) {
+    const hit = toParcel(await getJson<ParcelBody>(parcelQueryUrl(norm), fetchImpl));
+    if (hit && (!typed.zip || !hit.zip || hit.zip.slice(0, 5) === typed.zip)) return hit;
   }
-  return null;
+  const house = pickHouse(typed, await detroitHousesAt(typed.number, fetchImpl));
+  return house?.parcelId ? findDetroitParcelById(house.parcelId, fetchImpl) : null;
 }
 
 /** GET a county URL as JSON, retrying once: the ArcGIS service sometimes errors under load. */
