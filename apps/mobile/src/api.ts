@@ -1,4 +1,4 @@
-import { countyLine, matchScore, readAddress, type DealAnswer } from "@ares/engine";
+import { countyLine, matchScore, readAddress, type CountyRecord, type DealAnswer } from "@ares/engine";
 import { planLimitFrom } from "./limits";
 import { supabase } from "./supabase";
 import { freshSession, niceAnswer } from "./data";
@@ -57,9 +57,16 @@ function withLocation(a: LiveAnswer): LiveAnswer {
   return { ...a, location: { lat: a.subject.lat, lng: a.subject.lng } };
 }
 
-async function callLookup(address: string, rehabLevel: string): Promise<LiveAnswer> {
-  const { data, error } = await supabase.functions.invoke<LiveAnswer & { error?: string; countyDown?: boolean }>("lookup", {
-    body: { address, rehabLevel },
+/** The house is on file but can't be valued: what the county published, and why there's no price. */
+export class RecordOnly extends Error {
+  constructor(readonly record: CountyRecord) {
+    super(record.why);
+  }
+}
+
+async function callLookup(address: string, rehabLevel: string, ref?: string): Promise<LiveAnswer> {
+  const { data, error } = await supabase.functions.invoke<LiveAnswer & { error?: string; countyDown?: boolean; record?: CountyRecord }>("lookup", {
+    body: { address, rehabLevel, ref },
     // never let a stuck county call hang the screen
     signal: timeoutSignal(35000),
   });
@@ -79,6 +86,7 @@ async function callLookup(address: string, rehabLevel: string): Promise<LiveAnsw
     if (/fetch|network/i.test(String(error.message))) throw new Error("No connection. Check your signal and try again.");
     throw new CountyDown();
   }
+  if (data?.record) throw new RecordOnly(data.record);
   if (!data || data.error) throw new Error(data?.error ?? "Lookup failed. Try again.");
   return data;
 }
@@ -87,11 +95,11 @@ async function callLookup(address: string, rehabLevel: string): Promise<LiveAnsw
  * Price an address. If the county is down or slow, Acq.Desk tries once more, then falls back to
  * the last numbers saved for that address, marked with when they were pulled (`countyAsOf`).
  */
-export async function lookup(address: string, rehabLevel: "light" | "medium" | "heavy" = "medium"): Promise<LiveAnswer> {
+export async function lookup(address: string, rehabLevel: "light" | "medium" | "heavy" = "medium", ref?: string): Promise<LiveAnswer> {
   if (!address.trim()) throw new Error("Type an address first.");
   await freshSession();
   try {
-    const a = niceAnswer(withLocation(await callLookup(address, rehabLevel))) as LiveAnswer;
+    const a = niceAnswer(withLocation(await callLookup(address, rehabLevel, ref))) as LiveAnswer;
     track("Search", { content_category: "analysis" });
     return a;
   } catch (e) {
@@ -101,5 +109,5 @@ export async function lookup(address: string, rehabLevel: "light" | "medium" | "
   if (saved) return niceAnswer(withLocation(saved)) as LiveAnswer;
   // one more try after a short pause; county hiccups are often brief
   await new Promise((r) => setTimeout(r, 2500));
-  return niceAnswer(withLocation(await callLookup(address, rehabLevel))) as LiveAnswer;
+  return niceAnswer(withLocation(await callLookup(address, rehabLevel, ref))) as LiveAnswer;
 }

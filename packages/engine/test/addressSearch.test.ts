@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { countyLine, matchScore, pickHouse, rankHouses, readAddress, type House } from "../src/addressSearch";
+import { addressKeys, canSuggest, countyLine, houseLine, streetOf, matchScore, pickHouse, rankHouses, readAddress, type House } from "../src/addressSearch";
 import { findDetroitParcel } from "../src/sources/detroit";
 import { LIVE_MARKETS, parcelFromSales, splitAddress } from "../src/markets";
 import { handle } from "../../../supabase/functions/lookup/handler";
@@ -140,6 +140,7 @@ describe("lookup function", () => {
       if (s.includes("/rpc/rate_allow")) return new Response("true");
       if (s.includes("/rpc/take_analysis")) return new Response('{"allow":true}');
       if (s.includes("app_config")) return new Response('[{"value":"cook,philadelphia,cuyahoga"}]');
+      if (s.includes("find_addresses")) return new Response("[]");
       if (s.includes("market_sales")) return new Response(JSON.stringify(sales));
       return new Response(i?.method === "POST" ? "" : "[]");
     }));
@@ -166,5 +167,90 @@ describe("lookup function", () => {
     const b = await (await post({ address: "15910 Warwick" })).json();
     expect(b.error).not.toMatch(/isn't open/);
     expect(asked.some((u) => u.includes("arcgis"))).toBe(true);
+  });
+});
+
+// One street per county file, as published (public parcel files, Dec 2026).
+export const NATIONWIDE = "737 CROWNE RD|206 LUMPKIN ALLEY|5825 N VISTA VALVERDE|2217 S JASPER WAY Ste B|2647 W BRADLEY PL|73 SOUTH FOURTH AVE|5018 NORTH CAPITOL ST NW WASHINGTON DC 20011|4936 BELLTHORN DR|1681 Moncrief Circle Decatur, GA 30033|3306 FAIRBURN RD SW|17459 W GAGES LAKE RD|204-106 S 6TH ST|3145 5th Avenue South|830 Van Buren Avenue|744 PONCE AV|1317 11 AVE N|869 S 45TH ST, LINCOLN, NE, 68510|90 PORT ELIZ CUMB RD|1086 Harvard St|164 S SECOND ST|17505 EAST PARK DR, CLEVELAND, OH, 44119|1249 HALL LN 1602|3116 LINDEN ST NW UNIONTOWN, OH 44685|2517 E 30 PL N|12 GURLEY|14911 CARDIGAN WHEEL SAN ANTONIO, TX 78254|1407 SE 25TH LN|1651-55 S BAILEY ST|3347 LOVERS LANE ROAD|16965 OKEECHOBEE BLVD, LOXAHATCHEE|4018 J ST|468-470 Avenue D|25 44TH AVE|410 Candler Park Drive Unit C8 Atlanta, GA 30307|410 Candler Park Drive Unit D1 Atlanta, GA 30307|134 SAINT ANDREWS TRAIL|821 RIVA RIDGE BL|162 CROSSING CREEK WY|9500 NW 25 ST|2308 E IRLO BRONSON MEMORIAL HWY, KISSIMMEE|3503 LAKEVIEW TRL 1210|3351 LANDINGS SOUTH DR|167 EAST 54TH STREET|3404 MOUNT OLIVE RD|WEST ST 011|N1435 810TH ST|1 NE 87 ST, El Portal|10 WEST ST DECATUR, GA 30030|1637-39 POPLAR ST UNIT 2F".split("|");
+
+describe("every county's spelling", () => {
+  const houses = NATIONWIDE.map((a) => H(a, "30030", "somewhere"));
+  it("each record is found again from the line the list shows", () => {
+    for (const h of houses) {
+      const line = houseLine({ address: streetOf(h.address), zip: h.zip });
+      expect(rank(line, houses)[0], line).toBe(h.address);
+      expect(canSuggest(readAddress(line)), line).toBe(true);
+      expect(addressKeys(readAddress(line)).exact.length, line).toBeGreaterThan(0);
+    }
+  });
+  it("finds them from the way people type", () => {
+    const say: [string, string][] = [
+      ["5018 N Capitol St NW", "5018 NORTH CAPITOL ST NW WASHINGTON DC 20011"], ["1681 moncrief cir, decatur ga 30030", "1681 Moncrief Circle Decatur, GA 30033"],
+      ["3145 5th Ave S", "3145 5th Avenue South"], ["1317 11th Ave N", "1317 11 AVE N"], ["164 South 2nd St", "164 S SECOND ST"], ["2517 East 30th Place North", "2517 E 30 PL N"],
+      ["9500 Northwest 25th Street", "9500 NW 25 ST"], ["134 St Andrews Trl", "134 SAINT ANDREWS TRAIL"], ["3404 Mt Olive Road", "3404 MOUNT OLIVE RD"], ["167 E 54th St New York NY 30030", "167 EAST 54TH STREET"],
+      ["11 West St", "WEST ST 011"], ["n1435 810th st", "N1435 810TH ST"], ["1 NE 87th St, El Portal, FL", "1 NE 87 ST, El Portal"], ["10 West St, Decatur, GA", "10 WEST ST DECATUR, GA 30030"], ["410 Candler Park Dr Unit C8", "410 Candler Park Drive Unit C8 Atlanta, GA 30307"],
+    ];
+    for (const [q, a] of say) expect(pick(q, houses), q).toBe(a);
+    expect(rank("1637 Poplar St", houses)).toEqual(["1637-39 POPLAR ST UNIT 2F"]);
+    expect(pick("1637 Poplar St", houses)).toBeNull(); // offered, not assumed
+  });
+  it("reads any state and a city it doesn't know", () => {
+    expect(readAddress("100 Main St, Davenport, IA")).toMatchObject({ state: "IA", elsewhere: true, zip: null, line: "100 MAIN ST" });
+    expect(readAddress("100 Main St Hoboken New Jersey 07030")).toMatchObject({ state: "NJ", zip: "07030", line: "100 MAIN ST" });
+    expect(readAddress("100 Main St St Louis MO")).toMatchObject({ state: "MO", line: "100 MAIN ST" });
+    expect(readAddress("726 Glynn Ct 48202")).toMatchObject({ state: null, line: "726 GLYNN CT" });
+    expect(readAddress("726 Glynn Ct")).toMatchObject({ state: null, line: "726 GLYNN CT" });
+    expect(readAddress("1 S Main St NE")).toMatchObject({ state: null });
+  });
+  it("puts the desk's own ZIPs first and counts a house once", () => {
+    const m = [H("100 MAIN ST", "07001", "nj-statewide"), H("100 MAIN ST", "52801", "ia-scott"), H("0100 MAIN STREET", "52801", "x")];
+    expect(rankHouses(readAddress("100 Main St"), m, 8, ["52801"]).map((h) => h.zip)).toEqual(["52801", "07001"]);
+  });
+});
+
+describe("lookup outside the valued places", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const token = `x.${Buffer.from(JSON.stringify({ sub: "00000000-0000-0000-0000-000000000002", role: "authenticated" })).toString("base64")}.x`;
+  const row = { market: "nj-statewide", parcel_id: "77", owner: "SAMPLE OWNER LLC", zip: "07030", use_kind: "RESIDENTIAL-IMPROVED", year_built: 1950, source_as_of: "2026-12-20", data: { address: "100 MAIN ST", mailing: "9 SAMPLE RD, TAMPA, FL", ownerState: "FL", marketState: "NJ", marketValue: 400000, marketValueSource: "NJ assessment", lastSaleDate: "2001-02-03", lastSalePrice: 0, lat: 40.7, lng: -74 } };
+  function world(found: Record<string, unknown>[], allow = true) {
+    const asked: string[] = [];
+    vi.stubGlobal("Deno", { env: { get: (k: string) => ({ SUPABASE_URL: "https://db.example", SUPABASE_SERVICE_ROLE_KEY: "s", SUPABASE_ANON_KEY: "a" })[k] } });
+    vi.stubGlobal("fetch", vi.fn(async (u: string | URL | Request, i?: RequestInit) => {
+      const s = String(u);
+      asked.push(s + (i?.body ?? ""));
+      if (s.includes("arcgis")) return new Response('{"features":[]}');
+      if (s.includes("rate_allow")) return new Response(String(allow || !String(i?.body).includes("record:")));
+      if (s.includes("/rpc/find_addresses")) return new Response(JSON.stringify(found));
+      if (s.includes("market_parcels?")) return new Response(JSON.stringify([row]));
+      if (s.includes("app_config")) return new Response('[{"value":"cook,philadelphia,cuyahoga"}]');
+      return new Response(s.includes("/rpc/") ? "null" : "[]");
+    }));
+    return asked;
+  }
+  const post = (body: unknown) => handle(new Request("https://f.example", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }));
+  const hit = { kind: "p", market: "nj-statewide", id: "77", n: 0, address: "100 MAIN ST", zip: "07030", state: "NJ" };
+
+  it("lists houses from any loaded county", async () => {
+    world([hit]);
+    const b = await (await post({ action: "suggest", q: "100 main" })).json();
+    expect(b.houses).toEqual([{ address: "100 MAIN ST", zip: "07030", place: "NJ", line: "100 MAIN ST, 07030", ref: "p|nj-statewide|77" }]);
+  });
+  it("shows the county record, spends no analysis and never a price", async () => {
+    const asked = world([hit]);
+    for (const body of [{ address: "100 Main St, Hoboken, NJ 07030" }, { address: "100 MAIN ST, 07030", ref: "p|nj-statewide|77" }]) {
+      const r = await post(body);
+      expect(r.status).toBe(200);
+      const { record } = await r.json();
+      expect(record).toMatchObject({ address: "100 MAIN ST", owner: "SAMPLE OWNER LLC", countyValue: 400000, lastSale: { date: "2001-02-03", price: null }, signals: ["out_of_state", "long_held"] });
+      expect(record.why).not.toMatch(/VERIFY|Atlas/);
+    }
+    expect(asked.some((u) => u.includes("take_analysis"))).toBe(false);
+  });
+  it("asks when two towns have the address, and limits records an hour", async () => {
+    world([hit, { ...hit, id: "78", zip: "07040" }]);
+    const r = await post({ address: "100 Main St, Springfield, NJ" });
+    expect(await r.json()).toMatchObject({ code: "choose", choices: [{ zip: "07030" }, { zip: "07040" }] });
+    world([hit], false);
+    expect((await post({ address: "100 MAIN ST, 07030", ref: "p|nj-statewide|77" })).status).toBe(429);
   });
 });

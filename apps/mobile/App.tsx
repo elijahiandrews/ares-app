@@ -325,7 +325,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   else if (route.tab === "home") screen = wide ? <Command /> : <Today />;
   else if (route.tab === "leads") screen = <Leads />;
   else if (route.tab === "first") screen = <FirstDeal />;
-  else if (route.tab === "search") screen = <Search key={route.address ?? "search"} initialAddress={route.address} />;
+  else if (route.tab === "search") screen = <Search key={route.ref ?? route.address ?? "search"} initialAddress={route.address} initialRef={route.ref} />;
   else if (route.tab === "deals") screen = <Deals />;
   else if (route.tab === "buyers") screen = <Network key={route.find ?? "contacts"} />;
   else if (route.tab === "messages") screen = <Messages key={route.blastId ?? "messages"} blastId={route.blastId} />;

@@ -9,7 +9,7 @@ import { mask, useScreenshotMode } from "../privacy";
 import ExportButton from "./ExportButton";
 import { exportLeadsCsv } from "../exportCsv";
 
-const SIGNAL_LABEL: Record<string, string> = {
+export const SIGNAL_LABEL: Record<string, string> = {
   out_of_state: "Out-of-state owner",
   absentee: "Absentee owner",
   long_held: "Owned 15+ yrs",

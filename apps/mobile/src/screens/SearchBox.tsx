@@ -17,7 +17,7 @@ interface Row { key: string; group: string; icon: keyof typeof Feather.glyphMap;
  * One box for everything: your deals, leads and contacts, and any house in county records. A house with a deal opens
  * the deal; any other house is analyzed. Enter analyzes a typed address, or opens the first result for a name.
  */
-export default function SearchBox({ floating, initial = "", onAnalyze }: { floating?: boolean; initial?: string; onAnalyze?: (address: string) => void }) {
+export default function SearchBox({ floating, initial = "", onAnalyze }: { floating?: boolean; initial?: string; onAnalyze?: (address: string, ref?: string) => void }) {
   const nav = useNav();
   const hide = useScreenshotMode();
   const mode = modeOf(nav.profile);
@@ -78,21 +78,21 @@ export default function SearchBox({ floating, initial = "", onAnalyze }: { float
     });
     const houses = county
       .filter((c) => !mine.houses.some((h) => same(h.address, c.address) && (!h.zip || h.zip === c.zip)))
-      .map<Row>((c) => ({ key: `c${c.line}`, group: "ANALYZE A HOUSE", icon: "home", title: nice(c.address), note: `${c.place} ${c.zip}`.trim(), go: { tab: "search", address: c.line } }));
+      .map<Row>((c) => ({ key: `c${c.ref ?? c.line}`, group: "COUNTY RECORDS", icon: "home", title: nice(c.address), note: `${c.place} ${c.zip}`.trim(), go: { tab: "search", address: c.line, ref: c.ref ?? undefined } }));
     const people = mine.contacts.map<Row>((p) => ({ key: `p${p.id}`, group: "CONTACTS", icon: "user", title: mask(hide, p.name) ?? "", note: mask(hide, nicePhone(p.phone) || p.email) ?? "", go: { tab: "buyers", find: p.name } }));
     return readAddress(text).number ? [...own, ...houses, ...people] : [...own, ...people, ...houses];
   }, [text, mine, county, recent, hide, mode]);
 
-  function analyze(address: string) {
-    if (onAnalyze) onAnalyze(address);
-    else nav.go({ tab: "search", address });
+  function analyze(address: string, ref?: string) {
+    if (onAnalyze) onAnalyze(address, ref);
+    else nav.go({ tab: "search", address, ref });
   }
   function choose(r: Row) {
     setOpen(false);
     input.current?.blur();
     if (r.go.tab === "search" && r.go.address) {
       setQ(floating ? "" : nice(r.go.address));
-      analyze(r.go.address);
+      analyze(r.go.address, r.go.ref);
     } else {
       setQ("");
       nav.go(r.go);
@@ -176,6 +176,7 @@ export default function SearchBox({ floating, initial = "", onAnalyze }: { float
               </Pressable>
             </View>
           ))}
+          {county.length >= 8 && <Text style={{ color: C.muted, fontSize: 12, paddingHorizontal: 12, paddingVertical: 8 }}>Add the ZIP or state to narrow it down.</Text>}
           {empty && (
             <Text style={{ color: C.muted, fontSize: 13, padding: 12 }}>
               {typedAddress ? "No match yet. Press Enter to check county records for exactly what you typed." : "Nothing on your desk matches. To check any house, start with its number."}

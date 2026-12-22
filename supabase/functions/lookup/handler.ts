@@ -1,10 +1,11 @@
 // Source for the `lookup` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
 import { answer, boxFromProfile, bulkResult, DEFAULT_REPAIR_LEVEL, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src/index";
-import { canSuggest, countyLine, houseLine, placeName, rankHouses, readAddress, type House } from "../../../packages/engine/src/addressSearch";
+import { canSuggest, countyLine, houseLine, pickHouse, placeName, rankHouses, readAddress, streetOf, type House } from "../../../packages/engine/src/addressSearch";
 import { detroitHousesAt, fetchDetroitSales, findDetroitParcel, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { deskIdFrom, userIdFrom } from "../_shared/auth";
 import { countyFetch, type CountyFetch } from "../_shared/countyCache";
+import { addressesLike, recordByRef, valuedMarket } from "../_shared/addresses";
 import { fromCron } from "../_shared/cron";
 import { eq, rpc, select } from "../_shared/db";
 import { findMarketParcel, liveMarkets, marketForAddress, marketSalesNear, marketSource, salesHousesAt, valueOptionsFor } from "../_shared/markets";
@@ -158,7 +159,7 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
 
-  let address = "";
+  let address = "", ref = "";
   let level: Level = DEFAULT_REPAIR_LEVEL;
   let warmZips: string[] = [];
   try {
@@ -177,6 +178,7 @@ export async function handle(req: Request): Promise<Response> {
     }
     if (b.action === "suggest") return await suggest(req, String((b as { q?: unknown }).q ?? ""));
     address = String(b.address ?? "");
+    ref = String((b as { ref?: unknown }).ref ?? "").slice(0, 300);
     if (b.rehabLevel === "light" || b.rehabLevel === "heavy") level = b.rehabLevel;
     if (Array.isArray(b.warmZips)) warmZips = b.warmZips.map(String).filter((z) => /^482\d{2}$/.test(z)).slice(0, 5);
   } catch {
@@ -202,6 +204,9 @@ export async function handle(req: Request): Promise<Response> {
   // The gateway's verify_jwt accepts the public anon key. Only a real account may spend a county lookup.
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in to analyze an address." }, 401);
+  const next = await route(req, userId, address.slice(0, 200), ref);
+  if (next instanceof Response) return next;
+  address = next.address;
   try {
     const desk = (await deskIdFrom(req))?.deskId ?? userId; // analyses count against the desk's plan
     const gate = await rpc<{ allow?: boolean; reason?: string | null }>("take_analysis", { p_user: desk });
@@ -223,7 +228,11 @@ export async function handle(req: Request): Promise<Response> {
 
   const county = countyFetch(9000);
   const out = await analyze(address, county, () => callerBox(req, level));
-  if (!out.ok) return json(out.body, out.status);
+  if (!out.ok) {
+    // picked from the county's own list, but it can't be valued: show the record and say why
+    const rec = ref && !out.body.countyDown ? await recordByRef(ref).catch(() => null) : null;
+    return rec ? json({ record: { ...rec, why: out.body.code === "choose" ? "This house can't be valued from the county's sales files." : out.body.error } }) : json(out.body, out.status);
+  }
   if (userId) {
     await saveSearch(req, {
       user_id: userId,
@@ -245,31 +254,85 @@ async function openPlaces(): Promise<string> {
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
 }
 
+/** The ZIPs a desk works, so a common address shows theirs first. Kept 5 minutes. */
+const deskZips = new Map<string, { at: number; zips: string[] }>();
+async function zipsOf(req: Request): Promise<string[]> {
+  const userId = userIdFrom(req);
+  if (!userId) return [];
+  const kept = deskZips.get(userId);
+  if (kept && Date.now() - kept.at < 300_000) return kept.zips;
+  const desk = (await deskIdFrom(req).catch(() => null))?.deskId ?? userId;
+  const [p] = await select<{ markets: string[] | null }>(`profiles?id=${eq(desk)}&select=markets`).catch(() => []);
+  const zips = (p?.markets ?? []).filter((z) => /^\d{5}$/.test(z));
+  if (deskZips.size > 2000) deskZips.clear();
+  deskZips.set(userId, { at: Date.now(), zips });
+  return zips;
+}
+
 /**
- * Houses on record that could be what was typed, closest first. Detroit comes from the city's parcel file (every house,
- * one saved answer per house number); switched-on markets from their loaded sales. A source that doesn't answer is left out.
+ * Houses on record that could be what was typed, closest first: Detroit's parcel file (every house, one saved answer per
+ * house number), the switched-on markets' loaded sales, and every property and recorded sale loaded from any county
+ * (migration 0062). A source that doesn't answer is left out.
  */
-async function housesLike(text: string, max = 6, timeoutMs = 4000): Promise<House[]> {
+async function housesLike(text: string, max = 8, near: string[] = [], timeoutMs = 4000): Promise<House[]> {
   const t = readAddress(text);
   if (!canSuggest(t)) return [];
-  const zipMarket = t.zip ? marketForAddress(text)?.coverage.market?.id ?? (marketForAddress(text) ? "none" : "detroit") : null;
-  const only = zipMarket ?? t.market;
-  const live = [...(await liveMarkets())].filter((id) => !only || id === only);
-  const [detroit, sold] = await Promise.all([
-    !only || only === "detroit" ? detroitHousesAt(t.number!, countyFetch(timeoutMs)).catch(() => []) : [],
-    salesHousesAt(live, t.number!).catch(() => []),
+  const other = marketForAddress(text);
+  const only = t.zip ? (other ? other.coverage.market?.id ?? "none" : "detroit") : t.market ?? (t.elsewhere || (t.state && t.state !== "MI") ? "none" : null);
+  const live = [...(await liveMarkets())].filter((id) => !only || id === only || (only === "none" && !t.zip));
+  const [detroit, sold, all] = await Promise.all([
+    t.number && (!only || only === "detroit") ? detroitHousesAt(t.number, countyFetch(timeoutMs)).catch(() => []) : [],
+    t.number && live.length ? salesHousesAt(live, t.number).catch(() => []) : [],
+    addressesLike(t, near),
   ]);
-  return rankHouses(t, [...detroit, ...sold], max);
+  const inState = t.state ? sold.filter((h) => placeName(h.market).endsWith(t.state!)) : sold;
+  return rankHouses(t, [...detroit, ...inState, ...all], max, near);
 }
-const choices = (hs: House[]) => hs.map((h) => ({ address: h.address, zip: h.zip, place: placeName(h.market), line: houseLine(h) }));
+const choices = (hs: House[]) => hs.map((h) => ({
+  address: streetOf(h.address), zip: h.zip, place: placeName(valuedMarket(h.market) ?? h.market) || h.state || "", line: houseLine({ address: streetOf(h.address), zip: h.zip }), ref: h.ref ?? null,
+}));
+
+const allow = (userId: string, what: string, limit: number) => rpc<boolean>("rate_allow", { p_key: `${what}:${userId}`, p_limit: limit, p_seconds: 3600 }).catch(() => true);
 
 /** POST { action: "suggest", q }: address choices while someone types. Never counts as an analysis. */
 async function suggest(req: Request, q: string): Promise<Response> {
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in to search." }, 401);
-  const allowed = await rpc<boolean>("rate_allow", { p_key: `suggest:${userId}`, p_limit: 900, p_seconds: 3600 }).catch(() => true);
-  if (!allowed) return json({ houses: [] });
-  return json({ houses: choices(await housesLike(q.slice(0, 120))) });
+  if (!(await allow(userId, "suggest", 900))) return json({ houses: [] });
+  return json({ houses: choices(await housesLike(q.slice(0, 120), 8, await zipsOf(req))) });
+}
+
+/**
+ * What to do with a picked record (`ref`) or typed address before spending an analysis: a house in a place that's valued
+ * goes on to `analyze`; anywhere else gets its county record, or choices. Records are limited per person so the
+ * county files can't be copied out one house at a time.
+ */
+async function route(req: Request, userId: string, address: string, ref: string): Promise<{ address: string } | Response> {
+  const live = await liveMarkets();
+  const valued = (id: string | null | undefined) => id === "detroit" || (!!id && live.has(id));
+  const record = async (r: string) => {
+    if (!(await allow(userId, "record", 200))) return json({ error: "That's a lot of county records in an hour. Try again a little later.", code: "slow_down" }, 429);
+    const rec = await recordByRef(r);
+    return rec ? json({ record: rec }) : json({ error: "That county record isn't on file any more. Search the address again.", code: "not_found" }, 404);
+  };
+  if (ref) {
+    const [kind, source] = ref.split("|");
+    const typed = readAddress(address);
+    const id = typed.zip ? marketForAddress(address)?.coverage.market?.id ?? (marketForAddress(address) ? null : "detroit") : valuedMarket(source ?? "");
+    // a parcel in a valued place is analyzed; without a ZIP its city says where to look
+    if (valued(id) && kind === "p" && typed.number) return { address: typed.zip ? address : `${address}, ${placeName(id!)}` };
+    return record(ref);
+  }
+  const t = readAddress(address);
+  const byZip = marketForAddress(address);
+  const id = t.zip ? (byZip ? byZip.coverage.market?.id ?? null : "detroit") : t.market ?? (t.elsewhere || (t.state && t.state !== "MI") ? null : "detroit");
+  if (valued(id)) return { address };
+  const near = await zipsOf(req);
+  const found = await housesLike(address, 8, near);
+  const hit = pickHouse(t, found);
+  if (hit?.ref) return record(hit.ref);
+  if (found.length) return json({ error: found.length === 1 ? "Is this the house?" : "Which house did you mean?", code: "choose", choices: choices(found) }, 404);
+  return { address };
 }
 
 type Choice = ReturnType<typeof choices>[number];
@@ -290,10 +353,10 @@ async function analyze(address: string, county: CountyFetch, boxFor: () => Promi
   // An address with a ZIP (or a city) outside Detroit goes to its own market, if that market is switched on.
   const typed = readAddress(address);
   const byZip = marketForAddress(address);
-  const id = byZip ? byZip.coverage.market?.id ?? null : typed.zip ? "detroit" : typed.market ?? "detroit";
+  const id = byZip ? byZip.coverage.market?.id ?? null : typed.zip ? "detroit" : typed.market ?? (typed.elsewhere || (typed.state && typed.state !== "MI") ? null : "detroit");
   if (id !== "detroit") {
     if (!id || !(await liveMarkets()).has(id)) {
-      const where = byZip?.coverage.market?.name ?? byZip?.coverage.state ?? (id && MARKET_CITY[id]) ?? "That area";
+      const where = byZip?.coverage.market?.name ?? byZip?.coverage.state ?? (id && MARKET_CITY[id]) ?? typed.state ?? "That area";
       return fail(404, `${where} isn't open on Acq.Desk yet. Acq.Desk values houses in ${await openPlaces()} today, with more markets coming.`, { code: "market_closed" });
     }
     try {

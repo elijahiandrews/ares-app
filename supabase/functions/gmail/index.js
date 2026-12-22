@@ -28,8 +28,8 @@ function b64(bytes) {
 }
 var base64url = (s) => b64(utf8(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 function headerValue(v) {
-  const clean = v.replace(/[\r\n]+/g, " ").trim();
-  return /^[\x20-\x7e]*$/.test(clean) ? clean : `=?UTF-8?B?${b64(utf8(clean))}?=`;
+  const clean2 = v.replace(/[\r\n]+/g, " ").trim();
+  return /^[\x20-\x7e]*$/.test(clean2) ? clean2 : `=?UTF-8?B?${b64(utf8(clean2))}?=`;
 }
 function mailbox(name, email) {
   const e = email.trim();
@@ -102,6 +102,18 @@ var COOK = {
   addresses: `${HOST}/3723-97qp.json`,
   universe: `${HOST}/nj4t-kc8j.json`,
   sales: `${HOST}/wvhk-k5uv.json`
+};
+
+// packages/engine/src/addressSearch.ts
+var STATE_CODES = new Set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" "));
+
+// packages/engine/src/sources/detroitLeads.ts
+var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
+var LEAD_SOURCES = {
+  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
+  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
+  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
+  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
 };
 
 // supabase/functions/_shared/db.ts
