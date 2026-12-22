@@ -121,7 +121,7 @@ export default function SearchBox({ floating, initial = "", onAnalyze }: { float
   const show = open && (rows.length > 0 || empty);
   return (
     <View style={{ flex: 1, zIndex: 50 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", borderColor: open ? C.gold : C.line, borderWidth: 1, backgroundColor: C.card, paddingHorizontal: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", borderColor: open ? C.gold : C.line, borderWidth: open ? 2 : 1, backgroundColor: C.card, paddingHorizontal: open ? 11 : 12, marginVertical: open ? -1 : 0 }}>
         <Feather name="search" size={16} color={C.muted} />
         <TextInput
           ref={input}
@@ -140,7 +140,8 @@ export default function SearchBox({ floating, initial = "", onAnalyze }: { float
           autoCapitalize="words"
           autoCorrect={false}
           returnKeyType="search"
-          style={{ flex: 1, color: C.ink, fontSize: floating ? 15 : 16, paddingVertical: floating ? 11 : 14, paddingHorizontal: 10 }}
+          // the whole box shows focus (thicker green edge), so the field inside doesn't draw its own ring
+          style={{ flex: 1, minWidth: 0, color: C.ink, outlineWidth: 0, fontSize: floating ? 15 : 16, paddingVertical: floating ? 11 : 14, paddingHorizontal: 10 }}
           accessibilityLabel="Search an address, owner or contact"
         />
         {busy && <ActivityIndicator size="small" color={C.gold} />}
