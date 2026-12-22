@@ -81,9 +81,16 @@ export type FranklinParcel = LandParcel & {
   grade: string | null;
 };
 
+/** Read from the live layer Dec 21, 2026. Asking for all 100+ columns ran the loader out of CPU. */
+const FRANKLIN_FIELDS = [
+  "OBJECTID", "PARCELID", "SITEADDRESS", "ZIPCD", "OWNERNME1", "OWNERNME2", "OWNERNME3", "MAILNME1", "MAILNME2", "PSTLADDRES",
+  "PSTLCITYSTZIP", "CLASSCD", "CLASSDSCRP", "USECD", "ACRES", "LNDVALUEBASE", "TOTVALUEBASE", "SALEDATE", "SALEPRICE",
+  "OWNEROCCUPIED", "HOMSTD", "RENTAL", "RESFLRAREA", "RESYRBLT", "BEDRMS", "BATHS", "COND", "GRADE",
+];
+
 export function franklinParcelPageUrl(offset: number, limit: number = OHIO_PAGE.franklin): string {
   const p = new URLSearchParams({
-    where: "1=1", outFields: "*", returnGeometry: "false", outSR: "4326",
+    where: "1=1", outFields: FRANKLIN_FIELDS.join(","), returnGeometry: "false", outSR: "4326",
     orderByFields: "OBJECTID", resultOffset: String(offset), resultRecordCount: String(limit), f: "json",
   });
   return `${OHIO_SOURCES.franklinParcels}?${p}`;

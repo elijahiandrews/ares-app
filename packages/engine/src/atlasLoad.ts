@@ -9,6 +9,7 @@ import { nextOffset } from "./sources/georgia";
 import { michiganParcels, oaklandPageUrl, ottawaPageUrl, MICHIGAN_PAGE } from "./sources/michigan";
 import { illinoisParcels, lakePageUrl, winnebagoPageUrl, mydecHomeSales, mydecPageUrl, nextSodaOffset, ILLINOIS_PAGE, type MyDecSale } from "./sources/illinois";
 import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSalesPageUrl, OHIO_PAGE } from "./sources/ohio";
+import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, type ArcCounty } from "./sources/arcCounties";
 import { montgomeryPageUrl, montgomeryParcels, nextCartoOffset, phillyOpaPageUrl, phillyParcels, PA_PAGE } from "./sources/pennsylvania";
 
 type ArcPage = { features?: { attributes: Record<string, any> }[]; exceededTransferLimit?: boolean };
@@ -108,6 +109,18 @@ const phillyOpa: AtlasLoadSource = {
   next: (o, n) => nextCartoOffset(o, n, PA_PAGE.philly),
 };
 
+/** A layer described by settings (`sources/arcCounties.ts`): only the houses that qualify as Scout leads are saved. */
+const arcCountySource = (c: ArcCounty): AtlasLoadSource => ({
+  id: c.id, state: c.state, table: "market_parcels", label: c.label, restDays: 30,
+  pageUrl: (o) => arcCountyPageUrl(c, o),
+  read(page, asOf) {
+    const p = page as ArcPage;
+    const feats = p.features ?? [];
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, rows: arcCountyLeads(c, feats.map((f) => f.attributes)).map((x) => parcelRow(c.id, x, asOf)) };
+  },
+  next: arcNext(c.page),
+});
+
 /** Every source the `atlas_refresh` action loads, in order. */
 export const ATLAS_LOADS: AtlasLoadSource[] = [
   arcParcels("mi-oakland", "MI", "Oakland County OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f as never)),
@@ -119,6 +132,7 @@ export const ATLAS_LOADS: AtlasLoadSource[] = [
   arcParcels("pa-montgomery", "PA", "Montgomery County (PA) parcels via PASDA", (o) => montgomeryPageUrl(o), PA_PAGE.montgomery, (f) => montgomeryParcels(f as never)),
   ...MYDEC_COUNTIES.map(mydecSource),
   stark,
+  ...ARC_COUNTIES.map(arcCountySource),
 ];
 
 export interface AtlasProgress { offset: number; rows: number; pages: number; started: string; finished?: string; error?: string; errors?: number }
