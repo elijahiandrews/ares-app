@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountyParcel, dayOf, stateOfMailing, NO_OWNER_NAME, type ArcCounty } from "../src/sources/arcCounties";
+
+const at = new Date("2026-12-21T12:00:00Z");
+const C: ArcCounty = {
+  id: "oh-test", state: "OH", label: "Test County", layer: "https://example.test/FeatureServer/0", page: 1000, where: "LUC LIKE '5%'", order: "OBJECTID",
+  fields: { id: "PIN", address: ["NO", "ST"], zip: "ZIP", owner: ["O1", "O2"], mail: ["M1", "CSZ"], saleDate: "SD" }, terms: "test", checked: "2026-12-21",
+};
+const row = (o: Record<string, unknown> = {}) => ({ PIN: "1", NO: 12, ST: "ELM ST", ZIP: "44101-1234", O1: "TEST OWNER", O2: "TEST OWNER", M1: "9 OAK AVE", CSZ: "TAMPA FL 33601", SD: Date.parse("2005-01-01"), ...o });
+
+describe("county layers as settings", () => {
+  it("maps a row by its settings", () => {
+    expect(arcCountyParcel(C, row())).toMatchObject({ parcelId: "1", address: "12 ELM ST", zip: "44101", owner: "TEST OWNER", mailing: "9 OAK AVE, TAMPA FL 33601", ownerState: "FL", marketState: "OH", lastSaleDate: "2005-01-01" });
+    expect(arcCountyParcel(C, row({ ZIP: null }))).toBeNull();
+    expect(arcCountyParcel(C, row({ O1: "", O2: null }))).toBeNull();
+    const { owner: _, ...noOwner } = C.fields;
+    expect(arcCountyParcel({ ...C, fields: noOwner }, row())?.owner).toBe(NO_OWNER_NAME);
+  });
+  it("reads the ZIP off the address when the layer has no ZIP column", () => {
+    const { zip: _, ...f } = C.fields;
+    expect(arcCountyParcel({ ...C, fields: { ...f, address: "FULL" } }, row({ FULL: "12345 ELM ST CLEVELAND OH 44101" }))?.zip).toBe("44101");
+    expect(arcCountyParcel({ ...C, fields: { ...f, address: "FULL" } }, row({ FULL: "12345 ELM ST" }))).toBeNull();
+  });
+  it("keeps only the houses Scout would call a lead", () => {
+    const rows = [row(), row({ PIN: "2", CSZ: "CLEVELAND OH 44101", M1: "12 ELM ST" }), row({ PIN: "3", SD: Date.parse("2024-01-01") }), row({ PIN: "4", SD: null }), row(), row({ PIN: "5", O1: "CITY OF TESTVILLE", O2: "" })];
+    expect(arcCountyLeads(C, rows, at).map((p) => p.parcelId).sort()).toEqual(["1", "4"]);
+  });
+  it("drops homes whose mailing address is a bill-paying company shared by many owners", () => {
+    const rows = Array.from({ length: 25 }, (_, i) => row({ PIN: `s${i}`, O1: `OWNER ${i}`, O2: "", M1: "PO BOX 1", CSZ: "COPPELL TX 75019" }));
+    const landlord = Array.from({ length: 25 }, (_, i) => row({ PIN: `l${i}`, O1: "ONE LLC", O2: "", M1: "PO BOX 2" }));
+    expect(arcCountyLeads(C, [...rows, ...landlord], at)).toHaveLength(25);
+  });
+  it("asks only for the columns it uses", () => {
+    const u = new URL(arcCountyPageUrl(C, 2000));
+    expect(u.pathname).toBe("/FeatureServer/0/query");
+    expect(u.searchParams.get("outFields")).toBe("OBJECTID,PIN,NO,ST,ZIP,O1,O2,M1,CSZ,SD");
+    expect(u.searchParams.get("where")).toBe("(LUC LIKE '5%') AND OBJECTID > 2000");
+  });
+  it("reads states and dates, and never takes a placeholder date for a sale", () => {
+    expect(stateOfMailing("1 A ST, RENO, NV, 89501-0000")).toBe("NV");
+    expect(stateOfMailing("PO BOX 12")).toBeNull();
+    expect(dayOf("20190530", at)).toBe("2019-05-30");
+    expect(dayOf("1900-01-01", at)).toBeNull();
+    expect(dayOf(0, at)).toBeNull();
+    expect(dayOf("2031-01-01", at)).toBeNull();
+  });
+  it("every configured layer is well formed and listed once", () => {
+    expect(new Set(ARC_COUNTIES.map((c) => c.id)).size).toBe(ARC_COUNTIES.length);
+    for (const c of ARC_COUNTIES) {
+      expect(c.id, c.id).toMatch(new RegExp(`^${c.state.toLowerCase()}-[a-z0-9-]+$`));
+      expect(c.layer, c.id).toMatch(/^https:\/\/.+\/(Feature|Map)Server\/\d+$/);
+      expect(c.fields.mail.length, c.id).toBeGreaterThan(0);
+      expect(c.checked, c.id).toMatch(/^2026-\d\d-\d\d$/);
+    }
+  });
+});

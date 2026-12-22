@@ -216,7 +216,7 @@ export async function atlasRefresh(only?: string, at = new Date()) {
         const key = s.table === "market_parcels" ? "market,parcel_id" : "market,deal_key";
         const seen = new Map(page.rows.map((r) => [String(s.table === "market_parcels" ? r.parcel_id : r.deal_key), r] as const));
         await saveBatches(s.table, [...seen.values()], key);
-        state[s.id] = advance(p, s, page.returned, seen.size, page.exceeded, new Date());
+        state[s.id] = advance(p, s, page.returned, seen.size, page.exceeded, new Date(), page.last);
       } catch (e) {
         state[s.id] = failed(p, e, new Date());
       }

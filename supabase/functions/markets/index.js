@@ -852,9 +852,9 @@ function oaklandPageUrl(offset, limit = MICHIGAN_PAGE.oakland) {
 function oaklandParcel(f) {
   const a = f.attributes;
   const id = clean3(a.PIN) || clean3(a.KEYPIN);
-  const owner = [clean3(a.NAME1), clean3(a.NAME2)].filter(Boolean).join(" & ");
-  if (!id || !owner) return null;
   const mailing = clean3(a.POSTALADDRESS);
+  const owner = [clean3(a.NAME1), clean3(a.NAME2)].filter(Boolean).join(" & ") || "Owner name not published by the county";
+  if (!id || !mailing) return null;
   const cls = clean3(a.CLASSCODE);
   const assessed = num5(a.ASSESSEDVALUE) ?? 0;
   const sqft = num5(a.LIVING_AREA_SQFT);
@@ -1241,10 +1241,38 @@ function cityStateZipState(v) {
   const m = clean5(v).toUpperCase().match(/\b([A-Z]{2}),? \d{5}(?:-?\d{4})?$/);
   return m ? m[1] : null;
 }
+var FRANKLIN_FIELDS = [
+  "OBJECTID",
+  "PARCELID",
+  "SITEADDRESS",
+  "ZIPCD",
+  "OWNERNME1",
+  "OWNERNME2",
+  "OWNERNME3",
+  "MAILNME1",
+  "MAILNME2",
+  "CLASSCD",
+  "CLASSDSCRP",
+  "USECD",
+  "ACRES",
+  "LNDVALUEBASE",
+  "TOTVALUEBASE",
+  "SALEDATE",
+  "SALEPRICE",
+  "OWNEROCCUPIED",
+  "HOMSTD",
+  "RENTAL",
+  "RESFLRAREA",
+  "RESYRBLT",
+  "BEDRMS",
+  "BATHS",
+  "COND",
+  "GRADE"
+];
 function franklinParcelPageUrl(offset, limit = OHIO_PAGE.franklin) {
   const p = new URLSearchParams({
     where: "1=1",
-    outFields: "*",
+    outFields: FRANKLIN_FIELDS.join(","),
     returnGeometry: "false",
     outSR: "4326",
     orderByFields: "OBJECTID",
@@ -1259,9 +1287,8 @@ function franklinParcel(f) {
   const id = clean5(pick2(a, "PARCELID", "PARCEL_ID"));
   const owner = [a.OWNERNME1, a.OWNERNME2, a.OWNERNME3].map(clean5).filter(Boolean).join(" & ");
   if (!id || !owner) return null;
-  const street = clean5(pick2(a, "PSTLADDRES", "PSTLADDRESS"));
-  const csz = clean5(pick2(a, "PSTLCITYSTZIP", "PSTLCITYSTZP"));
-  const mailName = [a.MAILNME1, a.MAILNME2].map(clean5).filter((s) => s && !owner.includes(s)).join(" ");
+  const street = clean5(a.MAILNME1);
+  const csz = clean5(a.MAILNME2);
   const mailing = [street, csz].filter(Boolean).join(", ");
   const cls = clean5(pick2(a, "CLASSCD", "CLASS"));
   const use = clean5(pick2(a, "USECD", "LUC"));
@@ -1280,7 +1307,7 @@ function franklinParcel(f) {
     address: clean5(pick2(a, "SITEADDRESS", "SITEADDR")),
     zip: zip54(pick2(a, "ZIPCD", "ZIP")),
     owner,
-    careOf: mailName || null,
+    careOf: null,
     mailing: mailing || null,
     ownerState: cityStateZipState(csz),
     propertyClass: residential ? "RESIDENTIAL" : cls ? `OH class ${cls}` : "UNKNOWN",
@@ -1384,6 +1411,178 @@ function starkFeaturesToSales(features, opts = {}) {
   return starkToSales(features.map((f) => ({ ...f.attributes, __centroid: f.centroid })), opts);
 }
 
+// packages/engine/src/sources/detroitLeads.ts
+var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
+var LEAD_SOURCES = {
+  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
+  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
+  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
+  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
+};
+var SIGNAL_POINTS = {
+  out_of_state: 3,
+  absentee: 2,
+  long_held: 2,
+  blight: 3,
+  vacant: 3,
+  land_bank: 2
+};
+var clean6 = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+var NOT_PRIVATE = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HOUSING COMMISSION|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL|BOARD OF EDUCATION|CHURCH|MINISTR)\b/;
+var scoreSignals = (signals) => signals.reduce((a, s) => a + SIGNAL_POINTS[s], 0);
+
+// packages/engine/src/marketLeads.ts
+var LEAD_MIN_SCORE = { withSaleDates: 4, withoutSaleDates: 3 };
+var RESIDENTIAL = /RESIDENTIAL|CONDOMINIUM|MULTIFAMILY/i;
+function mailsToHouse(mailing, address) {
+  const m = clean6(mailing.split(",")[0]).split(" ");
+  const a = clean6(address).split(" ");
+  if (!m[0] || !a[0]) return true;
+  if (!/^\d/.test(m[0])) return false;
+  return m[0] === a[0] && (m[1] ?? "") === (a[1] ?? "");
+}
+function marketParcelSignals(p, today = /* @__PURE__ */ new Date()) {
+  const out = [];
+  const st = clean6(p.ownerState);
+  const home = clean6(p.marketState);
+  if (st && home && st !== home) out.push("out_of_state");
+  else if (p.mailing && p.address && !mailsToHouse(p.mailing, p.address)) out.push("absentee");
+  if (p.lastSaleDate) {
+    const cutoff = new Date(today);
+    cutoff.setFullYear(cutoff.getFullYear() - 15);
+    if (new Date(p.lastSaleDate) < cutoff) out.push("long_held");
+  }
+  return out;
+}
+function marketLeads(parcels, today = /* @__PURE__ */ new Date()) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const p of parcels) {
+    if (!p.parcelId || seen.has(p.parcelId)) continue;
+    seen.add(p.parcelId);
+    if (!p.owner || NOT_PRIVATE.test(clean6(p.owner))) continue;
+    if (p.propertyClass && !RESIDENTIAL.test(p.propertyClass)) continue;
+    if (!p.address) continue;
+    const signals = marketParcelSignals(p, today);
+    const score = scoreSignals(signals);
+    if (score < (p.lastSaleDate ? LEAD_MIN_SCORE.withSaleDates : LEAD_MIN_SCORE.withoutSaleDates)) continue;
+    out.push({
+      parcel_id: p.parcelId,
+      address: p.address,
+      zip: p.zip,
+      owner: p.owner,
+      owner_mailing: p.mailing,
+      signals,
+      score,
+      market: "off",
+      lat: p.lat,
+      lng: p.lng
+    });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+
+// packages/engine/src/sources/arcCountyList.ts
+var ARC_COUNTY_LIST = [];
+
+// packages/engine/src/sources/arcCounties.ts
+var NO_OWNER_NAME = "Owner name not published by the county";
+var text = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var num8 = (v) => {
+  const n2 = Number(v);
+  return Number.isFinite(n2) && n2 > 0 ? n2 : null;
+};
+function stateOfMailing(mailing) {
+  return text(mailing).toUpperCase().match(/\b([A-Z]{2})[ ,]+\d{5}(?:-?\d{4})?$/)?.[1] ?? null;
+}
+function dayOf(v, today = /* @__PURE__ */ new Date()) {
+  if (v == null || v === "") return null;
+  const s = text(v);
+  const ymd = s.match(/^((?:19|20)\d\d)(\d\d)(\d\d)$/);
+  const t = ymd ? Date.parse(`${ymd[1]}-${ymd[2]}-${ymd[3]}`) : typeof v === "number" ? v : Date.parse(s);
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t);
+  if (d.getUTCFullYear() <= 1900 || t === 0 || d > today) return null;
+  return d.toISOString().slice(0, 10);
+}
+function arcCountyPageUrl(c, afterId) {
+  const f = c.fields;
+  const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, f.use, c.residential?.field].flat().filter(Boolean);
+  const p = new URLSearchParams({
+    where: `${c.where ? `(${c.where}) AND ` : ""}${c.order} > ${afterId}`,
+    outFields: [...new Set(cols)].join(","),
+    returnGeometry: "false",
+    orderByFields: c.order,
+    resultRecordCount: String(c.page),
+    f: "json"
+  });
+  return `${c.layer}/query?${p}`;
+}
+function arcCountyParcel(c, a) {
+  const f = c.fields;
+  const get = (k) => k ? text(a[k]) : "";
+  if (c.residential && !new RegExp(c.residential.match, "i").test(get(c.residential.field))) return null;
+  const id = get(f.id);
+  const address = [f.address].flat().map(get).filter(Boolean).join(" ");
+  const zip = (f.zip ? get(f.zip) : address).match(f.zip ? /^\d{5}/ : /\b\d{5}(?=(?:-\d{4})?$)/)?.[0] ?? "";
+  if (!id || !address || !zip || zip === "00000") return null;
+  const names = [...new Set((f.owner ?? []).map(get).filter(Boolean))].join(" & ");
+  if (f.owner && !names) return null;
+  const mailing = f.mail.map(get).filter(Boolean).join(", ");
+  const st = get(f.mailState).toUpperCase();
+  const sqft = num8(a[f.sqft ?? ""]);
+  return {
+    parcelId: id,
+    address,
+    zip,
+    owner: names || NO_OWNER_NAME,
+    careOf: null,
+    mailing: mailing || null,
+    ownerState: /^[A-Z]{2}$/.test(st) ? st : stateOfMailing(mailing),
+    propertyClass: "RESIDENTIAL",
+    use: get(f.use) || null,
+    zoning: null,
+    improved: sqft != null || !!num8(a[f.yearBuilt ?? ""]),
+    acres: 0,
+    assessed: num8(a[f.value ?? ""]) ?? 0,
+    landValue: 0,
+    taxable: true,
+    lastSaleDate: f.saleDate ? dayOf(a[f.saleDate]) : null,
+    lastSalePrice: num8(a[f.salePrice ?? ""]),
+    floodZone: null,
+    historicDistrict: null,
+    nez: null,
+    relatedParcelId: null,
+    lat: null,
+    lng: null,
+    market: c.id,
+    marketState: c.state,
+    yearBuilt: num8(a[f.yearBuilt ?? ""])
+  };
+}
+var SHARED_ADDRESS_OWNERS = 20;
+function serviceAddresses(parcels) {
+  const who = /* @__PURE__ */ new Map();
+  for (const p of parcels) {
+    if (!p.mailing) continue;
+    const s = who.get(p.mailing) ?? /* @__PURE__ */ new Set();
+    s.add(p.owner === NO_OWNER_NAME ? p.parcelId : p.owner);
+    who.set(p.mailing, s);
+  }
+  return new Set([...who].filter(([, s]) => s.size >= SHARED_ADDRESS_OWNERS).map(([m]) => m));
+}
+function arcCountyLeads(c, rows, today = /* @__PURE__ */ new Date()) {
+  const all = /* @__PURE__ */ new Map();
+  for (const a of rows) {
+    const p = arcCountyParcel(c, a);
+    if (p && !all.has(p.parcelId)) all.set(p.parcelId, p);
+  }
+  const service = serviceAddresses([...all.values()]);
+  const keep = marketLeads([...all.values()].filter((p) => !service.has(p.mailing ?? "")).map((p) => ({ ...p, marketState: p.marketState ?? null, lastSaleDate: p.lastSaleDate })), today);
+  return keep.map((l) => all.get(l.parcel_id));
+}
+var ARC_COUNTIES = ARC_COUNTY_LIST;
+
 // packages/engine/src/sources/pennsylvania.ts
 var PA_SOURCES = {
   phillyCarto: "https://phl.carto.com/api/v2/sql",
@@ -1391,12 +1590,12 @@ var PA_SOURCES = {
   alleghenyAssessmentsCsv: "https://data.wprdc.org/datastore/dump/9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5"
 };
 var PA_PAGE = { philly: 5e3, montgomery: 2e3 };
-var num8 = (v) => {
+var num9 = (v) => {
   const n2 = Number(v);
   return Number.isFinite(n2) && n2 > 0 ? n2 : null;
 };
-var clean6 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
-var zip55 = (v) => clean6(v).replace(/\D/g, "").slice(0, 5);
+var clean7 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var zip55 = (v) => clean7(v).replace(/\D/g, "").slice(0, 5);
 var iso5 = (v) => {
   if (v == null || v === "") return null;
   const s = String(v).trim();
@@ -1408,7 +1607,7 @@ var iso5 = (v) => {
   return d >= "1900-01-01" ? d : null;
 };
 function paCityStateZipState(v) {
-  const m = clean6(v).toUpperCase().match(/\b([A-Z]{2}),? \d{5}(?:-?\d{4})?$/);
+  const m = clean7(v).toUpperCase().match(/\b([A-Z]{2}),? \d{5}(?:-?\d{4})?$/);
   return m ? m[1] : null;
 }
 var base2 = (market) => ({
@@ -1460,48 +1659,48 @@ function phillyOpaPageUrl(offset, limit = PA_PAGE.philly) {
   return `${PA_SOURCES.phillyCarto}?${new URLSearchParams({ q: phillyOpaSql(limit, offset) })}`;
 }
 function phillyParcel(r) {
-  const id = clean6(r.parcel_number);
-  const owner = [r.owner_1, r.owner_2].map(clean6).filter(Boolean).join(" & ");
+  const id = clean7(r.parcel_number);
+  const owner = [r.owner_1, r.owner_2].map(clean7).filter(Boolean).join(" & ");
   if (!id || !owner) return null;
-  const street = clean6(r.mailing_street) || [r.mailing_address_1, r.mailing_address_2].map(clean6).filter(Boolean).join(" ");
-  const csz = [clean6(r.mailing_city_state), zip55(r.mailing_zip)].filter(Boolean).join(" ");
+  const street = clean7(r.mailing_street) || [r.mailing_address_1, r.mailing_address_2].map(clean7).filter(Boolean).join(" ");
+  const csz = [clean7(r.mailing_city_state), zip55(r.mailing_zip)].filter(Boolean).join(" ");
   const mailing = [street, csz].filter(Boolean).join(", ");
-  const cat = clean6(r.category_code);
-  const market = num8(r.market_value);
-  const exempt = (num8(r.exempt_land) ?? 0) + (num8(r.exempt_building) ?? 0);
-  const sqft = num8(r.total_livable_area);
+  const cat = clean7(r.category_code);
+  const market = num9(r.market_value);
+  const exempt = (num9(r.exempt_land) ?? 0) + (num9(r.exempt_building) ?? 0);
+  const sqft = num9(r.total_livable_area);
   const lat = Number(r.lat), lng = Number(r.lng);
   const hasPt = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
   const homestead = Number(r.homestead_exemption);
   return {
     ...base2("pa-philadelphia"),
     parcelId: id,
-    address: [clean6(r.location), clean6(r.unit) ? `UNIT ${clean6(r.unit)}` : ""].filter(Boolean).join(" "),
+    address: [clean7(r.location), clean7(r.unit) ? `UNIT ${clean7(r.unit)}` : ""].filter(Boolean).join(" "),
     zip: zip55(r.zip_code),
     owner,
-    careOf: clean6(r.mailing_care_of) || null,
+    careOf: clean7(r.mailing_care_of) || null,
     mailing: mailing || null,
-    ownerState: paCityStateZipState(csz) ?? (clean6(r.mailing_city_state).toUpperCase().match(/\b([A-Z]{2})$/)?.[1] ?? null),
+    ownerState: paCityStateZipState(csz) ?? (clean7(r.mailing_city_state).toUpperCase().match(/\b([A-Z]{2})$/)?.[1] ?? null),
     propertyClass: cat === "1" ? "RESIDENTIAL" : cat === "6" ? "VACANT" : cat ? `PA Philadelphia category ${cat}` : "UNKNOWN",
-    use: clean6(r.building_code_description) || clean6(r.category_code_description) || null,
-    zoning: clean6(r.zoning) || null,
+    use: clean7(r.building_code_description) || clean7(r.category_code_description) || null,
+    zoning: clean7(r.zoning) || null,
     improved: sqft != null,
-    acres: (num8(r.total_area) ?? 0) / 43560,
+    acres: (num9(r.total_area) ?? 0) / 43560,
     assessed: market ?? 0,
     marketValue: market ?? void 0,
     marketValueSource: market ? "Philadelphia OPA market value (county appraisal, not an ARV)" : void 0,
-    landValue: num8(r.taxable_land) ?? 0,
+    landValue: num9(r.taxable_land) ?? 0,
     taxable: !(market != null && exempt >= market),
     lastSaleDate: iso5(r.sale_date),
-    lastSalePrice: num8(r.sale_price),
+    lastSalePrice: num9(r.sale_price),
     lat: hasPt ? lat : null,
     lng: hasPt ? lng : null,
-    yearBuilt: num8(r.year_built),
+    yearBuilt: num9(r.year_built),
     ownerOccupied: Number.isFinite(homestead) ? homestead > 0 : null,
     livingSqft: sqft,
-    beds: num8(r.number_of_bedrooms),
-    baths: num8(r.number_of_bathrooms),
-    condition: [clean6(r.interior_condition) && `interior ${clean6(r.interior_condition)}`, clean6(r.exterior_condition) && `exterior ${clean6(r.exterior_condition)}`].filter(Boolean).join(", ") || null
+    beds: num9(r.number_of_bedrooms),
+    baths: num9(r.number_of_bathrooms),
+    condition: [clean7(r.interior_condition) && `interior ${clean7(r.interior_condition)}`, clean7(r.exterior_condition) && `exterior ${clean7(r.exterior_condition)}`].filter(Boolean).join(", ") || null
   };
 }
 function phillyParcels(rows, residentialOnly = true) {
@@ -1527,50 +1726,50 @@ function montgomeryPageUrl(offset, limit = PA_PAGE.montgomery) {
 var MONT_RES_USE = /^1\d\d|RES|DWELL|SINGLE|TWIN|ROW|CONDO|APART/i;
 function montgomeryParcel(f) {
   const a = f.attributes;
-  const id = clean6(a.PARCEL) || clean6(a.TAXPIN);
-  const owner = [a.OWN1, a.OWN2].map(clean6).filter(Boolean).join(" & ");
+  const id = clean7(a.PARCEL) || clean7(a.TAXPIN);
+  const owner = [a.OWN1, a.OWN2].map(clean7).filter(Boolean).join(" & ");
   if (!id || !owner) return null;
-  const lines = [a.ADDR1, a.ADDR2, a.ADDR3].map(clean6).filter(Boolean);
-  const zip = clean6(a.ZIP1_ZIP2).replace(/[^\d-]/g, "");
+  const lines = [a.ADDR1, a.ADDR2, a.ADDR3].map(clean7).filter(Boolean);
+  const zip = clean7(a.ZIP1_ZIP2).replace(/[^\d-]/g, "");
   const mailing = [...lines, zip].filter(Boolean).join(", ");
   const last = lines[lines.length - 1] ?? "";
   const ownerState = paCityStateZipState(`${last} ${zip.slice(0, 5)}`) ?? (last.toUpperCase().match(/\b([A-Z]{2})$/)?.[1] ?? null);
-  const cls = clean6(a.CLASS).toUpperCase();
-  const use = clean6(a.LAND_USE);
-  const sqft = num8(a.SFLA);
-  const site = clean6(a.LOCATION1) || [a.LOC_NO, a.LOC_DIR, a.LOC_STR, a.LOC_SUF].map(clean6).filter(Boolean).join(" ");
-  const appr = num8(a.TOTAL_APPR);
+  const cls = clean7(a.CLASS).toUpperCase();
+  const use = clean7(a.LAND_USE);
+  const sqft = num9(a.SFLA);
+  const site = clean7(a.LOCATION1) || [a.LOC_NO, a.LOC_DIR, a.LOC_STR, a.LOC_SUF].map(clean7).filter(Boolean).join(" ");
+  const appr = num9(a.TOTAL_APPR);
   const residential = cls === "R" || !cls && MONT_RES_USE.test(use);
   const pt = f.centroid;
-  const baths = (num8(a.BATHS) ?? 0) + 0.5 * (num8(a.HALF_BATHS) ?? 0);
+  const baths = (num9(a.BATHS) ?? 0) + 0.5 * (num9(a.HALF_BATHS) ?? 0);
   return {
     ...base2("pa-montgomery"),
     parcelId: id,
     address: site,
     zip: zip55(a.LOC_ZIP1_Z),
     owner,
-    careOf: clean6(a.CAREOF) || null,
+    careOf: clean7(a.CAREOF) || null,
     mailing: mailing || null,
     ownerState,
     propertyClass: residential ? "RESIDENTIAL" : cls === "E" ? "EXEMPT" : cls ? `PA Montgomery class ${cls}` : "UNKNOWN",
     use: use ? `Montgomery land use ${use}` : null,
-    improved: sqft != null || num8(a.YEAR_BUILT) != null,
-    acres: num8(a.LAND_ACRES) ?? 0,
-    assessed: num8(a.TOTAL_ASSE) ?? num8(a.ASSESSMENT) ?? 0,
+    improved: sqft != null || num9(a.YEAR_BUILT) != null,
+    acres: num9(a.LAND_ACRES) ?? 0,
+    assessed: num9(a.TOTAL_ASSE) ?? num9(a.ASSESSMENT) ?? 0,
     marketValue: appr ?? void 0,
     marketValueSource: appr ? "Montgomery County total appraisal (county value, not an ARV)" : void 0,
     landValue: 0,
     taxable: cls !== "E",
     lastSaleDate: iso5(a.SALE_DATE),
-    lastSalePrice: num8(a.CONSIDERAT),
+    lastSalePrice: num9(a.CONSIDERAT),
     lat: pt?.y ?? null,
     lng: pt?.x ?? null,
-    yearBuilt: num8(a.YEAR_BUILT),
+    yearBuilt: num9(a.YEAR_BUILT),
     ownerOccupied: null,
     livingSqft: sqft,
-    beds: num8(a.BEDROOMS),
+    beds: num9(a.BEDROOMS),
     baths: baths || null,
-    condition: clean6(a.CONDITION) || null
+    condition: clean7(a.CONDITION) || null
   };
 }
 function montgomeryParcels(features, residentialOnly = true) {
@@ -1683,6 +1882,22 @@ var phillyOpa = {
   },
   next: (o, n2) => nextCartoOffset(o, n2, PA_PAGE.philly)
 };
+var arcCountySource = (c) => ({
+  id: c.id,
+  state: c.state,
+  table: "market_parcels",
+  label: c.label,
+  restDays: 30,
+  pageUrl: (o) => arcCountyPageUrl(c, o),
+  read(page, asOf) {
+    const p = page;
+    const feats = p.features ?? [];
+    const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes[c.order]) || 0), 0);
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows: arcCountyLeads(c, feats.map((f) => f.attributes)).map((x) => parcelRow(c.id, x, asOf)) };
+  },
+  // an empty page ends it; an id that doesn't move forward would loop forever, so it ends it too
+  next: (o, returned, _exceeded, last) => returned > 0 && last != null && last > o ? last : null
+});
 var ATLAS_LOADS = [
   arcParcels("mi-oakland", "MI", "Oakland County OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f)),
   arcParcels("mi-ottawa", "MI", "Ottawa County Parcels (Public)", (o) => ottawaPageUrl(o), MICHIGAN_PAGE.ottawa, (f) => michiganParcels("ottawa", f)),
@@ -1692,7 +1907,8 @@ var ATLAS_LOADS = [
   phillyOpa,
   arcParcels("pa-montgomery", "PA", "Montgomery County (PA) parcels via PASDA", (o) => montgomeryPageUrl(o), PA_PAGE.montgomery, (f) => montgomeryParcels(f)),
   ...MYDEC_COUNTIES.map(mydecSource),
-  stark
+  stark,
+  ...ARC_COUNTIES.map(arcCountySource)
 ];
 function sinceFor(months, at = /* @__PURE__ */ new Date()) {
   return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - months, 1)).toISOString().slice(0, 10);
@@ -1706,13 +1922,13 @@ function dueSources(state, at = /* @__PURE__ */ new Date(), sources = ATLAS_LOAD
     return true;
   });
 }
-function advance(p, s, returned, saved, exceeded, at = /* @__PURE__ */ new Date()) {
+function advance(p, s, returned, saved, exceeded, at = /* @__PURE__ */ new Date(), last) {
   const cur = p && !p.finished ? { ...p } : { offset: 0, rows: 0, pages: 0, started: at.toISOString() };
   delete cur.error;
   cur.errors = 0;
   cur.rows += saved;
   cur.pages += 1;
-  const nxt = s.next(cur.offset, returned, exceeded);
+  const nxt = s.next(cur.offset, returned, exceeded, last);
   if (nxt == null) cur.finished = at.toISOString();
   else cur.offset = nxt;
   return cur;
@@ -1965,7 +2181,7 @@ async function atlasRefresh(only, at = /* @__PURE__ */ new Date()) {
         const key = s.table === "market_parcels" ? "market,parcel_id" : "market,deal_key";
         const seen = new Map(page.rows.map((r) => [String(s.table === "market_parcels" ? r.parcel_id : r.deal_key), r]));
         await saveBatches(s.table, [...seen.values()], key);
-        state[s.id] = advance(p, s, page.returned, seen.size, page.exceeded, /* @__PURE__ */ new Date());
+        state[s.id] = advance(p, s, page.returned, seen.size, page.exceeded, /* @__PURE__ */ new Date(), page.last);
       } catch (e) {
         state[s.id] = failed(p, e, /* @__PURE__ */ new Date());
       }

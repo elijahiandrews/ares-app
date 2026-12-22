@@ -8,7 +8,7 @@ import {
 const fr = (o: Record<string, any> = {}) => ({
   attributes: {
     PARCELID: "000-000001-00", SITEADDRESS: "100 SAMPLE ST", ZIPCD: "43200", OWNERNME1: "SAMPLE HOLDINGS LLC", OWNERNME2: "",
-    MAILNME1: "SAMPLE HOLDINGS LLC", MAILNME2: "ATTN TEST DEPT", PSTLADDRES: "1 TEST WAY", PSTLCITYSTZIP: "OTHERTOWN FL 33000-1234",
+    MAILNME1: "1 TEST WAY", MAILNME2: "OTHERTOWN, FL 33000-1234", PSTLADDRES: "PO BOX 1 SERVICERVILLE TX 75000", PSTLCITYSTZIP: "SERVICERVILLE TX 75000",
     CLASSCD: "R", USECD: "510", USEDSCRP: "ONE-FAMILY DWLG ON PLATTED LOT", OWNEROCCUPIED: "N", HOMSTD: "N", RENTAL: "Y",
     RESFLRAREA: 1240, RESYRBLT: 1925, BEDRMS: 3, BATHS: 1, COND: "AVERAGE", GRADE: "C", APPRTOT: 140000, APPRLAND: 30000,
     ACRES: 0.12, SALEDATE: Date.UTC(2024, 4, 14), SALEPRICE: 95000, X: -82.99, Y: 39.96, ...o,
@@ -20,7 +20,7 @@ describe("Ohio: Franklin parcels", () => {
     const p = franklinParcel(fr())!;
     expect(p).toMatchObject({
       parcelId: "000-000001-00", address: "100 SAMPLE ST", zip: "43200", owner: "SAMPLE HOLDINGS LLC",
-      careOf: "ATTN TEST DEPT", mailing: "1 TEST WAY, OTHERTOWN FL 33000-1234", ownerState: "FL",
+      careOf: null, mailing: "1 TEST WAY, OTHERTOWN, FL 33000-1234", ownerState: "FL",
       propertyClass: "RESIDENTIAL", improved: true, ownerOccupied: false, homestead: false, rental: true,
       livingSqft: 1240, yearBuilt: 1925, beds: 3, baths: 1, condition: "AVERAGE", grade: "C",
       assessed: 140000, landValue: 30000, lastSaleDate: "2024-05-14", lastSalePrice: 95000,

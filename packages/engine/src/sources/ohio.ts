@@ -81,9 +81,16 @@ export type FranklinParcel = LandParcel & {
   grade: string | null;
 };
 
+/** Read from the live layer Dec 21, 2026. Asking for all 100+ columns ran the loader out of CPU. */
+const FRANKLIN_FIELDS = [
+  "OBJECTID", "PARCELID", "SITEADDRESS", "ZIPCD", "OWNERNME1", "OWNERNME2", "OWNERNME3", "MAILNME1", "MAILNME2",
+  "CLASSCD", "CLASSDSCRP", "USECD", "ACRES", "LNDVALUEBASE", "TOTVALUEBASE", "SALEDATE", "SALEPRICE",
+  "OWNEROCCUPIED", "HOMSTD", "RENTAL", "RESFLRAREA", "RESYRBLT", "BEDRMS", "BATHS", "COND", "GRADE",
+];
+
 export function franklinParcelPageUrl(offset: number, limit: number = OHIO_PAGE.franklin): string {
   const p = new URLSearchParams({
-    where: "1=1", outFields: "*", returnGeometry: "false", outSR: "4326",
+    where: "1=1", outFields: FRANKLIN_FIELDS.join(","), returnGeometry: "false", outSR: "4326",
     orderByFields: "OBJECTID", resultOffset: String(offset), resultRecordCount: String(limit), f: "json",
   });
   return `${OHIO_SOURCES.franklinParcels}?${p}`;
@@ -98,9 +105,10 @@ export function franklinParcel(f: ArcFeature): FranklinParcel | null {
   const id = clean(pick(a, "PARCELID", "PARCEL_ID"));
   const owner = [a.OWNERNME1, a.OWNERNME2, a.OWNERNME3].map(clean).filter(Boolean).join(" & ");
   if (!id || !owner) return null;
-  const street = clean(pick(a, "PSTLADDRES", "PSTLADDRESS"));
-  const csz = clean(pick(a, "PSTLCITYSTZIP", "PSTLCITYSTZP"));
-  const mailName = [a.MAILNME1, a.MAILNME2].map(clean).filter((s) => s && !owner.includes(s)).join(" ");
+  // MAILNME1/2 are the owner's own address despite their names (aliases "Owner Address 1/2"). PSTLADDRES is where the
+  // tax bill goes, usually a mortgage company's tax service in Texas or California: never use it as the owner's.
+  const street = clean(a.MAILNME1);
+  const csz = clean(a.MAILNME2);
   const mailing = [street, csz].filter(Boolean).join(", ");
   const cls = clean(pick(a, "CLASSCD", "CLASS"));
   const use = clean(pick(a, "USECD", "LUC"));
@@ -119,7 +127,7 @@ export function franklinParcel(f: ArcFeature): FranklinParcel | null {
     address: clean(pick(a, "SITEADDRESS", "SITEADDR")),
     zip: zip5(pick(a, "ZIPCD", "ZIP")),
     owner,
-    careOf: mailName || null,
+    careOf: null,
     mailing: mailing || null,
     ownerState: cityStateZipState(csz),
     propertyClass: residential ? "RESIDENTIAL" : cls ? `OH class ${cls}` : "UNKNOWN",

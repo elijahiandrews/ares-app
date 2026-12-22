@@ -34,8 +34,9 @@ describe("Michigan: Oakland parcels", () => {
     });
     expect(p.marketValue).toBeUndefined(); // assessed value is never shown as a market value
   });
-  it("skips rows with no owner and marks vacant residential lots unimproved", () => {
-    expect(oaklandParcel(oak({ NAME1: "" }))).toBeNull();
+  it("keeps a house whose owner name the county left blank, skips one with no mailing, and marks vacant residential lots unimproved", () => {
+    expect(oaklandParcel(oak({ NAME1: "", NAME2: "" }))?.owner).toBe("Owner name not published by the county");
+    expect(oaklandParcel(oak({ POSTALADDRESS: "" }))).toBeNull();
     expect(oaklandParcel(oak({ CLASSCODE: "402", LIVING_AREA_SQFT: null }))!.improved).toBe(false);
   });
 });
