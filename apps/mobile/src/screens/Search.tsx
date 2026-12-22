@@ -1,9 +1,11 @@
 import { cityLine, nice, niceDate } from "../format";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { CountyDown, lookup, WhichHouse, type LiveAnswer } from "../api";
+import { CountyDown, lookup, RecordOnly, WhichHouse, type LiveAnswer } from "../api";
 import type { CountyHouse } from "../search";
+import type { CountyRecord } from "@ares/engine";
 import SearchBox from "./SearchBox";
+import RecordCard from "./RecordCard";
 import { PlanLimit } from "../limits";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
@@ -15,7 +17,7 @@ import PipelineScan from "./PipelineScan";
 type Level = "light" | "medium" | "heavy";
 
 /** Analyze: one address in, three answers out, then START THIS DEAL. */
-export default function Search({ initialAddress }: { initialAddress?: string }) {
+export default function Search({ initialAddress, initialRef }: { initialAddress?: string; initialRef?: string }) {
   const nav = useNav();
   const [address, setAddress] = useState(initialAddress ?? "");
   // full gut until you've seen it (set light or medium on the deal after a walkthrough or photos)
@@ -24,6 +26,8 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
   const [error, setError] = useState<string | null>(null);
   const [cap, setCap] = useState<string | null>(null);
   const [choices, setChoices] = useState<CountyHouse[]>([]);
+  const [record, setRecord] = useState<CountyRecord | null>(null);
+  const picked = useRef<string | undefined>(initialRef);
   const [countyDown, setCountyDown] = useState(false);
   // 0 = normal, 1 = county is slow, 2 = very slow
   const [slow, setSlow] = useState(0);
@@ -38,10 +42,12 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
 
   const rates = { light: nav.profile.rehab_light ?? 25, medium: nav.profile.rehab_medium ?? 40, heavy: nav.profile.rehab_heavy ?? 60 };
 
-  async function run(lvl: Level = level, quiet = false, typed = address) {
+  async function run(lvl: Level = level, quiet = false, typed = address, ref = picked.current) {
     if (busy || !typed.trim()) return;
     setAddress(typed);
+    picked.current = ref;
     setChoices([]);
+    setRecord(null);
     setBusy(true);
     setError(null);
     setCap(null);
@@ -55,7 +61,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
       setScanning(true);
     }
     try {
-      const r = await lookup(typed, lvl);
+      const r = await lookup(typed, lvl, ref);
       pending.current = r;
       setPulledAt(new Date());
       setExisting(await findDealByAddress(r.subject.address).catch(() => null));
@@ -68,6 +74,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
       setBusy(false);
       if (e instanceof CountyDown) setCountyDown(true);
       else if (e instanceof PlanLimit) setCap(e.message);
+      else if (e instanceof RecordOnly) setRecord(e.record);
       else if (e instanceof WhichHouse) {
         setChoices(e.choices);
         setError(e.message);
@@ -116,11 +123,11 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
       <Text style={ui.note}>Every search pulls the county's sales and deeds the moment you pick a house.</Text>
 
       <View style={s.searchRow}>
-        <SearchBox key={address} initial={address} onAnalyze={(a) => run(level, false, a)} />
+        <SearchBox key={address} initial={address} onAnalyze={(a, ref) => run(level, false, a, ref ?? "")} />
         {busy && <ActivityIndicator color={C.gold} />}
       </View>
 
-      <View style={ui.row}>
+      {!record && <View style={ui.row}>
         <Text style={[ui.note, { marginRight: 2 }]}>Repairs:</Text>
         {(["light", "medium", "heavy"] as const).map((l) => (
           <Pressable
@@ -137,11 +144,11 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
             </Text>
           </Pressable>
         ))}
-      </View>
+      </View>}
 
       {error && <Text style={choices.length ? ui.body : ui.error}>{error}</Text>}
       {choices.map((c) => (
-        <Pressable key={c.line} style={({ pressed }) => [ui.card, { gap: 2 }, pressed && { opacity: 0.8 }]} onPress={() => run(level, false, c.line)} accessibilityRole="button">
+        <Pressable key={c.ref ?? c.line} style={({ pressed }) => [ui.card, { gap: 2 }, pressed && { opacity: 0.8 }]} onPress={() => run(level, false, c.line, c.ref ?? "")} accessibilityRole="button">
           <Text style={[ui.body, { fontWeight: "700" }]}>{nice(c.address)}</Text>
           <Text style={ui.note}>{c.place} {c.zip}</Text>
         </Pressable>
@@ -168,7 +175,8 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
         </View>
       )}
 
-      {!scanning && !result && !countyDown && <PipelineScan />}
+      {record && <RecordCard record={record} />}
+      {!scanning && !result && !record && !countyDown && <PipelineScan />}
       {scanning && <MapScan target={target} address={pending.current?.subject.address} onLocked={onLocked} />}
       {scanning && slow > 0 && (
         <Text style={[ui.note, { textAlign: "center" }]}>

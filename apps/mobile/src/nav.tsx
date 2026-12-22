@@ -12,6 +12,8 @@ export interface Route {
   dealId?: string;
   /** prefill (and run) a search */
   address?: string;
+  /** the county record behind that address, when it was picked from the list */
+  ref?: string;
   /** Messages: open this text blast (wholesaler mode) */
   blastId?: string;
   /** Contacts: show the people matching this name */

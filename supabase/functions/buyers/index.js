@@ -192,6 +192,9 @@ function buyerMarketFor(zips) {
   return null;
 }
 
+// packages/engine/src/addressSearch.ts
+var STATE_CODES = new Set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" "));
+
 // packages/engine/src/sources/detroit.ts
 var DETROIT = {
   sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
