@@ -142,7 +142,7 @@ export default function Leads() {
               align: "right",
               render: (l) => (
                 <View style={[ui.row, { gap: 6 }]}>
-                  <Pressable accessibilityRole="button" style={[ui.button, { paddingHorizontal: 10, paddingVertical: 6 }]} onPress={() => nav.go({ tab: "search", address: l.address })}>
+                  <Pressable accessibilityRole="button" style={[ui.button, { paddingHorizontal: 10, paddingVertical: 6 }]} onPress={() => nav.go({ tab: "search", address: l.zip ? `${l.address}, ${l.zip}` : l.address })}>
                     <Text style={[ui.buttonText, { fontSize: 11 }]}>ANALYZE</Text>
                   </Pressable>
                   <Pressable accessibilityRole="button"
@@ -188,7 +188,7 @@ export default function Leads() {
               ))}
             </View>
             <View style={[ui.row, { marginTop: 8 }]}>
-              <Pressable accessibilityRole="button" style={[ui.button, ui.small, { flex: 2 }]} onPress={() => nav.go({ tab: "search", address: l.address })}>
+              <Pressable accessibilityRole="button" style={[ui.button, ui.small, { flex: 2 }]} onPress={() => nav.go({ tab: "search", address: l.zip ? `${l.address}, ${l.zip}` : l.address })}>
                 <Text style={ui.buttonText}>ANALYZE</Text>
               </Pressable>
               <Pressable accessibilityRole="button"

@@ -6,6 +6,7 @@ import type { Sale } from "./types";
 import { cookToSales, COOK_HOMES, CHICAGO_TOWNSHIPS, pin14, type CookCharRow, type CookSaleRow, type CookUniverseRow } from "./sources/cookHomes";
 import { ATLAS_SOURCES, cuyahogaPageUrl, cuyahogaToSales, phillySalesSql, phillyToSales } from "./sources/atlasHomes";
 import { normalizeAddress } from "./sources/detroit";
+import { countyLine, pickHouse, readAddress } from "./addressSearch";
 import { isBusiness } from "./valuation";
 
 type Fetch = typeof fetch;
@@ -57,8 +58,8 @@ const sqlText = (s: string) => s.replace(/'/g, "''");
 
 /** "123 N Main St, Philadelphia, PA 19103" -> { street: "123 N MAIN", zip: "19103" } */
 export function splitAddress(input: string): { street: string; zip: string | null } {
-  const zip = input.match(/\b(\d{5})(?:-\d{4})?\s*$/)?.[1] ?? input.match(/\b(\d{5})\b(?!.*\b\d{5}\b)/)?.[1] ?? null;
-  return { street: normalizeAddress(input), zip };
+  const t = readAddress(input);
+  return { street: countyLine(t, true), zip: t.zip };
 }
 
 // ---------- Philadelphia ----------
@@ -79,16 +80,17 @@ const philly: LiveMarket = {
     if (!/^\d+\s+\S/.test(street)) return null;
     const cols = "parcel_number, location, zip_code, total_livable_area, year_built, total_area, number_of_bedrooms, number_of_bathrooms, number_stories, ST_Y(the_geom) AS lat, ST_X(the_geom) AS lng";
     const zipSql = zip ? ` AND left(zip_code, 5) = '${zip}'` : "";
-    for (const where of [`location = '${sqlText(street)}'`, `location LIKE '${sqlText(street)} %'`]) {
-      const q = `SELECT ${cols} FROM opa_properties_public WHERE ${where}${zipSql} AND category_code = '1' LIMIT 1`;
-      const r = (await getJson(`${ATLAS_SOURCES.phillyCarto}?q=${encodeURIComponent(q)}`, f)).rows?.[0];
-      if (r) return {
-        parcelId: String(r.parcel_number), address: String(r.location).trim(), zip: String(r.zip_code ?? "").slice(0, 5),
-        sqft: num(r.total_livable_area), yearBuilt: num(r.year_built),
-        location: r.lat != null && r.lng != null ? { lat: Number(r.lat), lng: Number(r.lng) } : null,
-        facts: { yearBuilt: num(r.year_built), lotSqft: num(r.total_area), beds: num(r.number_of_bedrooms), baths: num(r.number_of_bathrooms), stories: num(r.number_stories) },
-      };
-    }
+    const q = `SELECT ${cols} FROM opa_properties_public WHERE (location = '${sqlText(street)}' OR location LIKE '${sqlText(street)} %')${zipSql} AND category_code = '1' LIMIT 50`;
+    const rows: any[] = (await getJson(`${ATLAS_SOURCES.phillyCarto}?q=${encodeURIComponent(q)}`, f)).rows ?? [];
+    const houses = rows.map((r) => ({ address: String(r.location).trim(), zip: String(r.zip_code ?? "").slice(0, 5), market: "philadelphia" }));
+    const picked = pickHouse(readAddress(address), houses);
+    const r = picked && rows[houses.findIndex((h) => h.address === picked.address && h.zip === picked.zip)];
+    if (r) return {
+      parcelId: String(r.parcel_number), address: String(r.location).trim(), zip: String(r.zip_code ?? "").slice(0, 5),
+      sqft: num(r.total_livable_area), yearBuilt: num(r.year_built),
+      location: r.lat != null && r.lng != null ? { lat: Number(r.lat), lng: Number(r.lng) } : null,
+      facts: { yearBuilt: num(r.year_built), lotSqft: num(r.total_area), beds: num(r.number_of_bedrooms), baths: num(r.number_of_bathrooms), stories: num(r.number_stories) },
+    };
     return null;
   },
 };
@@ -140,10 +142,13 @@ const cook: LiveMarket = {
     if (!/^\d+\s+\S/.test(street)) return null;
     const p = new URLSearchParams({
       $select: "pin,prop_address_full,prop_address_zipcode_1,year",
-      $where: `starts_with(upper(prop_address_full), '${sqlText(street)}')${zip ? ` AND prop_address_zipcode_1 = '${zip}'` : ""}`,
-      $order: "year DESC", $limit: "1",
+      $where: `(upper(prop_address_full) = '${sqlText(street)}' OR starts_with(upper(prop_address_full), '${sqlText(street)} '))${zip ? ` AND prop_address_zipcode_1 = '${zip}'` : ""}`,
+      $order: "year DESC", $limit: "200",
     });
-    const hit = (await getJson(`${COOK_HOMES.addresses}?${p}`, f))?.[0];
+    const rows: any[] = (await getJson(`${COOK_HOMES.addresses}?${p}`, f)) ?? [];
+    const houses = rows.map((r) => ({ address: String(r.prop_address_full).trim(), zip: String(r.prop_address_zipcode_1 ?? "").slice(0, 5), market: "cook" }));
+    const picked = pickHouse(readAddress(address), houses);
+    const hit = picked && rows[houses.findIndex((h) => h.address === picked.address && h.zip === picked.zip)];
     if (!hit) return null;
     const pin = pin14(hit.pin);
     const { chars, places } = await cookPlaces([pin], f);
@@ -179,9 +184,8 @@ export const LIVE_MARKETS: Record<string, LiveMarket> = { philadelphia: philly, 
 
 /** The newest sale of a typed-in address among a market's loaded sales, as a parcel (for markets without a parcel feed). */
 export function parcelFromSales(sales: Sale[], address: string): MarketParcel | null {
-  const { street } = splitAddress(address);
-  const hits = sales.filter((s) => normalizeAddress(s.address) === street || normalizeAddress(s.address).startsWith(street + " ")).sort((a, b) => b.saleDate.localeCompare(a.saleDate));
-  const s = hits[0];
+  const h = pickHouse(readAddress(address), sales.map((s) => ({ address: s.address, zip: s.zip, market: "" })));
+  const s = h && sales.filter((x) => x.address === h.address && x.zip === h.zip).sort((a, b) => b.saleDate.localeCompare(a.saleDate))[0];
   if (!s) return null;
   return { parcelId: s.parcelId ?? "", address: s.address, zip: s.zip, sqft: s.sqft, yearBuilt: s.facts?.yearBuilt ?? null, location: s.lat != null && s.lng != null ? { lat: s.lat, lng: s.lng } : null, facts: s.facts };
 }

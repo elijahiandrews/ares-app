@@ -2,7 +2,8 @@
 // shared `market_sales` table (loaded daily by the `markets` function). Service role reads; users never touch the table.
 import { boxAround, fromMarketRows, LIVE_MARKETS, parcelFromSales, splitAddress, type MarketParcel, type MarketSaleRow } from "../../../packages/engine/src/markets";
 import { coverageFor, valueOptionsFor, type Coverage } from "../../../packages/engine/src/coverage";
-import { normalizeAddress, SALES_MONTHS } from "../../../packages/engine/src/sources/detroit";
+import { numberForms, pickHouse, readAddress, type House } from "../../../packages/engine/src/addressSearch";
+import { SALES_MONTHS } from "../../../packages/engine/src/sources/detroit";
 import type { Sale } from "../../../packages/engine/src/types";
 import { select } from "./db";
 
@@ -49,14 +50,28 @@ export async function marketSalesNear(market: string, at: { lat: number; lng: nu
   return fromMarketRows(await pages(`${base}&lat=gte.${b.minLat}&lat=lte.${b.maxLat}&lng=gte.${b.minLng}&lng=lte.${b.maxLng}`));
 }
 
+/** Loaded house sales with this house number in the given markets, for choices and for markets without a parcel feed. */
+export async function salesHousesAt(markets: string[], number: string, zip: string | null = null): Promise<House[]> {
+  if (!markets.length || !/^\d+[A-Z]?$/.test(number)) return [];
+  const forms = numberForms(number).map((n) => `street.like."${n} *"`).join(",");
+  const rows = await select<{ market: string; address: string; zip: string; parcel_id: string | null }>(
+    `market_sales?market=in.(${markets.join(",")})&or=(${encodeURIComponent(forms)})${zip ? `&zip=eq.${zip}` : ""}&select=market,address,zip,parcel_id&order=sale_date.desc&limit=1000`,
+  );
+  return rows.map((r) => ({ address: r.address, zip: r.zip, market: r.market, parcelId: r.parcel_id }));
+}
+
 /** Find a typed-in house: the market's own parcel records, else its newest sale among the loaded sales. */
-export async function findMarketParcel(market: string, address: string, zip: string, f: typeof fetch = fetch): Promise<MarketParcel | null> {
+export async function findMarketParcel(market: string, address: string, zip: string | null, f: typeof fetch = fetch): Promise<MarketParcel | null> {
   const m = LIVE_MARKETS[market];
   if (!m) return null;
-  if (m.findParcel) return m.findParcel(address, zip, f);
-  const street = normalizeAddress(address).replace(/[%*,()]/g, "");
-  const rows = await select<MarketSaleRow>(`market_sales?market=eq.${market}&street=like.${encodeURIComponent(street + "*")}&zip=eq.${zip}&select=${COLS}&order=sale_date.desc&limit=20`);
-  return parcelFromSales(fromMarketRows(rows), address);
+  const listed = m.findParcel ? await m.findParcel(address, zip, f) : null;
+  if (listed) return listed;
+  const typed = readAddress(address);
+  if (!typed.number) return null;
+  const h = pickHouse(typed, await salesHousesAt([market], typed.number, zip));
+  if (!h) return null;
+  const rows = await select<MarketSaleRow>(`market_sales?market=eq.${market}&address=eq.${encodeURIComponent(h.address)}&zip=eq.${h.zip}&select=${COLS}&order=sale_date.desc&limit=20`);
+  return parcelFromSales(fromMarketRows(rows), h.address);
 }
 
 export const marketSource = (market: string) => `${LIVE_MARKETS[market]?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;

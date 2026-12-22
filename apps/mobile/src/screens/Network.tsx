@@ -45,7 +45,7 @@ export default function Network() {
   const [form, setForm] = useState<Form | null>(null);
   const [paste, setPaste] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(nav.route.find ?? "");
   const wholesale = modeOf(nav.profile) === "wholesaler";
   const [only, setOnly] = useState<"all" | "buyers" | "others">("all");
   const [view, setView] = useState<"mine" | "find">("mine");
@@ -221,7 +221,7 @@ export default function Network() {
       )}
       {err && !form && <Text style={ui.error}>{err}</Text>}
 
-      {(list?.length ?? 0) > 6 && <TextInput accessibilityLabel="Search contacts" style={ui.input} placeholder="Search contacts" placeholderTextColor={C.muted} value={q} onChangeText={setQ} />}
+      {((list?.length ?? 0) > 6 || !!q) && <TextInput accessibilityLabel="Search contacts" style={ui.input} placeholder="Search contacts" placeholderTextColor={C.muted} value={q} onChangeText={setQ} />}
       {list === null && <ActivityIndicator color={C.gold} />}
       {list && list.length === 0 && <Text style={ui.note}>No contacts yet. Add them here, or add people under People on a deal.</Text>}
 

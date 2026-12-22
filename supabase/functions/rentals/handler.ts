@@ -8,7 +8,8 @@
 //  - remove { id }.
 // Nothing here contacts anyone or sends anything. No analysis quota is used.
 import { buyersNear, rentalValue, trendLine, zipTrend, type BuyerLite } from "../../../packages/engine/src/market";
-import { fetchDetroitSales, findDetroitParcel, normalizeAddress } from "../../../packages/engine/src/sources/detroit";
+import { countyLine, readAddress } from "../../../packages/engine/src/addressSearch";
+import { fetchDetroitSales, findDetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import type { Sale } from "../../../packages/engine/src/types";
 import { deskIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
@@ -42,7 +43,7 @@ async function add(userId: string, b: { address?: unknown; zip?: unknown; note?:
   const address = String(b.address ?? "").trim();
   const zip = String(b.zip ?? "").replace(/\D/g, "").slice(0, 5);
   const note = b.note ? String(b.note).slice(0, 500) : null;
-  if (!/^\d+\s+\S/.test(normalizeAddress(address))) return json({ error: "Type the house number and street, like 123 Main St." }, 400);
+  if (!/^\d+\s+\S/.test(countyLine(readAddress(address)))) return json({ error: "Type the house number and street, like 123 Main St." }, 400);
   if (zip && zip.length !== 5) return json({ error: "A ZIP code is five digits." }, 400);
 
   let row: Omit<Row, "id" | "created_at"> | null = null;
@@ -59,7 +60,7 @@ async function add(userId: string, b: { address?: unknown; zip?: unknown; note?:
   if (!row) {
     if (!zip) return json({ error: "We couldn't find that address in the county records we cover. Add its ZIP code and it will be saved and valued when that county is loaded." }, 404);
     if (LOADED.test(zip)) return json({ error: "Detroit's records have no house at that address in that ZIP. Check the number and street." }, 404);
-    row = { address: normalizeAddress(address), zip, parcel_id: null, sqft: null, year_built: null, lat: null, lng: null, note };
+    row = { address: countyLine(readAddress(address)), zip, parcel_id: null, sqft: null, year_built: null, lat: null, lng: null, note };
   }
   try {
     const [saved] = await insert<Row>("user_rentals", { ...row, user_id: userId });

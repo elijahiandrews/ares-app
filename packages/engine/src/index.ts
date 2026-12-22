@@ -64,3 +64,4 @@ export * from "./rehabCondition";
 export * from "./wholesaleRules";
 export * from "./simplify";
 export * from "./marketLoop";
+export { readAddress, matchScore, rankHouses, pickHouse, houseLine, countyLine, canSuggest, placeName, type House, type TypedAddress } from "./addressSearch";

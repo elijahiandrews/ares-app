@@ -1,9 +1,10 @@
-import type { DealAnswer } from "@ares/engine";
+import { countyLine, matchScore, readAddress, type DealAnswer } from "@ares/engine";
 import { planLimitFrom } from "./limits";
 import { supabase } from "./supabase";
 import { freshSession, niceAnswer } from "./data";
 import { timeoutSignal } from "./format";
 import { track } from "./pixel";
+import type { CountyHouse } from "./search";
 
 /**
  * The three answers come from the `lookup` function in Supabase,
@@ -24,19 +25,26 @@ export class CountyDown extends Error {
   }
 }
 
-const SUFFIX = /\b(STREET|ST|AVENUE|AVE|ROAD|RD|BOULEVARD|BLVD|DRIVE|DR|COURT|CT|PLACE|PL|LANE|LN|PARKWAY|PKWY|TERRACE|TER)\b\s*$/;
-const norm = (a: string) => (a.split(",")[0] ?? "").toUpperCase().replace(/[.#%_]/g, " ").replace(SUFFIX, "").replace(/\s+/g, " ").trim();
+/** Nothing on record says exactly what was typed; these are the closest houses to choose from. */
+export class WhichHouse extends Error {
+  constructor(message: string, readonly choices: CountyHouse[]) {
+    super(message);
+  }
+}
 
 /** The last numbers this user got for an address (their search history, then their deals). */
 async function savedAnswer(address: string): Promise<LiveAnswer | null> {
-  const n = norm(address);
-  if (!/^\d+\s+\S/.test(n)) return null;
+  const t = readAddress(address);
+  const n = countyLine(t).replace(/[%_]/g, "");
+  if (!/^\d+\S?\s+\S/.test(n)) return null;
+  // only the house that was typed: "123 Main" must not bring back 123 Maine
+  const isIt = (r: { address: string; zip: string | null }) => matchScore(t, { address: r.address, zip: r.zip ?? "" }) === 100;
   try {
-    const { data: s } = await supabase.from("searches").select("answer, created_at").ilike("address", `${n}%`).order("created_at", { ascending: false }).limit(1);
-    const hit = s?.[0] as { answer: LiveAnswer | null; created_at: string } | undefined;
+    const { data: s } = await supabase.from("searches").select("address, zip, answer, created_at").ilike("address", `${n}%`).order("created_at", { ascending: false }).limit(20);
+    const hit = ((s ?? []) as { address: string; zip: string | null; answer: LiveAnswer | null; created_at: string }[]).find(isIt);
     if (hit?.answer) return { ...hit.answer, countyAsOf: hit.created_at };
-    const { data: d } = await supabase.from("deals").select("answer, updated_at").ilike("address", `${n}%`).limit(1);
-    const deal = d?.[0] as { answer: LiveAnswer | null; updated_at: string } | undefined;
+    const { data: d } = await supabase.from("deals").select("address, zip, answer, updated_at").ilike("address", `${n}%`).limit(20);
+    const deal = ((d ?? []) as { address: string; zip: string | null; answer: LiveAnswer | null; updated_at: string }[]).find(isIt);
     if (deal?.answer) return { ...deal.answer, countyAsOf: deal.updated_at };
   } catch {
     // nothing saved
@@ -56,7 +64,7 @@ async function callLookup(address: string, rehabLevel: string): Promise<LiveAnsw
     signal: timeoutSignal(35000),
   });
   if (error) {
-    let body: { error?: string; countyDown?: boolean } | null = null;
+    let body: { error?: string; code?: string; countyDown?: boolean; choices?: CountyHouse[] } | null = null;
     try {
       body = await (error as { context?: Response }).context?.json();
     } catch {
@@ -65,6 +73,7 @@ async function callLookup(address: string, rehabLevel: string): Promise<LiveAnsw
     if (body?.countyDown) throw new CountyDown();
     const capped = planLimitFrom(body?.error, (body as { code?: string } | null)?.code);
     if (capped) throw capped;
+    if (body?.code === "choose" && body.choices?.length) throw new WhichHouse(body.error ?? "Which house did you mean?", body.choices);
     if (body?.error) throw new Error(body.error);
     if (/abort|timeout/i.test(String(error.message) + String((error as { context?: unknown }).context))) throw new CountyDown();
     if (/fetch|network/i.test(String(error.message))) throw new Error("No connection. Check your signal and try again.");
