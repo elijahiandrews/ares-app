@@ -1089,119 +1089,6 @@ function nextSodaOffset(offset, returned, asked) {
   if (returned <= 0 || returned < asked) return null;
   return offset + returned;
 }
-var point2 = (f) => f.centroid ?? (f.geometry?.x != null && f.geometry?.y != null ? { x: f.geometry.x, y: f.geometry.y } : null);
-function cityStateZip(s) {
-  const m = clean4(s).toUpperCase().match(/\b([A-Z]{2}),? (\d{5})(?:-?\d{4})?$/);
-  return m ? { state: m[1], zip: m[2] } : { state: null, zip: "" };
-}
-function arcUrl(base3, offset, limit) {
-  const p = new URLSearchParams({
-    where: "1=1",
-    outFields: "*",
-    returnGeometry: "true",
-    returnCentroid: "true",
-    outSR: "4326",
-    orderByFields: "OBJECTID",
-    resultOffset: String(offset),
-    resultRecordCount: String(limit),
-    f: "json"
-  });
-  return `${base3}?${p}`;
-}
-var lakePageUrl = (offset, limit = ILLINOIS_PAGE.lake) => arcUrl(ILLINOIS_SOURCES.lakeParcels, offset, limit);
-var winnebagoPageUrl = (offset, limit = ILLINOIS_PAGE.winnebago) => arcUrl(ILLINOIS_SOURCES.winnebagoParcels, offset, limit);
-function baseParcel(id, market) {
-  return {
-    parcelId: id,
-    address: "",
-    zip: "",
-    owner: "",
-    careOf: null,
-    mailing: null,
-    ownerState: null,
-    propertyClass: "UNKNOWN",
-    use: null,
-    zoning: null,
-    improved: true,
-    acres: 0,
-    assessed: 0,
-    landValue: 0,
-    taxable: true,
-    lastSaleDate: null,
-    lastSalePrice: null,
-    floodZone: null,
-    historicDistrict: null,
-    nez: null,
-    relatedParcelId: null,
-    lat: null,
-    lng: null,
-    market,
-    marketState: "IL",
-    yearBuilt: null
-  };
-}
-function parts(a, prefix, n2) {
-  const out = [];
-  for (let i = 1; i <= n2; i++) {
-    const v = clean4(pick(a, [`${prefix}${i}`, `${prefix}_${i}`]));
-    if (v) out.push(v);
-  }
-  return out;
-}
-function lakeParcel(f) {
-  const a = f.attributes;
-  const id = clean4(pick(a, ["pin", "PARCEL_NUM", "pin10", "parcel_id"])).replace(/\D/g, "");
-  const owner = clean4(pick(a, ["taxpayer_n", "taxpayer_name", "owner_name"]));
-  if (!id || !owner) return null;
-  const situs = [clean4(pick(a, ["situs_addr", "situs_address"])), ...parts(a, "situs_ad_", 5)].filter(Boolean);
-  const mail = [clean4(pick(a, ["taxpayer_a", "taxpayer_address"])), ...parts(a, "taxpayer_", 7)].filter(Boolean);
-  const mailing = [...new Set(mail)].join(", ");
-  const situsZip = situs.map(zip53).find((z) => z) ?? "";
-  const pt = point2(f);
-  return {
-    ...baseParcel(id, "il-lake"),
-    address: situs[0] ?? "",
-    zip: situsZip,
-    owner,
-    mailing: mailing || null,
-    ownerState: mailing ? cityStateZip(mailing).state : null,
-    lat: pt ? pt.y : null,
-    lng: pt ? pt.x : null
-  };
-}
-function winnebagoParcel(f) {
-  const a = f.attributes;
-  if (flag(pick(a, ["OptOut", "opt_out"]))) return null;
-  const id = clean4(pick(a, ["PIN", "PARCEL", "PARCELID"])).replace(/\D/g, "");
-  const owner = clean4(pick(a, ["OwnerName", "Owner_Name", "OWNER", "TaxpayerName", "Taxpayer_Name"]));
-  if (!id || !owner) return null;
-  const site = clean4(pick(a, ["SiteAddress", "Site_Address", "SITEADDR"])) || [pick(a, ["SiteHouseNum", "HouseNum", "ADDNUM"]), pick(a, ["SiteStreet", "Street", "STREETNAME"])].map(clean4).filter(Boolean).join(" ");
-  const ownerStreet = clean4(pick(a, ["OwnerAddress", "Owner_Address", "OwnerAddr", "TaxpayerAddress"]));
-  const ownerCity = clean4(pick(a, ["OwnerCity", "Owner_City", "TaxpayerCity"]));
-  const ownerSt = clean4(pick(a, ["OwnerState", "Owner_State", "TaxpayerState"])).toUpperCase();
-  const ownerZip = zip53(pick(a, ["OwnerZip", "Owner_Zip", "TaxpayerZip"]));
-  const mailing = [ownerStreet, ownerCity, ownerSt, ownerZip].filter(Boolean).join(", ");
-  const pt = point2(f);
-  return {
-    ...baseParcel(id, "il-winnebago"),
-    address: site,
-    zip: zip53(pick(a, ["SiteZip", "Site_Zip", "ZIP", "ZIPCODE"])),
-    owner,
-    mailing: mailing || null,
-    ownerState: ownerSt.length === 2 ? ownerSt : mailing ? cityStateZip(mailing).state : null,
-    lat: pt ? pt.y : null,
-    lng: pt ? pt.x : null
-  };
-}
-function illinoisParcels(county, features) {
-  const map = county === "lake" ? lakeParcel : winnebagoParcel;
-  const out = /* @__PURE__ */ new Map();
-  for (const f of features) {
-    const p = map(f);
-    if (p && !out.has(p.parcelId)) out.set(p.parcelId, p);
-  }
-  return [...out.values()];
-}
 
 // packages/engine/src/sources/ohio.ts
 var OHIO_SOURCES = {
@@ -1231,7 +1118,7 @@ var yes = (v) => {
   if (["N", "NO", "FALSE", "0", "F"].includes(s)) return false;
   return null;
 };
-function point3(f) {
+function point2(f) {
   return f.centroid ?? (f.geometry?.x != null && f.geometry?.y != null ? { x: f.geometry.x, y: f.geometry.y } : null);
 }
 function ohioResidential(code) {
@@ -1296,7 +1183,7 @@ function franklinParcel(f) {
   const sqft = num7(pick2(a, "RESFLRAREA"));
   const total = num7(pick2(a, "APPRTOT", "TOTVALUEBASE", "TOTAPPR", "CNTASSDVAL", "TOTVALUE"));
   const land = num7(pick2(a, "APPRLAND", "LNDVALUEBASE", "LNDVALUE", "LANDVALUE"));
-  const pt = point3(f);
+  const pt = point2(f);
   const x = Number(pick2(a, "X", "LONGITUDE") ?? NaN), y = Number(pick2(a, "Y", "LATITUDE") ?? NaN);
   const lonLat = Number.isFinite(x) && Number.isFinite(y) && x !== 0 && Math.abs(x) <= 180 && y > 0 && y < 90;
   const lat = pt ? pt.y : lonLat ? y : null;
@@ -1483,7 +1370,55 @@ function marketLeads(parcels, today = /* @__PURE__ */ new Date()) {
 }
 
 // packages/engine/src/sources/arcCountyList.ts
-var ARC_COUNTY_LIST = [];
+var ARC_COUNTY_LIST = [
+  {
+    id: "il-lake",
+    state: "IL",
+    label: "Lake County (IL) parcels, taxpayer name and mailing",
+    layer: "https://services3.arcgis.com/HESxeTbDliKKvec2/arcgis/rest/services/OpenData_ParcelPolygons/FeatureServer/1",
+    page: 2e3,
+    order: "OBJECTID",
+    fields: { id: "PIN", address: "situs_ad_1", zip: "situs_ad_5", owner: ["taxpayer_n"], mail: ["taxpayer_2", "taxpayer_a", "taxpayer_6", "taxpayer_7"], mailState: "taxpayer_6" },
+    terms: "Free for personal or business use (county license). No land-use column, so some leads are land or commercial.",
+    checked: "2026-12-21"
+  },
+  {
+    id: "il-winnebago",
+    state: "IL",
+    label: "City of Rockford / WinGIS parcel ownership (Winnebago County, IL)",
+    layer: "https://rockgis.rockfordil.gov/arcgissvr/rest/services/Parcel_Ownership/FeatureServer/0",
+    page: 2e3,
+    order: "OBJECTID",
+    optOut: "OptOut",
+    fields: {
+      id: "PIN",
+      address: ["LOPHouseNumber", "LOPPrefixDirectional", "LOPStreetName", "LOPStreetSuffix", "LOPPostDirectional"],
+      owner: ["OwnerFirstName", "OwnerLastName"],
+      ownerParts: true,
+      mail: ["OwnerAddress1", "OwnerCity", "OwnerState", "OwnerZip"],
+      mailState: "OwnerState"
+    },
+    zipFromStreet: { street: ["LOPPrefixDirectional", "LOPStreetName", "LOPStreetSuffix"], town: "LOPCommunityName", mailZip: "OwnerZip" },
+    terms: "None posted. People who opted out of public display are never stored. No land-use column.",
+    checked: "2026-12-21"
+  },
+  // ---- researched Dec 21, 2026 ----
+  { id: "oh-stark-parcels", state: "OH", label: "Stark County (Canton), OH", layer: "https://scgisa.starkcountyohio.gov/arcgis/rest/services/Auditor/StarkCountyParcels/FeatureServer/0", page: 2e3, where: "LAND_USE_CODE>='510' AND LAND_USE_CODE<'600'", order: "OBJECTID", fields: { id: "PIN", address: ["SITE_ADDRESS1", "SITE_ADDRESS2", "SITE_ADDRESS3"], owner: ["OWNER"], mail: ["OWNER_ADDR1", "OWNER_ADDR2", "OWNER_ADDR3"], value: "APPRAISED_TOTAL_VALUE", saleDate: "MOST_RECENT_SALE_DATE", salePrice: "MOST_RECENT_SALE_PRICE", use: "LAND_USE_DESCRIPTION" }, terms: "none posted (copyright and description blank); free public data, keyless", checked: "2026-12-21" },
+  { id: "oh-lake", state: "OH", label: "Lake County (Mentor, Willoughby), OH", layer: "https://gis.lakecountyohio.gov/arcgis/rest/services/GIS/GIS_Parcels_WGS84/FeatureServer/0", page: 1e3, where: "A_PROP_CLASS>=510 AND A_PROP_CLASS<600", order: "OBJECTID", fields: { id: "PIN", address: "G_FULLADDRESS", zip: "A_ZIPCODE", owner: ["A_OWNER_NAME"], mail: ["G_O_FLADDRESS", "G_O_FLCITY"], mailState: "A_O_STATE", yearBuilt: "A_YEAR_BUILT", value: "A_VAL_TOTAL", saleDate: "A_SALE_DATE", salePrice: "A_SALE_AMOUNT", use: "A_PROP_CLASS" }, terms: "none posted (copyright and description blank); free public data, keyless", checked: "2026-12-21" },
+  { id: "tx-harris", state: "TX", label: "Harris County (Houston), TX", layer: "https://www.gis.hctx.net/arcgis/rest/services/HCAD/Parcels/MapServer/0", page: 1e3, where: "state_class='A1'", order: "OBJECTID", fields: { id: "HCAD_NUM", address: ["site_str_num", "site_str_pfx", "site_str_name", "site_str_sfx", "site_str_sfx_dir"], zip: "site_zip", owner: ["owner_name_1", "owner_name_2"], mail: ["mail_addr_1", "mail_addr_2", "mail_city", "mail_state", "mail_zip"], mailState: "mail_state", value: "total_market_val", saleDate: "new_owner_date", use: "state_class" }, terms: "None posted (credit: Harris County Appraisal District, GIS Division).", checked: "2026-12-21" },
+  { id: "tx-bexar", state: "TX", label: "Bexar County (San Antonio), TX", layer: "https://maps.bexar.org/arcgis/rest/services/Parcels/MapServer/0", page: 1e3, where: "PropUse='001'", order: "OBJECTID", fields: { id: "PropID", address: "Situs", owner: ["Owner"], mail: ["AddrLn2", "AddrCity", "AddrSt", "Zip"], mailState: "AddrSt", sqft: "GBA", yearBuilt: "YrBlt", value: "TotVal", use: "State_cd" }, terms: "None posted (credit: Bexar County Appraisal District).", checked: "2026-12-21" },
+  { id: "wi-statewide", state: "WI", label: "Wisconsin (statewide, V12)", layer: "https://services3.arcgis.com/n6uYoouQZW75n5WI/ArcGIS/rest/services/Wisconsin_Statewide_Parcels_DB/FeatureServer/0", page: 2e3, where: "PROPCLASS='1' AND IMPVALUE>0 AND PSTLADRESS IS NOT NULL AND ZIPCODE IS NOT NULL", order: "OBJECTID", fields: { id: "STATEID", address: "SITEADRESS", zip: "ZIPCODE", owner: ["OWNERNME1", "OWNERNME2"], mail: ["PSTLADRESS"], value: "ESTFMKVALUE", use: "PROPCLASS" }, terms: "Public domain, no use restrictions (V12 schema document)", checked: "2026-12-21" },
+  { id: "in-st-joseph", state: "IN", label: "St. Joseph County (South Bend), IN", layer: "https://gis.southbendin.gov/arcgis/rest/services/LandRecords/Parcels/FeatureServer/1", page: 1e3, where: "CLASSCODE BETWEEN '510' AND '534'", order: "OBJECTID", fields: { id: "PARCELID", address: "PROP_ADDR", zip: "PROP_ZIP", owner: ["NAME_1"], mail: ["MAILINGADD", "MAILINGCIT", "MAILINGSTA", "MAILINGZIP"], mailState: "MAILINGSTA", sqft: "Total_Fini", value: "REALIMPROV", saleDate: "TRANSFERDA", salePrice: "SALESPRICE", use: "PROPTYPE" }, terms: "None posted", checked: "2026-12-21" },
+  { id: "tn-davidson", state: "TN", label: "Davidson County (Nashville), TN", layer: "https://maps.nashville.gov/arcgis/rest/services/Cadastral/Parcels/MapServer/0", page: 2e3, where: "LUCode IN ('011','012','013','014','016','081','082')", order: "OBJECTID", fields: { id: "STANPAR", address: "PropAddr", zip: "PropZip", owner: ["Owner"], mail: ["OwnAddr1", "OwnAddr2", "OwnAddr3", "OwnCity", "OwnState", "OwnZip"], mailState: "OwnState", value: "TotlAppr", saleDate: "OwnDate", salePrice: "SalePrice", use: "LUDesc" }, terms: "None posted", checked: "2026-12-21" },
+  { id: "ok-tulsa", state: "OK", label: "Tulsa County, OK", layer: "https://map11.incog.org/arcgis11wa/rest/services/Parcels_TulsaCo/FeatureServer/0", page: 2e3, where: "AcctType='Residential' AND PropertyAddress IS NOT NULL", order: "OBJECTID", fields: { id: "AccountNo", address: "PropertyAddress", zip: "PropertyZIP", owner: ["Name1", "Name2"], mail: ["Address1", "Address2", "City", "State", "ZIPCode"], mailState: "State", sqft: "SF", yearBuilt: "YearBuilt", value: "TotalAcctValue", saleDate: "SaleDate", salePrice: "SalePrice", use: "OccCode" }, terms: "None posted; copyright line: Tulsa County Assessor. Hosted by INCOG.", checked: "2026-12-21" },
+  { id: "mo-st-charles", state: "MO", label: "St. Charles County, MO", layer: "https://maps.sccmo.org/scc_gis/rest/services/appservices/JS_taxinformation/MapServer/2", page: 2e3, where: "PropType LIKE 'SINGLE FAMILY%'", order: "OBJECTID", fields: { id: "Account", address: "SiteAddress", zip: "SitusZip", owner: ["Owner"], mail: ["MailingAddress"], sqft: "TotalArea", yearBuilt: "YearBuilt", value: "TotalMarketValue", saleDate: "SaleDate1", salePrice: "SalePrice1", use: "PropType" }, terms: "None posted; copyright text is empty", checked: "2026-12-21" },
+  { id: "mo-jackson", state: "MO", label: "Jackson County, MO (Kansas City)", layer: "https://jcgis.jacksongov.org/arcgis/rest/services/ParcelViewer/ParcelsAscendRelate/MapServer/2", page: 2e3, where: "landuse_cd='1110'", order: "ESRI_OID", fields: { id: "parcel_number", address: "situs_address", zip: "situs_zip", owner: ["owner_info"], mail: ["address_compl"], sqft: "total_sqft", yearBuilt: "year_built", value: "Market_Value_Total", use: "landuse_cd_descr" }, terms: "None posted", checked: "2026-12-21" },
+  { id: "mo-st-louis-county", state: "MO", label: "St. Louis County, MO (partial)", layer: "https://services2.arcgis.com/w657bnjzrjguNyOy/ArcGIS/rest/services/Pardata_JurisFeb2024/FeatureServer/5", page: 2e3, where: "LUC='110'", order: "FID", fields: { id: "LOCATOR", address: "PROP_ADD", zip: "PROP_ZIP", owner: ["OWNER_NAME"], mail: ["OWN_ADD", "OWN_CITY", "OWN_STATE", "OWN_ZIP"], mailState: "OWN_STATE", sqft: "RESQFT", yearBuilt: "YEARBLT", value: "TOTAPVAL", use: "LUCODE" }, terms: "None posted; copyright line: St. Louis County Assessor's Office, GIS Service Center", checked: "2026-12-21" },
+  { id: "al-jefferson", state: "AL", label: "Jefferson County, AL (Birmingham)", layer: "https://jccgis.jccal.org/server/rest/services/Basemap/Parcels/MapServer/0", page: 2e3, where: "Cls='R' AND BLDG_IND='YES'", order: "OBJECTID", fields: { id: "PARCELID", address: "ADDR_APR", zip: "ZIP", owner: ["OWNERNAME"], mail: ["PROP_MAIL", "CITYMAIL", "STATE_Mail", "ZIP_MAIL"], mailState: "STATE_Mail", value: "AssdValue", use: "Cls" }, terms: "None posted; copyright line: Jefferson County Commission, IT Services GIS Division", checked: "2026-12-21" },
+  { id: "wv-statewide", state: "WV", label: "West Virginia (statewide)", layer: "https://services.wvgis.wvu.edu/arcgis/rest/services/Planning_Cadastre/WV_Parcels/MapServer/11", page: 2e3, where: "LandUseCode IN ('101','102','103','104','107') AND SAMSZip>'2' AND PhysicalNumber>0", order: "ID", fields: { id: "CleanParcelID", address: ["PhysicalNumber", "PhysicalDirection", "PhysicalStreet", "PhysicalSuffix"], zip: "SAMSZip", owner: ["FullOwnerName"], mail: ["FullOwnerAddress"], mailState: "OwnerStateCode", sqft: "StructureArea", yearBuilt: "YearBuilt", value: "TotalAppraisal", use: "LandUse" }, terms: "none posted", checked: "2026-12-21" },
+  { id: "mt-statewide", state: "MT", label: "Montana (statewide cadastral)", layer: "https://gis.dnrc.mt.gov/arcgis/rest/services/DNRALL/Cadastral/MapServer/0", page: 2e3, where: "PropType IN ('Improved Property','Condominium','Townhouse')", order: "OBJECTID", fields: { id: "PARCELID", address: ["AddressLine1", "CityStateZip"], owner: ["OwnerName"], mail: ["OwnerAddress1", "OwnerAddress2", "OwnerCity", "OwnerState", "OwnerZipCode"], mailState: "OwnerState", value: "TotalValue", use: "PropType" }, terms: "none posted", checked: "2026-12-21" },
+  { id: "ma-statewide", state: "MA", label: "Massachusetts (statewide, MassGIS)", layer: "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0", page: 2e3, where: "USE_CODE LIKE '101%' OR USE_CODE LIKE '104%' OR USE_CODE LIKE '105%' OR USE_CODE LIKE '109%'", order: "OBJECTID", fields: { id: "LOC_ID", address: "SITE_ADDR", zip: "ZIP", owner: ["OWNER1"], mail: ["OWN_ADDR", "OWN_CITY", "OWN_STATE", "OWN_ZIP"], mailState: "OWN_STATE", sqft: "RES_AREA", yearBuilt: "YEAR_BUILT", value: "TOTAL_VAL", saleDate: "LS_DATE", salePrice: "LS_PRICE", use: "USE_DESC" }, terms: "None posted. Copyright: Commonwealth of Massachusetts Bureau of Geographic Information (MassGIS). MassGIS calls the assessing data an 'as is' copy and not an au", checked: "2026-12-21" }
+];
 
 // packages/engine/src/sources/arcCounties.ts
 var NO_OWNER_NAME = "Owner name not published by the county";
@@ -1493,7 +1428,7 @@ var num8 = (v) => {
   return Number.isFinite(n2) && n2 > 0 ? n2 : null;
 };
 function stateOfMailing(mailing) {
-  return text(mailing).toUpperCase().match(/\b([A-Z]{2})[ ,]+\d{5}(?:-?\d{4})?$/)?.[1] ?? null;
+  return text(mailing).toUpperCase().match(/\b([A-Z]{2})[ ,]+\d{5}(?:[- ]?\d{4})?$/)?.[1] ?? null;
 }
 function dayOf(v, today = /* @__PURE__ */ new Date()) {
   if (v == null || v === "") return null;
@@ -1507,7 +1442,7 @@ function dayOf(v, today = /* @__PURE__ */ new Date()) {
 }
 function arcCountyPageUrl(c, afterId) {
   const f = c.fields;
-  const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, f.use, c.residential?.field].flat().filter(Boolean);
+  const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, f.use, c.residential?.field, c.optOut, c.zipFromStreet?.street, c.zipFromStreet?.town, c.zipFromStreet?.mailZip].flat().filter(Boolean);
   const p = new URLSearchParams({
     where: `${c.where ? `(${c.where}) AND ` : ""}${c.order} > ${afterId}`,
     outFields: [...new Set(cols)].join(","),
@@ -1518,15 +1453,16 @@ function arcCountyPageUrl(c, afterId) {
   });
   return `${c.layer}/query?${p}`;
 }
-function arcCountyParcel(c, a) {
+function arcCountyParcel(c, a, streetZips) {
   const f = c.fields;
   const get = (k) => k ? text(a[k]) : "";
   if (c.residential && !new RegExp(c.residential.match, "i").test(get(c.residential.field))) return null;
+  if (get(c.optOut)) return null;
   const id = get(f.id);
   const address = [f.address].flat().map(get).filter(Boolean).join(" ");
-  const zip = (f.zip ? get(f.zip) : address).match(f.zip ? /^\d{5}/ : /\b\d{5}(?=(?:-\d{4})?$)/)?.[0] ?? "";
+  const zip = (f.zip ? get(f.zip) : address).match(f.zip ? /^\d{5}/ : /\b\d{5}(?=(?:-\d{4})?$)/)?.[0] ?? streetZips?.get(streetKey(c, a)) ?? "";
   if (!id || !address || !zip || zip === "00000") return null;
-  const names = [...new Set((f.owner ?? []).map(get).filter(Boolean))].join(" & ");
+  const names = [...new Set((f.owner ?? []).map(get).filter(Boolean))].join(f.ownerParts ? " " : " & ");
   if (f.owner && !names) return null;
   const mailing = f.mail.map(get).filter(Boolean).join(", ");
   const st = get(f.mailState).toUpperCase();
@@ -1539,7 +1475,8 @@ function arcCountyParcel(c, a) {
     careOf: null,
     mailing: mailing || null,
     ownerState: /^[A-Z]{2}$/.test(st) ? st : stateOfMailing(mailing),
-    propertyClass: "RESIDENTIAL",
+    // a layer with no land-use column can't say the parcel is a house, so its class stays blank
+    propertyClass: c.where || c.residential ? "RESIDENTIAL" : "",
     use: get(f.use) || null,
     zoning: null,
     improved: sqft != null || !!num8(a[f.yearBuilt ?? ""]),
@@ -1571,10 +1508,31 @@ function serviceAddresses(parcels) {
   }
   return new Set([...who].filter(([, s]) => s.size >= SHARED_ADDRESS_OWNERS).map(([m]) => m));
 }
+var streetKey = (c, a) => c.zipFromStreet ? [...c.zipFromStreet.street, c.zipFromStreet.town].map((k) => text(a[k]).toUpperCase()).join("|") : "";
+function streetZipsOf(c, rows) {
+  const out = /* @__PURE__ */ new Map();
+  if (!c.zipFromStreet) return out;
+  const seen = /* @__PURE__ */ new Map();
+  for (const a of rows) {
+    const zip = text(a[c.zipFromStreet.mailZip]).match(/^\d{5}/)?.[0];
+    const mail = text(a[c.fields.mail[0]]);
+    const site = [c.fields.address].flat().map((k2) => text(a[k2])).filter(Boolean).join(" ");
+    if (!zip || !/^\d/.test(mail) || !/^\d/.test(site) || !mailsToHouse(mail, site)) continue;
+    const k = streetKey(c, a), m = seen.get(k) ?? /* @__PURE__ */ new Map();
+    m.set(zip, (m.get(zip) ?? 0) + 1);
+    seen.set(k, m);
+  }
+  for (const [k, m] of seen) {
+    const [zip, n2] = [...m].sort((x, y) => y[1] - x[1])[0];
+    if (n2 / [...m.values()].reduce((x, y) => x + y, 0) >= 0.9) out.set(k, zip);
+  }
+  return out;
+}
 function arcCountyLeads(c, rows, today = /* @__PURE__ */ new Date()) {
   const all = /* @__PURE__ */ new Map();
+  const zips = streetZipsOf(c, rows);
   for (const a of rows) {
-    const p = arcCountyParcel(c, a);
+    const p = arcCountyParcel(c, a, zips);
     if (p && !all.has(p.parcelId)) all.set(p.parcelId, p);
   }
   const service = serviceAddresses([...all.values()]);
@@ -1901,8 +1859,6 @@ var arcCountySource = (c) => ({
 var ATLAS_LOADS = [
   arcParcels("mi-oakland", "MI", "Oakland County OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f)),
   arcParcels("mi-ottawa", "MI", "Ottawa County Parcels (Public)", (o) => ottawaPageUrl(o), MICHIGAN_PAGE.ottawa, (f) => michiganParcels("ottawa", f)),
-  arcParcels("il-lake", "IL", "Lake County (IL) parcel polygons, taxpayer name and mailing", (o) => lakePageUrl(o), ILLINOIS_PAGE.lake, (f) => illinoisParcels("lake", f)),
-  arcParcels("il-winnebago", "IL", "City of Rockford / WinGIS parcel ownership (OptOut rows dropped)", (o) => winnebagoPageUrl(o), ILLINOIS_PAGE.winnebago, (f) => illinoisParcels("winnebago", f)),
   arcParcels("oh-franklin", "OH", "Franklin County Auditor tax parcels (Columbus)", (o) => franklinParcelPageUrl(o), OHIO_PAGE.franklin, (f) => franklinParcels(f)),
   phillyOpa,
   arcParcels("pa-montgomery", "PA", "Montgomery County (PA) parcels via PASDA", (o) => montgomeryPageUrl(o), PA_PAGE.montgomery, (f) => montgomeryParcels(f)),
