@@ -30,6 +30,14 @@ describe("county layers as settings", () => {
     const landlord = Array.from({ length: 25 }, (_, i) => row({ PIN: `l${i}`, O1: "ONE LLC", O2: "", M1: "PO BOX 2" }));
     expect(arcCountyLeads(C, [...rows, ...landlord], at)).toHaveLength(25);
   });
+  it("takes a missing site ZIP from owner-occupied homes on the same street, and never stores opted-out owners", () => {
+    const W: ArcCounty = { ...C, id: "il-test", state: "IL", where: undefined, optOut: "OUT", zipFromStreet: { street: ["ST"], town: "TOWN", mailZip: "MZ" }, fields: { id: "PIN", address: ["NO", "ST"], owner: ["F", "L"], ownerParts: true, mail: ["M1", "MC", "MS", "MZ"], mailState: "MS" } };
+    const r = (o: Record<string, unknown>) => ({ PIN: "1", NO: "1", ST: "ELM ST", TOWN: "ROCKTOWN", F: "TEST", L: "OWNER", M1: "1 ELM ST", MC: "ROCKTOWN", MS: "IL", MZ: "61101    ", OUT: " ", ...o });
+    const away = { M1: "9 PALM AVE", MC: "TAMPA", MS: "FL", MZ: "33601" };
+    const out = arcCountyLeads(W, [r({}), r({ PIN: "2", NO: "3", ...away }), r({ PIN: "3", NO: "5", OUT: "Y", ...away }), r({ PIN: "4", ST: "OAK ST", ...away })], at);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ parcelId: "2", zip: "61101", owner: "TEST OWNER", ownerState: "FL", propertyClass: "" });
+  });
   it("asks only for the columns it uses", () => {
     const u = new URL(arcCountyPageUrl(C, 2000));
     expect(u.pathname).toBe("/FeatureServer/0/query");
@@ -38,6 +46,7 @@ describe("county layers as settings", () => {
   });
   it("reads states and dates, and never takes a placeholder date for a sale", () => {
     expect(stateOfMailing("1 A ST, RENO, NV, 89501-0000")).toBe("NV");
+    expect(stateOfMailing("1 A ST, HOUSTON TX 77210 4362")).toBe("TX");
     expect(stateOfMailing("PO BOX 12")).toBeNull();
     expect(dayOf("20190530", at)).toBe("2019-05-30");
     expect(dayOf("1900-01-01", at)).toBeNull();
