@@ -66,6 +66,17 @@ describe("county layers as settings", () => {
     expect(dayOf(0, at)).toBeNull();
     expect(dayOf("2031-01-01", at)).toBeNull();
   });
+  it("Wisconsin: Waukesha reads its own roll, and the statewide layer leaves Waukesha out", () => {
+    const W = ARC_COUNTIES.find((c) => c.id === "wi-waukesha")!;
+    const V12 = ARC_COUNTIES.find((c) => c.id === "wi-statewide")!;
+    expect(V12.where).toContain("CONAME<>'WAUKESHA'");
+    const r = { OBJECTID: 7, TAXKEY: "TST 0001001", SITEADRESS: "100 TEST ST", ZIPCODE: "53186", OWNERNME1: "TEST HOLDINGS LLC", OWNERNME2: "", PSTLADRESSLINE1: "9 PALM AVE", PSTLADRESSLINE2: "TAMPA FL 33601", ESTFMKVALUE: 250000, PROPCLASS: "1" };
+    expect(arcCountyParcel(W, r)).toMatchObject({ parcelId: "TST 0001001", address: "100 TEST ST", zip: "53186", owner: "TEST HOLDINGS LLC", mailing: "9 PALM AVE, TAMPA FL 33601", ownerState: "FL", market: "wi-waukesha", marketState: "WI", assessed: 250000, propertyClass: "RESIDENTIAL" });
+    expect(arcCountyParcel(W, { ...r, PSTLADRESSLINE2: "WAUKESHA, WI 53186-1234" })?.ownerState).toBe("WI");
+    const u = new URL(arcCountyPageUrl(W, 3000));
+    expect(u.searchParams.get("resultRecordCount")).toBe("3000");
+    expect(u.searchParams.get("where")).toBe("(PROPCLASS='1' AND IMPVALUE>0 AND PSTLADRESSLINE1 IS NOT NULL AND ZIPCODE IS NOT NULL) AND OBJECTID > 3000");
+  });
   it("every configured layer is well formed and listed once", () => {
     expect(new Set(ARC_COUNTIES.map((c) => c.id)).size).toBe(ARC_COUNTIES.length);
     for (const c of ARC_COUNTIES) {
