@@ -8,7 +8,7 @@ import {
 // Synthetic fixtures: no real names, addresses, PINs or document numbers.
 const dec = (o: Record<string, any> = {}) => ({
   declaration_id: "100", status: "Deed Recorded", document_number: "D-0001", date_recorded: "2026-11-02T00:00:00.000",
-  county: "Winnebago", line_1_street_address: "100 SAMPLE ST", line_1_zip: "611090000", line_1_primary_pin: "00-00-000-001",
+  line_1_county: "Winnebago", line_1_street: "100 SAMPLE ST", line_1_zip_code: "611090000", line_1_primary_pin: "00-00-000-001",
   line_2_total_parcels: "1", line_6_principal_residence: false, line_8_current_use: "B", line_9_major_remodeling: false,
   line_9_new_construction: false, line_11_full_consideration: "152000", line_13_net_consideration: "150000",
   buyer_name: "SAMPLE HOLDINGS LLC", seller_name: "SAMPLE SELLER A",
@@ -71,7 +71,7 @@ describe("Illinois MyDec sales", () => {
 
   it("builds a county + date page URL ordered by :id and pages by rows returned", async () => {
     const u = new URL(mydecPageUrl("St. Clair", "2025-01-01", 2000)).searchParams.toString().replace(/\+/g, " ");
-    expect(decodeURIComponent(u)).toContain("upper(county) = 'ST. CLAIR'");
+    expect(decodeURIComponent(u)).toContain("upper(line_1_county) = 'ST. CLAIR'");
     expect(decodeURIComponent(u)).toContain("date_recorded >= '2025-01-01T00:00:00'");
     expect(decodeURIComponent(u)).toContain("$order=:id");
     expect(decodeURIComponent(u)).toContain("$offset=2000");

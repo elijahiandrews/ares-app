@@ -95,7 +95,8 @@ export function phillyParcel(r: Record<string, any>): PaParcel | null {
   if (!id || !owner) return null;
   const street = clean(r.mailing_street) || [r.mailing_address_1, r.mailing_address_2].map(clean).filter(Boolean).join(" ");
   const csz = [clean(r.mailing_city_state), zip5(r.mailing_zip)].filter(Boolean).join(" ");
-  const mailing = [street, csz].filter(Boolean).join(", ");
+  // some rows carry only a city: not an address, and it would read as an owner living elsewhere
+  const mailing = street ? [street, csz].filter(Boolean).join(", ") : "";
   const cat = clean(r.category_code);
   const market = num(r.market_value);
   const exempt = (num(r.exempt_land) ?? 0) + (num(r.exempt_building) ?? 0);
@@ -166,9 +167,11 @@ export function montgomeryParcel(f: ArcFeature): PaParcel | null {
   if (!id || !owner) return null;
   const lines = [a.ADDR1, a.ADDR2, a.ADDR3].map(clean).filter(Boolean);
   const zip = clean(a.ZIP1_ZIP2).replace(/[^\d-]/g, "");
-  const mailing = [...lines, zip].filter(Boolean).join(", ");
   const last = lines[lines.length - 1] ?? "";
-  const ownerState = paCityStateZipState(`${last} ${zip.slice(0, 5)}`) ?? (last.toUpperCase().match(/\b([A-Z]{2})$/)?.[1] ?? null);
+  // the last line usually ends in the ZIP already ("CITY ST 19401"); repeating it hid the owner's state
+  const hasZip = /\b\d{5}(-?\d{4})?$/.test(last);
+  const mailing = [...lines, hasZip ? "" : zip].filter(Boolean).join(", ");
+  const ownerState = paCityStateZipState(hasZip ? last : `${last} ${zip.slice(0, 5)}`) ?? (last.toUpperCase().match(/\b([A-Z]{2})$/)?.[1] ?? null);
   const cls = clean(a.CLASS).toUpperCase();
   const use = clean(a.LAND_USE);
   const sqft = num(a.SFLA);

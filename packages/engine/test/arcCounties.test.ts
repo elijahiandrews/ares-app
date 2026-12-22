@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountyParcel, dayOf, stateOfMailing, NO_OWNER_NAME, type ArcCounty } from "../src/sources/arcCounties";
+import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountyParcel, dayOf, stateOfMailing, yymmdd, NO_OWNER_NAME, type ArcCounty } from "../src/sources/arcCounties";
 
 const at = new Date("2026-12-21T12:00:00Z");
 const C: ArcCounty = {
@@ -37,6 +37,19 @@ describe("county layers as settings", () => {
     const out = arcCountyLeads(W, [r({}), r({ PIN: "2", NO: "3", ...away }), r({ PIN: "3", NO: "5", OUT: "Y", ...away }), r({ PIN: "4", ST: "OAK ST", ...away })], at);
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ parcelId: "2", zip: "61101", owner: "TEST OWNER", ownerState: "FL", propertyClass: "" });
+  });
+  it("reads the street from a whole address and the ZIP from the end of a mailing line", () => {
+    const W: ArcCounty = { ...C, id: "nj-test", state: "NJ", mixed: true, zipFromStreet: { street: ["A"], town: "T", mailZip: "CSZ", withNumber: true }, fields: { id: "PIN", address: "A", mail: ["M1", "CSZ"], saleDate: "D", saleDateYYMMDD: true } };
+    const r = (PIN: string, A: string, M1: string, CSZ: string, D: unknown = null) => ({ PIN, A, T: "01", M1, CSZ, D });
+    const out = arcCountyLeads(W, [r("1", "10 5TH AVE", "10 5TH AVE", "TESTON NJ 07001"), r("2", "12A 5TH AVE", "1 PALM", "TAMPA FL 33601"), r("3", "14 5TH AVE", "PO BOX 3", "TESTON NJ 07001", "941008"), r("4", "9 OAK ST", "1 PALM", "TAMPA FL 33601")], at);
+    expect(out.map((p) => [p.parcelId, p.zip, p.lastSaleDate, p.propertyClass]).sort()).toEqual([["2", "07001", null, ""], ["3", "07001", "1994-10-08", ""]]);
+  });
+  it("reads spelled-out states and YYMMDD dates, and drops known tax services", () => {
+    const S: ArcCounty = { ...C, fields: { ...C.fields, mail: ["M1", "CITY", "S"], mailState: "S" } };
+    expect(arcCountyParcel(S, { ...row(), CITY: "AUSTIN", S: "Texas" })?.ownerState).toBe("TX");
+    expect(yymmdd("200306", at)).toBe("2020-03-06");
+    expect(yymmdd("000000", at)).toBeNull();
+    expect(arcCountyLeads(C, [row({ SD: null, M1: "PO BOX 9202", CSZ: "COPPELL TX 75019" })], at)).toHaveLength(0);
   });
   it("asks only for the columns it uses", () => {
     const u = new URL(arcCountyPageUrl(C, 2000));

@@ -74,7 +74,7 @@ const soql = (s: string) => s.replace(/'/g, "''");
  */
 export function mydecPageUrl(county: string, sinceIso: string, offset: number, limit: number = ILLINOIS_PAGE.mydec): string {
   const p = new URLSearchParams({
-    $where: `upper(county) = '${soql(county.toUpperCase())}' AND date_recorded >= '${soql(sinceIso)}T00:00:00' AND status = 'Deed Recorded'`,
+    $where: `upper(line_1_county) = '${soql(county.toUpperCase())}' AND date_recorded >= '${soql(sinceIso)}T00:00:00' AND status = 'Deed Recorded'`,
     $order: ":id",
     $limit: String(limit),
     $offset: String(offset),
@@ -139,17 +139,17 @@ export function mydecToSales(rows: Record<string, any>[]): MyDecSale[] {
     const conditions = mydecConditions(r);
     const res = lineKey(r, "line_6_principal_residence");
     out.push({
-      address: clean(pick(r, ["line_1_street_address", "street_address", "address"])),
-      zip: zip5(pick(r, ["line_1_zip", "zip", "zip_code"])),
+      address: clean(pick(r, ["line_1_street", "line_1_street_address", "address"])),
+      zip: zip5(pick(r, ["line_1_zip_code", "line_1_zip", "zip"])),
       saleDate: date,
       price,
       sqft: null,
-      buyer: clean(pick(r, ["buyer_name", "buyer_organization", "grantee_name"])),
-      seller: clean(pick(r, ["seller_name", "seller_organization", "grantor_name"])),
+      buyer: clean(pick(r, ["step_4_buyer_name", "buyer_name", "buyer_organization", "grantee_name"])),
+      seller: clean(pick(r, ["step_4_seller_name", "seller_name", "seller_organization", "grantor_name"])),
       armsLength: conditions.length === 0 && parcels <= 1 && price >= 10_000,
       condition: flag(lineKey(r, "line_9_major_remodeling")) || flag(lineKey(r, "line_9_new_construction")) ? "renovated" : "unknown",
       parcelId: clean(pick(r, ["line_1_primary_pin", "primary_pin", "pin"])).replace(/\D/g, "") || undefined,
-      county: clean(r.county),
+      county: clean(pick(r, ["line_1_county", "county"])),
       documentNumber: clean(r.document_number),
       parcels,
       use,

@@ -86,7 +86,7 @@ export function oaklandParcel(f: ArcFeature): MichiganParcel | null {
   const id = clean(a.PIN) || clean(a.KEYPIN);
   const mailing = clean(a.POSTALADDRESS);
   // The county now leaves NAME1/NAME2 empty (seen live Dec 21, 2026); the mailing address is still there
-  const owner = [clean(a.NAME1), clean(a.NAME2)].filter(Boolean).join(" & ") || "Owner name not published by the county";
+  const owner = [clean(a.NAME1), clean(a.NAME2)].filter(Boolean).join(" & ") || "Owner name not published";
   if (!id || !mailing) return null;
   const cls = clean(a.CLASSCODE);
   const assessed = num(a.ASSESSEDVALUE) ?? 0;
