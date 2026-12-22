@@ -102,8 +102,8 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
             </View>
           ))}
           <Text style={ui.label}>FOUND A NUMBER?</Text>
-          <TextInput style={ui.input} placeholder="Phone" placeholderTextColor={C.muted} keyboardType="phone-pad" value={found.phone} onChangeText={(t) => setFound({ ...found, phone: t })} />
-          <TextInput style={ui.input} placeholder="Where you found it (e.g. company website)" placeholderTextColor={C.muted} value={found.source} onChangeText={(t) => setFound({ ...found, source: t })} />
+          <TextInput accessibilityLabel="Phone" style={ui.input} placeholder="Phone" placeholderTextColor={C.muted} keyboardType="phone-pad" value={found.phone} onChangeText={(t) => setFound({ ...found, phone: t })} />
+          <TextInput accessibilityLabel="Where you found it" style={ui.input} placeholder="Where you found it (e.g. company website)" placeholderTextColor={C.muted} value={found.source} onChangeText={(t) => setFound({ ...found, source: t })} />
           <Btn
             text="SAVE THE NUMBER"
             onPress={() =>
@@ -158,8 +158,8 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
       ) : missing.length ? (
         <View style={{ gap: 8 }}>
           <Text style={ui.note}>Every seller email carries your name and mailing address (the law requires a physical address). Add {missing.join(" and ")} once:</Text>
-          <TextInput style={ui.input} placeholder="Your name" placeholderTextColor={C.muted} value={senderName} onChangeText={setSenderName} />
-          <TextInput style={ui.input} placeholder="Mailing address (street, city, state, ZIP)" placeholderTextColor={C.muted} value={senderAddress} onChangeText={setSenderAddress} />
+          <TextInput accessibilityLabel="Your name" style={ui.input} placeholder="Your name" placeholderTextColor={C.muted} value={senderName} onChangeText={setSenderName} />
+          <TextInput accessibilityLabel="Mailing address (street, city, state, ZIP)" style={ui.input} placeholder="Mailing address (street, city, state, ZIP)" placeholderTextColor={C.muted} value={senderAddress} onChangeText={setSenderAddress} />
           <Btn
             text="SAVE"
             onPress={() =>

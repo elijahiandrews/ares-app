@@ -84,12 +84,17 @@
     '<label for="ck-addr">House address</label>' +
     '<div class="ck-row"><input id="ck-addr" name="address" autocomplete="street-address" placeholder="1234 Example St" required />' +
     '<button class="ck-btn" type="submit">Check this house</button></div>' +
+    '<p class="ck-note">We use the address to look up county sales for this house. <a href="/privacy">Privacy Policy</a></p>' +
     '<div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>' +
     '<div class="ck-result" hidden></div>';
   var form = root.querySelector(".ck-form"), msg = root.querySelector(".ck-msg"), out = root.querySelector(".ck-result");
   var ts = widget(root.querySelector(".ck-ts"));
   var pre = new URLSearchParams(location.search).get("a");
-  if (pre) form.address.value = pre.slice(0, 120);
+  if (pre) {
+    form.address.value = pre.slice(0, 120);
+    // Take the house address out of the page's own address, so it never travels to another page or a tag.
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  }
   var current = null;
   step("check_view");
   // proof line under the form, from the nightly county snapshot
@@ -131,7 +136,7 @@
       (v.asIsMedian ? "<p>Houses sold as-is nearby went for about " + money(v.asIsMedian) + ".</p>" : "") +
       "<p>" + (v.buyersNearby ? v.buyersNearby + " cash buyer" + (v.buyersNearby === 1 ? "" : "s") + " bought near this house in the last year." : "No repeat cash buyers bought right near this house in the last year.") + "</p>" +
       "<h3>The sales behind it</h3><p class=\"ck-note\">" + v.compsCount + " renovated county sale" + (v.compsCount === 1 ? "" : "s") + " back this value. The newest:</p>" +
-      '<div class="ck-scroll"><table><thead><tr><th>Address</th><th>Sold</th><th>Price</th><th>Size</th><th>Away</th></tr></thead><tbody>' + comps + "</tbody></table></div>" +
+      '<div class="ck-scroll" role="region" aria-label="County sales" tabindex="0"><table><thead><tr><th>Address</th><th>Sold</th><th>Price</th><th>Size</th><th>Away</th></tr></thead><tbody>' + comps + "</tbody></table></div>" +
       '<p class="ck-note">Source: ' + esc(v.source) + (v.countyAsOf ? ", saved copy from " + dateLong(String(v.countyAsOf).slice(0, 10)) : "") + ".</p></div>" +
       '<div class="ck-card ck-offer"><h2>Your max offer on this house</h2>' +
       '<form class="ck-nums"><label>MAO % <input name="pct" inputmode="decimal" value="70" /></label>' +
@@ -162,6 +167,7 @@
       step("check_email_ask");
       lock.innerHTML = '<form class="ck-email" novalidate><p>Enter your email to see the max offer on this house at your numbers. You also get the full Acq.Desk app free until launch on January 1.</p>' +
         '<div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div>' +
+        '<p class="ck-note">This joins the waitlist: we send launch emails, and you can unsubscribe anytime. <a href="/privacy">Privacy Policy</a></p>' +
         '<div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
       var f = lock.querySelector("form"), m = f.querySelector(".ck-msg"), w = widget(f.querySelector(".ck-ts"), "waitlist");
       f.addEventListener("submit", function (ev) {

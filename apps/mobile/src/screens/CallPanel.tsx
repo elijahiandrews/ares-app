@@ -137,9 +137,9 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
               </Pressable>
             ))}
           </View>
-          <TextInput style={[ui.input, { minHeight: 60 }]} multiline value={words} onChangeText={setWords} placeholder="Their exact words, e.g. “Yes, have your assistant call me about the house.”" placeholderTextColor={C.silver} />
-          <TextInput style={ui.input} value={biz} onChangeText={setBiz} placeholder="The business they agreed to hear from" placeholderTextColor={C.silver} />
-          {how === "recorded_call" && <TextInput style={ui.input} value={recUrl} onChangeText={setRecUrl} placeholder="Link to the call recording (https://…)" placeholderTextColor={C.silver} autoCapitalize="none" />}
+          <TextInput accessibilityLabel="Their exact words" style={[ui.input, { minHeight: 60 }]} multiline value={words} onChangeText={setWords} placeholder="Their exact words, e.g. “Yes, have your assistant call me about the house.”" placeholderTextColor={C.muted} />
+          <TextInput accessibilityLabel="The business they agreed to hear from" style={ui.input} value={biz} onChangeText={setBiz} placeholder="The business they agreed to hear from" placeholderTextColor={C.muted} />
+          {how === "recorded_call" && <TextInput accessibilityLabel="Link to the call recording (https://…)" style={ui.input} value={recUrl} onChangeText={setRecUrl} placeholder="Link to the call recording (https://…)" placeholderTextColor={C.muted} autoCapitalize="none" />}
           {how && consentProblem({ how, words, business: biz, recordingUrl: recUrl.trim() || null }) && <Text style={ui.note}>{consentProblem({ how, words, business: biz, recordingUrl: recUrl.trim() || null })}</Text>}
         </View>
       )}

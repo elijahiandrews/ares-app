@@ -20,7 +20,7 @@ export default function PipelineBoard({ deals }: { deals: DealRow[] }) {
             </View>
             {col.length === 0 && <Text style={[ui.note, { fontSize: 12 }]}>—</Text>}
             {col.slice(0, 8).map((d) => (
-              <Pressable
+              <Pressable accessibilityRole="button"
                 key={d.id}
                 onPress={() => nav.go({ tab: "deals", dealId: d.id })}
                 style={(st) => [ui.card, { padding: 12, gap: 3 }, (st as { hovered?: boolean }).hovered && { borderColor: C.gold }]}

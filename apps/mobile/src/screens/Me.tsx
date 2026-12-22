@@ -75,18 +75,18 @@ export default function Me() {
   const field = (label: string, key: keyof typeof f, opts: { kb?: "number-pad" | "phone-pad"; hint?: string } = {}) => (
     <View style={{ gap: 4, flex: 1 }}>
       <Text style={ui.note}>{label}</Text>
-      <TextInput style={ui.input} value={f[key]} onChangeText={(t) => setF({ ...f, [key]: t })} keyboardType={opts.kb} placeholderTextColor={C.muted} placeholder={opts.hint} />
+      <TextInput accessibilityLabel={label} style={ui.input} value={f[key]} onChangeText={(t) => setF({ ...f, [key]: t })} keyboardType={opts.kb} placeholderTextColor={C.muted} placeholder={opts.hint} />
     </View>
   );
 
   return (
     <View style={{ gap: 14 }}>
       {!nav.wide && (
-        <Pressable onPress={() => nav.go({ tab: "home" })} hitSlop={10}>
+        <Pressable accessibilityRole="button" onPress={() => nav.go({ tab: "home" })} hitSlop={10}>
           <Text style={{ color: C.gold, fontWeight: "700" }}>‹ Today</Text>
         </Pressable>
       )}
-      <Text style={ui.h1}>Settings</Text>
+      <Text accessibilityRole="header" style={ui.h1}>Settings</Text>
 
       {member && <TeamCard />}
 

@@ -97,7 +97,7 @@ def investor_page(z, snap):
     zip_, city = z["zip"], snap["label"]
     title = f"Cash buyers and investor prices in {city} {zip_}"
     desc = f"What investors paid for houses in {city} {zip_} over the last 12 months and how many active cash buyers work this ZIP, from county sales records."
-    body = f"""<main class="wrap">
+    body = f"""<main class="wrap" id="main">
   <article class="doc" style="margin-top:40px">
     <p class="date"><a href="/markets/detroit">{city} markets</a> · ZIP {zip_}</p>
     <h1>{ESC(title)}</h1>
@@ -142,7 +142,7 @@ def seller_page(z, snap):
         else f"Over the last 12 months, investors bought {z['investorBuys']:,} houses in {zip_}: too few to show a fair median price."
     )
     fixed = f" Fixed-up houses here sold for a median {money(z['renovatedMedian'])}." if z["renovatedMedian"] else ""
-    body = f"""<main class="wrap">
+    body = f"""<main class="wrap" id="main">
   <article class="doc" style="margin-top:40px">
     <p class="date"><a href="/sell/detroit">Selling in {city}</a> · ZIP {zip_}</p>
     <h1>{ESC(title)}</h1>
@@ -172,13 +172,13 @@ def zip_table(snap, base, cols):
     for z in snap["zips"]:
         cells = [f'<a href="{base}/{z["zip"]}">{z["zip"]}</a>', money(z["investorMedian"]), f"{z['investorBuys']:,}", f"{z['buyers']['active']:,}"]
         rows.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
-    return f'<div style="overflow-x:auto;margin-top:24px"><table><tr>{head}</tr>{"".join(rows)}</table></div>'
+    return f'<div class="scroll-x" role="region" aria-label="Every ZIP" tabindex="0" style="margin-top:24px"><table><tr>{head}</tr>{"".join(rows)}</table></div>'
 
 
 def market_index(snap):
     title = f"{snap['label']} real estate investor prices by ZIP code"
     desc = f"What investors paid and how many active cash buyers work every {snap['label']} ZIP code, from county sales records. Updated nightly."
-    body = f"""<main class="wrap">
+    body = f"""<main class="wrap" id="main">
   <article class="doc" style="margin-top:40px">
     <h1>{ESC(title)}</h1>
     <p class="lede">For every {snap['label']} ZIP with enough sales: what investors paid over the last 12 months and how many active cash buyers work it. Pick a ZIP for the details.</p>
@@ -193,7 +193,7 @@ def market_index(snap):
 def seller_index(snap):
     title = f"Selling a house in {snap['label']}: what cash buyers paid by ZIP code"
     desc = f"What cash buyers paid for houses in each {snap['label']} ZIP code, how a cash sale works and your rights as a Michigan seller."
-    body = f"""<main class="wrap">
+    body = f"""<main class="wrap" id="main">
   <article class="doc" style="margin-top:40px">
     <h1>{ESC(title)}</h1>
     <p class="lede">Thinking about selling? Here is what cash buyers paid for houses in each {snap['label']} ZIP over the last 12 months, from county records. Pick your ZIP to see how a cash sale compares with listing, and your rights as a seller.</p>
@@ -238,7 +238,7 @@ def max_offer_tool():
     title = "Max offer calculator (MAO) for real estate investors and wholesalers"
     desc = "Free max allowable offer calculator: fixed-up value times your MAO %, minus repairs, minus your assignment fee if you wholesale. No sign-in."
     body = f"""{TOOL_CSS}
-<main class="wrap">
+<main class="wrap" id="main">
   <article class="doc" style="margin-top:40px">
     <h1>Max offer calculator</h1>
     <p class="lede">Max offer = fixed-up value × your MAO % − repairs. Wholesaling? Subtract your assignment fee too. Type your own numbers, or fill the value from an address: it uses the same value method as the Acq.Desk app, from renovated county sales near the house.</p>
@@ -272,7 +272,7 @@ document.getElementById('how').textContent=arv&&!locked?('$'+arv.toLocaleString(
 var lk=document.getElementById('lock');if(!locked){{lk.innerHTML='';return;}}
 if(lk.querySelector('form'))return;
 window.AcqCheck.step('calc_email_ask');
-lk.innerHTML='<form class="ck-email" novalidate><p class="date">Enter your email to see the max offer on '+window.AcqCheck.esc(filled.address)+'. You also get the full Acq.Desk app free until launch on January 1.</p><div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div><div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
+lk.innerHTML='<form class="ck-email" novalidate><p class="date">Enter your email to see the max offer on '+window.AcqCheck.esc(filled.address)+'. You also get the full Acq.Desk app free until launch on January 1.</p><div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div><p class="ck-note">This joins the waitlist: we send launch emails, and you can unsubscribe anytime. <a href="/privacy">Privacy Policy</a></p><div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
 var f=lk.querySelector('form'),msg=f.querySelector('.ck-msg'),w=window.AcqCheck.widget(f.querySelector('.ck-ts'),'waitlist');
 f.addEventListener('submit',function(ev){{ev.preventDefault();var e=f.email.value.trim();
 if(!/^\\S+@\\S+\\.\\S+$/.test(e)){{msg.className='ck-msg err';msg.textContent='Enter a valid email.';return;}}
@@ -302,7 +302,7 @@ def check_page():
     title = "Check a house: fixed-up value from county sales, free"
     desc = "Type an address and see what the house is worth fixed up, the dated renovated sales behind it and how many cash buyers bought nearby. No account needed."
     body = f"""{TOOL_CSS}
-<main class="wrap">
+<main class="wrap" id="main">
   <article class="doc" style="margin-top:40px">
     <h1>Check a house</h1>
     <p class="lede">Type an address. You get what it's worth fixed up, the renovated county sales behind that number, and how many cash buyers bought nearby. Free, no account.</p>
@@ -320,7 +320,7 @@ def rehab_tool():
     title = "Rehab cost estimator by condition"
     desc = "Free rehab estimate from square footage and condition (light, medium, full gut), with your own cost per square foot. No sign-in."
     body = f"""{TOOL_CSS}
-<main class="wrap">
+<main class="wrap" id="main">
   <article class="doc" style="margin-top:40px">
     <h1>Rehab cost estimator</h1>
     <p class="lede">A quick repair budget from the house's size and condition. Use your own contractors' prices when you have them. Nothing you type leaves this page.</p>

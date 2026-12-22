@@ -58,6 +58,14 @@
   body { background: var(--bg); color: var(--ink); font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; -webkit-font-smoothing: antialiased; line-height: 1.5; }
   a { color: inherit; text-decoration: none; }
   .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+  .skip { position: absolute; left: -9999px; }
+  .skip:focus { left: 12px; top: 12px; z-index: 100; background: #fff; color: #24503A; padding: 12px 18px; border-radius: 10px; font-weight: 700; }
+  a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #24503A !important; outline-offset: 2px; }
+  .cta a:focus-visible, .cta button:focus-visible, .cta input:focus-visible, .cta select:focus-visible { outline-color: #fff !important; }
+  .form-note { font-size: 14px; color: var(--muted); line-height: 1.5; margin: 10px auto 0; max-width: 560px; }
+  .form-note a { text-decoration: underline; }
+  .cta .form-note { color: #fff; }
+  .clip-btn { display: block; margin: 12px auto 0; font: inherit; font-size: 14px; font-weight: 600; min-height: 32px; padding: 6px 14px; color: var(--green-dk); background: var(--card); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
 
   /* nav */
   nav { position: sticky; top: 0; z-index: 10; background: rgba(248,248,255,0.86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
@@ -485,27 +493,10 @@
     .wl-hero input, .wl-hero button { width: 100%; flex: 0 0 auto; height: 52px; }
   }
 </style>
-<!-- Metricool tracker -->
-<script>function loadScript(a){var b=document.getElementsByTagName("head")[0],c=document.createElement("script");c.type="text/javascript",c.src="https://tracker.metricool.com/resources/be.js",c.onreadystatechange=a,c.onload=a,b.appendChild(c)}loadScript(function(){beTracker.t({hash:"ea2676c773f499297aba2a0137dd661f"})});</script>
-    <!-- Meta Pixel Code -->
-    <script>
-    !function(f,b,e,v,n,t,s)
-    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-    n.queue=[];t=b.createElement(e);t.async=!0;
-    t.src=v;s=b.getElementsByTagName(e)[0];
-    s.parentNode.insertBefore(t,s)}(window, document,'script',
-    'https://connect.facebook.net/en_US/fbevents.js');
-    fbq('init', '1267893002564871');
-    fbq('track', 'PageView');
-    </script>
-    <noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1267893002564871&ev=PageView&noscript=1" /></noscript>
-    <!-- End Meta Pixel Code -->
 </head>
 <body>
-
-<nav>
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Main">
   <div class="wrap">
     <a class="brand" href="/" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b></span></a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">
@@ -523,6 +514,7 @@
   </div>
 </nav>
 
+<main id="main">
 <header class="hero">
   <div class="wrap">
     <div class="hero-copy">
@@ -536,6 +528,7 @@
         <p class="wl-msg" role="status" aria-live="polite"></p>
       </form>
       <p class="hero-fine">Use it free until launch on January 1.</p>
+      <p class="form-note">We use your email to hold your waitlist spot and send launch emails. Unsubscribe anytime. <a href="/privacy">Privacy Policy</a></p>
       </div>
       <div class="live-only hero-cta"><a class="pill glow big" href="/app">Open my desk</a><p class="hero-fine">Every plan starts with 7 days free.</p></div>
       <p class="hero-tool">Free, no sign-up: <a href="/check">check a house</a>, run the <a href="/tools/max-offer">max offer calculator</a> or the <a href="/tools/rehab-estimator">rehab estimator</a>.</p>
@@ -666,7 +659,7 @@
       <p class="trial">7 days free, then billed monthly</p>
     </article>
   </div>
-  <p class="wrap trial-note">Both plans start with a 7-day free trial. Your card is taken at checkout and charged on day 8 unless you cancel. One free trial per account.</p>
+  <p class="wrap trial-note">Both plans start with a 7-day free trial. Your card is taken at checkout and charged on day 8 unless you cancel, then every month until you cancel. Cancel anytime in Manage billing; you keep access through the period you paid for, and past charges aren't refunded except where the law requires it or we billed you by mistake. One free trial per account. <a class="inline-link" href="/terms#billing">Full billing terms</a></p>
 </section>
 
 <section class="block" id="faq">
@@ -700,14 +693,16 @@
     <button class="pill light big" type="submit">Start free today</button>
     <p class="wl-msg" role="status" aria-live="polite"></p>
   </form>
+  <p class="form-note pre-only">We use your email to hold your waitlist spot and send launch emails. Unsubscribe anytime. <a href="/privacy">Privacy Policy</a></p>
   <a class="pill light big live-only" href="/app">Open my desk</a>
 </section>
 
+</main>
 <footer>
   <div class="wrap">
     <a class="brand" href="/"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b></span></a>
     <div class="links">
-      <a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a><a class="signed-out" href="/app">Log in</a><a class="signed-in-only pre-only" href="/app">My desk</a>
+      <a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a><a class="signed-out" href="/app">Log in</a><a class="signed-in-only pre-only" href="/app">My desk</a>
     </div>
     <div class="links compare-col" aria-label="Compare"><span class="col-h">Compare</span><a href="/compare/propstream">Acq.Desk vs. PropStream</a><a href="/compare/batchleads">Acq.Desk vs. BatchLeads</a><a href="/compare/resimpli">Acq.Desk vs. REsimpli</a><a href="/laws">Wholesaling laws by state</a></div>
     <div class="foot-r">
@@ -739,6 +734,19 @@
       });
     }, { rootMargin: "120px 0px", threshold: 0.15 });
     vids.forEach(function (v) { io.observe(v); });
+    // Moving clips need a way to stop them (WCAG 2.2.2): one button under each, and it stops them all.
+    var stopped = false, btns = [];
+    document.querySelectorAll(".feature-media").forEach(function (m) {
+      if (!m.querySelector("video.demo-vid")) return;
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "clip-btn"; b.textContent = "Pause clips";
+      b.addEventListener("click", function () {
+        stopped = !stopped;
+        btns.forEach(function (x) { x.textContent = stopped ? "Play clips" : "Pause clips"; });
+        vids.forEach(function (v) { if (stopped) { io.unobserve(v); v.pause(); } else io.observe(v); });
+      });
+      btns.push(b); m.appendChild(b);
+    });
     var onChange = function () { if (mq.matches) { io.disconnect(); vids.forEach(still); } };
     if (mq.addEventListener) mq.addEventListener("change", onChange); else if (mq.addListener) mq.addListener(onChange);
   })();

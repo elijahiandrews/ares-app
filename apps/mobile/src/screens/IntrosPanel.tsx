@@ -100,8 +100,8 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
     return (
       <View style={{ gap: 8 }}>
         <Text style={ui.note}>Every intro carries your name and a mailing address (street or PO box). The law requires it in emails like these.</Text>
-        <TextInput style={ui.input} placeholder="Your name or business name" placeholderTextColor={C.silver} value={senderName} onChangeText={setSenderName} />
-        <TextInput style={ui.input} placeholder="Mailing address, like 100 Main St, Detroit, MI 48226" placeholderTextColor={C.silver} value={senderAddress} onChangeText={setSenderAddress} />
+        <TextInput accessibilityLabel="Your name or business name" style={ui.input} placeholder="Your name or business name" placeholderTextColor={C.muted} value={senderName} onChangeText={setSenderName} />
+        <TextInput accessibilityLabel="Mailing address" style={ui.input} placeholder="Mailing address, like 100 Main St, Detroit, MI 48226" placeholderTextColor={C.muted} value={senderAddress} onChangeText={setSenderAddress} />
         <Pressable
           style={ui.button}
           disabled={busy || !senderName.trim() || senderAddress.trim().length < 10}
@@ -271,7 +271,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
               {i.reply_kind && <Text style={ui.note}>{replyAction(i.reply_kind)}</Text>}
               {canWrite && !i.reply_kind && (replyFor === i.id ? (
                 <View style={{ gap: 6 }}>
-                  <TextInput style={[ui.input, { fontSize: 14 }]} placeholder="Paste their reply" placeholderTextColor={C.silver} value={replyText} onChangeText={setReplyText} multiline />
+                  <TextInput accessibilityLabel="Paste their reply" style={[ui.input, { fontSize: 14 }]} placeholder="Paste their reply" placeholderTextColor={C.muted} value={replyText} onChangeText={setReplyText} multiline />
                   <Pressable
                     style={ui.chip}
                     disabled={busy || !replyText.trim()}

@@ -92,10 +92,10 @@ export default function Brain() {
 
   return (
     <View style={{ gap: 14 }}>
-      <Pressable onPress={() => nav.go({ tab: "me" })} hitSlop={10}>
+      <Pressable accessibilityRole="button" onPress={() => nav.go({ tab: "me" })} hitSlop={10}>
         <Text style={{ color: C.gold, fontWeight: "700" }}>‹ Settings</Text>
       </Pressable>
-      <Text style={ui.h1}>What Acq.Desk has learned</Text>
+      <Text accessibilityRole="header" style={ui.h1}>What Acq.Desk has learned</Text>
       <Text style={ui.note}>
         Your agents learn how you work from what you approve, pass on and tell them. Only your desk can see this. Edit or delete anything here; nothing on this page changes a max offer on its own.
       </Text>
@@ -149,7 +149,7 @@ export default function Brain() {
                   <View key={r.id} style={[ui.divider, { gap: 6 }]}>
                     {editing?.id === r.id ? (
                       <>
-                        <TextInput style={ui.input} value={editing.text} onChangeText={(t) => setEditing({ id: r.id, text: t })} multiline placeholderTextColor={C.muted} />
+                        <TextInput accessibilityLabel="Edit what Acq.Desk learned" style={ui.input} value={editing.text} onChangeText={(t) => setEditing({ id: r.id, text: t })} multiline placeholderTextColor={C.muted} />
                         <View style={ui.row}>
                           <Pressable style={[ui.chip, ui.chipOn]} onPress={saveEdit} disabled={busy} accessibilityRole="button">
                             <Text style={ui.chipText}>SAVE</Text>

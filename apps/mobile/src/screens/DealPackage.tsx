@@ -47,7 +47,7 @@ export default function DealPackage({ deal, onDeal }: { deal: DealRow; onDeal: (
         <View style={{ flex: 1 }}>
           <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700" }}>{deal.contract_path ? "✓ Signed purchase agreement" : "Signed purchase agreement"}</Text>
           {deal.contract_path ? (
-            <Pressable onPress={() => Linking.openURL(contractLink(deal))}>
+            <Pressable accessibilityRole="button" onPress={() => Linking.openURL(contractLink(deal))}>
               <Text style={[ui.note, { color: C.gold }]}>Open it →</Text>
             </Pressable>
           ) : (

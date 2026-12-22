@@ -20,31 +20,19 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/legal.css" />
-<!-- Meta Pixel Code -->
-<script>
-!function(f,b,e,v,n,t,s)
-{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-n.queue=[];t=b.createElement(e);t.async=!0;
-t.src=v;s=b.getElementsByTagName(e)[0];
-s.parentNode.insertBefore(t,s)}(window, document,'script',
-'https://connect.facebook.net/en_US/fbevents.js');
-fbq('init', '1267893002564871');
-fbq('track', 'PageView');
-</script>
-<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1267893002564871&ev=PageView&noscript=1" /></noscript>
-<!-- End Meta Pixel Code -->
+<script src="/config.js"></script>
+<script src="/analytics.js" defer></script>
 </head>
 <body>
-<nav><div class="wrap">
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Main"><div class="wrap">
   <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b></span></a>
   <a class="pill" href="/#waitlist">Join the waitlist</a>
 </div></nav>
 
-<main class="wrap doc">
+<main class="wrap doc" id="main">
   <h1>Terms of Service</h1>
-  <p class="date">Effective December 16, 2026</p>
+  <p class="date">Effective December 22, 2026</p>
 
   <p>These terms are an agreement between you and Acq.Desk ("Acq.Desk", "we", "us") for your use of acqdesk.app and the Acq.Desk apps (together, the "Service"). By creating an account or using the Service, you agree to these terms and to our <a href="/privacy">Privacy Policy</a>. If you don't agree, don't use the Service.</p>
 
@@ -54,12 +42,12 @@ fbq('track', 'PageView');
   <h2>2. Accounts before launch</h2>
   <p>Acq.Desk officially launches on January 1, 2027. Until public signup opens on January 2, 2027, a new account has to use an email on the waitlist or an email we've invited. Accounts that already exist keep working. Waitlist members can subscribe starting January 1, 2027. Everyone else can sign up and subscribe starting January 2, 2027. Features may change during this period.</p>
 
-  <h2>Plans, renewal, cancellation, refunds and tax</h2>
+  <h2 id="billing">Plans, renewal, cancellation, refunds and tax</h2>
   <p>Plans, billed in advance through Stripe after the free trial:</p>
   <ul>
     <li><b>Founder, $100 a month.</b> The first 100 monthly subscribers. The price stays $100 a month for as long as that subscription stays active and in good standing. Founder pricing is monthly only. It is tied to your account, can't be transferred, and ends if you cancel or the subscription lapses (including if it becomes unpaid). A lapsed Founder seat is not offered again. If a free trial is cancelled or ends before the first payment, the seat is released to the next subscriber instead of lapsing. Each of the first 100 waitlist spots reserves a Founder seat for the email that joined, until public signup opens on January 2, 2027 at 12:00 AM Central. A reserved seat that hasn't been subscribed to by then is released to the next subscriber. After that, seats go to the next monthly subscribers. Founder is the Acq.Desk plan at the Founder price. The Founder price covers the Acq.Desk plan. Add-ons, extra seats and higher plans are priced separately.</li>
-    <li><b>Acq.Desk, $149 a month.</b> The full desk after Founder seats are gone, or if you subscribe when Founder isn't available to you. Monthly only. There is no self-serve annual Desk plan.</li>
-    <li><b>Acq.Desk Pro, $300 a month.</b> Everything in Acq.Desk, plus priority agent runs, CSV export and 3 seats. Monthly only.</li>
+    <li><b>Acq.Desk, $149 a month.</b> The full desk after Founder seats are gone, or if you subscribe when Founder isn't available to you. Monthly only. There is no self-serve annual plan.</li>
+    <li><b>Acq.Desk Pro, $300 a month.</b> Everything in Acq.Desk, plus Bulk analyze for up to 500 addresses a list, buyer intros in Wholesaler mode, priority agent runs, CSV export and 5 seats. Monthly only.</li>
   </ul>
   <p><b>Free trial.</b> Your first subscription on an account starts with a 7-day free trial. You enter a card at checkout. Nothing is charged during the trial. When the 7 days end, the subscription starts and your card is charged the plan's monthly price, unless you cancel before the trial ends in Manage billing (the Stripe customer portal) or by emailing <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>. Each account gets one free trial; a later subscription is charged at checkout.</p>
   <p><b>Auto-renewal.</b> A subscription renews automatically at the end of each month at the price then in effect for that plan, until you cancel. Founder stays at $100 a month while it stays active. We'll charge the card Stripe has on file.</p>
@@ -92,38 +80,45 @@ fbq('track', 'PageView');
   </ul>
   <p>We may suspend texting features on an account that receives complaints, carrier violations or high opt-out rates, or that breaks these rules.</p>
 
-  <h2>6. Your content</h2>
+  <h2>6. Calls</h2>
+  <p>If you use an Acq.Desk number for calls, those calls are recorded and transcribed, and a notice says so on each one. An automated assistant can answer calls you miss and can call people who agreed to it.</p>
+  <ul>
+    <li>You must follow the calling and recording laws that apply to you and the person you call, including do-not-call rules and rules on automated or artificial voices.</li>
+    <li>Have the assistant call only people who agreed to it, and keep the record of that agreement in the Service.</li>
+    <li>You are responsible for who you call and what you say.</li>
+  </ul>
+  <h2>7. Your content</h2>
   <p>You own the information you put into Acq.Desk, including your leads, deals, contacts and messages. You give us permission to store, process and display it only as needed to run the Service for you, as described in our Privacy Policy. You confirm you have the right to upload it, including any contact information.</p>
 
-  <h2>7. Our service</h2>
+  <h2>8. Our service</h2>
   <p>Acq.Desk, including its software, design, logos and analyses, belongs to us and our licensors. We give you a personal, non-transferable right to use the Service under these terms. If you send us feedback, we may use it without owing you anything.</p>
 
-  <h2>8. Third-party services</h2>
+  <h2>9. Third-party services</h2>
   <p>The Service relies on others, including county record systems, hosting providers, and Stripe, which is the merchant of record for subscriptions and handles payment and tax. It may link to services we don't control. We aren't responsible for them, and they may be unavailable at times.</p>
 
-  <h2>9. Ending your account</h2>
-  <p>You can stop using Acq.Desk at any time and ask us to delete your account. We may suspend or end your access if you break these terms, create risk or legal exposure for us or others, or if we stop offering the Service. Sections that by their nature should continue (such as 3, 6, 7, 10, 11 and 12) survive.</p>
+  <h2>10. Ending your account</h2>
+  <p>You can stop using Acq.Desk at any time and ask us to delete your account. We may suspend or end your access if you break these terms, create risk or legal exposure for us or others, or if we stop offering the Service. Sections that by their nature should continue (such as 3, 7, 8, 11, 12 and 13) survive.</p>
 
-  <h2>10. Disclaimers</h2>
+  <h2>11. Disclaimers</h2>
   <p>THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTIES OF ANY KIND, WHETHER EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY AND NON-INFRINGEMENT. WE DON'T PROMISE THAT THE SERVICE OR ITS DATA WILL BE ACCURATE, COMPLETE, UNINTERRUPTED OR ERROR-FREE, OR THAT ANY DEAL WILL BE PROFITABLE.</p>
 
-  <h2>11. Limits on liability</h2>
-  <p>TO THE FULLEST EXTENT ALLOWED BY LAW, ACQ. DESK WILL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, OR FOR LOST PROFITS, REVENUE, DEALS OR DATA. OUR TOTAL LIABILITY FOR ANY CLAIM ABOUT THE SERVICE IS LIMITED TO THE GREATER OF THE AMOUNT YOU PAID US IN THE 12 MONTHS BEFORE THE CLAIM OR $100.</p>
+  <h2>12. Limits on liability</h2>
+  <p>TO THE FULLEST EXTENT ALLOWED BY LAW, ACQ.DESK WILL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, OR FOR LOST PROFITS, REVENUE, DEALS OR DATA. OUR TOTAL LIABILITY FOR ANY CLAIM ABOUT THE SERVICE IS LIMITED TO THE GREATER OF THE AMOUNT YOU PAID US IN THE 12 MONTHS BEFORE THE CLAIM OR $100.</p>
   <p>You agree to defend and hold Acq.Desk harmless from claims arising from your use of the Service, your content, your messages, or your breaking these terms or the law.</p>
 
-  <h2>12. Disputes</h2>
+  <h2>13. Disputes</h2>
   <p>These terms are governed by the laws of the State of Illinois, without regard to its conflict-of-law rules. Any dispute will be handled in the state or federal courts located in Illinois, and you and we agree to their jurisdiction. Before filing a claim, please contact us so we can try to resolve it informally.</p>
 
-  <h2>13. Changes</h2>
+  <h2>14. Changes</h2>
   <p>We may update these terms. If a change is important, we'll tell you in the Service or by email before it takes effect. Continuing to use Acq.Desk after that means you accept the new terms.</p>
 
-  <h2>14. Contact</h2>
+  <h2>15. Contact</h2>
   <p>Questions about these terms: <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></p>
 </main>
 
 <footer><div class="wrap">
   <span>© 2026 Acq.Desk</span>
-  <span class="links"><a href="/?home">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></span>
+  <span class="links"><a href="/?home">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a></span>
 </div></footer>
 <script src="/config.js"></script>
 <script src="/topbar.js" defer></script>

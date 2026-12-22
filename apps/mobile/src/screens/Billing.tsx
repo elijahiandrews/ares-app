@@ -96,11 +96,11 @@ export default function Billing() {
   return (
     <View style={{ gap: 14, maxWidth: 640 }}>
       {!nav.wide && (
-        <Pressable onPress={() => nav.go({ tab: "me" })} hitSlop={10}>
+        <Pressable accessibilityRole="button" onPress={() => nav.go({ tab: "me" })} hitSlop={10}>
           <Text style={{ color: C.gold, fontWeight: "700" }}>‹ Settings</Text>
         </Pressable>
       )}
-      <Text style={ui.h1}>Plan & billing</Text>
+      <Text accessibilityRole="header" style={ui.h1}>Plan & billing</Text>
 
       {nav.profile.team?.role === "member" && (
         <View style={ui.card}>
@@ -174,14 +174,14 @@ export default function Billing() {
         <View style={[ui.card, { gap: 10 }]}>
           <Text style={ui.label}>START YOUR 7-DAY FREE TRIAL</Text>
           <Text style={ui.note}>
-            Acq.Desk is the full eight-agent desk. Acq.Desk Pro adds priority agent runs, CSV export and 3 seats for {usd(s.prices.desk_pro_monthly ?? 30000)}/month. Both start with 7 days free: your card is taken at checkout and charged on day 8 unless you cancel.
+            Acq.Desk is the full eight-agent desk. Acq.Desk Pro adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 30000)}/month. Both start with 7 days free: your card is taken at checkout and charged on day 8 unless you cancel.
           </Text>
           {founder ? (
             <Text style={ui.note}>
-              {s.founderSeatsLeft} of 100 Founder seats left. The first 100 monthly subscribers keep {usd(s.prices.founder_monthly)}/month for life while the subscription stays active. Founder pricing is monthly only. After that, Desk is {usd(s.prices.standard_monthly)}/month.
+              {s.founderSeatsLeft} of 100 Founder seats left. The first 100 monthly subscribers keep {usd(s.prices.founder_monthly)}/month for life while the subscription stays active. Founder pricing is monthly only. After that, Acq.Desk is {usd(s.prices.standard_monthly)}/month.
             </Text>
           ) : (
-            <Text style={ui.note}>All 100 Founder seats are taken. Desk is {usd(s.prices.standard_monthly)}/month.</Text>
+            <Text style={ui.note}>All 100 Founder seats are taken. Acq.Desk is {usd(s.prices.standard_monthly)}/month.</Text>
           )}
 
           {!s.gate.open ? (
@@ -195,17 +195,24 @@ export default function Billing() {
           ) : web ? (
             <View style={{ gap: 8 }}>
               <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk"))} disabled={busy} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{founder ? `FOUNDER DESK · ${usd(s.prices.founder_monthly)}/MO AFTER 7 FREE DAYS` : `DESK · ${usd(price)}/MO AFTER 7 FREE DAYS`}</Text>}
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{founder ? `ACQ.DESK FOUNDER · ${usd(s.prices.founder_monthly)}/MO AFTER 7 FREE DAYS` : `ACQ.DESK · ${usd(price)}/MO AFTER 7 FREE DAYS`}</Text>}
               </Pressable>
               <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
-                <Text style={ui.ghostText}>DESK PRO · {usd(s.prices.desk_pro_monthly ?? 30000)}/MO AFTER 7 FREE DAYS</Text>
+                <Text style={ui.ghostText}>ACQ.DESK PRO · {usd(s.prices.desk_pro_monthly ?? 30000)}/MO AFTER 7 FREE DAYS</Text>
               </Pressable>
               <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>
             </View>
           ) : (
             <Text style={ui.body}>Subscribe on the web at acqdesk.app, then sign in here.</Text>
           )}
-          <Text style={[ui.note, { fontSize: 12 }]}>Payments are handled by Stripe. Cancel anytime from Manage billing.</Text>
+          <Text style={ui.note}>
+            Your plan renews every month at the price shown, plus tax, until you cancel. Cancel anytime from Manage billing and keep access through the period you paid for. Past charges aren't refunded except where the law requires it or we billed you by mistake. Payments are handled by Stripe.
+          </Text>
+          {web && (
+            <Pressable accessibilityRole="link" onPress={() => window.open("/terms#billing", "_blank")}>
+              <Text style={[ui.note, { color: C.gold, fontWeight: "700", textDecorationLine: "underline" }]}>Full billing terms</Text>
+            </Pressable>
+          )}
         </View>
       )}
     </View>

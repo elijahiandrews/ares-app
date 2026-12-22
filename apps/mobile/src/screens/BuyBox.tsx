@@ -212,11 +212,11 @@ export default function BuyBox() {
   return (
     <View style={{ gap: 14 }}>
       {!nav.wide && (
-        <Pressable onPress={() => nav.go({ tab: "me" })} hitSlop={10}>
+        <Pressable accessibilityRole="button" onPress={() => nav.go({ tab: "me" })} hitSlop={10}>
           <Text style={{ color: C.gold, fontWeight: "700" }}>‹ Settings</Text>
         </Pressable>
       )}
-      <Text style={ui.h1}>Buy box</Text>
+      <Text accessibilityRole="header" style={ui.h1}>Buy box</Text>
       <Text style={ui.note}>What your agents look for. Only houses that fit go into your pipeline, and every max offer uses these numbers.</Text>
 
       <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>

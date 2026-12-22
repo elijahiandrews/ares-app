@@ -308,7 +308,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     [route, profile, setProfile, version, wide],
   );
   const toast = toastMsg ? (
-    <Pressable onPress={() => setToastMsg(null)} style={{ position: "absolute", left: wide ? (collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_OPEN) + 20 : 16, right: 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, padding: 14 }}>
+    <Pressable accessibilityRole="button" onPress={() => setToastMsg(null)} style={{ position: "absolute", left: wide ? (collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_OPEN) + 20 : 16, right: 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, padding: 14 }}>
       <Text style={{ color: C.ink, fontSize: 14 }}>{toastMsg}</Text>
     </Pressable>
   ) : null;

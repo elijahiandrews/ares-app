@@ -54,7 +54,7 @@ export default function DealPage({ shareId }: { shareId: string }) {
         <>
           <View>
             <Text style={[ui.label, { color: C.green }]}>OFF-MARKET · CASH BUYERS</Text>
-            <Text style={[ui.h1, { fontSize: 28 }]}>{nice(info.address)}</Text>
+            <Text accessibilityRole="header" style={[ui.h1, { fontSize: 28 }]}>{nice(info.address)}</Text>
             <Text style={ui.note}>
               {cityLine(info.zip)}
               {info.sqft ? ` · ${info.sqft.toLocaleString("en-US")} sq ft` : ""}
@@ -97,7 +97,7 @@ export default function DealPage({ shareId }: { shareId: string }) {
           </View>
 
           {info.contract && (
-            <Pressable style={[ui.ghost]} onPress={() => Linking.openURL(info.contract!)}>
+            <Pressable accessibilityRole="button" style={[ui.ghost]} onPress={() => Linking.openURL(info.contract!)}>
               <Text style={ui.ghostText}>VIEW THE SIGNED CONTRACT</Text>
             </Pressable>
           )}

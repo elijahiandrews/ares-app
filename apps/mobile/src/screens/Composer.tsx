@@ -107,7 +107,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
             {verb} · {req.toName}
           </Text>
           <Text style={ui.note}>{req.channel === "email" ? req.toAddress : nicePhone(req.toAddress)}</Text>
-          {req.channel === "email" && <TextInput style={ui.input} value={subject} onChangeText={setSubject} placeholder="Subject" placeholderTextColor={C.muted} />}
+          {req.channel === "email" && <TextInput accessibilityLabel="Subject" style={ui.input} value={subject} onChangeText={setSubject} placeholder="Subject" placeholderTextColor={C.muted} />}
           {req.channel !== "call" && (
             <ScrollView style={{ maxHeight: 340 }}>
               <TextInput

@@ -20,31 +20,19 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/legal.css" />
-<!-- Meta Pixel Code -->
-<script>
-!function(f,b,e,v,n,t,s)
-{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-n.queue=[];t=b.createElement(e);t.async=!0;
-t.src=v;s=b.getElementsByTagName(e)[0];
-s.parentNode.insertBefore(t,s)}(window, document,'script',
-'https://connect.facebook.net/en_US/fbevents.js');
-fbq('init', '1267893002564871');
-fbq('track', 'PageView');
-</script>
-<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1267893002564871&ev=PageView&noscript=1" /></noscript>
-<!-- End Meta Pixel Code -->
+<script src="/config.js"></script>
+<script src="/analytics.js" defer></script>
 </head>
 <body>
-<nav><div class="wrap">
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Main"><div class="wrap">
   <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b></span></a>
   <a class="pill" href="/#waitlist">Join the waitlist</a>
 </div></nav>
 
-<main class="wrap doc">
+<main class="wrap doc" id="main">
   <h1>Privacy Policy</h1>
-  <p class="date">Effective December 18, 2026</p>
+  <p class="date">Effective December 22, 2026</p>
 
   <p>Acq.Desk ("Acq.Desk", "we", "us") is a deal desk for real estate investors and wholesalers at acqdesk.app and in the Acq.Desk apps (together, the "Service"). This policy explains what information we collect, how we use it, who we share it with, and the choices you have.</p>
 
@@ -52,6 +40,7 @@ fbq('track', 'PageView');
     <h2>The short version</h2>
     <ul>
       <li>We don't sell your personal information.</li>
+      <li>Ad and analytics cookies stay off unless you allow them.</li>
       <li>Your leads, deals and buyer list belong to you. Other Acq.Desk users can't see them.</li>
       <li>We never share mobile numbers or text-message consent with anyone for their own marketing.</li>
       <li>You can ask us to delete your account and data at any time.</li>
@@ -65,15 +54,20 @@ fbq('track', 'PageView');
     <li><b>Business settings:</b> your markets, strategy, buy box, price range, repair prices, fee and home state.</li>
     <li><b>Your contacts:</b> buyers, sellers and other contacts you add or import, including names, phone numbers, emails, buying preferences and whether they agreed to get texts from you.</li>
     <li><b>Your deals and searches:</b> addresses you analyze, deals you save, notes, photos and documents.</li>
-    <li><b>Messages:</b> texts you log from your own phone (you paste replies in, including STOP), drafts our agents prepare, and, if you connect one, a texting account such as Dialpad. A business number from Acq.Desk is not offered yet.</li>
-    <li><b>Waitlist and custom-plan requests:</b> the email, role, market and note you send when you join the waitlist or ask about a custom plan, plus the page you came from.</li>
+    <li><b>Messages:</b> texts you log from your own phone (you paste replies in, including STOP), drafts our agents prepare, and, if you connect one, a texting account such as Dialpad. Texting from an Acq.Desk number is not offered yet.</li>
+    <li><b>Calls:</b> if you get an Acq.Desk number and use it for calls, we collect the numbers on each call, when it happened and how long it lasted, the recording, a written transcript, a summary, and what an automated assistant was told when it answered for you. We also keep the consent records you add for people who agreed to assistant calls, and do-not-call requests.</li>
+    <li><b>What Acq.Desk learns from your desk:</b> the max offers you approve, the deals you pass on, how you edit drafts, standing instructions you give, and closing results you enter. Only your desk sees it, and you can edit or delete it in Settings.</li>
+    <li><b>Waitlist and custom-plan requests:</b> the email, role, market and note you send when you join the waitlist or ask about a custom plan, plus where you came from: the referring site and the campaign tags or ad click IDs in the link you used, if any.</li>
+    <li><b>Address checks:</b> the address you type into a free tool on our site, which we use to look up county records for that house. If you ask to see a max offer, we also collect your email and add you to the waitlist.</li>
     <li><b>Support:</b> anything you send us when you contact us.</li>
   </ul>
   <h3>Information collected automatically</h3>
   <ul>
     <li><b>Usage and device data:</b> pages and screens you visit, features you use, browser and device type, IP address and approximate location derived from it, and timestamps.</li>
     <li><b>Monthly user count:</b> to count monthly users, the app records each device once a month with a random device ID it creates on that device. That record holds the ID, the month, whether it was the website, iPhone or Android app, how many times it opened, when it first and last opened that month and, if you were signed in, your account. No IP address or location is kept with it.</li>
-    <li><b>Cookies and similar tools:</b> we use the Meta Pixel to measure our ads (for example, when someone visits, joins the waitlist, creates an account, or finishes checkout) and Metricool to measure site traffic. If we turn them on, we also use Google Analytics 4 and an X pixel, configured by id in the site config and left off until those ids are set. Cloudflare Turnstile may run on the waitlist and contact forms to block automated signups. These tools set cookies or similar identifiers in your browser. We do not send them your addresses, contacts, messages or other personal details you enter in the Service.</li>
+    <li id="cookies"><b>Cookies you choose:</b> if you tap Allow on our cookie notice, we load the Meta Pixel to measure our ads (for example, when someone visits, joins the waitlist, creates an account, or finishes checkout) and Metricool to measure site traffic. They set cookies or similar identifiers in your browser and receive the address of the page you're on, your IP address and your browser details. If you tap No thanks, or your browser sends a Global Privacy Control signal, we don't load them. Google Analytics and an X pixel are off today; if we turn them on, the same choice covers them. We don't load any of these on pages whose address carries a house address, a private link or a sign-in link, and we don't send them your addresses, contacts, messages or other details you enter in the Service. <a href="#cookie-choices" data-cookie-choices>Change your cookie choice</a>.</li>
+    <li><b>Storage the Service needs:</b> we keep small items in your browser to keep you signed in, remember your cookie choice and settings, remember that you joined the waitlist and the email you used for an address check, and count monthly devices. Cloudflare Turnstile runs on our forms to block automated signups and may use similar storage.</li>
+    <li><b>Site counts:</b> we count steps on our site, such as how many times the address check was opened, without recording who did it. We use your IP address to limit how many requests one network can make.</li>
   </ul>
   <h3>Public records</h3>
   <p>To value properties and find buyers, the Service uses public property records, such as county sales, deeds and parcel data. These records can include the names of people and companies who bought or sold property. We show this information as it appears in the public record.</p>
@@ -91,19 +85,23 @@ fbq('track', 'PageView');
   <h2>3. How we share information</h2>
   <p>We share information only as described here:</p>
   <ul>
-    <li><b>Service providers</b> who process data for us under contract, only to provide their services: Supabase (database, authentication and server functions), Cloudflare (website hosting, security, and Turnstile when it is turned on), Stripe (subscriptions, payment and tax; Stripe is the merchant of record), Resend (waitlist email), Anthropic (AI drafting of message replies), Meta (ad measurement), Metricool (site analytics and social media management), Google (Analytics, only if a measurement id is configured; and web fonts), and X (ad measurement, only if a pixel id is configured). Telnyx is the provider we would use for a business texting number; that number is not offered yet. If you connect your own Dialpad account, your texts are sent through Dialpad.</li>
+    <li><b>Service providers</b> who process data for us, only to provide their services: Supabase (database, sign-in and server functions), Cloudflare (website hosting, security and Turnstile), Stripe (subscriptions, payment and tax; Stripe is the merchant of record), Resend (waitlist and billing email), Telnyx (Acq.Desk numbers: carrying, recording and transcribing calls), Anthropic (AI drafting of message replies and call summaries), Google (web fonts, and Gmail if you connect it), jsDelivr (a code library on our email-confirmation page) and Esri (map images in the web app, which receive the map area you're viewing). If you connect your own Dialpad account, your texts are sent through Dialpad.</li>
+    <li><b>Measurement tools, only if you allow cookies:</b> Meta and Metricool, as described above.</li>
+    <li><b>Your team:</b> if you invite teammates to your desk, they can see the desk's leads, deals, contacts, messages and calls.</li>
     <li><b>People you message:</b> when you send a text, it goes to the recipient you choose, from your own phone (or from Dialpad, if you connected it).</li>
     <li><b>Deal links you share:</b> if you share a deal link, anyone with the link can see that deal's page.</li>
     <li><b>Legal reasons:</b> if required by law, or to protect the rights, safety and security of our users, the public or Acq.Desk.</li>
     <li><b>Business transfers:</b> if Acq.Desk is involved in a merger, acquisition or sale of assets, information may transfer as part of that deal, subject to this policy.</li>
   </ul>
-  <p><b>We do not sell personal information</b>, and we do not share it for other companies' own marketing.</p>
+  <p><b>We do not sell personal information</b>, and we do not share it for other companies' own marketing. If you allow cookies, Meta receives visit data so we can measure our ads; some state privacy laws call that sharing for targeted advertising. Tapping No thanks, or turning on Global Privacy Control, opts you out.</p>
 
   <h2>4. Text messaging</h2>
   <p>Today, texts go from your own phone. You may only text people who have agreed to receive texts from you. When you paste a reply into Acq.Desk, a STOP or START in that reply is recorded. A business number is not offered yet. When one is, STOP on that number will be honored automatically as well.</p>
   <p><b>No mobile information will be shared with third parties or affiliates for marketing or promotional purposes.</b> Text messaging opt-in data and consent will not be shared with any third parties, except service providers that deliver the messages. Message and data rates may apply. Message frequency varies. Reply HELP for help or STOP to opt out.</p>
 
-  <h2>5. Buyer intros and Gmail</h2>
+  <h2>5. Calls</h2>
+  <p>Calls through an Acq.Desk number play a notice that the call is recorded. If someone calls that number and you don't answer, an automated assistant can answer; it says that it's automated and that the call is recorded. The assistant only calls people who agreed to it, and anyone who asks not to be called is put on your do-not-call list. If you were on a call with an Acq.Desk user and want your information corrected or deleted, contact that user or email us.</p>
+  <h2>6. Buyer intros and Gmail</h2>
   <p>On Acq.Desk Pro, wholesalers can email the cash buyers on their own buyer list about a house they have under contract. You approve every email before it goes out. Each one carries your name, your mailing address and a link the buyer can use to stop getting deals from you; a buyer who uses it, or replies STOP, is marked do-not-contact on every channel.</p>
   <p><b>If you connect Gmail</b> (optional), Acq.Desk uses Google's Gmail API to: send the intro emails you approved, from your own address; and open the email threads of those intros to bring the buyer's reply back into the deal. We ask Google for permission to send email and to read email, because Google offers no narrower permission for a single thread. Acq.Desk opens only the threads of intros it sent for you, identified by their thread ID. It does not read, search, store or analyze any other email in your mailbox.</p>
   <ul>
@@ -113,34 +111,34 @@ fbq('track', 'PageView');
   </ul>
   <p>Acq.Desk's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
-  <h2>6. Your data and your choices</h2>
+  <h2>7. Your data and your choices</h2>
   <ul>
     <li><b>Access and correction:</b> you can see and edit most of your information in Settings.</li>
     <li><b>Deletion:</b> you can ask us to delete your account and its data by emailing <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>. We delete it within 30 days, except where we must keep some records by law.</li>
-    <li><b>Ads and cookies:</b> you can block or delete cookies in your browser, and control ad personalization in your Meta account settings.</li>
+    <li><b>Ads and cookies:</b> change your answer any time with <a href="#cookie-choices" data-cookie-choices>Cookie choices</a>, here or at the bottom of our pages. You can also block or delete cookies in your browser, and control ad personalization in your Meta account settings.</li>
     <li><b>Waitlist and other emails:</b> the welcome email, and any later email about the launch, has an unsubscribe link. Unsubscribing stops those emails. It does not delete an account you already created.</li>
     <li><b>State privacy rights:</b> depending on where you live, you may have rights to know, access, correct, delete or get a copy of your personal information, and to opt out of targeted advertising. Email us to use them. We won't treat you differently for doing so.</li>
   </ul>
 
-  <h2>7. How long we keep information</h2>
+  <h2>8. How long we keep information</h2>
   <p>We keep your information for as long as your account is open and as needed to provide the Service. After you delete your account, we delete or anonymize your information within 30 days, except records we must keep for legal, tax or security reasons. Saved copies of public records may be kept to keep the Service fast and reliable.</p>
 
-  <h2>8. Security</h2>
+  <h2>9. Security</h2>
   <p>We protect your information with encryption in transit, access controls that keep each account's data private to its owner, and providers with strong security practices. No system is perfectly secure, so please use a strong, unique password and tell us right away if you think your account has been compromised.</p>
 
-  <h2>9. Children</h2>
+  <h2>10. Children</h2>
   <p>The Service is for adults doing business. It is not meant for anyone under 18, and we do not knowingly collect information from children.</p>
 
-  <h2>10. Changes to this policy</h2>
+  <h2>11. Changes to this policy</h2>
   <p>We may update this policy as the Service changes. If we make important changes, we'll tell you in the Service or by email before they take effect. The date at the top shows when it last changed.</p>
 
-  <h2>11. Contact us</h2>
+  <h2>12. Contact us</h2>
   <p>Questions or requests: <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></p>
 </main>
 
 <footer><div class="wrap">
   <span>© 2026 Acq.Desk</span>
-  <span class="links"><a href="/?home">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></span>
+  <span class="links"><a href="/?home">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a></span>
 </div></footer>
 <script src="/config.js"></script>
 <script src="/topbar.js" defer></script>

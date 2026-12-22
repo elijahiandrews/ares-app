@@ -1,6 +1,6 @@
 import Wordmark from "../Wordmark";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from "../supabase";
 import { C, ui } from "../theme";
@@ -56,7 +56,7 @@ function Welcome({ onContinue, onSignIn }: { onContinue: () => void; onSignIn: (
   return (
     <>
       <View style={{ marginTop: 12 }}><Wordmark size={36} /></View>
-      <Text style={[ui.h1, { marginTop: 28, fontSize: 32 }]}>Welcome to Acq.Desk</Text>
+      <Text accessibilityRole="header" style={[ui.h1, { marginTop: 28, fontSize: 32 }]}>Welcome to Acq.Desk</Text>
       <Text style={[ui.body, { color: C.muted, fontSize: 17, lineHeight: 25 }]}>Your AI acquisitions team: type an address, get the deal.</Text>
       <Pressable style={({ pressed }) => [ui.button, { marginTop: 18 }, pressed && { opacity: 0.8 }]} onPress={onContinue} accessibilityRole="button">
         <Text style={ui.buttonText}>CONTINUE</Text>
@@ -199,7 +199,7 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
         <Feather name="arrow-left" size={16} color={C.muted} />
         <Wordmark size={22} />
       </Pressable>
-      <Text style={[ui.h1, { marginTop: 10 }]}>{mode === "signup" ? "Create your account" : "Welcome back"}</Text>
+      <Text accessibilityRole="header" style={[ui.h1, { marginTop: 10 }]}>{mode === "signup" ? "Create your account" : "Welcome back"}</Text>
       {mode === "signup" && (
         <Text style={ui.note}>Before January 2, 2027, use the email you put on the waitlist. Public signup opens that day. Waitlist members can subscribe January 1.</Text>
       )}
@@ -256,6 +256,13 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
       />
       {mode === "signup" && Platform.OS === "web" && <View nativeID="signup-turnstile" style={{ minHeight: 70 }} />}
       {msg && <Text style={msg.kind === "error" ? ui.error : [ui.note, { color: C.green }]}>{msg.text}</Text>}
+      {mode === "signup" && (
+        <Text style={[ui.note, { textAlign: "center" }]}>
+          By creating an account you agree to the{" "}
+          <Text accessibilityRole="link" style={{ color: C.gold, fontWeight: "700", textDecorationLine: "underline" }} onPress={() => openLegal("/terms")}>Terms</Text> and{" "}
+          <Text accessibilityRole="link" style={{ color: C.gold, fontWeight: "700", textDecorationLine: "underline" }} onPress={() => openLegal("/privacy")}>Privacy Policy</Text>.
+        </Text>
+      )}
       <Pressable style={({ pressed }) => [ui.button, pressed && { opacity: 0.8 }]} onPress={submit} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{mode === "signup" ? "CREATE ACCOUNT" : "SIGN IN"}</Text>}
       </Pressable>
@@ -264,18 +271,17 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
           <Text style={[ui.note, { color: C.gold, fontWeight: "700" }]}>Forgot password?</Text>
         </Pressable>
       )}
-      {mode === "signup" && Platform.OS === "web" && (
-        <Text style={[ui.note, { textAlign: "center" }]}>
-          By creating an account you agree to the{" "}
-          <Text style={{ color: C.gold, fontWeight: "700" }} onPress={() => window.open("/terms", "_blank")}>Terms</Text> and{" "}
-          <Text style={{ color: C.gold, fontWeight: "700" }} onPress={() => window.open("/privacy", "_blank")}>Privacy Policy</Text>.
-        </Text>
-      )}
       <Pressable style={ui.ghost} onPress={() => { setMode(mode === "signup" ? "signin" : "signup"); setMsg(null); }} accessibilityRole="button">
         <Text style={ui.ghostText}>{mode === "signup" ? "I already have an account" : "Create a new account"}</Text>
       </Pressable>
     </View>
   );
+}
+
+/** Terms and Privacy: a new tab on the web, the browser on a phone. */
+function openLegal(path: "/terms" | "/privacy") {
+  if (Platform.OS === "web") window.open(path, "_blank");
+  else Linking.openURL(`https://acqdesk.app${path}`);
 }
 
 /** The launch countdown and the real Founder seats left (founder_seats_left()), as on every site page. */

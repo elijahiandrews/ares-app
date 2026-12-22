@@ -38,7 +38,7 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
     <View style={{ borderColor: C.line, borderWidth: 1, borderRadius: 6, overflow: "hidden", backgroundColor: C.card }}>
       <View style={{ flexDirection: "row", borderBottomColor: C.line, borderBottomWidth: 1, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: C.sunk }}>
         {columns.map((c) => (
-          <Pressable
+          <Pressable accessibilityRole="button"
             key={c.key}
             disabled={!c.sort}
             onPress={() => setSort((s) => (s?.key === c.key ? { key: c.key, dir: s.dir === 1 ? -1 : 1 } : { key: c.key, dir: -1 }))}

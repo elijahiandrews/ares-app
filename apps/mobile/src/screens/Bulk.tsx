@@ -114,10 +114,10 @@ export default function Bulk() {
       ) : (
         <View style={ui.card}>
           <Text style={ui.label}>NEW LIST</Text>
-          <TextInput
+          <TextInput accessibilityLabel="Addresses, one per line"
             style={[ui.input, { minHeight: 140, textAlignVertical: "top", fontSize: 15 }]}
             placeholder={"One address per line, like:\n123 Main St, Detroit, MI 48202\n456 Oak Ave 48207\nor paste rows from a spreadsheet"}
-            placeholderTextColor={C.silver}
+            placeholderTextColor={C.muted}
             value={text}
             onChangeText={setText}
             multiline
@@ -136,7 +136,7 @@ export default function Bulk() {
               </Text>
             ) : null}
           </View>
-          <TextInput style={ui.input} placeholder="Name this list (optional)" placeholderTextColor={C.silver} value={name} onChangeText={setName} editable={!busy} />
+          <TextInput accessibilityLabel="Name this list" style={ui.input} placeholder="Name this list (optional)" placeholderTextColor={C.muted} value={name} onChangeText={setName} editable={!busy} />
           <Text style={ui.note}>Repairs for every house on this list:</Text>
           <View style={[ui.row, { flexWrap: "wrap" }]}>
             {LEVELS.map((l) => (

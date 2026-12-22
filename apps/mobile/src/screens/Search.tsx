@@ -100,7 +100,7 @@ export default function Search({ initialAddress }: { initialAddress?: string }) 
 
   return (
     <View style={{ gap: 14 }}>
-      <Text style={ui.h1}>Analyze</Text>
+      <Text accessibilityRole="header" style={ui.h1}>Analyze</Text>
       <View style={s.liveRow}>
         <View style={s.dot} />
         <Text style={s.live}>LIVE · COUNTY RECORDS</Text>

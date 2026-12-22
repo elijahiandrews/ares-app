@@ -20,21 +20,26 @@
 <script src="/analytics.js" defer></script>
 </head>
 <body>
-<nav><div class="wrap">
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Main"><div class="wrap">
   <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b></span></a>
   <a class="pill" href="/#waitlist">Join the waitlist</a>
 </div></nav>
-<main class="wrap doc">
+<main class="wrap doc" id="main">
   <h1>Contact</h1>
-  <p>Email <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>, or send a note here. For Custom, from $6,000 a year, use Talk to us on the <a href="/#pricing">pricing section</a>.</p>
+  <p>Email <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>, or send a note here. For a Custom plan, from $6,000 a year, say so in the note.</p>
   <form class="ct-form" novalidate style="display:flex;flex-direction:column;gap:10px;margin-top:18px;max-width:480px">
     <input name="email" type="email" required placeholder="Your email" aria-label="Your email" style="font:inherit;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid #DCDBD5" />
     <input name="name" type="text" placeholder="Your name" aria-label="Your name" style="font:inherit;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid #DCDBD5" />
     <textarea name="note" required placeholder="How can we help?" aria-label="Message" rows="5" style="font:inherit;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid #DCDBD5"></textarea>
     <button type="submit" style="font:inherit;font-weight:700;font-size:16px;padding:12px 18px;border:0;border-radius:999px;background:#121513;color:#fff;cursor:pointer">Send</button>
+    <p style="font-size:14px;margin:0;color:#5C625F">We use what you send only to answer you. <a href="/privacy">Privacy Policy</a></p>
     <p class="ct-msg" role="status" aria-live="polite"></p>
   </form>
+  <h2>Trouble using the site?</h2>
+  <p>If any part of Acq.Desk doesn't work with your screen reader, keyboard or other assistive tool, email <a href="mailto:hello@acqdesk.app?subject=Accessibility">hello@acqdesk.app</a> and tell us which page. We'll help you get it done and fix the page.</p>
 </main>
+<footer><div class="wrap"><span>© 2026 Acq.Desk</span><span class="links"><a href="/?home">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a></span></div></footer>
 <script src="/topbar.js" defer></script>
 <script src="/waitlist.js" defer></script>
 </body>

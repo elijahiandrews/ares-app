@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-no-cookie-ask>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -27,21 +27,8 @@
   [hidden] { display: none !important; }
 .ai { font-style: normal; font-size: 0.58em; font-weight: 800; letter-spacing: 0.02em; color: #366948; background: rgba(54,105,72,0.12); border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; position: relative; top: -0.1em; }
 </style>
-    <!-- Meta Pixel Code -->
-    <script>
-    !function(f,b,e,v,n,t,s)
-    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-    n.queue=[];t=b.createElement(e);t.async=!0;
-    t.src=v;s=b.getElementsByTagName(e)[0];
-    s.parentNode.insertBefore(t,s)}(window, document,'script',
-    'https://connect.facebook.net/en_US/fbevents.js');
-    fbq('init', '1267893002564871');
-    fbq('track', 'PageView');
-    </script>
-    <noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1267893002564871&ev=PageView&noscript=1" /></noscript>
-    <!-- End Meta Pixel Code -->
+<script src="/config.js"></script>
+<script src="/analytics.js"></script>
 </head>
 <body>
   <main class="card" aria-live="polite">
@@ -63,8 +50,8 @@
       <p id="why">Confirmation links work once and expire after a while. If you already confirmed, just sign in. Otherwise, sign up again and we'll send a fresh link.</p>
       <a class="btn" href="/app">Go to sign in</a>
     </section>
+    <div class="brand">Acq.<b>Desk</b></div>
   </main>
-  <div class="brand">Acq.<b>Desk</b></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1/dist/umd/supabase.js"></script>
 <script>
@@ -86,6 +73,8 @@
       if (r.error) throw r.error;
       history.replaceState(null, "", "/confirm");
       if (type === "recovery") { location.replace("/app?reset=1"); return; }
+      // the one-time link is out of the address bar now; the tags load only if this visitor allowed them before
+      if (window.acqLoadTags) window.acqLoadTags();
       if (window.fbq) fbq("track", "CompleteRegistration");
       show("done");
     } catch (e) {
@@ -95,7 +84,6 @@
     }
   })();
 </script>
-<script src="/config.js"></script>
 <script src="/topbar.js" defer></script>
 </body>
 </html>
