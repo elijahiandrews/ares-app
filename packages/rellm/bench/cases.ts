@@ -12,7 +12,7 @@ export function rng(seed = 42) {
 export interface OfferCase { lowArv: number; sqft: number; yearBuilt: number; box: BuyBox; expected: number }
 
 /**
- * Max-offer cases with the answer worked out independently of the engine:
+ * Max-offer cases with the answer worked out independently of the engine, in whole numbers so decimals can't slip:
  * round down to $100 (fixed-up value x MAO %), minus repairs ($/sq ft x size, +15% before 1950, rounded down to $500),
  * minus the fee, rounded down to $100, never below 0.
  */
@@ -28,8 +28,8 @@ export function offerCases(n = 500, seed = 7): OfferCase[] {
     const perSqft = [25, 40, 60][Math.floor(r() * 3)];
     const fee = wholesaler ? Math.round(r() * 30) * 1000 : Math.round(r() * 20) * 1000;
     const box: BuyBox = { strategy: wholesaler ? "wholesale" : "flip", mode: wholesaler ? "wholesaler" : "investor", buyerPercentOfArv: pct, minFee: fee, rehabPerSqft: perSqft };
-    const rehab = Math.floor((sqft * perSqft * (yearBuilt < 1950 ? 1.15 : 1)) / 500) * 500;
-    const buyerMax = Math.floor((lowArv * pct) / 100) * 100;
+    const rehab = Math.floor((sqft * perSqft * (yearBuilt < 1950 ? 115 : 100)) / 50000) * 500;
+    const buyerMax = Math.floor((lowArv * Math.round(pct * 100)) / 10000) * 100;
     // no profit target for investors (Dec 7): only a wholesaler's assignment fee comes off
     const expected = Math.max(0, Math.floor((buyerMax - rehab - (wholesaler ? fee : 0)) / 100) * 100);
     out.push({ lowArv, sqft, yearBuilt, box, expected });

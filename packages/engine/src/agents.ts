@@ -2,7 +2,7 @@ import { wholesaleRuleLine } from "./wholesaleRules";
 import { VALUE_DEFAULTS } from "./valuation";
 // What the background agents decide, as pure functions (the `agents` Edge Function does the I/O).
 // Agents find, price, match, draft and remind. Nothing here sends, signs or spends.
-import { estimateRehab, maxOffer } from "./offer";
+import { estimateRehab, maxOffer, roundDown } from "./offer";
 import type { BuyBox, DealAnswer, Mode } from "./types";
 
 const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
@@ -304,7 +304,7 @@ export function dealUpside(
     if (d.price == null) return null;
     if (d.buyerPrice != null) return { label: "Assignment fee", amount: d.buyerPrice - d.price };
     if (d.arvLow == null) return null;
-    const buyer = Math.floor((d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0)) / 100) * 100;
+    const buyer = roundDown(d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0));
     return { label: "Projected fee", amount: buyer - d.price };
   }
   if (d.arvLow == null || d.price == null) return null;
@@ -313,7 +313,7 @@ export function dealUpside(
     return { label: room >= 0 ? "Under fair value by" : "Over fair value by", amount: Math.abs(room) };
   }
   // investor: room under the MAO % line (which already leaves a cushion for selling, holding and financing costs)
-  const line = Math.floor((d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0)) / 100) * 100;
+  const line = roundDown(d.arvLow * (d.pct || 0.7) - (d.rehab ?? 0));
   return { label: "Projected profit", amount: line - d.price };
 }
 
@@ -346,7 +346,7 @@ export function analystVerdict(n: { comps: number | null | undefined; maxOffer: 
 /** Homebuyer offer range: from 90% of fair value up to fair value, never above the budget. Rounded to $500. */
 export function offerRange(fairValue: number, budget?: number | null): { low: number; high: number } | null {
   if (!(fairValue > 0)) return null;
-  const r = (x: number) => Math.floor(x / 500) * 500;
+  const r = (x: number) => roundDown(x, 500);
   const high = r(budget != null && budget > 0 ? Math.min(fairValue, budget) : fairValue);
   const low = Math.min(high, r(fairValue * 0.9));
   return high > 0 ? { low, high } : null;
@@ -355,6 +355,8 @@ export function offerRange(fairValue: number, budget?: number | null): { low: nu
 /** A valued lead as the Buy box needs it. */
 export interface BoxLead {
   id: string;
+  /** From the shared house values; needed when the buy box has "Built in or after". Unknown never rules a house out. */
+  year_built?: number | null;
   arv_low: number;
   rehab: number | null;
   sqft: number | null;
@@ -388,7 +390,7 @@ export function scoreBuyBox(rows: BoxLead[], p: BuyBoxProfile) {
   const box = boxFromProfile(p);
   const scored = rows.map((l) => {
     const mo = maxOffer(l.arv_low, l.rehab ?? 0, box).maxOffer;
-    const v = fitsBuyBox({ maxOffer: mo, comps: l.comps ?? 0, sqft: l.sqft ?? 0 }, box);
+    const v = fitsBuyBox({ maxOffer: mo, comps: l.comps ?? 0, sqft: l.sqft ?? 0, yearBuilt: l.year_built }, box);
     return { id: l.id, max_offer: mo, fits_box: v.fits, price_note: v.why, before: l };
   });
   const fit = scored.filter((x) => x.fits_box);

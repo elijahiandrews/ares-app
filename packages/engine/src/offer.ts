@@ -1,6 +1,7 @@
 import type { BuyBox, Offer, Subject } from "./types";
 
-const roundDown = (n: number, step = 100) => Math.floor(n / step) * step;
+/** Round down to a step, from the nearest cent: 70% of $180,000 is $126,000, not the 125,999.99… a computer works out. */
+export const roundDown = (n: number, step = 100) => Math.floor(Math.round(n * 100) / 100 / step) * step;
 
 /**
  * Rough full-rehab estimate for an older distressed house, per square foot.

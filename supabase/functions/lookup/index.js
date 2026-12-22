@@ -276,7 +276,7 @@ function isoMonthsBefore(iso2, months) {
 }
 
 // packages/engine/src/offer.ts
-var roundDown = (n, step = 100) => Math.floor(n / step) * step;
+var roundDown = (n, step = 100) => Math.floor(Math.round(n * 100) / 100 / step) * step;
 function estimateRehab(subject, perSqft = 40) {
   const ageBump = subject.yearBuilt && subject.yearBuilt < 1950 ? 1.15 : 1;
   return roundDown(subject.sqft * perSqft * ageBump, 500);
@@ -446,7 +446,7 @@ function scoreBuyBox(rows, p) {
   const box = boxFromProfile(p);
   const scored = rows.map((l) => {
     const mo = maxOffer(l.arv_low, l.rehab ?? 0, box).maxOffer;
-    const v = fitsBuyBox({ maxOffer: mo, comps: l.comps ?? 0, sqft: l.sqft ?? 0 }, box);
+    const v = fitsBuyBox({ maxOffer: mo, comps: l.comps ?? 0, sqft: l.sqft ?? 0, yearBuilt: l.year_built }, box);
     return { id: l.id, max_offer: mo, fits_box: v.fits, price_note: v.why, before: l };
   });
   const fit = scored.filter((x) => x.fits_box);
@@ -2001,6 +2001,22 @@ async function parcelFromPastSearches(address) {
   }
 }
 var BOX_FIELDS = "strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy";
+async function olderHouses(rows, min) {
+  const ids = [...new Set(rows.map((r) => r.parcel_id).filter((x) => !!x))];
+  const chunks2 = [];
+  for (let i = 0; i < ids.length; i += 200) chunks2.push(ids.slice(i, i + 200));
+  const out = /* @__PURE__ */ new Map();
+  for (let i = 0; i < chunks2.length; i += 6) {
+    const got = await Promise.all(
+      chunks2.slice(i, i + 6).map((c) => {
+        const list = `(${c.map((x) => `"${x.replace(/["\\]/g, "\\$&")}"`).join(",")})`;
+        return select(`parcel_values?parcel_id=in.${encodeURIComponent(list)}&year_built=lt.${min}&select=parcel_id,year_built`);
+      })
+    );
+    for (const r of got.flat()) out.set(r.parcel_id, r.year_built);
+  }
+  return out;
+}
 async function buyBox(req, action, draft) {
   const auth = req.headers.get("Authorization") ?? "";
   const url = env3("SUPABASE_URL"), anon = env3("SUPABASE_ANON_KEY");
@@ -2019,10 +2035,15 @@ async function buyBox(req, action, draft) {
   const profile = { ...saved, ...action === "box_preview" ? draft ?? {} : {} };
   const rows = [];
   for (let from = 0; from < 1e5; from += 1e3) {
-    const r = await get(`leads?select=id,arv_low,rehab,sqft,comps,max_offer,fits_box,price_note&priced_at=not.is.null&arv_low=not.is.null&status=neq.dismissed&order=id`, { Range: `${from}-${from + 999}` });
+    const r = await get(`leads?select=id,parcel_id,arv_low,rehab,sqft,comps,max_offer,fits_box,price_note&priced_at=not.is.null&arv_low=not.is.null&status=neq.dismissed&order=id`, { Range: `${from}-${from + 999}` });
     const page = await r.json();
     rows.push(...page);
     if (page.length < 1e3) break;
+  }
+  const minYear = Math.trunc(Number(profile.year_built_min)) || 0;
+  if (minYear > 0 && rows.length) {
+    const older = await olderHouses(rows, minYear);
+    for (const r of rows) r.year_built = r.parcel_id && older.get(r.parcel_id) || null;
   }
   const score = scoreBuyBox(rows, profile);
   if (action === "box_preview") {
