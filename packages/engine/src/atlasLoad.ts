@@ -27,9 +27,9 @@ export interface AtlasLoadSource {
   months?: number;
   pageUrl(offset: number, sinceIso: string): string;
   /** Rows the source returned on a page (for paging) and the table rows to save. */
-  read(page: unknown, asOf: string): { returned: number; exceeded?: boolean; rows: Record<string, unknown>[] };
-  /** Next offset, or null when done. */
-  next(offset: number, returned: number, exceeded?: boolean): number | null;
+  read(page: unknown, asOf: string): { returned: number; exceeded?: boolean; last?: number; rows: Record<string, unknown>[] };
+  /** Next offset, or null when done. Sources that page by record id get the page's last id and return it as the offset. */
+  next(offset: number, returned: number, exceeded?: boolean, last?: number): number | null;
 }
 
 const now = () => new Date().toISOString();
@@ -116,9 +116,11 @@ const arcCountySource = (c: ArcCounty): AtlasLoadSource => ({
   read(page, asOf) {
     const p = page as ArcPage;
     const feats = p.features ?? [];
-    return { returned: feats.length, exceeded: p.exceededTransferLimit, rows: arcCountyLeads(c, feats.map((f) => f.attributes)).map((x) => parcelRow(c.id, x, asOf)) };
+    const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes[c.order]) || 0), 0);
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows: arcCountyLeads(c, feats.map((f) => f.attributes)).map((x) => parcelRow(c.id, x, asOf)) };
   },
-  next: arcNext(c.page),
+  // an empty page ends it; an id that doesn't move forward would loop forever, so it ends it too
+  next: (o, returned, _exceeded, last) => (returned > 0 && last != null && last > o ? last : null),
 });
 
 /** Every source the `atlas_refresh` action loads, in order. */
@@ -158,11 +160,11 @@ export function dueSources(state: AtlasState, at = new Date(), sources = ATLAS_L
 }
 
 /** Progress after one page: advance, or finish (and start fresh next time it's due). */
-export function advance(p: AtlasProgress | undefined, s: AtlasLoadSource, returned: number, saved: number, exceeded: boolean | undefined, at = new Date()): AtlasProgress {
+export function advance(p: AtlasProgress | undefined, s: AtlasLoadSource, returned: number, saved: number, exceeded: boolean | undefined, at = new Date(), last?: number): AtlasProgress {
   const cur: AtlasProgress = p && !p.finished ? { ...p } : { offset: 0, rows: 0, pages: 0, started: at.toISOString() };
   delete cur.error; cur.errors = 0;
   cur.rows += saved; cur.pages += 1;
-  const nxt = s.next(cur.offset, returned, exceeded);
+  const nxt = s.next(cur.offset, returned, exceeded, last);
   if (nxt == null) cur.finished = at.toISOString(); else cur.offset = nxt;
   return cur;
 }

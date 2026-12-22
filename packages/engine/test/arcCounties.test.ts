@@ -34,7 +34,7 @@ describe("county layers as settings", () => {
     const u = new URL(arcCountyPageUrl(C, 2000));
     expect(u.pathname).toBe("/FeatureServer/0/query");
     expect(u.searchParams.get("outFields")).toBe("OBJECTID,PIN,NO,ST,ZIP,O1,O2,M1,CSZ,SD");
-    expect(u.searchParams.get("resultOffset")).toBe("2000");
+    expect(u.searchParams.get("where")).toBe("(LUC LIKE '5%') AND OBJECTID > 2000");
   });
   it("reads states and dates, and never takes a placeholder date for a sale", () => {
     expect(stateOfMailing("1 A ST, RENO, NV, 89501-0000")).toBe("NV");

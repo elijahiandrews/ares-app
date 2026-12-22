@@ -21,7 +21,7 @@ export interface ArcCounty {
   page: number;
   /** Server-side filter; use it for residential so other parcels are never sent. */
   where?: string;
-  /** Unique column to page by. */
+  /** The layer's numeric object id column. Pages ask for ids above the last one read: big layers fail on deep offsets. */
   order: string;
   fields: {
     id: string;
@@ -73,12 +73,12 @@ export function dayOf(v: unknown, today = new Date()): string | null {
   return d.toISOString().slice(0, 10);
 }
 
-export function arcCountyPageUrl(c: ArcCounty, offset: number): string {
+export function arcCountyPageUrl(c: ArcCounty, afterId: number): string {
   const f = c.fields;
   const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, f.use, c.residential?.field].flat().filter(Boolean) as string[];
   const p = new URLSearchParams({
-    where: c.where ?? "1=1", outFields: [...new Set(cols)].join(","), returnGeometry: "false",
-    orderByFields: c.order, resultOffset: String(offset), resultRecordCount: String(c.page), f: "json",
+    where: `${c.where ? `(${c.where}) AND ` : ""}${c.order} > ${afterId}`, outFields: [...new Set(cols)].join(","), returnGeometry: "false",
+    orderByFields: c.order, resultRecordCount: String(c.page), f: "json",
   });
   return `${c.layer}/query?${p}`;
 }

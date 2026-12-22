@@ -1505,15 +1505,14 @@ function dayOf(v, today = /* @__PURE__ */ new Date()) {
   if (d.getUTCFullYear() <= 1900 || t === 0 || d > today) return null;
   return d.toISOString().slice(0, 10);
 }
-function arcCountyPageUrl(c, offset) {
+function arcCountyPageUrl(c, afterId) {
   const f = c.fields;
   const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, f.use, c.residential?.field].flat().filter(Boolean);
   const p = new URLSearchParams({
-    where: c.where ?? "1=1",
+    where: `${c.where ? `(${c.where}) AND ` : ""}${c.order} > ${afterId}`,
     outFields: [...new Set(cols)].join(","),
     returnGeometry: "false",
     orderByFields: c.order,
-    resultOffset: String(offset),
     resultRecordCount: String(c.page),
     f: "json"
   });
@@ -1893,9 +1892,11 @@ var arcCountySource = (c) => ({
   read(page, asOf) {
     const p = page;
     const feats = p.features ?? [];
-    return { returned: feats.length, exceeded: p.exceededTransferLimit, rows: arcCountyLeads(c, feats.map((f) => f.attributes)).map((x) => parcelRow(c.id, x, asOf)) };
+    const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes[c.order]) || 0), 0);
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows: arcCountyLeads(c, feats.map((f) => f.attributes)).map((x) => parcelRow(c.id, x, asOf)) };
   },
-  next: arcNext(c.page)
+  // an empty page ends it; an id that doesn't move forward would loop forever, so it ends it too
+  next: (o, returned, _exceeded, last) => returned > 0 && last != null && last > o ? last : null
 });
 var ATLAS_LOADS = [
   arcParcels("mi-oakland", "MI", "Oakland County OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f)),
@@ -1921,13 +1922,13 @@ function dueSources(state, at = /* @__PURE__ */ new Date(), sources = ATLAS_LOAD
     return true;
   });
 }
-function advance(p, s, returned, saved, exceeded, at = /* @__PURE__ */ new Date()) {
+function advance(p, s, returned, saved, exceeded, at = /* @__PURE__ */ new Date(), last) {
   const cur = p && !p.finished ? { ...p } : { offset: 0, rows: 0, pages: 0, started: at.toISOString() };
   delete cur.error;
   cur.errors = 0;
   cur.rows += saved;
   cur.pages += 1;
-  const nxt = s.next(cur.offset, returned, exceeded);
+  const nxt = s.next(cur.offset, returned, exceeded, last);
   if (nxt == null) cur.finished = at.toISOString();
   else cur.offset = nxt;
   return cur;
@@ -2180,7 +2181,7 @@ async function atlasRefresh(only, at = /* @__PURE__ */ new Date()) {
         const key = s.table === "market_parcels" ? "market,parcel_id" : "market,deal_key";
         const seen = new Map(page.rows.map((r) => [String(s.table === "market_parcels" ? r.parcel_id : r.deal_key), r]));
         await saveBatches(s.table, [...seen.values()], key);
-        state[s.id] = advance(p, s, page.returned, seen.size, page.exceeded, /* @__PURE__ */ new Date());
+        state[s.id] = advance(p, s, page.returned, seen.size, page.exceeded, /* @__PURE__ */ new Date(), page.last);
       } catch (e) {
         state[s.id] = failed(p, e, /* @__PURE__ */ new Date());
       }
