@@ -12,6 +12,8 @@ import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSale
 import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, type ArcCounty } from "./sources/arcCounties";
 import { montgomeryPageUrl, montgomeryParcels, nextCartoOffset, phillyOpaPageUrl, phillyParcels, PA_PAGE } from "./sources/pennsylvania";
 
+import { zipFitsState } from "./coverage";
+
 type ArcPage = { features?: { attributes: Record<string, any> }[]; exceededTransferLimit?: boolean };
 
 export interface AtlasLoadSource {
@@ -123,8 +125,7 @@ const arcCountySource = (c: ArcCounty): AtlasLoadSource => ({
   next: (o, returned, _exceeded, last) => (c.byOffset ? (returned > 0 ? o + returned : null) : returned > 0 && last != null && last > o ? last : null),
 });
 
-/** Every source the `atlas_refresh` action loads, in order. */
-export const ATLAS_LOADS: AtlasLoadSource[] = [
+const LOADS: AtlasLoadSource[] = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
   arcParcels("mi-oakland", "MI", "OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f as never)),
@@ -136,6 +137,15 @@ export const ATLAS_LOADS: AtlasLoadSource[] = [
   stark,
   ...ARC_COUNTIES.map(arcCountySource),
 ];
+
+/** Every source the `atlas_refresh` action loads, in order. A home whose ZIP belongs to another state is never saved. */
+export const ATLAS_LOADS: AtlasLoadSource[] = LOADS.map((s) => s.table !== "market_parcels" ? s : {
+  ...s,
+  read(page, asOf) {
+    const r = s.read(page, asOf);
+    return { ...r, rows: r.rows.filter((x) => zipFitsState(x.zip as string | null, s.state)) };
+  },
+});
 
 export interface AtlasProgress { offset: number; rows: number; pages: number; started: string; finished?: string; error?: string; errors?: number }
 export type AtlasState = Record<string, AtlasProgress>;

@@ -2137,6 +2137,85 @@ function dedupe(ps, residentialOnly) {
   return [...out.values()];
 }
 
+// packages/engine/src/coverage.ts
+var ZIP3 = [
+  [5, 5, "NY"],
+  [6, 9, "PR"],
+  [10, 27, "MA"],
+  [28, 29, "RI"],
+  [30, 38, "NH"],
+  [39, 49, "ME"],
+  [50, 59, "VT"],
+  [60, 69, "CT"],
+  [70, 89, "NJ"],
+  [100, 149, "NY"],
+  [150, 196, "PA"],
+  [197, 199, "DE"],
+  [200, 200, "DC"],
+  [201, 201, "VA"],
+  [202, 205, "DC"],
+  [206, 219, "MD"],
+  [220, 246, "VA"],
+  [247, 268, "WV"],
+  [270, 289, "NC"],
+  [290, 299, "SC"],
+  [300, 319, "GA"],
+  [320, 349, "FL"],
+  [350, 369, "AL"],
+  [370, 385, "TN"],
+  [386, 397, "MS"],
+  [398, 399, "GA"],
+  [400, 427, "KY"],
+  [430, 459, "OH"],
+  [460, 479, "IN"],
+  [480, 499, "MI"],
+  [500, 528, "IA"],
+  [530, 549, "WI"],
+  [550, 567, "MN"],
+  [569, 569, "DC"],
+  [570, 577, "SD"],
+  [580, 588, "ND"],
+  [590, 599, "MT"],
+  [600, 629, "IL"],
+  [630, 658, "MO"],
+  [660, 679, "KS"],
+  [680, 693, "NE"],
+  [700, 714, "LA"],
+  [716, 729, "AR"],
+  [730, 749, "OK"],
+  [750, 799, "TX"],
+  [800, 816, "CO"],
+  [820, 831, "WY"],
+  [832, 838, "ID"],
+  [840, 847, "UT"],
+  [850, 865, "AZ"],
+  [870, 884, "NM"],
+  [885, 885, "TX"],
+  [889, 898, "NV"],
+  [900, 961, "CA"],
+  [967, 968, "HI"],
+  [970, 979, "OR"],
+  [980, 994, "WA"],
+  [995, 999, "AK"]
+];
+function stateForZip(zip) {
+  const p = Number(String(zip).replace(/\D/g, "").slice(0, 3));
+  if (!Number.isFinite(p)) return null;
+  return ZIP3.find(([a, b]) => p >= a && p <= b)?.[2] ?? null;
+}
+var BORDER_ZIPS = {
+  WY: ["83414", "57717", "57783", "59311"],
+  NY: ["06390", "06831", "07458", "18840"],
+  VT: ["12816"],
+  WV: ["22611", "20135"],
+  IL: ["53511"],
+  NC: ["29710", "29707", "29708", "29715", "29716", "29323"]
+};
+function zipFitsState(zip, state) {
+  if (!zip) return true;
+  return stateForZip(zip) === state || (BORDER_ZIPS[state] ?? []).includes(zip.slice(0, 5));
+}
+
 // packages/engine/src/atlasLoad.ts
 var now = () => (/* @__PURE__ */ new Date()).toISOString();
 function parcelRow(market, p, asOf) {
@@ -2250,7 +2329,7 @@ var arcCountySource = (c) => ({
   // an empty page ends it; an id that doesn't move forward would loop forever, so it ends it too
   next: (o, returned, _exceeded, last) => c.byOffset ? returned > 0 ? o + returned : null : returned > 0 && last != null && last > o ? last : null
 });
-var ATLAS_LOADS = [
+var LOADS = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
   arcParcels("mi-oakland", "MI", "OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f)),
@@ -2262,6 +2341,13 @@ var ATLAS_LOADS = [
   stark,
   ...ARC_COUNTIES.map(arcCountySource)
 ];
+var ATLAS_LOADS = LOADS.map((s) => s.table !== "market_parcels" ? s : {
+  ...s,
+  read(page, asOf) {
+    const r = s.read(page, asOf);
+    return { ...r, rows: r.rows.filter((x) => zipFitsState(x.zip, s.state)) };
+  }
+});
 function sinceFor(months, at = /* @__PURE__ */ new Date()) {
   return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - months, 1)).toISOString().slice(0, 10);
 }
