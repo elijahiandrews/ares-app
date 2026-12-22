@@ -125,7 +125,7 @@ const arcCountySource = (c: ArcCounty): AtlasLoadSource => ({
 
 /** Every source the `atlas_refresh` action loads, in order. */
 export const ATLAS_LOADS: AtlasLoadSource[] = [
-  arcParcels("mi-oakland", "MI", "Oakland County OC Tax Parcels (Public)", (o) => oaklandPageUrl(o), MICHIGAN_PAGE.oakland, (f) => michiganParcels("oakland", f as never)),
+  // Oakland County, MI is out: it publishes no owner names and its mailing column repeats the site address (Dec 21, 2026)
   arcParcels("mi-ottawa", "MI", "Ottawa County Parcels (Public)", (o) => ottawaPageUrl(o), MICHIGAN_PAGE.ottawa, (f) => michiganParcels("ottawa", f as never)),
   arcParcels("oh-franklin", "OH", "Franklin County Auditor tax parcels (Columbus)", (o) => franklinParcelPageUrl(o), OHIO_PAGE.franklin, (f) => franklinParcels(f as never)),
   phillyOpa,

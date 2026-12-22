@@ -57,6 +57,9 @@ const mo = (o: Record<string, any> = {}) => ({
 });
 
 describe("Pennsylvania: Montgomery (PASDA)", () => {
+  it("reads the state when the last mailing line already ends in the ZIP", () => {
+    expect(montgomeryParcel(mo({ ADDR2: "TAMPA FL 33601", ZIP1_ZIP2: "33601" }))).toMatchObject({ mailing: "PO BOX 1, TAMPA FL 33601", ownerState: "FL" });
+  });
   it("maps owner, mailing lines, out-of-state owner, size and point", () => {
     expect(montgomeryParcel(mo())).toMatchObject({
       parcelId: "000000000001", owner: "SAMPLE PROPERTIES LP", mailing: "PO BOX 1, SAMPLETOWN DE, 19800-0001", ownerState: "DE",

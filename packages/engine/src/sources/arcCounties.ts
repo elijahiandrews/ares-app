@@ -41,6 +41,8 @@ export interface ArcCounty {
     yearBuilt?: string;
     value?: string;
     saleDate?: string;
+    /** The sale date is text YYMMDD ("941008"); without this only full dates are read. */
+    saleDateYYMMDD?: boolean;
     salePrice?: string;
     use?: string;
   };
@@ -48,9 +50,15 @@ export interface ArcCounty {
   residential?: { field: string; match: string };
   /**
    * For layers with no site ZIP: read it from owner-occupied homes on the same street in the same town, whose mailing
-   * ZIP is the house's own. Names the street, town and mailing ZIP columns. A street with no clear answer is skipped.
+   * ZIP is the house's own. Names the street, town and mailing ZIP columns (the ZIP may end a "CITY ST 12345" line). A street with no clear answer is skipped.
    */
-  zipFromStreet?: { street: string[]; town: string; mailZip: string };
+  zipFromStreet?: {
+    street: string[]; town: string; mailZip: string;
+    /** The street column is the whole site address: drop its house number. */
+    withNumber?: boolean;
+  };
+  /** `where` can't tell houses from other buildings here, so the property class stays blank. */
+  mixed?: boolean;
   /** Rows with anything in this column asked to be hidden from public view: never stored. */
   optOut?: string;
   /** What the source says about use, and the day its columns were read live. */
@@ -58,11 +66,17 @@ export interface ArcCounty {
   checked: string;
 }
 
-export const NO_OWNER_NAME = "Owner name not published by the county";
+/** Never put COUNTY, CITY or STATE in this: Scout reads those words as a government owner and skips the house. */
+export const NO_OWNER_NAME = "Owner name not published";
 
 type Attrs = Record<string, unknown>;
 const text = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+
+const STATES: Record<string, string> = { ALABAMA: "AL", ALASKA: "AK", ARIZONA: "AZ", ARKANSAS: "AR", CALIFORNIA: "CA", COLORADO: "CO", CONNECTICUT: "CT", DELAWARE: "DE", "DISTRICT OF COLUMBIA": "DC", FLORIDA: "FL", GEORGIA: "GA", HAWAII: "HI", IDAHO: "ID", ILLINOIS: "IL", INDIANA: "IN", IOWA: "IA", KANSAS: "KS", KENTUCKY: "KY", LOUISIANA: "LA", MAINE: "ME", MARYLAND: "MD", MASSACHUSETTS: "MA", MICHIGAN: "MI", MINNESOTA: "MN", MISSISSIPPI: "MS", MISSOURI: "MO", MONTANA: "MT", NEBRASKA: "NE", NEVADA: "NV", "NEW HAMPSHIRE": "NH", "NEW JERSEY": "NJ", "NEW MEXICO": "NM", "NEW YORK": "NY", "NORTH CAROLINA": "NC", "NORTH DAKOTA": "ND", OHIO: "OH", OKLAHOMA: "OK", OREGON: "OR", PENNSYLVANIA: "PA", "RHODE ISLAND": "RI", "SOUTH CAROLINA": "SC", "SOUTH DAKOTA": "SD", TENNESSEE: "TN", TEXAS: "TX", UTAH: "UT", VERMONT: "VT", VIRGINIA: "VA", WASHINGTON: "WA", "WEST VIRGINIA": "WV", WISCONSIN: "WI", WYOMING: "WY" };
+
+/** Mortgage tax services seen on county rolls (Columbus, Dec 21, 2026): where a bill is paid, never where an owner lives. */
+const TAX_SERVICE = /\bPO BOX 9202\b.*\bCOPPELL\b|\b901 CORPORATE CENTER DR\b.*\bPOMONA\b|\b3001 HACKBERRY R(?:OA)?D\b.*\bIRVING\b/;
 
 /** The state in "CITY ST 12345", "CITY, ST, 12345-6789" at the end of a mailing address. */
 export function stateOfMailing(mailing: string): string | null {
@@ -80,6 +94,13 @@ export function dayOf(v: unknown, today = new Date()): string | null {
   // 1900-01-01 and 1970-01-01 stand for "unknown" in many county files; a future date is a typo
   if (d.getUTCFullYear() <= 1900 || t === 0 || d > today) return null;
   return d.toISOString().slice(0, 10);
+}
+
+/** "941008" as 1994-10-08. */
+export function yymmdd(v: unknown, today = new Date()): string | null {
+  const m = text(v).padStart(6, "0").match(/^(\d\d)(\d\d)(\d\d)$/);
+  if (!m || m[2] === "00" || m[3] === "00") return null;
+  return dayOf(`${Number(m[1]) > today.getUTCFullYear() % 100 ? 19 : 20}${m[1]}${m[2]}${m[3]}`, today);
 }
 
 export function arcCountyPageUrl(c: ArcCounty, afterId: number): string {
@@ -109,11 +130,11 @@ export function arcCountyParcel(c: ArcCounty, a: Attrs, streetZips?: Map<string,
   const sqft = num(a[f.sqft ?? ""]);
   return {
     parcelId: id, address, zip, owner: names || NO_OWNER_NAME, careOf: null, mailing: mailing || null,
-    ownerState: /^[A-Z]{2}$/.test(st) ? st : stateOfMailing(mailing),
+    ownerState: /^[A-Z]{2}$/.test(st) ? st : STATES[st] ?? stateOfMailing(mailing),
     // a layer with no land-use column can't say the parcel is a house, so its class stays blank
-    propertyClass: c.where || c.residential ? "RESIDENTIAL" : "", use: get(f.use) || null, zoning: null, improved: sqft != null || !!num(a[f.yearBuilt ?? ""]), acres: 0,
+    propertyClass: !c.mixed && (c.where || c.residential) ? "RESIDENTIAL" : "", use: get(f.use) || null, zoning: null, improved: sqft != null || !!num(a[f.yearBuilt ?? ""]), acres: 0,
     assessed: num(a[f.value ?? ""]) ?? 0, landValue: 0, taxable: true,
-    lastSaleDate: f.saleDate ? dayOf(a[f.saleDate]) : null, lastSalePrice: num(a[f.salePrice ?? ""]),
+    lastSaleDate: f.saleDate ? (f.saleDateYYMMDD ? yymmdd(a[f.saleDate]) : dayOf(a[f.saleDate])) : null, lastSalePrice: num(a[f.salePrice ?? ""]),
     floodZone: null, historicDistrict: null, nez: null, relatedParcelId: null, lat: null, lng: null,
     market: c.id, marketState: c.state, yearBuilt: num(a[f.yearBuilt ?? ""]),
   };
@@ -138,8 +159,15 @@ export function serviceAddresses(parcels: { owner: string; mailing: string | nul
   return new Set([...who].filter(([, s]) => s.size >= SHARED_ADDRESS_OWNERS).map(([m]) => m));
 }
 
-const streetKey = (c: ArcCounty, a: Attrs) =>
-  c.zipFromStreet ? [...c.zipFromStreet.street, c.zipFromStreet.town].map((k) => text(a[k]).toUpperCase()).join("|") : "";
+/** Street and town, or "" when either is missing. */
+const streetKey = (c: ArcCounty, a: Attrs) => {
+  const z = c.zipFromStreet;
+  if (!z) return "";
+  let street = z.street.map((k) => text(a[k]).toUpperCase()).filter(Boolean).join(" ");
+  if (z.withNumber) street = street.replace(/^\d+[A-Z]?(?:-\d+)?\s+/, "");
+  const town = text(a[z.town]).toUpperCase();
+  return street && town ? `${street}|${town}` : "";
+};
 
 /** Street and town to ZIP, from the owner-occupied homes on a page. At least 9 in 10 of a street's homes must agree. */
 export function streetZipsOf(c: ArcCounty, rows: Attrs[]): Map<string, string> {
@@ -147,11 +175,13 @@ export function streetZipsOf(c: ArcCounty, rows: Attrs[]): Map<string, string> {
   if (!c.zipFromStreet) return out;
   const seen = new Map<string, Map<string, number>>();
   for (const a of rows) {
-    const zip = text(a[c.zipFromStreet.mailZip]).match(/^\d{5}/)?.[0];
+    const zip = text(a[c.zipFromStreet.mailZip]).match(/^\d{5}|\b\d{5}(?=(?:[- ]?\d{4})?$)/)?.[0];
     const mail = text(a[c.fields.mail[0]]);
     const site = [c.fields.address].flat().map((k) => text(a[k])).filter(Boolean).join(" ");
     if (!zip || !/^\d/.test(mail) || !/^\d/.test(site) || !mailsToHouse(mail, site)) continue;
-    const k = streetKey(c, a), m = seen.get(k) ?? new Map<string, number>();
+    const k = streetKey(c, a);
+    if (!k) continue;
+    const m = seen.get(k) ?? new Map<string, number>();
     m.set(zip, (m.get(zip) ?? 0) + 1);
     seen.set(k, m);
   }
@@ -171,7 +201,7 @@ export function arcCountyLeads(c: ArcCounty, rows: Attrs[], today = new Date()):
     if (p && !all.has(p.parcelId)) all.set(p.parcelId, p);
   }
   const service = serviceAddresses([...all.values()]);
-  const keep = marketLeads([...all.values()].filter((p) => !service.has(p.mailing ?? "")).map((p) => ({ ...p, marketState: p.marketState ?? null, lastSaleDate: p.lastSaleDate })), today);
+  const keep = marketLeads([...all.values()].filter((p) => !service.has(p.mailing ?? "") && !TAX_SERVICE.test((p.mailing ?? "").toUpperCase())).map((p) => ({ ...p, marketState: p.marketState ?? null, lastSaleDate: p.lastSaleDate })), today);
   return keep.map((l) => all.get(l.parcel_id)!);
 }
 
