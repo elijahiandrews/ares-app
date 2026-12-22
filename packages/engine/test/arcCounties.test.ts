@@ -66,6 +66,13 @@ describe("county layers as settings", () => {
     expect(dayOf(0, at)).toBeNull();
     expect(dayOf("2031-01-01", at)).toBeNull();
   });
+  it("reads Davenport's out-of-state owners: DeedAddr3 already ends in the ZIP, so DeedZip must not be added again", () => {
+    const ia = ARC_COUNTIES.find((c) => c.id === "ia-scott")!;
+    const r = (o: Record<string, unknown>) => ({ OBJECTID: 1, PIN: "1", PropertyAddress: "10 TEST ST", DeedHold: "TEST OWNER", DeedAddr1: "10 TEST ST", DeedAddr2: "", DeedAddr3: "DAVENPORT, IA 52801", DeedZip: "52801", TaxJuris: "DAV", ...o });
+    const out = arcCountyLeads(ia, [r({}), r({ OBJECTID: 2, PIN: "2", PropertyAddress: "12 TEST ST", DeedAddr1: "9 PALM AVE", DeedAddr3: "TAMPA, FL 33601", DeedZip: "33601" })], at);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ parcelId: "2", ownerState: "FL", zip: "52801", mailing: "9 PALM AVE, TAMPA, FL 33601" });
+  });
   it("Wisconsin: Waukesha reads its own roll, and the statewide layer leaves Waukesha out", () => {
     const W = ARC_COUNTIES.find((c) => c.id === "wi-waukesha")!;
     const V12 = ARC_COUNTIES.find((c) => c.id === "wi-statewide")!;
