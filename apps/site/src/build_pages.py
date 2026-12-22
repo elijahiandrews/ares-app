@@ -49,7 +49,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <nav aria-label="Main"><div class="wrap">
-  <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /><span>Acq.<b>Desk</b></span></a>
+  <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /></a>
   <div class="navlinks"><a class="t" href="/blog">Blog</a><a class="t" href="/press">Press</a><a class="pill" href="/#waitlist">Join the waitlist</a></div>
 </div></nav>
 {body}
