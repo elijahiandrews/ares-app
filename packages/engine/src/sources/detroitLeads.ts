@@ -10,7 +10,7 @@ export const LEAD_SOURCES = {
   landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`,
 } as const;
 
-export type Signal = "out_of_state" | "absentee" | "long_held" | "blight" | "vacant" | "land_bank";
+export type Signal = "out_of_state" | "absentee" | "long_held" | "blight" | "vacant" | "land_bank" | "several_homes";
 
 export const SIGNAL_POINTS: Record<Signal, number> = {
   out_of_state: 3,
@@ -19,6 +19,7 @@ export const SIGNAL_POINTS: Record<Signal, number> = {
   blight: 3,
   vacant: 3,
   land_bank: 2,
+  several_homes: 2,
 };
 
 export interface ParcelRow {

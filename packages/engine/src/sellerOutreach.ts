@@ -53,7 +53,7 @@ const title = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUp
 /** "Hi Maria," when the user saved the seller's name; "Hello," otherwise (county names are often "LAST, FIRST" or a company). */
 export function greeting(lead: OutreachLead): string {
   const n = (lead.sellerName ?? "").trim();
-  if (n && !COMPANY.test(n)) {
+  if (n && !/^OWNER\b/i.test(n) && !COMPANY.test(n)) { // "Owner", "Owner name not published": no name to greet
     const first = n.includes(",") ? n.split(",")[1]?.trim().split(/\s+/)[0] : n.split(/\s+/)[0];
     if (first && /^[A-Za-z'-]{2,}$/.test(first)) return `Hi ${title(first)},`;
   }

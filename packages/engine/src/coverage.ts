@@ -51,7 +51,7 @@ const STATE_NOTES: Record<string, { tier: Tier; note: string }> = {
 /** USPS 3-digit ZIP prefix ranges to states. */
 const ZIP3: [number, number, string][] = [
   [5, 5, "NY"], [6, 9, "PR"], [10, 27, "MA"], [28, 29, "RI"], [30, 38, "NH"], [39, 49, "ME"], [50, 59, "VT"], [60, 69, "CT"],
-  [70, 89, "NJ"], [100, 149, "NY"], [150, 196, "PA"], [197, 199, "DE"], [200, 205, "DC"], [206, 219, "MD"], [220, 246, "VA"],
+  [70, 89, "NJ"], [100, 149, "NY"], [150, 196, "PA"], [197, 199, "DE"], [200, 200, "DC"], [201, 201, "VA"], [202, 205, "DC"], [206, 219, "MD"], [220, 246, "VA"],
   [247, 268, "WV"], [270, 289, "NC"], [290, 299, "SC"], [300, 319, "GA"], [320, 349, "FL"], [350, 369, "AL"], [370, 385, "TN"],
   [386, 397, "MS"], [398, 399, "GA"], [400, 427, "KY"], [430, 459, "OH"], [460, 479, "IN"], [480, 499, "MI"], [500, 528, "IA"],
   [530, 549, "WI"], [550, 567, "MN"], [569, 569, "DC"], [570, 577, "SD"], [580, 588, "ND"], [590, 599, "MT"], [600, 629, "IL"],
@@ -64,6 +64,21 @@ export function stateForZip(zip: string): string | null {
   const p = Number(String(zip).replace(/\D/g, "").slice(0, 3));
   if (!Number.isFinite(p)) return null;
   return ZIP3.find(([a, b]) => p >= a && p <= b)?.[2] ?? null;
+}
+
+/** Towns on a state line whose mail runs through the next state: real addresses, seen in the county files (Dec 22, 2026). */
+const BORDER_ZIPS: Record<string, string[]> = {
+  WY: ["83414", "57717", "57783", "59311"], NY: ["06390", "06831", "07458", "18840"], VT: ["12816"], WV: ["22611", "20135"],
+  IL: ["53511"], NC: ["29710", "29707", "29708", "29715", "29716", "29323"],
+};
+
+/**
+ * Can a house in this state have this ZIP? False for typos and for county rows that carry the owner's ZIP as the
+ * house's. A missing ZIP isn't wrong, only unknown.
+ */
+export function zipFitsState(zip: string | null | undefined, state: string): boolean {
+  if (!zip) return true;
+  return stateForZip(zip) === state || (BORDER_ZIPS[state] ?? []).includes(zip.slice(0, 5));
 }
 
 export interface Coverage {

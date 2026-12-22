@@ -18,6 +18,7 @@ export const SIGNAL_LABEL: Record<string, string> = {
   vacant: "Registered vacant",
   land_bank: "Land bank for sale",
   estate: "Estate / heirs",
+  several_homes: "Mail for 2+ homes",
 };
 
 /** SCOUT: off-market leads from county records in your ZIPs, plus land bank houses on the market. */

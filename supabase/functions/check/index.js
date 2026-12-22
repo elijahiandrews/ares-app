@@ -404,6 +404,15 @@ var COOK = {
   sales: `${HOST}/wvhk-k5uv.json`
 };
 
+// packages/engine/src/sources/detroitLeads.ts
+var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
+var LEAD_SOURCES = {
+  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
+  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
+  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
+  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
+};
+
 // packages/engine/src/market.ts
 var REHAB_RATES = { light: 25, medium: 40, heavy: 60 };
 
@@ -730,15 +739,6 @@ function pickHouse(typed, houses) {
   if (exact.length <= 1) return exact[0] ?? null;
   return null;
 }
-
-// packages/engine/src/sources/detroitLeads.ts
-var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
-var LEAD_SOURCES = {
-  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
-  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
-  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
-  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
-};
 
 // packages/engine/src/index.ts
 function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), networkBuyers = [], valueOpts = {}) {

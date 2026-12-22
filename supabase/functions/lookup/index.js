@@ -500,6 +500,38 @@ var COOK = {
   sales: `${HOST}/wvhk-k5uv.json`
 };
 
+// packages/engine/src/sources/detroitLeads.ts
+var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
+var LEAD_SOURCES = {
+  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
+  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
+  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
+  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
+};
+var clean = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+
+// packages/engine/src/marketLeads.ts
+function mailsToHouse(mailing, address) {
+  const m = clean(mailing.split(",")[0]).split(" ");
+  const a = clean(address).split(" ");
+  if (!m[0] || !a[0]) return true;
+  if (!/^\d/.test(m[0])) return false;
+  return m[0] === a[0] && (m[1] ?? "") === (a[1] ?? "");
+}
+function marketParcelSignals(p, today = /* @__PURE__ */ new Date()) {
+  const out = [];
+  const st = clean(p.ownerState);
+  const home = clean(p.marketState);
+  if (st && home && st !== home) out.push("out_of_state");
+  else if (p.mailing && p.address && !mailsToHouse(p.mailing, p.address)) out.push("absentee");
+  if (p.lastSaleDate) {
+    const cutoff = new Date(today);
+    cutoff.setFullYear(cutoff.getFullYear() - 15);
+    if (new Date(p.lastSaleDate) < cutoff) out.push("long_held");
+  }
+  return out;
+}
+
 // packages/engine/src/addressSearch.ts
 var SUFFIX = {
   STREET: "ST",
@@ -878,7 +910,9 @@ var ZIP3 = [
   [100, 149, "NY"],
   [150, 196, "PA"],
   [197, 199, "DE"],
-  [200, 205, "DC"],
+  [200, 200, "DC"],
+  [201, 201, "VA"],
+  [202, 205, "DC"],
   [206, 219, "MD"],
   [220, 246, "VA"],
   [247, 268, "WV"],
@@ -952,38 +986,6 @@ function coverageFor(zip) {
 }
 var marketById = (id) => MARKETS.find((m) => m.id === id) ?? null;
 var valueOptionsFor = (marketId) => marketId ? marketById(marketId)?.value ?? {} : {};
-
-// packages/engine/src/sources/detroitLeads.ts
-var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
-var LEAD_SOURCES = {
-  parcels: `${BASE}/parcel_file_current/FeatureServer/0/query`,
-  blight: `${BASE}/blight_tickets/FeatureServer/0/query`,
-  vacant: `${BASE}/bseed_vacant_property_registrations/FeatureServer/0/query`,
-  landBank: `${BASE}/DLBA_For_Sale/FeatureServer/0/query`
-};
-var clean = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-
-// packages/engine/src/marketLeads.ts
-function mailsToHouse(mailing, address) {
-  const m = clean(mailing.split(",")[0]).split(" ");
-  const a = clean(address).split(" ");
-  if (!m[0] || !a[0]) return true;
-  if (!/^\d/.test(m[0])) return false;
-  return m[0] === a[0] && (m[1] ?? "") === (a[1] ?? "");
-}
-function marketParcelSignals(p, today = /* @__PURE__ */ new Date()) {
-  const out = [];
-  const st = clean(p.ownerState);
-  const home = clean(p.marketState);
-  if (st && home && st !== home) out.push("out_of_state");
-  else if (p.mailing && p.address && !mailsToHouse(p.mailing, p.address)) out.push("absentee");
-  if (p.lastSaleDate) {
-    const cutoff = new Date(today);
-    cutoff.setFullYear(cutoff.getFullYear() - 15);
-    if (new Date(p.lastSaleDate) < cutoff) out.push("long_held");
-  }
-  return out;
-}
 
 // packages/engine/src/countyRecord.ts
 var num = (v) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null;

@@ -10,10 +10,13 @@
  * - A found number can't be called until the user confirms a clear Do Not Call check for it.
  */
 import { traceLinks } from "./buyerEngine";
+import { NO_OWNER_NAME } from "./marketLeads";
 import { callable, normalizePhone } from "./skiptrace";
 
 const COMPANY = /\b(LLC|L L C|INC|CORP|CORPORATION|LP|LLP|LTD|TRUST|HOLDINGS|PROPERTIES|INVESTMENTS|COMPANY|CO)\b/i;
 export const DNC_REGISTRY_URL = "https://www.donotcall.gov";
+/** Most Michigan cities' own assessing records. One house at a time, opened by the user: its terms don't allow automated reading. */
+export const BSA_ONLINE_URL = "https://www.bsaonline.com";
 /** The federal registry businesses search before calling (registration needed; the first 5 area codes are free). */
 export const DNC_BUSINESS_URL = "https://telemarketing.donotcall.gov";
 
@@ -35,6 +38,9 @@ export interface OwnerRoute {
   why: string;
 }
 
+/** The owner's name as the county shows it, or null when it publishes none. */
+export const publishedOwner = (owner: string | null | undefined) => (owner && owner !== NO_OWNER_NAME ? owner : null);
+
 export const isCompanyOwner = (owner: string | null | undefined) => !!owner && COMPANY.test(owner);
 
 /** The free routes to the owner of one house, in the order to try them. */
@@ -43,8 +49,17 @@ export function ownerRoutes(r: OwnerRecord): OwnerRoute[] {
   const owner = (r.owner ?? "").trim();
   const st = (r.state ?? "MI").trim().toUpperCase() || "MI";
   if (r.ownerMailing?.trim())
-    out.push({ label: "Owner's mailing address (county tax roll)", url: null, value: r.ownerMailing.trim(), why: "Where the tax bill goes. A letter here reaches the owner even when no phone or email is public." });
+    out.push({ label: "Owner's mailing address (county tax roll)", url: null, value: r.ownerMailing.trim(), why: owner === NO_OWNER_NAME && !/\d{5}(-\d{4})?$/.test(r.ownerMailing.trim())
+      ? "Where the tax bill goes. The county shows only the street line, so get the city and ZIP from the record below before mailing."
+      : "Where the tax bill goes. A letter here reaches the owner even when no phone or email is public." });
   if (!owner) return out;
+  if (owner === NO_OWNER_NAME) {
+    // No name to search for: send the user to where the name is
+    if (st === "MI")
+      out.push({ label: "City property records (BS&A Online)", url: BSA_ONLINE_URL, why: "The county doesn't publish the owner's name. Pick the city, then search the house address: many cities show the owner and full mailing address. Some charge a small fee." });
+    out.push({ label: "Find the assessor's record", url: `https://www.google.com/search?q=${encodeURIComponent(`${r.address} ${(r.city ?? "").trim() || st} property assessor record`.trim())}`, why: "The county doesn't publish the owner's name in its open data. The local assessor's office can tell you who owns the house." });
+    return out;
+  }
   if (isCompanyOwner(owner)) {
     const reg = traceLinks(owner, st).find((l) => /registry/i.test(l.label));
     if (reg) out.push({ label: reg.label, url: reg.url, why: `Search "${owner}" for its officers and resident agent: the people behind the company.` });

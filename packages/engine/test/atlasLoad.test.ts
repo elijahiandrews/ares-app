@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { zipFitsState } from "../src/coverage";
 import { ATLAS_LOADS, MYDEC_COUNTIES, advance, dueSources, failed, sinceFor } from "../src/atlasLoad";
 
 const src = (id: string) => ATLAS_LOADS.find((s) => s.id === id)!;
@@ -25,6 +26,20 @@ describe("Atlas loaders", () => {
     const out = kc.read({ features: [{ attributes: { parcel_number: "1", situs_address: "1 TEST ST", situs_zip: "64014", owner_info: "TEST OWNER", address_compl: "9 PALM AVE TAMPA, FL 33601", tot_sqf_l_area: 1800, landuse_cd_descr: "SF RESIDENCE" } }] }, "2026-12-22");
     expect(out.rows[0]).toMatchObject({ market: "mo-jackson", parcel_id: "1" });
     expect(new URL(src("oh-cleveland").pageUrl(7, "2025-01-01")).searchParams.has("resultOffset")).toBe(false);
+  });
+  it("never saves a home whose ZIP belongs to another state, but keeps real state-line towns and unknown ZIPs", () => {
+    expect(zipFitsState("44108", "OH")).toBe(true);
+    expect(zipFitsState("33601", "OH")).toBe(false);
+    expect(zipFitsState("00000", "PA")).toBe(false);
+    expect(zipFitsState("83414", "WY")).toBe(true);
+    expect(zipFitsState("83414", "NC")).toBe(false);
+    expect(zipFitsState("06390", "NY")).toBe(true);
+    expect(zipFitsState("20147", "VA")).toBe(true);
+    expect(zipFitsState(null, "MI")).toBe(true);
+    const f = (zip: number, id: string) => ({ attributes: { OBJECTID: 7, parcelpin: id, par_addr_all: `1 TEST ST, CLEVELAND, OH, ${zip}`, par_zip: zip, parcel_owner: "TEST OWNER", mail_addr_street: "9 PALM AVE", mail_city: "TAMPA", mail_state: "FL", mail_zip: "33601" } });
+    const out = src("oh-cleveland").read({ features: [f(44108, "1"), f(33601, "2")] }, "2026-12-22");
+    expect(out.rows.map((r) => r.parcel_id)).toEqual(["1"]);
+    expect(out.returned).toBe(2);
   });
   it("maps a county's settings to market_parcels rows, leads only", () => {
     const f = (o: Record<string, unknown>) => ({ attributes: { OBJECTID: 7, parcelpin: "1", par_addr_all: "1 TEST ST, CLEVELAND, OH, 44108", par_zip: 44108, parcel_owner: "TEST OWNER", mail_addr_street: "9 PALM AVE", mail_city: "TAMPA", mail_state: "FL", mail_zip: "33601", ...o } });

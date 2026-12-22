@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callGate, dncClearLine, dncListedLine, foundNumberLine, isCompanyOwner, ownerRoutes } from "../src";
+import { callGate, dncClearLine, dncListedLine, foundNumberLine, greeting, isCompanyOwner, ownerRoutes, publishedOwner } from "../src";
 
 // Synthetic owners. Not real records.
 const at = (d: string) => `2026-12-${d}T15:00:00Z`;
@@ -18,6 +18,15 @@ describe("owner routes", () => {
     expect(il[0].url).toContain("ilsos.gov");
   });
   it("has nothing to search without an owner name", () => expect(ownerRoutes({ owner: null, ownerMailing: null, address: "x" })).toEqual([]));
+  it("sends the user to the city's record when the county publishes no name, never a search for the placeholder", () => {
+    const r = ownerRoutes({ owner: "Owner name not published", ownerMailing: "9 OTHER RD", address: "1 TEST ST", state: "MI" });
+    expect(r[0]).toMatchObject({ value: "9 OTHER RD" });
+    expect(r[0].why).toMatch(/city and ZIP/);
+    expect(r[1].url).toBe("https://www.bsaonline.com");
+    expect(r.some((x) => /not%20published/i.test(x.url ?? ""))).toBe(false);
+    expect(publishedOwner("Owner name not published")).toBeNull();
+    expect(greeting({ address: "1 TEST ST", sellerName: "Owner name not published" } as never)).toBe("Hello,");
+  });
   it("tells companies from people", () => {
     expect(isCompanyOwner("SAMPLE PROPERTIES INC")).toBe(true);
     expect(isCompanyOwner("DOE, JANE")).toBe(false);

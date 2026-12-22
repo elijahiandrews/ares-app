@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
 import {
-  analystVerdict, callGate, callScript, currentApproval, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, mailtoLink, normalizePhone, outreachAllowed, ownerRoutes,
+  analystVerdict, callGate, callScript, currentApproval, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, mailtoLink, normalizePhone, outreachAllowed, ownerRoutes, publishedOwner,
   sellerEmails, senderMissing, sentLine, sequenceState, SELLER_TOUCH_DAYS, STOPPED_LINE, type OutreachLead,
 } from "@ares/engine";
 import { stateForZip } from "@ares/engine/src/coverage";
@@ -90,7 +90,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
 
       {tab === "find" ? (
         <View style={{ gap: 8 }}>
-          <Text style={ui.note}>Free routes only. {lead.owner ? `Owner on the county record: ${lead.owner}.` : "No owner on file for this house yet: Scout's lead has it when the house came from a scan."}</Text>
+          <Text style={ui.note}>Free routes only. {lead.owner && !publishedOwner(lead.owner) ? "This county doesn't publish the owner's name. Here's where to find it." : lead.owner ? `Owner on the county record: ${lead.owner}.` : "No owner on file for this house yet: Scout's lead has it when the house came from a scan."}</Text>
           {routes.map((r) => (
             <View key={r.label} style={{ gap: 2 }}>
               {r.url ? (
@@ -112,9 +112,9 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
               run(async () => {
                 if (!normalizePhone(found.phone)) throw new Error("Type a 10-digit U.S. phone number.");
                 if (!found.source.trim()) throw new Error("Say where you found it, so the record shows its source.");
-                await logEvent(deal.id, { kind: "note", agent: "envoy", party: lead.owner ?? null, body: foundNumberLine(found.phone, found.source.trim()) });
+                await logEvent(deal.id, { kind: "note", agent: "envoy", party: publishedOwner(lead.owner), body: foundNumberLine(found.phone, found.source.trim()) });
                 if (!parties.some((p) => p.role === "seller" && normalizePhone(p.phone ?? "") === normalizePhone(found.phone)))
-                  await addParty(deal.id, { role: "seller", name: seller?.name ?? lead.owner ?? "Owner", phone: normalizePhone(found.phone), email: null });
+                  await addParty(deal.id, { role: "seller", name: seller?.name ?? publishedOwner(lead.owner) ?? "Owner", phone: normalizePhone(found.phone), email: null });
                 setFound({ phone: "", source: "" });
               })
             }

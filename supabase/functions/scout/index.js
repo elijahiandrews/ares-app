@@ -12,7 +12,8 @@ var SIGNAL_POINTS = {
   long_held: 2,
   blight: 3,
   vacant: 3,
-  land_bank: 2
+  land_bank: 2,
+  several_homes: 2
 };
 var clean = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 var NOT_PRIVATE = /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HOUSING COMMISSION|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL|BOARD OF EDUCATION|CHURCH|MINISTR)\b/;
@@ -318,7 +319,9 @@ var ZIP3 = [
   [100, 149, "NY"],
   [150, 196, "PA"],
   [197, 199, "DE"],
-  [200, 205, "DC"],
+  [200, 200, "DC"],
+  [201, 201, "VA"],
+  [202, 205, "DC"],
   [206, 219, "MD"],
   [220, 246, "VA"],
   [247, 268, "WV"],
@@ -393,6 +396,9 @@ function coverageFor(zip) {
 
 // packages/engine/src/marketLeads.ts
 var LEAD_MIN_SCORE = { withSaleDates: 4, withoutSaleDates: 3 };
+var NO_OWNER_NAME = "Owner name not published";
+var PUBLIC_OFFICE = /\b(PUBLIC WORKS|CIVIC CENTER|CITY HALL|TOWNSHIP HALL|MUNICIPAL)\b/;
+var SEVERAL_HOMES = { min: 2, max: 9 };
 var RESIDENTIAL = /RESIDENTIAL|CONDOMINIUM|MULTIFAMILY/i;
 function mailsToHouse(mailing, address) {
   const m = clean(mailing.split(",")[0]).split(" ");
@@ -414,9 +420,16 @@ function marketParcelSignals(p, today = /* @__PURE__ */ new Date()) {
   }
   return out;
 }
+var unnamedAbsentee = (p) => p.owner === NO_OWNER_NAME && p.improved !== false && !!p.address && !!p.mailing && !mailsToHouse(p.mailing, p.address) && !PUBLIC_OFFICE.test(clean(p.mailing));
 function marketLeads(parcels, today = /* @__PURE__ */ new Date()) {
   const seen = /* @__PURE__ */ new Set();
   const out = [];
+  const homesAt = /* @__PURE__ */ new Map();
+  for (const p of parcels) {
+    if (!p.parcelId || !unnamedAbsentee(p) || p.propertyClass && !RESIDENTIAL.test(p.propertyClass)) continue;
+    const k = clean(p.mailing);
+    homesAt.set(k, (homesAt.get(k) ?? /* @__PURE__ */ new Set()).add(p.parcelId));
+  }
   for (const p of parcels) {
     if (!p.parcelId || seen.has(p.parcelId)) continue;
     seen.add(p.parcelId);
@@ -424,6 +437,8 @@ function marketLeads(parcels, today = /* @__PURE__ */ new Date()) {
     if (p.propertyClass && !RESIDENTIAL.test(p.propertyClass)) continue;
     if (!p.address) continue;
     const signals = marketParcelSignals(p, today);
+    const homes = unnamedAbsentee(p) ? homesAt.get(clean(p.mailing))?.size ?? 0 : 0;
+    if (homes >= SEVERAL_HOMES.min && homes <= SEVERAL_HOMES.max) signals.push("several_homes");
     const score = scoreSignals(signals);
     if (score < (p.lastSaleDate ? LEAD_MIN_SCORE.withSaleDates : LEAD_MIN_SCORE.withoutSaleDates)) continue;
     out.push({
@@ -441,7 +456,7 @@ function marketLeads(parcels, today = /* @__PURE__ */ new Date()) {
   }
   return out.sort((a, b) => b.score - a.score);
 }
-var MARKET_LEAD_COLUMNS = "parcelId:parcel_id,zip,owner,propertyClass:use_kind,address:data->>address,mailing:data->>mailing,ownerState:data->>ownerState,marketState:data->>marketState,lastSaleDate:data->>lastSaleDate,lat:data->lat,lng:data->lng";
+var MARKET_LEAD_COLUMNS = "parcelId:parcel_id,zip,owner,propertyClass:use_kind,address:data->>address,mailing:data->>mailing,ownerState:data->>ownerState,marketState:data->>marketState,lastSaleDate:data->>lastSaleDate,lat:data->lat,lng:data->lng,improved:data->improved";
 
 // supabase/functions/_shared/marketLeads.ts
 var isDetroitZip = (zip) => coverageFor(zip).market?.id === "detroit";
