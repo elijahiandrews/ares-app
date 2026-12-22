@@ -1,9 +1,10 @@
 import { createContext, useContext } from "react";
 import type { Profile } from "./supabase";
+import type { PlanNotice } from "@ares/engine/src/setup";
 import type { Outcome } from "./compose";
 import type { ComposeRequest } from "./screens/Composer";
 
-export type Tab = "home" | "leads" | "search" | "deals" | "messages" | "buyers" | "buybox" | "billing" | "rentals" | "brain" | "bulk" | "me";
+export type Tab = "home" | "leads" | "search" | "deals" | "messages" | "buyers" | "buybox" | "billing" | "rentals" | "brain" | "bulk" | "first" | "me";
 
 export interface Route {
   tab: Tab;
@@ -24,6 +25,8 @@ export interface Nav {
   version: number;
   touch: () => void;
   wide: boolean;
+  /** set while the owner's agents don't run (no plan, or paused): screens say off instead of live */
+  agentsOff: PlanNotice | null;
   /** a short message at the bottom of the screen */
   toast: (msg: string) => void;
   /** review/edit a message, then send it from this phone or hand it to the linked phone */

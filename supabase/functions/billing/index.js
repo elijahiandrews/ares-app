@@ -94,6 +94,7 @@ async function rpc(fn, args) {
   const text = await r.text();
   return text ? JSON.parse(text) : null;
 }
+var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
 // supabase/functions/_shared/auth.ts
@@ -210,12 +211,14 @@ async function onWaitlist(email, g) {
   return earnedHeadStart(joined, g);
 }
 async function status(userId) {
-  const [g, a, email, left, comp] = await Promise.all([
+  const [g, a, email, left, comp, agentsOn] = await Promise.all([
     gate(),
     account(userId),
     userEmail(userId),
     rpc("founder_seats_left", {}),
-    select(`profiles?id=${eq(userId)}&select=comped`)
+    select(`profiles?id=${eq(userId)}&select=comped`),
+    // the same check the agents make, so the app never says they're on when they aren't; null when it can't be read
+    hasAccess(userId).catch(() => null)
   ]);
   const wl = await onWaitlist(email, g);
   return {
@@ -227,6 +230,8 @@ async function status(userId) {
     status: a?.status ?? null,
     founder: a?.is_founder ?? false,
     comped: comp[0]?.comped ?? false,
+    agentsOn,
+    enforceAt: g.enforceAt ?? null,
     pausedUntil: a?.status === "paused" ? (await select(`subscriptions?user_id=${eq(userId)}&paused_until=not.is.null&select=paused_until&order=updated_at.desc&limit=1`).catch(() => []))[0]?.paused_until ?? null : null,
     plan: (await select(`profiles?id=${eq(userId)}&select=plan`).catch(() => []))[0]?.plan ?? null
   };

@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { useNav } from "../../nav";
 import { C, ui } from "../../theme";
 import AgentNetwork, {
   type NetEvent,
@@ -230,6 +231,7 @@ export default function PhoneCommand({
 
 /** The eight agents: today's action count each, and who's working right now. On the phone home and the web command center. */
 export function AgentGrid({ events }: { events: NetEvent[] | null }) {
+  const off = !!useNav().agentsOff;
   const evs = events ?? [];
   const today = new Date().toDateString();
   const count: Record<string, number> = {};
@@ -274,11 +276,11 @@ export function AgentGrid({ events }: { events: NetEvent[] | null }) {
               width: 8,
               height: 8,
               borderRadius: 4,
-              backgroundColor: C.green,
+              backgroundColor: off ? C.silver : C.green,
               opacity: pulse,
             }}
           />
-          <Text style={[ui.agent, { color: C.green }]}>LIVE</Text>
+          <Text style={[ui.agent, { color: off ? C.muted : C.green }]}>{off ? "OFF" : "LIVE"}</Text>
         </View>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

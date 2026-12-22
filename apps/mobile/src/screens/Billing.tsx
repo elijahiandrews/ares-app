@@ -113,6 +113,12 @@ export default function Billing() {
           <Text style={ui.body}>
             {back === "success" ? "You're in. Stripe is confirming; your plan shows here within a minute. If you started a free trial, nothing is charged for 7 days." : "Checkout canceled. Nothing was charged."}
           </Text>
+          {/* a new desk that stopped at the plan step picks up where setup left off */}
+          {back === "success" && !nav.profile.agents_ran_at && (
+            <Pressable style={[ui.button, { marginTop: 10 }]} onPress={() => nav.go({ tab: "first" })} accessibilityRole="button">
+              <Text style={ui.buttonText}>FIND MY FIRST DEAL</Text>
+            </Pressable>
+          )}
         </View>
       )}
 

@@ -12,12 +12,15 @@ import { C, ui } from "./src/theme";
 import { NavContext, type Nav, type Route, type Tab } from "./src/nav";
 import Auth from "./src/screens/Auth";
 import Onboarding from "./src/screens/Onboarding";
+import FirstDeal from "./src/screens/FirstDeal";
 import Search from "./src/screens/Search";
 import Command from "./src/screens/web/Command";
 import AgentStatus from "./src/screens/web/AgentStatus";
 import TopBar from "./src/screens/web/TopBar";
 import NewBuildBanner from "./src/screens/NewBuildBanner";
 import ViewOnlyBanner from "./src/screens/ViewOnlyBanner";
+import AgentsOffBanner from "./src/screens/AgentsOffBanner";
+import { useAgentsOff } from "./src/billing";
 import Today from "./src/screens/phone/Today";
 import Leads from "./src/screens/Leads";
 import Deals from "./src/screens/Deals";
@@ -252,10 +255,9 @@ function useExtraTabs(userId: string, tab: Tab) {
 }
 
 /** Signed in and onboarded: tabs at the bottom on phones, a sidebar on wide screens (the dashboard). */
-// Rank, don't flood (Command request 20261205-rank-not-flood): onboarding ends on one deal, not a pile of leads.
-// Right after FINISH the app opens Analyze with one line; the agents fill the pipeline a few deals a day from there.
+// Setup ends on one real deal (Elijah, Dec 22): right after the second question the agents run and FirstDeal opens
+// the best deal they find, or says plainly what works in that market.
 let justOnboarded = false;
-const FIRST_DEAL_NOTE = "You're set. Start with one deal: type an address in your market and see what it's worth and what to offer.";
 
 function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
   const { width } = useWindowDimensions();
@@ -268,17 +270,14 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     if (Platform.OS === "web" && typeof window !== "undefined" && /[?&]gmail=/.test(window.location.search)) return { tab: "me" };
     const analyze = captureAnalyzeLink();
     if (analyze !== null) return analyze ? { tab: "search", address: analyze } : { tab: "search" };
-    if (justOnboarded) return { tab: "search" };
+    if (justOnboarded) return { tab: "first" };
     return { tab: "home" };
   });
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const extras = useExtraTabs(profile.id, route.tab);
   const [version, setVersion] = useState(0);
-  const [toastMsg, setToastMsg] = useState<string | null>(() => {
-    if (!justOnboarded) return null;
-    justOnboarded = false;
-    return FIRST_DEAL_NOTE;
-  });
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const agentsOff = useAgentsOff(profile, route.tab === "billing");
   const [composeReq, setComposeReq] = useState<ComposeRequest | null>(null);
   const resolver = useRef<((o: Outcome) => void) | null>(null);
   const compose = (r: ComposeRequest) =>
@@ -293,6 +292,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     resolver.current = null;
   };
   useEffect(() => {
+    justOnboarded = false;
     // web: mark this browser as active so the phone link knows the user is around
     if (Platform.OS === "web") heartbeat();
     // monthly users, counted per device the way Zillow counts (Scale Plan 10M)
@@ -304,8 +304,8 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     return () => clearTimeout(t);
   }, [toastMsg]);
   const nav: Nav = useMemo(
-    () => ({ route, go: setRoute, profile, setProfile, version, touch: () => setVersion((v) => v + 1), wide, toast: setToastMsg, compose }),
-    [route, profile, setProfile, version, wide],
+    () => ({ route, go: setRoute, profile, setProfile, version, touch: () => setVersion((v) => v + 1), wide, agentsOff, toast: setToastMsg, compose }),
+    [route, profile, setProfile, version, wide, agentsOff],
   );
   const toast = toastMsg ? (
     <Pressable accessibilityRole="button" onPress={() => setToastMsg(null)} style={{ position: "absolute", left: wide ? (collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_OPEN) + 20 : 16, right: 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, padding: 14 }}>
@@ -324,6 +324,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   if (route.dealId) screen = <DealScreen key={route.dealId} id={route.dealId} />;
   else if (route.tab === "home") screen = wide ? <Command /> : <Today />;
   else if (route.tab === "leads") screen = <Leads />;
+  else if (route.tab === "first") screen = <FirstDeal />;
   else if (route.tab === "search") screen = <Search key={route.address ?? "search"} initialAddress={route.address} />;
   else if (route.tab === "deals") screen = <Deals />;
   else if (route.tab === "buyers") screen = <Network />;
@@ -397,6 +398,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
           <View style={{ flex: 1 }}>
             <NewBuildBanner />
             <ViewOnlyBanner profile={profile} />
+            <AgentsOffBanner />
             <TopBar />
             {content}
           </View>
@@ -407,6 +409,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
           {inbox}
           <NewBuildBanner />
           <ViewOnlyBanner profile={profile} />
+            <AgentsOffBanner />
           {/* phone header: same on every tab, Analyze (type an address) always one tap away */}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
             <Pressable onPress={() => setRoute({ tab: "home" })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Command center">

@@ -1,4 +1,6 @@
-import { supabase } from "./supabase";
+import { useEffect, useState } from "react";
+import { planNotice, type PlanNotice } from "@ares/engine/src/setup";
+import { supabase, type Profile } from "./supabase";
 
 /** What the `billing` function's `status` action returns (see supabase/functions/billing). */
 export interface BillingStatus {
@@ -11,6 +13,10 @@ export interface BillingStatus {
   status: string | null;
   founder: boolean;
   comped: boolean;
+  /** Do this account's agents run right now? Missing until the `billing` function with it is deployed; null if unreadable. */
+  agentsOn?: boolean | null;
+  /** When the agents start to need a plan. */
+  enforceAt?: string | null;
   /** explore, home, starter, desk, desk_pro, or custom. Null until the plans migration is applied. */
   plan?: string | null;
   /** When a paused plan picks up again (status "paused"). */
@@ -40,3 +46,34 @@ export const resumePlan = () => call<{ ok: true }>({ action: "resume" });
 
 /** The access message the agents send when an account has no subscription (keep in sync with _shared/db.ts NO_ACCESS). */
 export const isNoAccess = (msg: string | null | undefined) => !!msg && /work for subscribed accounts/i.test(msg);
+
+/** What a status answer means for the agents, in words. Null when there's nothing to say or nothing is known. */
+export const noticeFrom = (s: BillingStatus | null): PlanNotice | null =>
+  s ? planNotice({ agentsOn: s.agentsOn, enforceAt: s.enforceAt, subscribed: s.subscribed, comped: s.comped, status: s.status }) : null;
+
+/**
+ * "Your agents are off" for the signed-in owner, or null. Checked on open, when `version` changes, and every 30 minutes
+ * (so a desk left open past Jan 1 finds out). Teammates are covered by the owner's plan and never see it.
+ */
+export function useAgentsOff(profile: Profile, version: unknown): PlanNotice | null {
+  const [n, setN] = useState<PlanNotice | null>(null);
+  const skip = profile.team?.role === "member" || profile.comped === true;
+  useEffect(() => {
+    if (skip) return setN(null);
+    let live = true;
+    const check = () =>
+      billingStatus()
+        .then((s) => {
+          const x = noticeFrom(s);
+          if (live) setN(x?.kind === "off" ? x : null);
+        })
+        .catch(() => {}); // billing unreachable: keep what we last knew
+    check();
+    const t = setInterval(check, 30 * 60_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [profile.id, skip, version]);
+  return n;
+}

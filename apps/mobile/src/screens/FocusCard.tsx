@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { isUserAction, pickFocus, quietLine } from "@ares/engine";
+import { bestLevel } from "@ares/engine/src/setup";
 import { useNav } from "../nav";
 import { supabase } from "../supabase";
 import { useVisiblePoll } from "../freshness";
@@ -61,18 +62,22 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
   // a quiet day says so, instead of disappearing or inventing busywork (simplification, Dec 18)
   if (picks.length === 0) {
     const open = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead").length;
-    const q = quietLine({ zips: nav.profile.markets ?? [], openDeals: open });
+    const off = nav.agentsOff;
+    const q = off ? { title: off.title, body: off.body } : quietLine({ zips: nav.profile.markets ?? [], openDeals: open, level: bestLevel(nav.profile.markets ?? []) });
     const noZips = (nav.profile.markets ?? []).length === 0;
+    const setBox = noZips && nav.profile.team?.role !== "member";
+    // outside the automatic markets the next move is a lead, not a blank search
+    const toLeads = !noZips && open === 0 && bestLevel(nav.profile.markets ?? []) !== "auto";
     return (
       <View style={[ui.card, { gap: 10, borderColor: C.gold, borderWidth: 1 }]}>
         <Text style={ui.label}>{q.title.toUpperCase()}</Text>
         <Text style={ui.body}>{q.body}</Text>
         <Pressable
           style={[ui.ghost, ui.small, { alignSelf: "flex-start" }]}
-          onPress={() => nav.go(noZips && nav.profile.team?.role !== "member" ? { tab: "buybox" } : { tab: "search" })}
+          onPress={() => nav.go({ tab: off ? "billing" : setBox ? "buybox" : toLeads ? "leads" : "search" })}
           accessibilityRole="button"
         >
-          <Text style={ui.ghostText}>{noZips && nav.profile.team?.role !== "member" ? "SET YOUR BUY BOX" : "CHECK AN ADDRESS"}</Text>
+          <Text style={ui.ghostText}>{off ? off.button : setBox ? "SET YOUR BUY BOX" : toLeads ? "SEE MY LEADS" : "CHECK AN ADDRESS"}</Text>
         </Pressable>
         {learned > 0 && <BrainLine n={learned} />}
       </View>

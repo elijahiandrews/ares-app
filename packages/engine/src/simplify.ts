@@ -2,6 +2,7 @@
 // where it's needed. A deal screen shows what this stage of this deal needs; the rest waits behind
 // "More on this deal". The sidebar shows Bulk analyze and My rentals to the people who use them.
 import { introStageOk } from "./intros";
+import type { ZipLevel } from "./setup";
 
 /** Where a deal-screen panel goes: on the screen, behind "More on this deal", or nowhere (not relevant at all). */
 export type Placement = "show" | "more" | "hide";
@@ -70,6 +71,8 @@ export interface QuietInput {
   zips: string[];
   /** Open deals (not closed or dead). */
   openDeals: number;
+  /** What the agents can do in those ZIPs (setup.ts bestLevel). */
+  level?: ZipLevel | null;
 }
 
 /**
@@ -80,6 +83,12 @@ export function quietLine(p: QuietInput): { title: string; body: string } {
   const where = p.zips.length === 0 ? "" : p.zips.length <= 3 ? ` in ${p.zips.join(", ")}` : ` in your ${p.zips.length} ZIPs`;
   if (p.zips.length === 0)
     return { title: "Nothing needs you right now", body: "Add the ZIPs you buy in to your buy box and your agents start looking for deals there." };
+  // where the agents can't value houses on their own, no deal ever lands by itself: say so instead of "looking"
+  const level = p.level ?? "auto";
+  if (p.openDeals === 0 && level === "check")
+    return { title: "Pick a house to value", body: `Your agents look for owners${where}. Open your leads, pick a house, and Acq.Desk values it and works out your max offer.` };
+  if (p.openDeals === 0 && level === "leads")
+    return { title: "Start from your leads", body: `Your agents look for owners${where} where county records are loaded. Acq.Desk can't value houses there yet, so no deals land here on their own.` };
   if (p.openDeals === 0)
     return { title: "Nothing needs you right now", body: `Your agents are looking for deals${where}. New ones land here as soon as one fits your buy box.` };
   return { title: "Nothing needs you right now", body: `None of your open deals needs a move today. Your agents are still watching${where}.` };
