@@ -50,6 +50,10 @@ export interface Profile {
   sqft_max: number | null;
   year_built_min: number | null;
   off_market: boolean;
+  /** Agents stay on at no charge. Set by the server only. */
+  comped?: boolean;
+  /** The agents' last run on this desk; null until the first. */
+  agents_ran_at?: string | null;
   /** Buyer intros (migration 0048): the name and physical mailing address every intro carries (CAN-SPAM). */
   sender_name?: string | null;
   sender_address?: string | null;

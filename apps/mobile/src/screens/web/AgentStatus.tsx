@@ -64,6 +64,29 @@ export default function AgentStatus({ compact = false }: { compact?: boolean }) 
   const next = ranAt ? new Date(ranAt).getTime() + EVERY_MIN * 60000 - Date.now() : null;
   const nextText = running ? "Working now…" : next == null ? "Starting up" : next <= 60000 ? "Next check-in any minute" : `Next check-in in ${Math.ceil(next / 60000)} min`;
 
+  const off = nav.agentsOff;
+  // no plan, no agents: never "8 online" while nothing runs
+  if (off)
+    return compact ? (
+      <View style={{ alignItems: "center", gap: 8, marginVertical: 12 }} accessibilityLabel={off.title}>
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.silver }} />
+        <Pressable onPress={() => nav.go({ tab: "billing" })} style={[ui.button, { width: 40, height: 40, paddingVertical: 0, paddingHorizontal: 0 }]} accessibilityRole="button" accessibilityLabel={off.button}>
+          <Feather name="power" size={15} color={C.bg} />
+        </Pressable>
+      </View>
+    ) : (
+      <View style={[ui.card, { margin: 12, padding: 14, gap: 8 }]}>
+        <View style={ui.between}>
+          <Text style={[ui.label, { fontSize: 11 }]}>YOUR AGENTS</Text>
+          <Text style={[ui.agent, { color: C.muted, fontSize: 10 }]}>OFF</Text>
+        </View>
+        <Text style={[ui.note, { fontSize: 12 }]}>{off.body}</Text>
+        <Pressable onPress={() => nav.go({ tab: "billing" })} style={[ui.button, { paddingVertical: 11 }]} accessibilityRole="button">
+          <Text style={[ui.buttonText, { fontSize: 12 }]}>{off.button}</Text>
+        </Pressable>
+      </View>
+    );
+
   // collapsed sidebar: the online dot, today's actions and a play button, same data and same run
   if (compact)
     return (

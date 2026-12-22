@@ -10,7 +10,7 @@
 import { PRICES, SEAT_HOLD_MINUTES, checkoutGate, pauseEnd, pauseProblem, earnedHeadStart, isLiveStatus, lookupKey, trialDaysFor, type Gate, type Tier } from "../../../packages/engine/src/billing";
 import { PLAN_LOOKUP_KEYS } from "../../../packages/engine/src/plans";
 import { userIdFrom } from "../_shared/auth";
-import { env, eq, insert, rpc, select, update } from "../_shared/db";
+import { env, eq, hasAccess, insert, rpc, select, update } from "../_shared/db";
 import { StripeError, pricesByLookupKey, stripe } from "../_shared/stripe";
 
 const CORS = {
@@ -74,12 +74,14 @@ async function onWaitlist(email: string | null, g: Gate): Promise<boolean> {
 }
 
 async function status(userId: string) {
-  const [g, a, email, left, comp] = await Promise.all([
+  const [g, a, email, left, comp, agentsOn] = await Promise.all([
     gate(),
     account(userId),
     userEmail(userId),
     rpc<number>("founder_seats_left", {}),
     select<{ comped: boolean }>(`profiles?id=${eq(userId)}&select=comped`),
+    // the same check the agents make, so the app never says they're on when they aren't; null when it can't be read
+    hasAccess(userId).catch(() => null),
   ]);
   const wl = await onWaitlist(email, g);
   return {
@@ -91,6 +93,8 @@ async function status(userId: string) {
     status: a?.status ?? null,
     founder: a?.is_founder ?? false,
     comped: comp[0]?.comped ?? false,
+    agentsOn,
+    enforceAt: g.enforceAt ?? null,
     pausedUntil: a?.status === "paused" ? ((await select<{ paused_until: string | null }>(`subscriptions?user_id=${eq(userId)}&paused_until=not.is.null&select=paused_until&order=updated_at.desc&limit=1`).catch(() => []))[0]?.paused_until ?? null) : null,
     plan: (await select<{ plan: string }>(`profiles?id=${eq(userId)}&select=plan`).catch(() => []))[0]?.plan ?? null,
   };

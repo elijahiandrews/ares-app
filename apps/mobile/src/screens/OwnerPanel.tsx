@@ -4,11 +4,13 @@ import {
   analystVerdict, callGate, callScript, currentApproval, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, mailtoLink, normalizePhone, outreachAllowed, ownerRoutes,
   sellerEmails, senderMissing, sentLine, sequenceState, SELLER_TOUCH_DAYS, STOPPED_LINE, type OutreachLead,
 } from "@ares/engine";
+import { stateForZip } from "@ares/engine/src/coverage";
 import { C, ui } from "../theme";
 import { addFollowup, addParty, leadForDeal, logEvent, type DealEvent, type DealRow, type Mode, type Party } from "../data";
 import { saveSender } from "../intros";
 import { useNav } from "../nav";
 import { nicePhone } from "../format";
+import CallerCard from "./CallerCard";
 
 /** The ceiling the user approved on this deal (the last dollar figure in the latest approval), or null. */
 export function approvedCeiling(events: DealEvent[]): number | null {
@@ -46,7 +48,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
   const ceiling = approvedCeiling(events);
   const script = callScript(lead, { mode: outreachMode, approvedMax: ceiling, verdict: verdict === "VERIFY" && !verified ? "VERIFY" : verdict, callerName: savedSender.name ?? nav.profile.full_name });
 
-  const routes = ownerRoutes({ owner: lead.owner ?? null, ownerMailing: lead.mailing ?? null, address: deal.address, city: null, state: nav.profile.home_state ?? "MI" });
+  const routes = ownerRoutes({ owner: lead.owner ?? null, ownerMailing: lead.mailing ?? null, address: deal.address, city: null, state: (deal.zip ? stateForZip(deal.zip) : null) ?? nav.profile.home_state ?? "MI" });
   const foundPhones = [...new Set(events.map((e) => (e.body ?? "").match(/^Owner number found \([^)]*\): (\+1\d{10})/)?.[1]).filter((x): x is string => !!x))];
   const allowed = outreachAllowed(lead);
   const sender = { name: savedSender.name, phone: nav.profile.phone, address: savedSender.address };
@@ -136,6 +138,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
         </View>
       ) : tab === "call" ? (
         <View style={{ gap: 8 }}>
+          <CallerCard />
           <Text style={[ui.body, { fontWeight: "700" }]}>Goal: {script.goal}</Text>
           <Text style={ui.note}>{script.numberRule}</Text>
           <Text style={ui.label}>SAY THIS</Text>
