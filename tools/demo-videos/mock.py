@@ -106,4 +106,5 @@ async def setup(page, be):
         return await route.fulfill(path=__import__("os").path.join(__import__("os").path.dirname(__file__), "fonts", FONTS[key]), content_type="font/woff2")
     await page.route("**/fonts.googleapis.com/**", fonts); await page.route("**/fonts.gstatic.com/**", fonts)
     await page.route("**/*nationalmap.gov/**", lambda r: r.abort())
+    await page.route("**/*arcgis.com/**", lambda r: r.abort())
     await page.add_init_script(f"localStorage.setItem('sb-hnonwatsxxmhwypbjtzt-auth-token', {json.dumps(json.dumps(SESSION))})")
