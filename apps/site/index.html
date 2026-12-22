@@ -35,7 +35,7 @@
     var toApp = /[?&]d=/.test(q) || /access_token|refresh_token|type=recovery|type=signup|error_description/.test(h);
     var signedIn = false;
     try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^sb-.*-auth-token$/.test(k) && localStorage.getItem(k)) signedIn = true; } } catch (e) {}
-    // Signed-in visitors stay on the homepage (Elijah, Dec 22, 2026); the nav's "My desk" takes them to the app.
+    // Signed-in visitors stay on the homepage (since 2026-12-22); the nav's "My desk" takes them to the app.
     if (toApp) location.replace("/app" + q + h);
     if (signedIn) document.documentElement.classList.add("signed-in");
   })();
