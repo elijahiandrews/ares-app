@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
-import { C, ui } from "../../theme";
+import { C, ON_LIGHT, ui } from "../../theme";
 import AgentNetwork, {
   type NetEvent,
   type NetStats,
@@ -97,17 +97,17 @@ export default function PhoneCommand({
               gap: 6,
               backgroundColor: "rgba(255,255,255,0.92)",
               borderRadius: 4,
-              borderColor: C.gold,
+              borderColor: ON_LIGHT.green,
               borderWidth: 1,
               paddingHorizontal: 8,
               paddingVertical: 5,
             }}
             accessibilityRole="button"
           >
-            <Feather name="maximize-2" size={12} color={C.gold} />
+            <Feather name="maximize-2" size={12} color={ON_LIGHT.green} />
             <Text
               style={{
-                color: C.gold,
+                color: ON_LIGHT.green,
                 fontSize: 10,
                 fontWeight: "800",
                 letterSpacing: 1.5,
@@ -193,17 +193,17 @@ export default function PhoneCommand({
                 gap: 6,
                 backgroundColor: "rgba(255,255,255,0.92)",
                 borderRadius: 4,
-                borderColor: C.gold,
+                borderColor: ON_LIGHT.green,
                 borderWidth: 1,
                 paddingHorizontal: 12,
                 paddingVertical: 8,
               }}
               accessibilityRole="button"
             >
-              <Feather name="minimize-2" size={14} color={C.gold} />
+              <Feather name="minimize-2" size={14} color={ON_LIGHT.green} />
               <Text
                 style={{
-                  color: C.gold,
+                  color: ON_LIGHT.green,
                   fontSize: 12,
                   fontWeight: "800",
                   letterSpacing: 1.5,

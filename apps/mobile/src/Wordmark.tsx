@@ -5,7 +5,7 @@ const LOGO = require("../assets/logo.png");
 
 /**
  * The Acq.Desk logo: the green roof mark, then the name.
- * `size` is the font size of the name; `markOnly` drops the name (the collapsed sidebar); the mark is drawn a little taller than the letters.
+ * `size` is the font size of the name; `markOnly` drops the name; the mark is drawn a little taller than the letters.
  */
 export default function Wordmark({ size = 32, align = "flex-start", markOnly = false }: { size?: number; align?: "flex-start" | "center"; markOnly?: boolean }) {
   const mark = Math.round(size * 1.25);

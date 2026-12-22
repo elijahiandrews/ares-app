@@ -41,7 +41,7 @@ async def main(name):
             await pg.wait_for_timeout(4000)
         elif name == "analyze":
             await pg.mouse.move(640, 500); await pg.wait_for_timeout(1500)
-            box = pg.get_by_placeholder("Analyze an address").first
+            box = pg.get_by_placeholder("Address, owner or contact").first
             bb = await box.bounding_box(); await pg.mouse.move(bb["x"] + 90, bb["y"] + bb["height"]/2, steps=20); await pg.wait_for_timeout(250)
             await box.click(); await pg.wait_for_timeout(300)
             await pg.keyboard.type("1450 Sample Ave", delay=85); await pg.wait_for_timeout(450)
@@ -52,6 +52,7 @@ async def main(name):
             await pg.wait_for_timeout(3000)
         else:
             await pg.mouse.move(700, 420, steps=10); await pg.wait_for_timeout(2500)
+            await pg.get_by_text("8 agents on").first.click(); await pg.wait_for_timeout(700)  # the agents panel in the top bar
             btn = pg.get_by_text("RUN AGENTS NOW").first; bb = await btn.bounding_box()
             await pg.mouse.move(bb["x"] + 40, bb["y"] + 8, steps=30); await pg.wait_for_timeout(300); await btn.click()
             await pg.mouse.move(760, 430, steps=40); await pg.wait_for_timeout(15000)

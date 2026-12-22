@@ -4,7 +4,7 @@ import { ago, linkedPhone, type Device } from "../phoneLink";
 import { setScreenshotMode, useScreenshotMode } from "../privacy";
 import { useNav } from "../nav";
 import { signOutHere, supabase, type Profile } from "../supabase";
-import { C, ui } from "../theme";
+import { C, setTheme, ui, useTheme } from "../theme";
 import TeamCard from "./TeamCard";
 import GmailCard from "./GmailCard";
 
@@ -21,6 +21,7 @@ function Group({ title }: { title: string }) {
 /** Local repair prices, phone link and account. The buy box has its own screen (BuyBox). */
 export default function Me() {
   const hide = useScreenshotMode();
+  const dark = useTheme() === "dark";
   const nav = useNav();
   const p = nav.profile;
   const [f, setF] = useState({
@@ -179,6 +180,14 @@ export default function Me() {
         </View>
       </Pressable>
       </>)}
+
+      <Pressable style={[ui.card, ui.between]} onPress={() => setTheme(dark ? "light" : "dark")} accessibilityRole="switch" accessibilityState={{ checked: dark }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>DARK MODE</Text>
+          <Text style={ui.note}>Light is the standard look. Dark is easier on the eyes at night. Kept on this device.</Text>
+        </View>
+        <Text style={{ color: dark ? C.green : C.muted, fontWeight: "800" }}>{dark ? "ON" : "OFF"}</Text>
+      </Pressable>
 
       <Pressable style={[ui.card, ui.between]} onPress={() => setScreenshotMode(!hide)} accessibilityRole="switch" accessibilityState={{ checked: hide }}>
         <View style={{ flex: 1, gap: 2 }}>

@@ -71,7 +71,7 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
 }
 
 export const Cell = ({ children, strong, color }: { children: React.ReactNode; strong?: boolean; color?: string }) => (
-  <Text style={{ color: color ?? (strong ? C.ink : "#2B302E"), fontWeight: strong ? "700" : "500", fontSize: 14 }} numberOfLines={2}>
+  <Text style={{ color: color ?? C.ink, fontWeight: strong ? "700" : "500", fontSize: 14 }} numberOfLines={2}>
     {children}
   </Text>
 );

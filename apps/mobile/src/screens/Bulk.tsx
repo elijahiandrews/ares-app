@@ -16,7 +16,8 @@ const LEVELS: { key: Level; label: string }[] = [
   { key: "medium", label: "Medium" },
   { key: "heavy", label: "Full gut" },
 ];
-const VERDICT_COLOR = { GO: C.green, VERIFY: C.gold, PASS: C.red } as const;
+// read while rendering, so it follows the theme
+const verdictColor = (v: "GO" | "VERIFY" | "PASS") => ({ GO: C.green, VERIFY: C.gold, PASS: C.red })[v];
 
 async function readFile(): Promise<string | null> {
   const r = await DocumentPicker.getDocumentAsync({ type: ["text/csv", "text/plain", "text/comma-separated-values", "application/vnd.ms-excel"], copyToCacheDirectory: true });
@@ -280,7 +281,7 @@ function RunView({ id, hide, onBack, canWrite }: { id: string; hide: boolean; on
                 {hide ? "Address hidden" : r?.address ?? i.address} {r?.zip ?? i.zip ?? ""}
               </Text>
               {r ? (
-                <Text style={[ui.chipText, { color: VERDICT_COLOR[r.verdict] }]}>{r.verdict}</Text>
+                <Text style={[ui.chipText, { color: verdictColor(r.verdict) }]}>{r.verdict}</Text>
               ) : i.status === "failed" ? (
                 <Text style={[ui.chipText, { color: C.muted }]}>NOT VALUED</Text>
               ) : (

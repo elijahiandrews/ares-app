@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
-import { C, ui } from "../../theme";
+import { C, ON_LIGHT, ui } from "../../theme";
 import { sameCalendarMonth } from "@ares/engine";
 import { leadCounts, listDeals, modeOf, money, upside, type DealRow } from "../../data";
 import AgentNetwork from "./AgentNetwork";
@@ -49,11 +49,11 @@ export default function Command() {
         <AgentNetwork events={events ?? []} stats={stats} height={heroH} />
         <Pressable
           onPress={() => setFull(true)}
-          style={{ position: "absolute", right: 12, bottom: 12, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: C.gold, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 }}
+          style={{ position: "absolute", right: 12, bottom: 12, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: ON_LIGHT.green, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 }}
           accessibilityRole="button"
         >
-          <Feather name="maximize-2" size={13} color={C.gold} />
-          <Text style={{ color: C.gold, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }}>FULL SCREEN</Text>
+          <Feather name="maximize-2" size={13} color={ON_LIGHT.green} />
+          <Text style={{ color: ON_LIGHT.green, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }}>FULL SCREEN</Text>
         </Pressable>
       </View>
 
@@ -90,11 +90,11 @@ export default function Command() {
             <AgentNetwork events={events ?? []} stats={stats} height={Math.min(height, Math.round(width * 0.5625))} />
             <Pressable
               onPress={() => setFull(false)}
-              style={{ position: "absolute", top: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: C.gold, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 }}
+              style={{ position: "absolute", top: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: ON_LIGHT.green, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 }}
               accessibilityRole="button"
             >
-              <Feather name="minimize-2" size={14} color={C.gold} />
-              <Text style={{ color: C.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1.5 }}>EXIT</Text>
+              <Feather name="minimize-2" size={14} color={ON_LIGHT.green} />
+              <Text style={{ color: ON_LIGHT.green, fontSize: 12, fontWeight: "800", letterSpacing: 1.5 }}>EXIT</Text>
             </Pressable>
           </View>
         </Modal>

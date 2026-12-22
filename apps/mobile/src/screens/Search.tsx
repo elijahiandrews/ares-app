@@ -8,7 +8,7 @@ import SearchBox from "./SearchBox";
 import RecordCard from "./RecordCard";
 import { PlanLimit } from "../limits";
 import { useNav } from "../nav";
-import { C, ui } from "../theme";
+import { C, themed, ui } from "../theme";
 import { findDealByAddress, modeOf, money as $, startDeal, type DealRow } from "../data";
 import Buyers from "./Buyers";
 import MapScan from "./MapScan";
@@ -18,6 +18,7 @@ type Level = "light" | "medium" | "heavy";
 
 /** Analyze: one address in, three answers out, then START THIS DEAL. */
 export default function Search({ initialAddress, initialRef }: { initialAddress?: string; initialRef?: string }) {
+  const s = styles();
   const nav = useNav();
   const [address, setAddress] = useState(initialAddress ?? "");
   // full gut until you've seen it (set light or medium on the deal after a walkthrough or photos)
@@ -264,7 +265,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
   );
 }
 
-const s = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   live: { color: C.green, fontSize: 11, letterSpacing: 2 },
   liveRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.green },
@@ -273,4 +274,4 @@ const s = StyleSheet.create({
   foundTitle: { color: C.hot, fontSize: 20, fontWeight: "900", letterSpacing: 2, textAlign: "center" },
   foundAddr: { color: C.ink, fontSize: 14, letterSpacing: 2 },
   comp: { color: C.ink, fontSize: 12, opacity: 0.85 },
-});
+}));

@@ -8,15 +8,14 @@ import { isLeaving, joinTeam, signOutHere, supabase, type Profile } from "./src/
 import Reauth from "./src/screens/Reauth";
 import NewPassword from "./src/screens/NewPassword";
 import Guard from "./src/screens/Guard";
-import { C, ui } from "./src/theme";
+import { C, loadSavedTheme, ui, useTheme } from "./src/theme";
 import { NavContext, type Nav, type Route, type Tab } from "./src/nav";
 import Auth from "./src/screens/Auth";
 import Onboarding from "./src/screens/Onboarding";
 import FirstDeal from "./src/screens/FirstDeal";
 import Search from "./src/screens/Search";
 import Command from "./src/screens/web/Command";
-import AgentStatus from "./src/screens/web/AgentStatus";
-import TopBar from "./src/screens/web/TopBar";
+import TopBar, { type TopTab } from "./src/screens/web/TopBar";
 import NewBuildBanner from "./src/screens/NewBuildBanner";
 import ViewOnlyBanner from "./src/screens/ViewOnlyBanner";
 import AgentsOffBanner from "./src/screens/AgentsOffBanner";
@@ -43,23 +42,22 @@ import { extraTabs } from "@ares/engine";
 import type { Outcome } from "./src/compose";
 
 type TabDef = { key: Tab; label: string; icon: keyof typeof Feather.glyphMap };
-// web: the command center's sidebar, top to bottom (Elijah, Dec 6; Dec 18: Command center moved to the top, it's
-// what the app opens on and the one tab people come back to). Analyze has no sidebar tab: the top bar's
-// address search and the Analyze buttons on leads and deals still open it.
-const WEB_TABS: TabDef[] = [
-  { key: "home", label: "Command center", icon: "grid" },
-  { key: "buybox", label: "Buy box", icon: "crosshair" },
-  { key: "deals", label: "Deals", icon: "layers" },
-  { key: "messages", label: "Messages", icon: "message-square" },
-  { key: "buyers", label: "Contacts", icon: "users" },
-  { key: "leads", label: "Leads", icon: "radio" },
-  // Bulk analyze (Acq.Desk Pro, Dec 16) and My rentals (Scale Plan 10M, Dec 9): in the sidebar only for desks that
+// web: the tabs in the top bar, left to right (redesign, Dec 22: the top bar replaced the sidebar; the order
+// Elijah approved on the mockups). Command is what the app opens on. Analyze has no tab: the top bar's search
+// and the Analyze buttons on leads and deals open it. Settings is the round button at the right end.
+const WEB_TABS: TopTab[] = [
+  { key: "home", label: "Command" },
+  { key: "deals", label: "Deals" },
+  { key: "leads", label: "Leads" },
+  { key: "messages", label: "Messages" },
+  { key: "buyers", label: "Contacts" },
+  { key: "buybox", label: "Buy box" },
+  // Bulk analyze (Acq.Desk Pro, Dec 16) and My rentals (Scale Plan 10M, Dec 9): shown only for desks that
   // use them (simplification, Dec 18: engine extraTabs); everyone reaches both from Settings, phones too
-  { key: "bulk", label: "Bulk analyze", icon: "list" },
-  { key: "rentals", label: "My rentals", icon: "home" },
-  { key: "me", label: "Settings", icon: "settings" },
+  { key: "bulk", label: "Bulk analyze" },
+  { key: "rentals", label: "My rentals" },
 ];
-// phone: the bottom bar in the same order as the web sidebar (Elijah, Dec 6). Analyze is the search button in
+// phone: the bottom bar (Elijah, Dec 6). Analyze is the search button in
 // the phone header, so a new address is still one tap away.
 const PHONE_TABS: TabDef[] = [
   { key: "home", label: "Command", icon: "grid" },
@@ -98,6 +96,7 @@ const OPENED_FROM_RESET_LINK =
   (/[#&]type=recovery\b/.test(window.location.hash) || new URLSearchParams(window.location.search).get("reset") === "1");
 
 function Main() {
+  const theme = useTheme(); // redraws everything below when the theme changes
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -109,6 +108,7 @@ function Main() {
   const signedInRef = useRef<string | null>(null);
 
   useEffect(() => {
+    loadSavedTheme();
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     if (OPENED_FROM_RESET_LINK && new URLSearchParams(window.location.search).has("reset")) {
       window.history.replaceState(null, "", window.location.pathname + window.location.hash);
@@ -165,7 +165,7 @@ function Main() {
 
   return (
     <SafeAreaView style={ui.screen}>
-      <StatusBar style="dark" />
+      <StatusBar style={theme === "dark" ? "light" : "dark"} />
       {loadError && <Text style={[ui.note, { padding: 12, color: C.gold }]}>{loadError}</Text>}
       {body}
       {resetting && session && !reauth && <NewPassword onDone={() => setResetting(false)} />}
@@ -211,30 +211,6 @@ function captureAnalyzeLink(): string | null {
   return address;
 }
 
-// web sidebar widths: open, and collapsed to an icon rail (Elijah, Dec 18: "lets make this collapseable")
-const SIDEBAR_OPEN = 220;
-const SIDEBAR_COLLAPSED = 64;
-const SIDEBAR_KEY = "acqdesk.sidebar.collapsed";
-
-/** The sidebar's open/collapsed choice, remembered in this browser (storage can be missing or throw: then it just isn't kept). */
-function useSidebarCollapsed(): [boolean, (v: boolean) => void] {
-  const [collapsed, set] = useState(() => {
-    if (Platform.OS !== "web") return false;
-    try {
-      return window.localStorage.getItem(SIDEBAR_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const save = (v: boolean) => {
-    set(v);
-    try {
-      window.localStorage.setItem(SIDEBAR_KEY, v ? "1" : "0");
-    } catch {}
-  };
-  return [collapsed, save];
-}
-
 /** Whether this desk uses Bulk analyze (its plan has bulk rows) and My rentals (it has a rental). Rechecked on tab changes. */
 function useExtraTabs(userId: string, tab: Tab) {
   const [bulkRows, setBulkRows] = useState<number | null>(null);
@@ -254,7 +230,7 @@ function useExtraTabs(userId: string, tab: Tab) {
   return extraTabs({ bulkRows, rentals });
 }
 
-/** Signed in and onboarded: tabs at the bottom on phones, a sidebar on wide screens (the dashboard). */
+/** Signed in and onboarded: tabs at the bottom on phones, the top bar on wide screens (the dashboard). */
 // Setup ends on one real deal (Elijah, Dec 22): right after the buy box step the agents run and FirstDeal opens
 // the best deal they find, or says plainly what works in that market.
 let justOnboarded = false;
@@ -262,6 +238,7 @@ let justOnboarded = false;
 function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
   const { width } = useWindowDimensions();
   const wide = width >= 900;
+  useTheme(); // the shell holds the route, so it redraws in place: nothing typed on a screen is lost
   // back from Stripe Checkout (?billing=success|cancel): open Plan & billing.
   // From the homepage's "Type an address and get the deal" link (?analyze, optionally =<address>): open Analyze.
   const [route, setRoute] = useState<Route>(() => {
@@ -273,7 +250,6 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     if (justOnboarded) return { tab: "first" };
     return { tab: "home" };
   });
-  const [collapsed, setCollapsed] = useSidebarCollapsed();
   const extras = useExtraTabs(profile.id, route.tab);
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -308,7 +284,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     [route, profile, setProfile, version, wide, agentsOff],
   );
   const toast = toastMsg ? (
-    <Pressable accessibilityRole="button" onPress={() => setToastMsg(null)} style={{ position: "absolute", left: wide ? (collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_OPEN) + 20 : 16, right: 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, padding: 14 }}>
+    <Pressable accessibilityRole="button" onPress={() => setToastMsg(null)} style={{ position: "absolute", left: wide ? 32 : 16, right: wide ? 32 : 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, borderRadius: 12, padding: 14 }}>
       <Text style={{ color: C.ink, fontSize: 14 }}>{toastMsg}</Text>
     </Pressable>
   ) : null;
@@ -347,7 +323,8 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     </KeyboardAvoidingView>
   );
 
-  const tabButton = (t: TabDef, side: boolean) => {
+  // phone: 7 tabs share the width, so labels are title case, one line, and shrink to fit on small phones
+  const tabButton = (t: TabDef) => {
     const on = route.tab === t.key;
     const label = t.key === "buyers" && profile.mode === "wholesaler" ? "Buyers" : t.label;
     return (
@@ -357,51 +334,26 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
         accessibilityRole="tab"
         accessibilityState={{ selected: on }}
         accessibilityLabel={label}
-        style={side ? { flexDirection: "row", alignItems: "center", justifyContent: collapsed ? "center" : "flex-start", gap: 12, paddingVertical: 12, paddingHorizontal: collapsed ? 0 : 16, backgroundColor: on ? C.tint : "transparent", borderLeftWidth: 3, borderLeftColor: on ? C.gold : "transparent" } : { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: 8, paddingHorizontal: 1, gap: 3 }}
+        style={{ flex: 1, minWidth: 0, alignItems: "center", paddingVertical: 8, paddingHorizontal: 1, gap: 3 }}
       >
-        <Feather name={t.icon} size={side ? 18 : 20} color={on ? C.gold : C.muted} />
-        {/* phone: 7 tabs share the width, so labels are title case, one line, and shrink to fit on small phones */}
-        {!(side && collapsed) && <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: on ? C.gold : C.muted, fontSize: side ? 14 : 10, fontWeight: "700", letterSpacing: side ? 1 : 0 }}>{label}</Text>}
+        <Feather name={t.icon} size={20} color={on ? C.gold : C.muted} />
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: on ? C.gold : C.muted, fontSize: 10, fontWeight: "700" }}>{label}</Text>
       </Pressable>
     );
   };
+  const webTabs = WEB_TABS.filter((t) => (t.key !== "bulk" && t.key !== "rentals") || extras[t.key] || route.tab === t.key).map((t) =>
+    t.key === "buyers" && profile.mode === "wholesaler" ? { ...t, label: "Buyers" } : t,
+  );
 
   return (
     <NavContext.Provider value={nav}>
       {wide ? (
-        <View style={{ flex: 1, flexDirection: "row" }}>
-          <View style={{ width: collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_OPEN, borderRightColor: C.line, borderRightWidth: 1, paddingTop: 24, gap: 4 }}>
-            {/* collapsed: the mark sits above the expand button; open: the wordmark with the collapse button beside it */}
-            <View style={{ flexDirection: collapsed ? "column" : "row", alignItems: "center", justifyContent: collapsed ? "center" : "space-between", gap: collapsed ? 10 : 0, paddingLeft: collapsed ? 0 : 16, paddingRight: collapsed ? 0 : 8, marginBottom: 18 }}>
-              {/* the wordmark opens the homepage, signed in (Elijah, Dec 6: no need to sign out to see it) */}
-              <Pressable
-                onPress={() => { if (typeof window !== "undefined") window.location.href = "/?home"; }}
-                accessibilityRole="link"
-                accessibilityLabel="Acq.Desk homepage"
-              >
-                <Wordmark size={24} markOnly={collapsed} />
-              </Pressable>
-              <Pressable
-                onPress={() => setCollapsed(!collapsed)}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 6, borderColor: C.line, borderWidth: 1 }}
-              >
-                <Feather name={collapsed ? "chevrons-right" : "chevrons-left"} size={16} color={C.muted} />
-              </Pressable>
-            </View>
-            {WEB_TABS.filter((t) => (t.key !== "bulk" && t.key !== "rentals") || extras[t.key] || route.tab === t.key).map((t) => tabButton(t, true))}
-            <View style={{ flex: 1 }} />
-            <AgentStatus compact={collapsed} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <NewBuildBanner />
-            <ViewOnlyBanner profile={profile} />
-            <AgentsOffBanner />
-            <TopBar />
-            {content}
-          </View>
+        <View style={{ flex: 1 }}>
+          <NewBuildBanner />
+          <ViewOnlyBanner profile={profile} />
+          <AgentsOffBanner />
+          <TopBar tabs={webTabs} />
+          {content}
           {overlays}
         </View>
       ) : (
@@ -425,7 +377,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
             </View>
           </View>
           {content}
-          <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{PHONE_TABS.map((t) => tabButton(t, false))}</View>
+          <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{PHONE_TABS.map((t) => tabButton(t))}</View>
           {overlays}
         </View>
       )}

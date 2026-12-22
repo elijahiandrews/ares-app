@@ -10,8 +10,8 @@ import { C, ui } from "../../theme";
 const EVERY_MIN = 15; // each account's agents check in this often (see the agents function)
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
-/** WEB SIDEBAR: when the agents last checked in, when they check in next, today's actions, and a Run-now button. */
-export default function AgentStatus({ compact = false }: { compact?: boolean }) {
+/** WEB: the agents box, opened from the top bar: when the agents last checked in, when they check in next, today's actions, and a Run-now button. `panel` drops the outer margin for the top bar's panel. */
+export default function AgentStatus({ panel = false }: { panel?: boolean }) {
   const nav = useNav();
   const [ranAt, setRanAt] = useState<string | null>(null);
   const [today, setToday] = useState<number | null>(null);
@@ -67,15 +67,8 @@ export default function AgentStatus({ compact = false }: { compact?: boolean }) 
   const off = nav.agentsOff;
   // no plan, no agents: never "8 online" while nothing runs
   if (off)
-    return compact ? (
-      <View style={{ alignItems: "center", gap: 8, marginVertical: 12 }} accessibilityLabel={off.title}>
-        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.silver }} />
-        <Pressable onPress={() => nav.go({ tab: "billing" })} style={[ui.button, { width: 40, height: 40, paddingVertical: 0, paddingHorizontal: 0 }]} accessibilityRole="button" accessibilityLabel={off.button}>
-          <Feather name="power" size={15} color={C.bg} />
-        </Pressable>
-      </View>
-    ) : (
-      <View style={[ui.card, { margin: 12, padding: 14, gap: 8 }]}>
+    return (
+      <View style={[ui.card, { margin: panel ? 0 : 12, padding: 16, gap: 8, borderRadius: 14 }]}>
         <View style={ui.between}>
           <Text style={[ui.label, { fontSize: 11 }]}>YOUR AGENTS</Text>
           <Text style={[ui.agent, { color: C.muted, fontSize: 10 }]}>OFF</Text>
@@ -87,20 +80,8 @@ export default function AgentStatus({ compact = false }: { compact?: boolean }) 
       </View>
     );
 
-  // collapsed sidebar: the online dot, today's actions and a play button, same data and same run
-  if (compact)
-    return (
-      <View style={{ alignItems: "center", gap: 8, marginVertical: 12 }} accessibilityLabel={`Your agents: 8 online, ${today ?? 0} actions today. ${nextText}`}>
-        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.green }} />
-        <Text style={{ color: C.hot, fontSize: 18, fontWeight: "800" }}>{today ?? "—"}</Text>
-        <Pressable onPress={run} disabled={running} style={[ui.button, { width: 40, height: 40, paddingVertical: 0, paddingHorizontal: 0, opacity: running ? 0.7 : 1 }]} accessibilityRole="button" accessibilityLabel="Run agents now">
-          {running ? <ActivityIndicator size="small" color={C.bg} /> : <Feather name="play" size={15} color={C.bg} />}
-        </Pressable>
-      </View>
-    );
-
   return (
-    <View style={[ui.card, { margin: 12, padding: 14, gap: 8 }]}>
+    <View style={[ui.card, { margin: panel ? 0 : 12, padding: 16, gap: 8, borderRadius: 14 }]}>
       <View style={ui.between}>
         <Text style={[ui.label, { fontSize: 11 }]}>YOUR AGENTS</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
