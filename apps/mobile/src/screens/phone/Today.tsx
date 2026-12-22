@@ -8,6 +8,7 @@ import { completeFollowup, dueFollowups, listDeals, modeOf, upside, listNetwork,
 import { useAgentFeed } from "../useAgentFeed";
 import PhoneCommand from "./PhoneCommand";
 import FocusCard from "../FocusCard";
+import SetupCard from "../SetupCard";
 
 type Due = DealEvent & { deals: { address: string } | null };
 
@@ -87,6 +88,13 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
     }
   };
 
+  const top = focus ? (
+    <>
+      <FocusCard deals={deals} />
+      <SetupCard />
+    </>
+  ) : null;
+
   return (
     <View style={{ gap: 16 }}>
       {heading && (
@@ -97,9 +105,9 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
       )}
 
       {/* a render-prop `between` places Your 3 deals today itself (below the command center visual) */}
-      {focus && typeof between !== "function" && <FocusCard deals={deals} />}
+      {typeof between !== "function" && top}
 
-      {typeof between === "function" ? between(focus ? <FocusCard deals={deals} /> : null) : between}
+      {typeof between === "function" ? between(top) : between}
 
       {showStats && (
         <View style={[ui.row, { gap: 8 }]}>

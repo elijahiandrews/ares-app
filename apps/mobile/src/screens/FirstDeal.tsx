@@ -22,7 +22,7 @@ export default function FirstDeal() {
   const zips = nav.profile.markets ?? [];
   const auto = bestLevel(zips) === "auto";
   const [notice, setNotice] = useState<PlanNotice | null>(null);
-  const [counts, setCounts] = useState({ total: 0, priced: 0 });
+  const [counts, setCounts] = useState({ total: 0, priced: 0, fits: 0 });
   const [top, setTop] = useState<{ address: string; zip: string | null } | null>(null);
   const [dealId, setDealId] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
@@ -95,7 +95,7 @@ export default function FirstDeal() {
     };
   }, []);
 
-  const r = firstDeal({ zips, dealId, leads: counts.total, topLead: top, finished, timedOut });
+  const r = firstDeal({ zips, dealId, leads: counts.total, priced: counts.priced, fits: counts.fits, topLead: top, finished, timedOut });
 
   useEffect(() => {
     if (r.kind !== "deal") return;
@@ -145,10 +145,13 @@ export default function FirstDeal() {
             <Main text="VALUE THE STRONGEST ONE" onPress={() => nav.go({ tab: "search", address: r.address })} />
           ) : r.kind === "leads" ? (
             <Main text="SEE MY LEADS" onPress={() => nav.go({ tab: "leads" })} />
+          ) : r.kind === "nofit" ? (
+            <Main text="CHANGE MY BUY BOX" onPress={() => nav.go({ tab: "buybox" })} />
           ) : (
             <Main text="GO TO MY COMMAND CENTER" onPress={home} />
           )}
           {r.kind === "check" && <Quiet text="See all my leads" onPress={() => nav.go({ tab: "leads" })} />}
+          {r.kind === "nofit" && <Quiet text="Go to my Command center" onPress={home} />}
           {r.kind === "later" && <Quiet text="Change my buy box" onPress={() => nav.go({ tab: "buybox" })} />}
         </>
       )}
