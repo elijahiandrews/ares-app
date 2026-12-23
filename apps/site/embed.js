@@ -26,6 +26,27 @@
   if (!/[?&]embed=1\b/.test(location.search) || window.top === window) return;
   root.classList.add("embed");
 
+  // /pricing in the app shows the plans of the version the visitor is in (?v=homebuyer|desk; engine appMode.ts), with
+  // one link to all of them. The page on its own, and every other page, is unchanged.
+  var only = (/[?&]v=(homebuyer|desk)\b/.exec(location.search) || [])[1];
+  if (only && /^\/pricing\/?$/.test(location.pathname)) {
+    root.classList.add("v-" + only);
+    css.textContent +=
+      ".v-homebuyer .plans>:not([aria-label^='Homebuyer']),.v-desk .plans>[aria-label^='Homebuyer']{display:none}"
+      + ".v-homebuyer .plans{grid-template-columns:minmax(0,560px)}.v-desk .plans{grid-template-columns:repeat(2,minmax(0,1fr))}"
+      + "@media (max-width:860px){.v-homebuyer .plans,.v-desk .plans{grid-template-columns:1fr}}"
+      + ".v-homebuyer .cmp tr>:nth-child(n+3),.v-desk .cmp tr>:nth-child(2){display:none}"
+      + ".all-plans{appearance:none;border:0;background:none;padding:10px 0;font:inherit;font-weight:700;color:var(--green);cursor:pointer}";
+    document.addEventListener("DOMContentLoaded", function () {
+      var top = document.querySelector("main .top");
+      if (!top) return;
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "all-plans"; b.textContent = "See every plan";
+      b.onclick = function () { root.classList.remove("v-" + only); b.remove(); };
+      top.appendChild(b);
+    });
+  }
+
   // which of the app's tabs a page belongs to; null opens it in the whole window
   function tabOf(u) {
     if ((u.pathname === "/" && /^(\?home)?$/.test(u.search)) || /^\/home\/?$/.test(u.pathname)) return "site";

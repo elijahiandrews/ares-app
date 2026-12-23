@@ -2398,8 +2398,9 @@ function pickFocus(deals, workedToday, n = 3) {
   const open = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead");
   const stageRank = (s) => Math.max(0, FOCUS_STAGES.indexOf(s));
   const byValue = (a, b) => stageRank(b.stage) - stageRank(a.stage) || (b.upside ?? 0) - (a.upside ?? 0) || (b.maxOffer ?? 0) - (a.maxOffer ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.id.localeCompare(b.id);
+  const worth = (d) => (d.upside ?? 0) > 0 || d.upside === 0 && (d.maxOffer ?? 0) > 0;
   const worked = open.filter((d) => workedToday.has(d.id)).sort(byValue).slice(0, n);
-  const fill = open.filter((d) => !workedToday.has(d.id) && FOCUS_STAGES.includes(d.stage) && (d.upside ?? 0) > 0).sort(byValue).slice(0, n - worked.length);
+  const fill = open.filter((d) => !workedToday.has(d.id) && FOCUS_STAGES.includes(d.stage) && worth(d)).sort(byValue).slice(0, n - worked.length);
   return { picks: [...worked, ...fill], worked: worked.length };
 }
 

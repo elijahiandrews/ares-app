@@ -14,7 +14,10 @@ import { Segmented } from "./src/PageHeader";
 import Auth from "./src/screens/Auth";
 import { useNav } from "./src/nav";
 import SiteFrame from "./src/screens/SiteFrame";
-import { SAMPLE_NOTE, isSampleUser, onSampleBlocked, sampleOn, sampleSession, setSample } from "./src/sample/backend";
+import { SAMPLE_NOTE, isSampleUser, onSampleBlocked, sampleOn, sampleProfile, sampleSession, setSample, setSampleMode } from "./src/sample/backend";
+import ChooseVersion from "./src/screens/ChooseVersion";
+import { saveChoice, savedChoice } from "./src/version";
+import { versionOf, type AppMode, type AppTab } from "@ares/engine/src/appMode";
 import Onboarding from "./src/screens/Onboarding";
 import FirstDeal from "./src/screens/FirstDeal";
 import Search from "./src/screens/Search";
@@ -46,40 +49,13 @@ import { extraTabs } from "@ares/engine";
 import { setupLanding } from "@ares/engine/src/setup";
 import type { Outcome } from "./src/compose";
 
+// The tabs, their order and their names are each version's own (Homebuyer, Investor, Wholesaler; Elijah, Dec 23): see
+// packages/engine/src/appMode.ts. Web shows them in the top bar, phones in the bottom bar. Settings is a round button.
 type TabDef = { key: Tab; label: string; icon: keyof typeof Feather.glyphMap };
-// web: the tabs in the top bar, left to right (redesign, Dec 22: the top bar replaced the sidebar; the order
-// Elijah approved on the mockups). Command is what the app opens on. Analyze has no tab: the top bar's search
-// and the Analyze buttons on leads and deals open it. Settings is the round button at the right end.
-const WEB_TABS: TopTab[] = [
-  // Home is the website's homepage, inside the app since the two share acqdesk.app (Elijah, Dec 22)
-  { key: "site", label: "Home" },
-  { key: "home", label: "Command" },
-  { key: "deals", label: "Deals" },
-  { key: "leads", label: "Leads" },
-  { key: "messages", label: "Messages" },
-  { key: "buyers", label: "Contacts" },
-  { key: "buybox", label: "Buy box" },
-  // Bulk analyze (Acq.Desk Pro, Dec 16) and My rentals (Scale Plan 10M, Dec 9): shown only for desks that
-  // use them (simplification, Dec 18: engine extraTabs); everyone reaches both from Settings, phones too
-  { key: "bulk", label: "Bulk analyze" },
-  { key: "rentals", label: "My rentals" },
-  // pages of the site, shown inside the app like Home (Elijah, Dec 22: "two more tabs to the top bar")
-  { key: "pricing", label: "Pricing" },
-  { key: "learn", label: "Learn" },
-];
-// phone: the bottom bar (Elijah, Dec 6). Analyze is the search button in
-// the phone header, so a new address is still one tap away.
-const PHONE_TABS: TabDef[] = [
-  { key: "home", label: "Command", icon: "grid" },
-  { key: "deals", label: "Deals", icon: "layers" },
-  { key: "leads", label: "Leads", icon: "radio" },
-  { key: "messages", label: "Messages", icon: "message-square" },
-  { key: "buyers", label: "Contacts", icon: "users" },
-  { key: "buybox", label: "Buy box", icon: "crosshair" },
-];
-
-// the website's homepage, as the first tab of the web app at phone width
-const PHONE_HOME: TabDef = { key: "site", label: "Home", icon: "home" };
+const TAB_ICON: Record<AppTab, keyof typeof Feather.glyphMap> = {
+  site: "home", home: "grid", search: "search", deals: "layers", leads: "radio", messages: "message-square", buyers: "users",
+  buybox: "crosshair", bulk: "list", rentals: "key", pricing: "tag", learn: "book-open",
+};
 
 /**
  * Web at phone width: the cookie choice (apps/site/analytics.js, pinned to the bottom of the page) sits above the
@@ -99,11 +75,15 @@ function liftCookieChoice(bar: number) {
 /** The sample desk's one standing line: what this is, and the way to a real one. */
 function SampleBanner() {
   const nav = useNav();
+  const name = versionOf(nav.profile.mode).name;
   return (
     <View accessibilityRole="alert" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", columnGap: 14, rowGap: 6, paddingVertical: 9, paddingHorizontal: 16, backgroundColor: C.hero, borderBottomColor: C.heroLine, borderBottomWidth: 1 }}>
       <Text style={{ color: C.ink, fontSize: 13, fontWeight: "600", textAlign: "center" }}>
-        {nav.wide ? "Sample desk: every house, owner and number here is made up, and every search shows the same sample house." : "Sample desk: everything here is made up."}
+        {nav.wide ? `Sample ${name} desk: every house, owner and number here is made up, and every search shows the same sample house.` : `Sample ${name} desk: all made up.`}
       </Text>
+      <Pressable onPress={nav.switchVersion} accessibilityRole="button" hitSlop={8}>
+        <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>Switch version</Text>
+      </Pressable>
       <Pressable onPress={() => nav.go({ tab: "site", hash: "waitlist" })} accessibilityRole="link">
         <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>Join the waitlist for your own →</Text>
       </Pressable>
@@ -160,6 +140,20 @@ function Main() {
   // Web, signed out: acqdesk.app opens on the sample desk (the real screens on made-up data), not a sign-in wall.
   // "door" is what such a visitor sees: the sample desk, or the sign-in screen once they ask for it.
   const [door, setDoor] = useState<"sample" | "signin">(WANTS_SIGN_IN ? "signin" : "sample");
+  // The first thing a visitor picks: Homebuyer, Investor or Wholesaler (Elijah, Dec 23). Kept in this browser; from then
+  // on they only see that version. An account's own mode always wins over it.
+  const [choice, setChoice] = useState<AppMode | null>(savedChoice);
+  const [choosing, setChoosing] = useState(false);
+  if (choice) setSampleMode(choice);
+  const pickVersion = (m: AppMode) => {
+    saveChoice(m);
+    setSampleMode(m);
+    setChoice(m);
+    setChoosing(false);
+    justChose = true;
+    // already on the sample desk: swap in the other version's
+    if (sampleOn() && profileRef.current) setProfile({ ...sampleProfile() } as Profile);
+  };
   const startSample = async () => {
     setSample(true);
     const { error } = await supabase.auth.setSession(sampleSession());
@@ -231,22 +225,26 @@ function Main() {
 
   const sampleDoor = Platform.OS === "web" && door === "sample" && !resetting;
   useEffect(() => {
-    if (session === null && sampleDoor) startSample();
+    if (session === null && sampleDoor && choice) startSample();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, sampleDoor]);
+  }, [session, sampleDoor, choice]);
+  const visitor = session === null || isSampleUser(session?.user.id);
 
   let body;
-  if (session === undefined || (session && profile === undefined) || (!session && sampleDoor)) {
+  if (sampleDoor && visitor && (!choice || choosing)) {
+    body = <ChooseVersion current={choosing ? choice : null} onPick={pickVersion} onSignIn={openSignIn} onClose={choosing ? () => setChoosing(false) : undefined} />;
+  } else if (session === undefined || (session && profile === undefined) || (!session && sampleDoor)) {
     body = <Centered><ActivityIndicator color={C.gold} /></Centered>;
   } else if (!session) {
     cameForDesk = true; // whoever leaves the sign-in screen, signed in or back to the sample desk, wants the desk
     body = <Auth onSample={Platform.OS === "web" ? () => setDoor("sample") : undefined} />;
   } else if (!profile?.onboarded_at) {
-    body = <Plain><Onboarding userId={session.user.id} email={session.user.email ?? ""} onDone={(p) => { justOnboarded = true; setProfile(p); }} /></Plain>;
+    body = <Plain><Onboarding chosen={choice} userId={session.user.id} email={session.user.email ?? ""} onDone={(p) => { justOnboarded = true; setProfile(p); }} /></Plain>;
   } else {
-    body = <Shell profile={profile} setProfile={setProfile} onSignIn={openSignIn} />;
+    // a visitor who switches version gets a fresh desk, not the last one with other tabs
+    body = <Shell key={visitor ? choice : "account"} profile={profile} setProfile={setProfile} onSignIn={openSignIn} onSwitch={() => setChoosing(true)} />;
   }
-  if (reauth && profile?.onboarded_at) body = <Shell profile={profile} setProfile={setProfile} onSignIn={openSignIn} />;
+  if (reauth && profile?.onboarded_at) body = <Shell key="account" profile={profile} setProfile={setProfile} onSignIn={openSignIn} onSwitch={() => setChoosing(true)} />;
 
   return (
     <SafeAreaView style={ui.screen}>
@@ -319,6 +317,8 @@ function useExtraTabs(userId: string, tab: Tab) {
 // Setup ends on one real deal (Elijah, Dec 22): right after the buy box step the agents run and FirstDeal opens
 // the best deal they find, or says plainly what works in that market.
 let justOnboarded = false;
+// picked a version a moment ago: show that version, not the homepage
+let justChose = false;
 // ?desk in the address (the homepage's "My desk", the confirm page), or back from Google / an email link with a session
 let cameForDesk =
   Platform.OS === "web" &&
@@ -332,7 +332,8 @@ if (Platform.OS === "web" && typeof window !== "undefined" && /[?&]desk\b/.test(
   window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
 }
 
-function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile: (p: Profile) => void; onSignIn: () => void }) {
+function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; setProfile: (p: Profile) => void; onSignIn: () => void; onSwitch: () => void }) {
+  const app = versionOf(profile.mode); // which app this is: its tabs, names and screens
   const sample = sampleOn();
   const { width } = useWindowDimensions();
   const wide = width >= 900;
@@ -353,9 +354,11 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
     if (justOnboarded) return setupLanding(profile.mode) === "analyze" ? { tab: "search" } : { tab: "first" };
     // Web: opening or reloading acqdesk.app lands on the Home tab (Elijah, Dec 22). Someone who just used the
     // sign-in screen, or followed a link that asks for the desk (?desk), goes straight to Command.
-    if (Platform.OS === "web" && !cameForDesk) return { tab: "site" };
-    return { tab: "home" };
-  });  const siteVisit = useRef(0);
+    // The Homebuyer version has no homepage of its own yet, so it lands on its first screen.
+    if (Platform.OS === "web" && !cameForDesk && !justChose) return { tab: app.reload };
+    return { tab: app.start };
+  });
+  const siteVisit = useRef(0);
   const lastRoute = useRef(route);
 
   const extras = useExtraTabs(profile.id, route.tab);
@@ -378,6 +381,7 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
   useEffect(() => {
     justOnboarded = false;
     cameForDesk = false;
+    justChose = false;
     // web: mark this browser as active so the phone link knows the user is around
     if (Platform.OS === "web") heartbeat();
     // monthly users, counted per device the way Zillow counts (Scale Plan 10M)
@@ -395,8 +399,8 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
     return () => clearTimeout(t);
   }, [toastMsg]);
   const nav: Nav = useMemo(
-    () => ({ route, go: setRoute, profile, setProfile, version, touch: () => setVersion((v) => v + 1), wide, agentsOff, sample, signIn: onSignIn, toast: setToastMsg, compose }),
-    [route, profile, setProfile, version, wide, agentsOff, sample, onSignIn],
+    () => ({ route, go: setRoute, profile, setProfile, version, touch: () => setVersion((v) => v + 1), wide, agentsOff, sample, signIn: onSignIn, app, switchVersion: onSwitch, toast: setToastMsg, compose }),
+    [route, profile, setProfile, version, wide, agentsOff, sample, onSignIn, app, onSwitch],
   );
   const toast = toastMsg ? (
     <Pressable accessibilityRole="button" onPress={() => setToastMsg(null)} style={{ position: "absolute", left: wide ? 32 : 16, right: wide ? 32 : 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, borderRadius: 12, padding: 14 }}>
@@ -449,8 +453,8 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
 
   // phone: 7 tabs share the width, so labels are title case, one line, and shrink to fit on small phones
   const tabButton = (t: TabDef) => {
-    const on = t.key === "site" ? isSiteTab(route.tab) : route.tab === t.key;
-    const label = t.key === "buyers" && profile.mode === "wholesaler" ? "Buyers" : t.label;
+    const on = isSiteTab(t.key) ? isSiteTab(route.tab) : route.tab === t.key;
+    const label = t.label;
     return (
       <Pressable
         key={t.key}
@@ -467,10 +471,13 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
   };
   const phoneRound = { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center" } as const;
   const phoneInitials = (profile.full_name ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]!.toUpperCase()).join("");
-  // the sample desk keeps to the six everyday tabs, so its Log in and waitlist buttons fit beside them
-  const webTabs = WEB_TABS.filter((t) => (!isSiteTab(t.key) || Platform.OS === "web") && ((t.key !== "bulk" && t.key !== "rentals") || (!sample && extras[t.key]) || route.tab === t.key)).map((t) =>
-    t.key === "buyers" && profile.mode === "wholesaler" ? { ...t, label: "Buyers" } : t,
-  );
+  // the sample desk keeps to the everyday tabs, so its Log in and waitlist buttons fit beside them
+  const webTabs: TopTab[] = app.tabs
+    .filter(([k]) => (!isSiteTab(k) || Platform.OS === "web") && ((k !== "bulk" && k !== "rentals") || (!sample && extras[k]) || route.tab === k))
+    .map(([key, label]) => ({ key, label }));
+  // the site's pages inside this version: on phones they share one button, with a switch under the header
+  const sitePages = app.tabs.filter((t): t is readonly [SiteTab, string] => isSiteTab(t[0]));
+  const phoneTabs: TabDef[] = [...(Platform.OS === "web" ? sitePages.slice(0, 1) : []), ...app.phoneTabs].map(([key, label]) => ({ key, label, icon: TAB_ICON[key] }));
 
   return (
     <NavContext.Provider value={nav}>
@@ -492,7 +499,7 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
             <AgentsOffBanner />
           {/* phone header: same on every tab, Analyze (type an address) always one tap away */}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
-            <Pressable onPress={() => setRoute({ tab: "home" })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Command center">
+            <Pressable onPress={() => setRoute({ tab: app.start })} hitSlop={8} accessibilityRole="button" accessibilityLabel={app.commandCenter ? "Command center" : "Check a home"}>
               <Wordmark size={22} />
             </Pressable>
             <View style={{ flexDirection: "row", gap: 8 }}>
@@ -516,13 +523,13 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
           </View>
           {sample && !onSite && <SampleBanner />}
           {/* the bottom bar is full, so the site's three pages share its Home button and switch here */}
-          {onSite && Platform.OS === "web" && (
+          {onSite && sitePages.length > 1 && Platform.OS === "web" && (
             <View style={{ paddingHorizontal: 16, paddingVertical: 8, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
-              <Segmented options={[["site", "Home"], ["pricing", "Pricing"], ["learn", "Learn"]] as const} value={route.tab as SiteTab} onChange={(k) => setRoute({ tab: k })} />
+              <Segmented options={sitePages} value={route.tab as SiteTab} onChange={(k) => setRoute({ tab: k })} />
             </View>
           )}
           {content}
-          <View onLayout={(e) => liftCookieChoice(e.nativeEvent.layout.height)} style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{(Platform.OS === "web" ? [PHONE_HOME, ...PHONE_TABS] : PHONE_TABS).map((t) => tabButton(t))}</View>
+          <View onLayout={(e) => liftCookieChoice(e.nativeEvent.layout.height)} style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{phoneTabs.map((t) => tabButton(t))}</View>
           {overlays}
         </View>
       )}

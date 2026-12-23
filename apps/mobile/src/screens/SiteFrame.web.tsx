@@ -42,7 +42,7 @@ export default function SiteFrame({ tab, path, hash }: { tab: SiteTab; path?: st
       {createElement("iframe", {
         ref: frame,
         onLoad: paint,
-        src: `${page}${page.includes("?") ? "&" : "?"}embed=1${hash ? `#${encodeURIComponent(hash)}` : ""}`,
+        src: `${page}${page.includes("?") ? "&" : "?"}embed=1${tab === "pricing" ? `&v=${nav.app.plans}` : ""}${hash ? `#${encodeURIComponent(hash)}` : ""}`,
         title: TITLE[tab],
         style: { flex: 1, width: "100%", height: "100%", border: 0, display: "block" },
       })}

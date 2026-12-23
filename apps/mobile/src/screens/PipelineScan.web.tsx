@@ -122,6 +122,7 @@ export default function PipelineScan() {
   // market evidence only; buyer names show in investor mode (Agent Re-point Spec)
   const buyer = useMemo(() => (nav.profile.mode === "homebuyer" ? null : (d as DealListRow | null)?.top_buyer ?? null), [d, nav.profile.mode]);
   const narrow = boxW < 700;
+  const home = nav.app.mode === "homebuyer";
   const y = sweep.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   const corner = { position: "absolute" as const, width: 28, height: 28, borderColor: locked ? "#9FE0B4" : "#F8F8FF" };
   const panel = { backgroundColor: "rgba(245,243,236,0.94)", borderRadius: 6, paddingHorizontal: 14, paddingVertical: 10 };
@@ -150,17 +151,17 @@ export default function PipelineScan() {
         {/* what's happening */}
         <View pointerEvents="none" style={[panel, { position: "absolute", top: 18, left: 20, right: narrow ? 20 : undefined, gap: 4 }]}>
           <Text style={{ color: locked ? C.green : C.red, fontSize: 12, letterSpacing: 3, fontWeight: "900" }}>
-            {d ? "A TOUR OF YOUR PIPELINE" : "YOUR AGENTS · WATCHING YOUR MARKETS"}
+            {home ? (d ? "A LOOK AT YOUR HOMES" : "COUNTY RECORDS, FROM ABOVE") : d ? "A TOUR OF YOUR PIPELINE" : "YOUR AGENTS · WATCHING YOUR MARKETS"}
           </Text>
           <Text style={{ color: C.ink, fontSize: narrow ? 15 : 18, letterSpacing: 2, fontWeight: "700" }}>
-            {d ? nice(d.address) : "Your deals show up here as your agents add them"}
+            {d ? nice(d.address) : home ? "Homes you save show up here" : "Your deals show up here as your agents add them"}
           </Text>
-          {d && <Text style={{ color: C.muted, fontSize: 12 }}>Type an address above to analyze a new house.</Text>}
+          {d && <Text style={{ color: C.muted, fontSize: 12 }}>{home ? "Type an address above to check another home." : "Type an address above to analyze a new house."}</Text>}
         </View>
         {d && !narrow && (
           <View pointerEvents="none" style={[panel, { position: "absolute", top: 18, right: 20, alignItems: "flex-end", gap: 2 }]}>
             <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>
-              DEAL {(i % deals!.length) + 1} OF {deals!.length}
+              {home ? "HOME" : "DEAL"} {(i % deals!.length) + 1} OF {deals!.length}
             </Text>
             <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>LAT {d.lat.toFixed(5)}</Text>
             <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>LNG {d.lng.toFixed(5)}</Text>
@@ -169,7 +170,7 @@ export default function PipelineScan() {
 
         {d && !narrow && (
           <View pointerEvents="none" style={[panel, { position: "absolute", bottom: 20, left: 20, gap: 5 }]}>
-            <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>CHECKED ON EVERY DEAL</Text>
+            <Text style={{ color: C.muted, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>{home ? "CHECKED ON EVERY HOME" : "CHECKED ON EVERY DEAL"}</Text>
             {STEPS.map((l) => (
               <Text key={l} style={{ color: C.green, fontSize: 11, letterSpacing: 2, fontFamily: "monospace" }}>
                 ✓ {l}
@@ -195,7 +196,7 @@ export default function PipelineScan() {
             )}
             {d.max_offer != null && <Text style={{ color: C.hot, fontSize: 20, fontWeight: "800" }}>Offer up to {money(d.max_offer)}</Text>}
             {buyer && !hide && <Text style={{ color: C.muted, fontSize: 12 }}>Bought closest: {nice(buyer)}</Text>}
-            <Text style={{ color: C.gold, fontSize: 12, fontWeight: "700", marginTop: 2 }}>Open deal →</Text>
+            <Text style={{ color: C.gold, fontSize: 12, fontWeight: "700", marginTop: 2 }}>{home ? "Open home →" : "Open deal →"}</Text>
           </Pressable>
         )}
       </View>

@@ -38,6 +38,7 @@ export default function Command() {
   const contracted = active.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage));
   const now = new Date();
   const mode = modeOf(nav.profile);
+  const desk = nav.app.commandCenter; // the homebuyer version has the day, the homes and its own few agents, no command center
   const gain = (d: DealRow) => Math.max(0, upside(d, mode, nav.profile.buyer_percent_of_arv)?.amount ?? 0);
   // closed_at, or updated_at when a closed deal was saved before closed_at existed. Year and month both count.
   const closedGain = (deals ?? []).filter((d) => d.stage === "closed" && sameCalendarMonth(d.closed_at ?? d.updated_at, now)).reduce((a, d) => a + gain(d), 0);
@@ -46,11 +47,11 @@ export default function Command() {
   const focus = useFocus(deals);
   const allDone = focus.ready && !focus.quiet && focus.done >= focus.picks.length;
   const steps = [
-    { label: "Leads found", value: counts.total, sub: `in ${(nav.profile.markets ?? []).join(", ") || "your markets"}`, go: () => nav.go({ tab: "leads" }) },
+    { label: desk ? "Leads found" : "Homes found", value: counts.total, sub: `in ${(nav.profile.markets ?? []).join(", ") || "your markets"}`, go: () => nav.go({ tab: "leads" }) },
     { label: "Priced", value: counts.priced, sub: "valued from county sales", go: () => nav.go({ tab: "leads" }) },
-    { label: "Fit your box", value: counts.fits, sub: "worth an offer", go: () => nav.go({ tab: "leads" }) },
-    { label: "In pipeline", value: active.length, sub: "active deals", go: () => nav.go({ tab: "deals" }) },
-    { label: "Under contract", value: contracted.length, sub: mode === "homebuyer" ? "offers accepted" : `${money(contracted.reduce((a, d) => a + gain(d), 0))} projected profit`, go: () => nav.go({ tab: "deals" }) },
+    { label: desk ? "Fit your box" : "In your budget", value: counts.fits, sub: "worth an offer", go: () => nav.go({ tab: "leads" }) },
+    { label: desk ? "In pipeline" : "My homes", value: active.length, sub: desk ? "active deals" : "homes you're weighing up", go: () => nav.go({ tab: "deals" }) },
+    { label: desk ? "Under contract" : "Accepted", value: contracted.length, sub: mode === "homebuyer" ? "offers accepted" : `${money(contracted.reduce((a, d) => a + gain(d), 0))} projected profit`, go: () => nav.go({ tab: "deals" }) },
     { label: "Closed", value: (deals ?? []).filter((d) => d.stage === "closed").length, sub: mode === "homebuyer" ? "homes bought" : `${money(closedGain)} projected, closed this month`, go: () => nav.go({ tab: "deals" }) },
   ];
 
@@ -61,7 +62,7 @@ export default function Command() {
         <>
           <DayHeader total={focus.picks.length} done={focus.done} quiet={focus.quiet} counts={counts} />
           {focus.picks.length > 0 && <DealCards picks={focus.picks} worked={focus.worked} />}
-          {allDone && !nav.agentsOff && <LiningUp fits={counts.fits} />}
+          {allDone && desk && !nav.agentsOff && <LiningUp fits={counts.fits} />}
         </>
       ) : (
         <ActivityIndicator color={C.gold} />
@@ -69,7 +70,7 @@ export default function Command() {
       <SetupCard />
 
       {/* the command center visual: unchanged, and light in both themes */}
-      <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
+      {desk && <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
         <AgentNetwork events={events ?? []} stats={stats} height={heroH} />
         <Pressable
           onPress={() => setFull(true)}
@@ -79,13 +80,13 @@ export default function Command() {
           <Feather name="maximize-2" size={13} color={ON_LIGHT.green} />
           <Text style={{ color: ON_LIGHT.green, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }}>FULL SCREEN</Text>
         </Pressable>
-      </View>
+      </View>}
 
       {deals !== null && (
         <>
           <FunnelTile steps={steps} />
           <AgentCards events={events} />
-          <BrainTile learned={focus.learned} />
+          {desk && <BrainTile learned={focus.learned} />}
         </>
       )}
 

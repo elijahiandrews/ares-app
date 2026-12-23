@@ -70,9 +70,9 @@ export default function SearchBox({ floating, initial = "", onAnalyze }: { float
       return recent.map((r) => ({ key: `r${r.address}`, group: "RECENT", icon: "clock", title: nice(r.address), note: cityLine(r.zip), go: { tab: "search", address: r.zip ? `${r.address}, ${r.zip}` : r.address } }));
     const own = mine.houses.map<Row>((h) => {
       const owner = h.owner ? mask(hide, nice(h.owner)) : null;
-      const bits = [h.deal_id ? stageLabel(h.stage ?? "lead", mode) : "Scout lead", h.max_offer ? `max offer ${money(h.max_offer)}` : null, cityLine(h.zip), owner];
+      const bits = [h.deal_id ? stageLabel(h.stage ?? "lead", mode) : mode === "homebuyer" ? "Found by Scout" : "Scout lead", h.max_offer ? `max offer ${money(h.max_offer)}` : null, cityLine(h.zip), owner];
       return {
-        key: `h${h.deal_id ?? h.lead_id}`, group: "YOUR DEALS AND LEADS", icon: h.deal_id ? "layers" : "radio", title: nice(h.address), note: bits.filter(Boolean).join(" · "),
+        key: `h${h.deal_id ?? h.lead_id}`, group: mode === "homebuyer" ? "YOUR HOMES" : "YOUR DEALS AND LEADS", icon: h.deal_id ? "layers" : "radio", title: nice(h.address), note: bits.filter(Boolean).join(" · "),
         go: h.deal_id ? { tab: "deals", dealId: h.deal_id } : { tab: "search", address: h.zip ? `${h.address}, ${h.zip}` : h.address },
       };
     });
@@ -136,7 +136,7 @@ export default function SearchBox({ floating, initial = "", onAnalyze }: { float
           onBlur={() => setTimeout(() => setOpen(false), 180)}
           onSubmitEditing={submit}
           onKeyPress={key}
-          placeholder={floating ? "Analyze an address" : "Address, owner or contact"}
+          placeholder={mode === "homebuyer" ? (floating ? "Check an address" : "Type an address") : floating ? "Analyze an address" : "Address, owner or contact"}
           placeholderTextColor={C.muted}
           autoCapitalize="words"
           autoCorrect={false}

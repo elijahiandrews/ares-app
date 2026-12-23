@@ -122,7 +122,8 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
   }
 
   // wide screens: the answer has its own layout (the address is the headline; the search box in the top bar finds the next one)
-  if (result && modeOf(nav.profile) !== "homebuyer")
+  const home = modeOf(nav.profile) === "homebuyer";
+  if (result && !home)
     return <AnalyzeAnswer result={result} pulledAt={pulledAt} onStart={start} starting={starting} existing={!!existing} onAnother={() => { setResult(null); setAddress(""); }} />;
 
   return (
@@ -134,14 +135,14 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
             <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Live county records</Text>
           </View>
           <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>
-            {result ? `${result.subject.address}.` : "Type an address. Get the deal."}
+            {result ? `${result.subject.address}.` : home ? "Type an address. See what it's worth." : "Type an address. Get the deal."}
           </Text>
           <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26, maxWidth: 720 }}>
             {result ? cityLine(result.subject.zip) : "Every search pulls the county's sales and deeds the moment you pick a house."}
           </Text>
         </View>
       ) : (
-        <PageHeader above="Analyze · Live county records" title="Type an address. Get the deal." sub="Every search pulls the county's sales and deeds the moment you pick a house." />
+        <PageHeader above={home ? "Check a home · Live county records" : "Analyze · Live county records"} title={home ? "Type an address. See what it's worth." : "Type an address. Get the deal."} sub="Every search pulls the county's sales and deeds the moment you pick a house." />
       )}
 
       <View style={s.searchRow}>
@@ -149,19 +150,21 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
         {busy && <ActivityIndicator color={C.gold} />}
       </View>
 
-      {!record && <View style={[ui.row, nav.wide && { maxWidth: 620 }]}>
-        <Text style={[ui.note, { marginRight: 2 }]}>{modeOf(nav.profile) === "homebuyer" ? "Condition:" : "Repairs:"}</Text>
+      {/* the condition names are long, so phones put the question on its own line */}
+      {!record && home && !nav.wide && <Text style={[ui.note, { marginBottom: -8 }]}>What shape is it in?</Text>}
+      {!record && <View style={[ui.row, nav.wide && { maxWidth: 620 }, home && !nav.wide && { gap: 6 }]}>
+        {(nav.wide || !home) && <Text style={[ui.note, { marginRight: 2 }]}>{home ? "Condition:" : "Repairs:"}</Text>}
         {(["light", "medium", "heavy"] as const).map((l) => (
           <Pressable
             key={l}
-            style={[ui.chip, level === l && ui.chipOn, { flex: 1, alignItems: "center" }]}
+            style={[ui.chip, level === l && ui.chipOn, { flex: 1, alignItems: "center" }, home && !nav.wide && { flex: 0, flexGrow: 1, paddingHorizontal: 8 }]}
             onPress={() => {
               setLevel(l);
               if (result) run(l, true);
             }}
             accessibilityRole="button"
           >
-            <Text style={[ui.chipText, level === l && ui.chipOnText]}>
+            <Text numberOfLines={1} style={[ui.chipText, level === l && ui.chipOnText, home && !nav.wide && { fontSize: 13 }]}>
               {modeOf(nav.profile) === "homebuyer" ? HOME_LEVEL_LABEL[l] : `${l} $${rates[l]}`}
             </Text>
           </Pressable>
@@ -241,7 +244,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
               <Text style={ui.big}>
                 {$(result.valuation.lowArv)} – {$(result.valuation.highArv)}
               </Text>
-              <Text style={ui.body}>fixed up{result.valuation.asIsMedian ? ` · investors pay about ${$(result.valuation.asIsMedian)} as-is` : ""}</Text>
+              <Text style={ui.body}>fixed up{result.valuation.asIsMedian && !home ? ` · investors pay about ${$(result.valuation.asIsMedian)} as-is` : ""}</Text>
               <Text style={ui.note}>
                 {result.subject.sqft.toLocaleString("en-US")} sq ft{result.subject.yearBuilt ? ` · built ${result.subject.yearBuilt}` : ""} · from the {result.valuation.renovatedComps.length} closest renovated county sales, last 12 months
                 {result.valuation.confidence === "thin" ? " · few or disagreeing sales, walk it before offering" : ""}
@@ -280,10 +283,10 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
           </View>
 
           <Pressable style={({ pressed }) => [ui.button, { paddingVertical: 18 }, pressed && { opacity: 0.85 }]} onPress={start} disabled={starting} accessibilityRole="button">
-            {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{existing ? "Open this deal (numbers refreshed)" : "Start this deal"}</Text>}
+            {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{home ? (existing ? "Open this home (numbers refreshed)" : "Save this home") : existing ? "Open this deal (numbers refreshed)" : "Start this deal"}</Text>}
           </Pressable>
           <Text style={[ui.note, { textAlign: "center" }]}>
-            The deal keeps these numbers and the county sales behind them. Next you'll log your offer. When the seller accepts, Closer lays out your closing checklist.
+            {home ? "Acq.Desk" : "The deal"} keeps these numbers and the county sales behind them. Next you'll log your offer. When the seller accepts, Closer lays out your closing checklist.
           </Text>
         </View>
       )}

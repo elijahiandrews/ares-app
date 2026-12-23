@@ -5,7 +5,9 @@
  * database: while the sample desk is on, every data call the app makes is answered from `data.json` below, and
  * anything that would save is dropped (the visitor is told once). Sign-in calls are never touched.
  */
+import type { AppMode } from "@ares/engine/src/appMode";
 import raw from "./data.json";
+import { sampleAnswer, sampleFor } from "./modes";
 
 type Row = Record<string, any>;
 const SAMPLE_USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -33,10 +35,21 @@ function shifted<T>(v: T, by: number): T {
   return v;
 }
 let cache: Row | null = null;
+let version: AppMode = "investor";
+/** Which version's sample desk to show; a change starts that desk fresh. */
+export function setSampleMode(m: AppMode) {
+  if (m === version) return;
+  version = m;
+  cache = null;
+  live = 0;
+}
 function data(): Row {
-  if (!cache) cache = shifted(raw as Row, Date.now() - Date.parse((raw as Row).builtAt));
+  if (!cache) cache = sampleFor(shifted(raw as Row, Date.now() - Date.parse((raw as Row).builtAt)), version);
   return cache;
 }
+
+/** The sample desk's profile, for switching versions without a reload. */
+export const sampleProfile = () => data().profile as Row;
 
 // A session the app's own client accepts; it never leaves the browser and the server would refuse it.
 const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -88,8 +101,11 @@ async function answer(u: string, path: string, method: string, single: boolean, 
   if (path.startsWith("/functions/v1/")) {
     const fn = path.slice("/functions/v1/".length);
     let action = "";
+    let level: "light" | "medium" | "heavy" = "heavy";
     try {
-      action = String((JSON.parse(body || "{}") as Row).action ?? "");
+      const sent = JSON.parse(body || "{}") as Row;
+      action = String(sent.action ?? "");
+      if (sent.rehabLevel === "light" || sent.rehabLevel === "medium") level = sent.rehabLevel;
     } catch {
       /* not JSON */
     }
@@ -98,7 +114,7 @@ async function answer(u: string, path: string, method: string, single: boolean, 
       if (action === "box_rescore") return refuse();
       if (action === "suggest") return json({ results: [] });
       await wait(1800);
-      return json(d.answer); // every search answers with the one sample house
+      return json(sampleAnswer(d, level)); // every search answers with the one sample house
     }
     if (fn === "agents") {
       await wait(1200);
@@ -112,6 +128,7 @@ async function answer(u: string, path: string, method: string, single: boolean, 
     }
     if (fn === "rentals") return action && action !== "list" ? refuse() : json(d.rentals);
     if (fn === "billing") return action && action !== "status" ? refuse() : json(d.billing);
+    if (fn === "buyers") return json({ buyers: [], markets: [] });
     if (fn === "hestia") return json({ error: "not open yet" }, 500);
     return refuse();
   }
@@ -125,7 +142,8 @@ async function answer(u: string, path: string, method: string, single: boolean, 
   if (method === "HEAD") {
     if (t === "deal_events") return counted((d.base as Row[]).length + live);
     if (t === "account_memory") return counted((d.memory as Row[]).length);
-    if (t === "leads") return counted(u.includes("fits_box") ? 31 : u.includes("priced_at") ? 96 : 214);
+    if (t === "leads") return counted(u.includes("fits_box") ? 31 : u.includes("status=eq.saved") ? 9 : u.includes("market=eq.off") ? 186 : u.includes("market=eq.on") ? 28 : u.includes("priced_at") ? 96 : 214);
+    if (t === "buyer_contacts") return counted((d.contacts as Row[]).filter((c) => c.strategy === "buyer").length);
     return counted(0);
   }
   if (method !== "GET") {

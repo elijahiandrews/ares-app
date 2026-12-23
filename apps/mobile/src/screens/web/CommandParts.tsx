@@ -4,6 +4,7 @@ import { AGENT, AGENT_ORDER, agentKey, type AgentKey } from "../../agentIdentity
 import AgentMark, { agentColor } from "../../AgentMark";
 import HouseTile from "../../HouseTile";
 import { Pulse, Rise, lift, useCountUp } from "../../motion";
+import { inWords, showsAgent } from "@ares/engine/src/appMode";
 import { useNav } from "../../nav";
 import { ago, modeOf, money, stageKey, stageLabel, stagesFor, upside, upsideLabel, type DealRow, type Mode } from "../../data";
 import { C } from "../../theme";
@@ -33,16 +34,16 @@ function CountNumber({ value, style }: { value: number; style: object }) {
 
 /** The day in one sentence: how many of today's deals still need the user, then what the agents have found. */
 /** The day in one sentence, from today's picks: how many still need the user. Shared by the web header and the phone home. */
-export function dayHeadline(total: number, done: number, quiet: QuietDay | null): string {
+export function dayHeadline(total: number, done: number, quiet: QuietDay | null, thing: "deal" | "home" = "deal"): string {
   const left = total - done;
   return quiet
     ? quiet.title
     : left === 0
       ? total === 1
-        ? "You've worked today's deal. Nice work."
+        ? `You've worked today's ${thing}. Nice work.`
         : `You've worked all ${word(total)}. Nice work.`
       : left === total
-        ? `${cap(word(total))} ${total === 1 ? "deal needs" : "deals need"} you today.`
+        ? `${cap(word(total))} ${total === 1 ? `${thing} needs` : `${thing}s need`} you today.`
         : `${cap(word(left))} of ${word(total)} left today.`;
 }
 
@@ -50,8 +51,8 @@ export function DayHeader({ total, done, quiet, counts }: { total: number; done:
   const nav = useNav();
   const { width } = useWindowDimensions();
   const left = total - done;
-  const headline = dayHeadline(total, done, quiet);
-  const found = counts.total > 0 ? `Your agents have found ${counts.total.toLocaleString("en-US")} leads, valued ${counts.priced.toLocaleString("en-US")} and marked ${counts.fits.toLocaleString("en-US")} that fit your buy box.` : null;
+  const headline = dayHeadline(total, done, quiet, nav.app.commandCenter ? "deal" : "home");
+  const found = counts.total > 0 && !nav.app.commandCenter ? `Scout has found ${counts.total.toLocaleString("en-US")} homes in your ZIPs. ${counts.fits.toLocaleString("en-US")} fit your budget.` : counts.total > 0 ? `Your agents have found ${counts.total.toLocaleString("en-US")} leads, valued ${counts.priced.toLocaleString("en-US")} and marked ${counts.fits.toLocaleString("en-US")} that fit your buy box.` : null;
   const sub = quiet ? quiet.body : left === 0 ? "Nothing else on today's list needs you." : found;
   return (
     <Rise style={{ gap: 12 }}>
@@ -86,7 +87,7 @@ function StageBar({ stage, mode }: { stage: string; mode: Mode }) {
 function dealNumber(d: DealRow, mode: Mode, pct: number, fee: number): { label: string; value: number | null; math: string | null } {
   const k = stageKey(d.stage, mode);
   if (k !== "lead" && k !== "analyzing" && k !== "offer_sent") return { label: d.contract_price != null ? "Accepted price" : "Max offer", value: d.contract_price ?? d.max_offer, math: null };
-  if (k === "offer_sent" && d.offer_price != null) return { label: "Your offer", value: d.offer_price, math: d.max_offer != null ? `Max offer ${money(d.max_offer)}` : null };
+  if (k === "offer_sent" && d.offer_price != null) return { label: "Your offer", value: d.offer_price, math: d.max_offer != null ? `${mode === "homebuyer" ? "Up to" : "Max offer"} ${money(d.max_offer)}` : null };
   let math: string | null = null;
   if (mode !== "homebuyer" && d.arv_low != null && d.rehab != null && d.max_offer != null) {
     const got = d.arv_low * pct - d.rehab - (mode === "wholesaler" ? fee : 0);
@@ -106,7 +107,7 @@ export function DealCards({ picks, worked }: { picks: Pick[]; worked: Set<string
   const pct = Number(nav.profile.buyer_percent_of_arv) || 0.7;
   const fee = Number(nav.profile.min_fee) || 0;
   return (
-    <View accessibilityLabel={`Your ${picks.length === 1 ? "deal" : `${picks.length} deals`} today`} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "stretch", gap: 14 }}>
+    <View accessibilityLabel={`Your ${picks.length === 1 ? (nav.app.commandCenter ? "deal" : "home") : `${picks.length} ${nav.app.commandCenter ? "deals" : "homes"}`} today`} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "stretch", gap: 14 }}>
       {picks.map((p, i) => {
         const hero = i === 0;
         const isDone = worked.has(p.id);
@@ -143,14 +144,14 @@ export function DealCards({ picks, worked }: { picks: Pick[]; worked: Set<string
                   <Text numberOfLines={2} style={{ color: C.muted, fontSize: 14 }}>{[p.zip, p.next_step].filter(Boolean).join(" · ")}</Text>
                 </View>
                 <View>
-                  <Text style={{ color: C.muted, fontSize: 13 }}>{num.label}</Text>
+                  <Text style={{ color: C.muted, fontSize: 13 }}>{!nav.app.commandCenter && num.label === "Max offer" ? "Offer up to" : num.label}</Text>
                   {num.value != null ? (
                     <CountMoney value={num.value} style={{ color: C.ink, fontSize: hero ? 64 : 46, lineHeight: hero ? 66 : 48, fontWeight: "800", letterSpacing: hero ? -2.4 : -1.4, marginTop: 6 }} />
                   ) : (
                     <Text style={{ color: C.muted, fontSize: hero ? 64 : 46, lineHeight: hero ? 66 : 48, fontWeight: "800", marginTop: 6 }}>—</Text>
                   )}
                   {!!num.math && <Text style={{ color: C.muted, fontSize: 13, marginTop: 10 }}>{num.math}</Text>}
-                  {!!up && (
+                  {!!up && up.amount !== 0 && (
                     <Text style={{ color: C.hot, fontSize: 14, fontWeight: "700", marginTop: 8 }}>
                       {money(up.amount)} {upsideLabel(mode).toLowerCase()}
                     </Text>
@@ -158,7 +159,7 @@ export function DealCards({ picks, worked }: { picks: Pick[]; worked: Set<string
                 </View>
                 <View style={{ marginTop: "auto", paddingTop: 4, flexDirection: "row" }}>
                   <View style={[{ height: 48, paddingHorizontal: 22, borderRadius: 24, justifyContent: "center", flexGrow: 1, alignItems: "center" }, hero ? { backgroundColor: C.gold } : { backgroundColor: C.sunk, borderColor: C.line, borderWidth: 1 }]}>
-                    <Text numberOfLines={1} style={{ color: hero ? C.bg : C.ink, fontSize: 15, fontWeight: hero ? "700" : "600" }}>{next || "Open deal"}</Text>
+                    <Text numberOfLines={1} style={{ color: hero ? C.bg : C.ink, fontSize: 15, fontWeight: hero ? "700" : "600" }}>{next || (nav.app.commandCenter ? "Open deal" : "Open home")}</Text>
                   </View>
                 </View>
               </View>
@@ -231,7 +232,8 @@ const busyFor = 15 * 60_000;
 export function AgentCards({ events }: { events: NetEvent[] | null }) {
   const nav = useNav();
   const off = nav.agentsOff;
-  const evs = events ?? [];
+  const evs = (events ?? []).filter((e) => showsAgent(nav.app, agentKey(e.agent)));
+  const agents = AGENT_ORDER.filter((k) => showsAgent(nav.app, k));
   const today = new Date().toDateString();
   const count: Partial<Record<AgentKey, number>> = {};
   const last: Partial<Record<AgentKey, NetEvent>> = {};
@@ -255,13 +257,13 @@ export function AgentCards({ events }: { events: NetEvent[] | null }) {
             <Text numberOfLines={2} style={{ flex: 1, minWidth: 0, fontSize: 15, lineHeight: 21, color: C.muted }}>
               <Text style={{ color: agentColor(nk), fontWeight: "800" }}>{AGENT[nk].name}</Text>
               {"  "}
-              {newest.body}
+              {inWords(nav.app, newest.body ?? "")}
             </Text>
           </View>
         </Rise>
       )}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        {AGENT_ORDER.map((k, i) => {
+        {agents.map((k, i) => {
           const e = last[k];
           const color = off ? C.muted : agentColor(k);
           const working = !off && !!e && Date.now() - new Date(e.created_at).getTime() < busyFor;
@@ -282,7 +284,7 @@ export function AgentCards({ events }: { events: NetEvent[] | null }) {
                     {!off && !!count[k] && <Text style={{ color: C.muted, fontSize: 12 }}>{count[k]} today</Text>}
                   </View>
                 </View>
-                <Text numberOfLines={3} style={{ color: C.muted, fontSize: 14, lineHeight: 20 }}>{off ? "Waiting for your plan." : e?.body || AGENT[k].idle}</Text>
+                <Text numberOfLines={3} style={{ color: C.muted, fontSize: 14, lineHeight: 20 }}>{off ? "Waiting for your plan." : inWords(nav.app, e?.body || AGENT[k].idle)}</Text>
               </View>
             </Rise>
           );

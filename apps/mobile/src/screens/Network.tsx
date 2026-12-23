@@ -107,7 +107,7 @@ export default function Network() {
   const buyerCount = (list ?? []).filter(isBuyer).length;
   const about = wholesale
     ? "Your cash buyers and what they buy, plus the people on your deals. Deal texts go only to buyers who agreed to your texts; a STOP reply turns texts off on its own."
-    : "The people on your deals: sellers, title companies, attorneys, lenders and inspectors. Text only people who said yes; a STOP reply turns texts off on its own.";
+    : nav.app.mode === "homebuyer" ? "Everyone helping you buy: sellers, title companies, attorneys, lenders and inspectors." : "The people on your deals: sellers, title companies, attorneys, lenders and inspectors. Text only people who said yes; a STOP reply turns texts off on its own.";
 
   const formCard = form ? (
         <View style={[ui.card, { gap: 8 }, nav.wide && { maxWidth: 640 }]}>
@@ -197,8 +197,8 @@ export default function Network() {
     return (
       <View style={{ gap: 24 }}>
         <PageHeader
-          above="Contacts"
-          title={list === null ? "Contacts." : list.length === 0 ? "No one on your desk yet." : `${list.length.toLocaleString("en-US")} ${list.length === 1 ? "person" : "people"} on your desk.`}
+          above={wholesale ? "Buyers and contacts" : "Contacts"}
+          title={list === null ? "Contacts." : list.length === 0 ? nav.app.mode === "homebuyer" ? "No contacts yet." : "No one on your desk yet." : `${list.length.toLocaleString("en-US")} ${list.length === 1 ? "person" : "people"} ${nav.app.mode === "homebuyer" ? "on your list" : "on your desk"}.`}
           sub={wholesale ? `${buyerCount.toLocaleString("en-US")} cash ${buyerCount === 1 ? "buyer" : "buyers"}. Matchmaker picks them for deals in their ZIPs and price.` : about}
           right={
             !form && paste === null ? (
@@ -230,7 +230,7 @@ export default function Network() {
           <TextInput accessibilityLabel="Search contacts" style={[ui.input, { width: 300, height: 44, paddingVertical: 0, borderRadius: 22, backgroundColor: C.card }]} placeholder="Search contacts" placeholderTextColor={C.muted} value={q} onChangeText={setQ} />
         </View>
         {list === null && <ActivityIndicator color={C.gold} />}
-        {list && list.length === 0 && <Text style={ui.note}>No contacts yet. Add them here, or add people under People on a deal.</Text>}
+        {list && list.length === 0 && <Text style={ui.note}>No contacts yet. Add them here, or add people under People on a {nav.app.mode === "homebuyer" ? "home" : "deal"}.</Text>}
         {list && shown.length > 0 && (
           <Table
             rows={shown}
@@ -268,13 +268,13 @@ export default function Network() {
             ]}
           />
         )}
-        <View style={[ui.card, { borderRadius: 28, padding: 28, gap: 14 }]}>
+        {nav.app.mode !== "homebuyer" && <View style={[ui.card, { borderRadius: 28, padding: 28, gap: 14 }]}>
           <View style={ui.between}>
             <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "700" }}>Find buyers</Text>
             <AgentTag agent="matchmaker" />
           </View>
           <FindBuyers wholesale={wholesale} onAdded={load} />
-        </View>
+        </View>}
       </View>
     );
   }
@@ -289,12 +289,12 @@ export default function Network() {
         />
       ) : (
         <PageHeader
-          above="Contacts"
-          title={list === null ? "Contacts." : list.length === 0 ? "No one on your desk yet." : `${list.length.toLocaleString("en-US")} ${list.length === 1 ? "person" : "people"} on your desk.`}
+          above={wholesale ? "Buyers and contacts" : "Contacts"}
+          title={list === null ? "Contacts." : list.length === 0 ? nav.app.mode === "homebuyer" ? "No contacts yet." : "No one on your desk yet." : `${list.length.toLocaleString("en-US")} ${list.length === 1 ? "person" : "people"} ${nav.app.mode === "homebuyer" ? "on your list" : "on your desk"}.`}
           sub={wholesale ? `${buyerCount.toLocaleString("en-US")} cash ${buyerCount === 1 ? "buyer" : "buyers"}. Matchmaker picks them for deals in their ZIPs and price.` : about}
         />
       )}
-      {!form && paste === null && (
+      {!form && paste === null && nav.app.mode !== "homebuyer" && (
         <Segmented options={[["mine", wholesale ? "My buyers and contacts" : "My contacts"], ["find", "Find buyers"]] as const} value={view} onChange={setView} />
       )}
       {view === "find" && !form && paste === null ? (
@@ -325,7 +325,7 @@ export default function Network() {
 
       {((list?.length ?? 0) > 6 || !!q) && <TextInput accessibilityLabel="Search contacts" style={ui.input} placeholder="Search contacts" placeholderTextColor={C.muted} value={q} onChangeText={setQ} />}
       {list === null && <ActivityIndicator color={C.gold} />}
-      {list && list.length === 0 && <Text style={ui.note}>No contacts yet. Add them here, or add people under People on a deal.</Text>}
+      {list && list.length === 0 && <Text style={ui.note}>No contacts yet. Add them here, or add people under People on a {nav.app.mode === "homebuyer" ? "home" : "deal"}.</Text>}
 
       {nav.wide && list && shown.length > 0 && (
         <Table

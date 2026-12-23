@@ -8,7 +8,7 @@ import { completeFollowup, dueFollowups, listDeals, modeOf, upside, listNetwork,
 import { useAgentFeed } from "../useAgentFeed";
 import PhoneCommand from "./PhoneCommand";
 import FocusCard, { useFocus } from "../FocusCard";
-import { DealCards, dayHeadline } from "../web/CommandParts";
+import { AgentCards, DealCards, dayHeadline } from "../web/CommandParts";
 import SetupCard from "../SetupCard";
 
 type Due = DealEvent & { deals: { address: string } | null };
@@ -26,6 +26,7 @@ const SHOW = 8;
  * agents and system log, the stat tiles and what's due.
  */
 export default function Today() {
+  const nav = useNav();
   const { events, stats } = useAgentFeed();
   return (
     <TodayBody
@@ -33,8 +34,14 @@ export default function Today() {
         // today's deals first, then the command center (redesign, Dec 22: the deals sit above the visual)
         <View style={{ gap: 16 }}>
           {focusCard}
-          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4, marginTop: 6 }}>Command center</Text>
-          <PhoneCommand events={events} stats={stats} />
+          {nav.app.commandCenter ? (
+            <>
+              <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4, marginTop: 6 }}>Command center</Text>
+              <PhoneCommand events={events} stats={stats} />
+            </>
+          ) : (
+            <AgentCards events={events} />
+          )}
         </View>
       )}
     />
@@ -106,7 +113,7 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
         <View style={{ gap: 6 }}>
           <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</Text>
           <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -1 }}>
-            {day.ready ? dayHeadline(day.picks.length, day.done, day.quiet) : "Today"}
+            {day.ready ? dayHeadline(day.picks.length, day.done, day.quiet, nav.app.commandCenter ? "deal" : "home") : "Today"}
           </Text>
         </View>
       )}
@@ -118,7 +125,7 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
 
       {showStats && (
         <View style={[ui.card, { flexDirection: "row", paddingVertical: 14, paddingHorizontal: 6 }]}>
-          <Stat label="Active deals" value={String(active.length)} />
+          <Stat label={nav.app.commandCenter ? "Active deals" : "My homes"} value={String(active.length)} />
           <Stat label="Due today" value={String(cards)} hot={cards > 0} line />
           <Stat label={modeOf(nav.profile) === "homebuyer" ? "Under fair value" : modeOf(nav.profile) === "wholesaler" ? "Fees in play" : "Projected profit"} value={money(pipeline)} wide line />
         </View>

@@ -10,6 +10,7 @@ import { signOutHere, supabase, type Profile } from "../supabase";
 import { C, setTheme, ui, useTheme } from "../theme";
 import TeamCard from "./TeamCard";
 import GmailCard from "./GmailCard";
+import { switchPatch, VERSION_ORDER, VERSIONS, type AppMode } from "@ares/engine/src/appMode";
 
 const num = (s: string) => {
   const d = s.replace(/[^\d.]/g, "");
@@ -67,6 +68,23 @@ export default function Me() {
   }, []);
   const [msg, setMsg] = useState<string | null>(null);
   const [at, setAt] = useState<string>("Your desk");
+  // switching version changes every screen and how offers are worked out, so it takes a second tap that says so
+  const [next, setNext] = useState<AppMode | null>(null);
+  const [switching, setSwitching] = useState(false);
+  async function switchTo(m: AppMode) {
+    setSwitching(true);
+    const { data, error } = await supabase.from("profiles").update(switchPatch(p, m)).eq("id", p.id).select("*").single();
+    if (error || !data) {
+      setSwitching(false);
+      return nav.toast("Couldn't switch. Check your connection and try again.");
+    }
+    // leads are re-checked against the new version's math; if that doesn't answer, the agents do it on their next run
+    await supabase.functions.invoke("lookup", { body: { action: "box_rescore" } }).catch(() => null);
+    nav.setProfile({ ...(data as Profile), team: p.team } as Profile);
+    nav.touch();
+    nav.toast(`You're on the ${VERSIONS[m].name} version.`);
+    nav.go({ tab: VERSIONS[m].start });
+  }
   // a teammate works inside the owner's desk: the owner keeps the buy box, settings and billing
   const member = p.team?.role === "member";
   // migration 0051 adds these columns; until it's applied the card stays hidden and save() leaves them out
@@ -128,10 +146,28 @@ export default function Me() {
             {!member && (
               <View style={[group, at === "Your desk" && { borderColor: C.heroLine }]}>
                 <Text accessibilityRole="header" style={h2}>Your desk</Text>
+                <Row title="Your version" about={`${nav.app.name}: ${nav.app.who} It decides which screens you see and how your offer is worked out.`}>
+                  <Segmented options={VERSION_ORDER.map((m) => [m, VERSIONS[m].name] as const)} value={next ?? nav.app.mode} onChange={(m) => setNext(m === nav.app.mode ? null : m)} />
+                  {next && (
+                    <View style={{ backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 14, padding: 16, gap: 12 }}>
+                      <Text style={{ color: C.ink, fontSize: 14, lineHeight: 20 }}>
+                        Switch to {VERSIONS[next].name}? Your screens change and new offers use that version's math{next === "wholesaler" ? ", with your assignment fee taken off" : next === "homebuyer" ? ", inside your budget" : ""}. {nav.app.mode === "homebuyer" ? "Homes" : "Deals"} you already have keep their numbers. Your plan and price don't change.
+                      </Text>
+                      <View style={[ui.row, { flexWrap: "wrap" }]}>
+                        <Pressable style={[ui.button, { paddingVertical: 12, paddingHorizontal: 22 }]} onPress={() => switchTo(next)} disabled={switching} accessibilityRole="button">
+                          {switching ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Switch to {VERSIONS[next].name}</Text>}
+                        </Pressable>
+                        <Pressable style={[ui.ghost, { paddingVertical: 11 }]} onPress={() => setNext(null)} disabled={switching} accessibilityRole="button">
+                          <Text style={ui.ghostText}>Keep {nav.app.name}</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  )}
+                </Row>
                 <Row
-                  title="Your buy box"
-                  about={`${p.mode === "wholesaler" ? "Wholesaler" : p.mode === "homebuyer" ? "First-time homebuyer" : "Investor"} · ${p.markets.length ? `${p.markets.length} ${p.markets.length === 1 ? "ZIP" : "ZIPs"}` : "no ZIPs yet"}${p.mode === "homebuyer" ? "" : ` · max offer ${pct}% of fixed-up value`}`}
-                  right={<Act text="Edit your buy box" onPress={() => nav.go({ tab: "buybox" })} />}
+                  title={p.mode === "homebuyer" ? "Your budget" : "Your buy box"}
+                  about={`${p.markets.length ? `${p.markets.length} ${p.markets.length === 1 ? "ZIP" : "ZIPs"}` : "no ZIPs yet"}${p.mode === "homebuyer" ? "" : ` · max offer ${pct}% of fixed-up value`}`}
+                  right={<Act text={p.mode === "homebuyer" ? "Edit your budget" : "Edit your buy box"} onPress={() => nav.go({ tab: "buybox" })} />}
                 />
                 <Row title="Your local repair prices" about="Dollars per sq ft, from your contractors' quotes. Every repair estimate uses these. Houses built before 1950 add 15%.">
                   <View style={ui.row}>
@@ -170,15 +206,15 @@ export default function Me() {
             {!member && (
               <View style={[group, at === "Tools" && { borderColor: C.heroLine }]}>
                 <Text accessibilityRole="header" style={h2}>Tools</Text>
-                <Row title="Bulk analyze" about="Value a whole list of addresses at once. Up to 500 on Acq.Desk Pro." right={<Act text="Open" onPress={() => nav.go({ tab: "bulk" })} />} />
-                <Row title="My rentals" about="What your rentals are worth today, from county sales." right={<Act text="Open" onPress={() => nav.go({ tab: "rentals" })} />} />
+                {nav.app.tools.bulk && <Row title="Bulk analyze" about="Value a whole list of addresses at once. Up to 500 on Acq.Desk Pro." right={<Act text="Open" onPress={() => nav.go({ tab: "bulk" })} />} />}
+                {nav.app.tools.rentals && <Row title="My rentals" about="What your rentals are worth today, from county sales." right={<Act text="Open" onPress={() => nav.go({ tab: "rentals" })} />} />}
                 <Row title="What Acq.Desk has learned" about="Your rules, decisions and real numbers. Edit or delete any of it." right={<Act text="See or edit" onPress={() => nav.go({ tab: "brain" })} />} />
               </View>
             )}
 
             <View style={[group, at === "Connections" && { borderColor: C.heroLine }]}>
               <Text accessibilityRole="header" style={h2}>Connections</Text>
-              <Row title="Calls and texts" about="Your texting and calling setup lives under Messages." right={<Act text="Open Messages" onPress={() => nav.go({ tab: "messages" })} />} />
+              {nav.app.tools.messages && <Row title="Calls and texts" about="Your texting and calling setup lives under Messages." right={<Act text="Open Messages" onPress={() => nav.go({ tab: "messages" })} />} />}
               <Row
                 title="Phone link"
                 about={phone ? "Messages you approve on the computer go to this phone to send, from your own number and email." : "Sign in to Acq.Desk on your phone and it links to this account automatically."}
@@ -188,7 +224,7 @@ export default function Me() {
                   </View>
                 }
               />
-              {!member && (
+              {!member && nav.app.tools.gmail && (
                 <Row title="Gmail for buyer intros">
                   <GmailCard />
                 </Row>
@@ -197,8 +233,8 @@ export default function Me() {
 
             <View style={[group, at === "Account" && { borderColor: C.heroLine }]}>
               <Text accessibilityRole="header" style={h2}>Account</Text>
-              {!member && <Row title="Plan and billing" about="Your plan, Founder seats, pausing and billing." right={<Act text="Manage billing" onPress={() => nav.go({ tab: "billing" })} />} />}
-              {!member && (
+              {!member && <Row title="Plan and billing" about={nav.app.mode === "homebuyer" ? "Your plan, pausing and billing." : "Your plan, Founder seats, pausing and billing."} right={<Act text="Manage billing" onPress={() => nav.go({ tab: "billing" })} />} />}
+              {!member && nav.app.tools.team && (
                 <Row title="Team">
                   <TeamCard />
                 </Row>
