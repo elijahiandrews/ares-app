@@ -116,7 +116,7 @@ How the value method works: the 8 nearest, most recent, most similar renovated s
 - **Buyer Engine (phase 1):** finds active cash buyers in county sales, infers each one's buy box and ranks them against the user's. Contacts → FIND BUYERS. Investors see it as evidence; wholesalers can add buyers to their list. Nothing contacts anyone.
 - **Markets:** Detroit live. Chicago, Philadelphia and Cleveland built and graded, switched on one market at a time (`app_config.markets_live`). Cook County $2M+ parcels and $1M+ deals loaded. Every U.S. ZIP is mapped to its state and data tier, so Hestia can say *why* a house can't be valued yet. Free public county data only.
 - **My rentals:** landlords track rentals with values, the sales behind them and nearby cash-buyer counts.
-- **Public pages (no sign-in):** Detroit market pages and homeowner pages per ZIP (aggregates only, never an address or name), max offer calculator, rehab estimator, PropStream and BatchLeads compare pages. Built as static files from a nightly snapshot, so visitors never reach the database.
+- **Public pages (no sign-in):** Detroit market pages and homeowner pages per ZIP (aggregates only, never an address or name), max offer calculator, rehab estimator. Built as static files from a nightly snapshot, so visitors never reach the database.
 - **Billing:** Stripe Checkout (web only, monthly), Founder seats held by waitlist spots until public signup opens, 7-day trial.
 - **Waitlist:** numbered spots, the spot in the welcome email.
 

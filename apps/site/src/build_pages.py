@@ -64,7 +64,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 {body}
 <footer><div class="wrap">
   <span>© 2026 Acq.Desk</span>
-  <span class="links"><a href="/?home">Home</a><a href="/compare/propstream">vs. PropStream</a><a href="/compare/batchleads">vs. BatchLeads</a><a href="/compare/resimpli">vs. REsimpli</a><a href="/laws">Wholesaling laws</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
+  <span class="links"><a href="/?home">Home</a><a href="/laws">Wholesaling laws</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
 </div></footer>
 <script src="/topbar.js" defer></script>
 <script src="/waitlist.js" defer></script>
@@ -79,120 +79,6 @@ CTA = """<div class="cta-box">
   <a class="btn" href="/#waitlist">Join the waitlist</a>
 </div>"""
 
-
-CHECKED = "2026-12-06"
-
-# Facts only, from each company's public pricing page, dated. No knocking anyone: each page says what the
-# other tool is good at. Re-check the prices before changing CHECKED.
-ACQ = {
-    "What it is": "An AI acquisitions team: eight agents that find off-market owners, value houses from county sales, set your max offer and draft every follow-up for you to approve",
-    "Monthly price": "Acq.Desk $149/month (the first 100 monthly subscribers pay $100/month for life while active); Acq.Desk Pro $300/month",
-    "Annual billing": "Monthly only at launch",
-    "Free trial": "7 days on both plans; card at checkout, one trial per account",
-    "Users": "Acq.Desk: 1; Acq.Desk Pro: 5 seats",
-    "Markets": "Detroit, Michigan today; more markets coming",
-    "Where the numbers come from": "Public county sales, deeds and parcel records; every value links to the dated sales behind it",
-    "Max offer": "Set from your buy box (fixed-up value × your MAO %, minus repairs, minus your assignment fee in Wholesaler mode) for every house, and you approve it",
-    "Texting": "Drafted in the app, sent by you from your own phone",
-    "Available": "From January 1, 2027 (waitlist open now)",
-}
-COMPARE = [
-    {
-        "slug": "propstream",
-        "name": "PropStream",
-        "source": "https://www.propstream.com/pricing",
-        "description": "Acq.Desk and PropStream side by side: prices, trials, users, data and features, from each company's public pricing page.",
-        "intro": "PropStream is a nationwide property data and lead list tool, with comps, MLS records and marketing tools. Acq.Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
-        "fits": "PropStream covers the whole country today, with 160+ million public records, 20 lead lists, MLS records, built-in marketing campaigns and skip tracing. If you need data in many markets right now, it's built for that.",
-        "rows": {
-            "What it is": "Property data and lead lists with comps, MLS records and marketing tools",
-            "Monthly price": "Essentials $99/month; Pro $199/month; Elite $699/month; Custom by quote",
-            "Annual billing": "Essentials $81/month ($972/year); Pro $165/month ($1,980/year); Elite $583/month ($6,996/year)",
-            "Free trial": "7 days with 50 free leads",
-            "Users": "Essentials: 1 (team members $30/month each, up to 5); Pro: 2 (up to 5); Elite: 9",
-            "Markets": "Nationwide",
-            "Where the numbers come from": "160+ million public records and MLS records",
-            "Max offer": "Comps on every plan",
-            "Texting": "Dialer campaigns on Pro and Elite; email marketing and dialer campaigns are add-ons on Essentials",
-            "Available": "Now",
-        },
-    },
-    {
-        "slug": "batchleads",
-        "name": "BatchLeads",
-        "source": "https://batchleads.io/pricing",
-        "also": ("Ownership", "https://www.propstream.com/news/propstream-announces-acquisition-of-batch-leads-and-batch-dialer-enhancing-its-ai-powered-real-estate-data-and-lead-generation-solutions", "PropStream news, July 7, 2025"),
-        "description": "Acq.Desk and BatchLeads side by side: prices, trials, users, leads and features, from each company's public pricing page.",
-        "intro": "BatchLeads is a property search and lead platform with owner contact data, lead scoring (BatchRank AI), direct mail and click-to-dial. Since July 2025 it has been owned by PropStream, a Stewart company. Acq.Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
-        "fits": "BatchLeads covers properties across the country, includes owner phone numbers and emails, and offers direct mail, click-to-dial and integrations such as Zapier. If you run high-volume outreach across many markets, it's built for that.",
-        "rows": {
-            "What it is": "Property search and leads with owner contact data, lead scoring, direct mail and click-to-dial",
-            "Monthly price": "Growth $119/month; Professional $349/month; Scale $749/month; Enterprise by quote",
-            "Annual billing": "The page says you save 40% when you commit annually",
-            "Free trial": "7 days on individual plans",
-            "Users": "Growth: 3; Professional: 8; Scale: 26",
-            "Markets": "Nationwide property search",
-            "Where the numbers come from": "Property and owner records, with comparables on every plan",
-            "Max offer": "Comparables and lead scoring (BatchRank AI: limited on Growth, full on Professional and Scale)",
-            "Texting": "Click-to-dial on every plan; Dialer AI add-on $89/month",
-            "Available": "Now",
-        },
-    },
-    {
-        "slug": "resimpli",
-        "name": "REsimpli",
-        "source": "https://resimpli.com/pricing-/",
-        "checked": "2026-12-18",
-        "description": "Acq.Desk and REsimpli side by side: prices, trials, users and features, from each company's public pricing page.",
-        "intro": "REsimpli is an all-in-one CRM for real estate investors: lead management, calling and texting, list stacking, marketing and AI agents in one place, priced by team size. Acq.Desk is a team of AI agents that works a market for you, from finding owners to a closing checklist. Here is how they line up, from each company's public pages.",
-        "fits": "REsimpli runs the whole operation in one system: your leads from every channel, unlimited calling and texting under its fair use policy, drip campaigns, team seats and AI agents on every plan. If you want one CRM for a team across many markets, it's built for that.",
-        "rows": {
-            "What it is": "An all-in-one CRM for real estate investors with calling, texting, marketing and AI agents",
-            "Monthly price": "Solo $249/month billed annually; Team (5 users) and Business (15 users) priced on the page by team size",
-            "Annual billing": "The page shows prices billed annually",
-            "Free trial": "14 days",
-            "Users": "Solo: 1; Team: 5; Business: 15",
-            "Markets": "Works wherever your leads are",
-            "Where the numbers come from": "Your own lists and the data you bring or pull in",
-            "Max offer": "Not described on the pricing page",
-            "Texting": "Unlimited calling and texting under its fair use policy; AI calling billed per use",
-            "Available": "Now",
-        },
-    },
-]
-
-
-def also_src(c):
-    if not c.get("also"):
-        return ""
-    label, url, text = c["also"]
-    return f' {html.escape(label)}: <a href="{url}" rel="nofollow noopener" target="_blank">{html.escape(text)}</a>.'
-
-
-def compare_body(c):
-    rows = "\n".join(
-        f"      <tr><th scope='row'>{html.escape(k)}</th><td>{html.escape(ACQ[k])}</td><td>{html.escape(v)}</td></tr>" for k, v in c["rows"].items()
-    )
-    return f"""<main class="wrap" id="main">
-  <article class="doc" style="margin-top:40px">
-    <h1>Acq.Desk vs. {html.escape(c['name'])}</h1>
-    <p class="date">Checked {nice_date(c.get('checked', CHECKED))}. Prices are before tax and can change; check each site for the latest.</p>
-    <p class="lede">{html.escape(c['intro'])}</p>
-    <div class="scroll-x" role="region" aria-label="Table" tabindex="0" style="margin-top:24px">
-    <table>
-      <tr><td></td><th scope="col">Acq.Desk</th><th scope="col">{html.escape(c['name'])}</th></tr>
-{rows}
-    </table>
-    </div>
-    <h2>Where {html.escape(c['name'])} fits</h2>
-    <p>{html.escape(c['fits'])}</p>
-    <h2>Where Acq.Desk fits</h2>
-    <p>If you work one market and want the legwork done for you: owners found every day, every house valued from dated county sales, your max offer set from your own buy box, and every text drafted for you to approve. Acq.Desk covers Detroit today, with more markets coming.</p>
-    <h2>Sources</h2>
-    <p>{html.escape(c['name'])}: <a href="{c['source']}" rel="nofollow noopener" target="_blank">{html.escape(c['source'].replace('https://', '').rstrip('/'))}</a>, checked {nice_date(c.get('checked', CHECKED))}.{also_src(c)} Acq.Desk: <a href="/?home#pricing">acqdesk.app pricing</a>. {html.escape(c['name'])} is a trademark of its owner; Acq.Desk is not affiliated with it.</p>
-    {CTA}
-  </article>
-</main>"""
 
 
 def wholesale_rules():
@@ -323,12 +209,6 @@ def build():
     ld = {"@context": "https://schema.org", "@type": "Organization", "name": "Acq.Desk", "url": BASE, "logo": f"{BASE}/logo-512.png", "email": "hello@acqdesk.app"}
     (SITE / "press.html").write_text(page("/press", "Press · Acq.Desk", "Acq.Desk press kit: company facts, boilerplate, logos and contact.", press_body, ld))
     written.append(("/press", "2026-11-28"))
-
-    for c in COMPARE:
-        path = f"/compare/{c['slug']}"
-        (SITE / "compare").mkdir(exist_ok=True)
-        (SITE / "compare" / f"{c['slug']}.html").write_text(page(path, f"Acq.Desk vs. {c['name']} · Acq.Desk", c["description"], compare_body(c)))
-        written.append((path, c.get("checked", CHECKED)))
 
     rules = wholesale_rules()
     (SITE / "laws.html").write_text(page("/laws", "Wholesaling laws by state, 2026 · Acq.Desk", "Which states regulate real estate wholesaling in 2026, what each requires and the source for each. Dated, sourced, not legal advice.", laws_body(rules)))
