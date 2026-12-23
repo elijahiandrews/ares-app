@@ -5,8 +5,18 @@
   <link href="https://acqdesk.app/blog/feed.xml" rel="self" />
   <link href="https://acqdesk.app/blog" />
   <id>https://acqdesk.app/blog</id>
-  <updated>2026-11-28T00:00:00Z</updated>
+  <updated>2026-12-23T00:00:00Z</updated>
   <author><name>Acq.Desk</name></author>
+  <entry>
+    <title>How AI Prices Real Estate From Eight Nearby Sales</title>
+    <link href="https://acqdesk.app/blog/how-ai-prices-real-estate-from-eight-nearby-sales" />
+    <id>https://acqdesk.app/blog/how-ai-prices-real-estate-from-eight-nearby-sales</id>
+    <published>2026-12-23T00:00:00Z</published>
+    <updated>2026-12-23T00:00:00Z</updated>
+    <author><name>Elijah Andrews</name></author>
+    <summary>How Acq.Desk&#x27;s open-source code values a house: eight nearby renovated county sales, adjusted for size and date, give a low and a high value.</summary>
+    <category term="Engineering" />
+  </entry>
   <entry>
     <title>How to Calculate Your Maximum Allowable Offer (MAO) With the 70% Rule</title>
     <link href="https://acqdesk.app/blog/how-to-calculate-max-allowable-offer" />
