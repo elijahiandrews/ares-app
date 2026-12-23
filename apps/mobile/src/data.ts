@@ -23,13 +23,22 @@ export const WHOLESALE_STAGES = [
   { key: "assigned", label: "Assigned", next: "Close at title" },
   { key: "closed", label: "Closed", next: "" },
 ] as const;
+/** Homebuyer: the investor's stages, in a home buyer's words (Dec 23, the Homebuyer version of the app). */
+export const HOME_STAGES = [
+  { key: "lead", label: "Saved", next: "Look at the numbers" },
+  { key: "analyzing", label: "Deciding", next: "Make an offer" },
+  { key: "offer_sent", label: "Offer sent", next: "Get your offer accepted" },
+  { key: "under_contract", label: "Offer accepted", next: "Work your closing checklist" },
+  { key: "at_title", label: "At title", next: "Close" },
+  { key: "closed", label: "Closed", next: "" },
+] as const;
 export type StageDef = { key: string; label: string; next: string };
 export type Stage = (typeof STAGES)[number]["key"] | "marketing" | "assigned" | "dead";
-export const stagesFor = (mode: Mode = "investor"): readonly StageDef[] => (mode === "wholesaler" ? WHOLESALE_STAGES : STAGES);
+export const stagesFor = (mode: Mode = "investor"): readonly StageDef[] => (mode === "wholesaler" ? WHOLESALE_STAGES : mode === "homebuyer" ? HOME_STAGES : STAGES);
 /** Outside wholesaler mode, "marketing" and "assigned" read as Offer accepted; in it, "at_title" reads as Assigned. */
 export const stageKey = (s: string, mode: Mode = "investor") =>
   mode === "wholesaler" ? (s === "at_title" ? "assigned" : s) : s === "marketing" || s === "assigned" ? "under_contract" : s;
-export const stageLabel = (s: string, mode: Mode = "investor") => stagesFor(mode).find((x) => x.key === stageKey(s, mode))?.label ?? (s === "dead" ? "Dead" : s);
+export const stageLabel = (s: string, mode: Mode = "investor") => stagesFor(mode).find((x) => x.key === stageKey(s, mode))?.label ?? (s === "dead" ? (mode === "homebuyer" ? "Passed" : "Dead") : s);
 export const nextStage = (s: string, mode: Mode = "investor") => {
   const list = stagesFor(mode);
   const i = list.findIndex((x) => x.key === stageKey(s, mode));
@@ -161,7 +170,7 @@ export const upside = (d: Pick<DealRow, "arv_low" | "rehab" | "contract_price" |
 /** Short upside line for lists and cards: "profit $12,000", "fee $9,500", "under fair value $8,000". */
 export const upsideShort = (d: Parameters<typeof upside>[0], mode: Mode, pct?: number | null) => {
   const u = upside(d, mode, pct);
-  if (!u) return "";
+  if (!u || (u.amount === 0 && mode !== "wholesaler")) return ""; // at the max offer the extra room is $0 by design
   return mode === "homebuyer" ? `${u.label.replace(" by", "").toLowerCase()} ${money(u.amount)}` : `${mode === "wholesaler" ? "fee" : "projected"} ${money(u.amount)}`;
 };
 

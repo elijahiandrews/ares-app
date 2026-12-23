@@ -29,9 +29,12 @@ export function pickFocus<T extends FocusCandidate>(deals: T[], workedToday: Rea
     (b.maxOffer ?? 0) - (a.maxOffer ?? 0) ||
     String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) ||
     a.id.localeCompare(b.id);
+  // At its own max offer an investor's or homebuyer's deal shows $0 of extra room by design (dealUpside), and it is still
+  // a deal: it counts as long as there is something to offer.
+  const worth = (d: T) => (d.upside ?? 0) > 0 || (d.upside === 0 && (d.maxOffer ?? 0) > 0);
   const worked = open.filter((d) => workedToday.has(d.id)).sort(byValue).slice(0, n);
   const fill = open
-    .filter((d) => !workedToday.has(d.id) && (FOCUS_STAGES as readonly string[]).includes(d.stage) && (d.upside ?? 0) > 0)
+    .filter((d) => !workedToday.has(d.id) && (FOCUS_STAGES as readonly string[]).includes(d.stage) && worth(d))
     .sort(byValue)
     .slice(0, n - worked.length);
   return { picks: [...worked, ...fill], worked: worked.length };

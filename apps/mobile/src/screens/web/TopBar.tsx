@@ -81,7 +81,7 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
   const need = (step: number) => {
     const tabsWide = letters * (step >= 2 ? 7.1 : 7.7) + tabs.length * (step >= 1 ? 20 : 28);
     const search = step >= 2 ? 44 : 200;
-    const agents = step >= 1 ? 44 : 118;
+    const agents = !nav.app.commandCenter ? 0 : step >= 1 ? 44 : 118;
     const account = nav.sample ? 245 : 44;
     return (step >= 1 ? 40 : 64) + 34 + tabsWide + search + agents + 44 + account + 70;
   };
@@ -151,7 +151,8 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
               <SearchBox floating />
             </View>
           )}
-          <Pressable
+          {/* the eight agents are the investor's and wholesaler's; a homebuyer's Scout and Closer are on Today */}
+          {nav.app.commandCenter && <Pressable
             ref={agentsButton}
             onPress={() => (at ? setAt(null) : openAgents())}
             accessibilityRole="button"
@@ -161,7 +162,7 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
           >
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: off ? C.silver : C.green }} />
             <Text style={{ color: off ? C.muted : C.gold, fontSize: 13, fontWeight: "700" }}>{shortAgents ? (off ? "0" : "8") : off ? "Agents off" : "8 agents on"}</Text>
-          </Pressable>
+          </Pressable>}
           <Pressable
             onPress={() => setTheme(dark ? "light" : "dark")}
             accessibilityRole="switch"

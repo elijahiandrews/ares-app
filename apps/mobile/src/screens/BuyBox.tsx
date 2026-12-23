@@ -174,55 +174,6 @@ export default function BuyBox() {
       </View>
     </View>
   );
-  const chip = (value: Mode, label: string, sub: string) => (
-    <Pressable
-      key={value}
-      onPress={() => set({ mode: value })}
-      style={[ui.card, { flex: 1, minWidth: 200, gap: 2 }, f.mode === value && { borderColor: C.gold, borderWidth: 2, backgroundColor: C.tint }]}
-      accessibilityRole="radio"
-      accessibilityState={{ selected: f.mode === value }}
-    >
-      <Text style={{ color: C.ink, fontWeight: "800", fontSize: 16 }}>{label}</Text>
-      <Text style={ui.note}>{sub}</Text>
-    </Pressable>
-  );
-
-  const preview = (
-    <View style={[ui.card, { gap: 8, borderColor: C.gold }]}>
-      <View style={ui.between}>
-        <Text style={ui.label}>What this buy box catches</Text>
-        {checking && scored !== null && <ActivityIndicator size="small" color={C.gold} />}
-      </View>
-      {scored === null ? (
-        <ActivityIndicator color={C.gold} />
-      ) : scored.length === 0 ? (
-        <Text style={ui.note}>Your Analyst hasn't valued any leads yet. Once it does, you'll see here how many fit.</Text>
-      ) : (
-        <>
-          <Text style={{ color: C.hot, fontSize: 34, fontWeight: "800" }}>
-            {fit.length.toLocaleString("en-US")}
-            <Text style={{ color: C.muted, fontSize: 16, fontWeight: "600" }}> of {scored.length.toLocaleString("en-US")} valued leads</Text>
-          </Text>
-          <View style={{ height: 8, borderRadius: 4, backgroundColor: C.sunk, overflow: "hidden" }}>
-            <View style={{ height: 8, width: `${Math.round((fit.length / scored.length) * 100)}%`, backgroundColor: C.gold }} />
-          </View>
-          {typical != null && <Text style={ui.body}>Typical max offer: {money(typical)}</Text>}
-          {misses.length > 0 && (
-            <View style={{ gap: 2, marginTop: 4 }}>
-              <Text style={[ui.note, { fontWeight: "700" }]}>Why the rest miss</Text>
-              {misses.map(([k, n]) => (
-                <Text key={k} style={ui.note}>
-                  {n.toLocaleString("en-US")} · {k}
-                </Text>
-              ))}
-            </View>
-          )}
-          {unpriced > 0 && <Text style={[ui.note, { fontSize: 12 }]}>{unpriced.toLocaleString("en-US")} more leads are waiting to be valued; they're checked against this as the Analyst gets to them.</Text>}
-        </>
-      )}
-    </View>
-  );
-
   // one layout for every mode (homebuyers are back since Dec 22, 2026; their old separate layout is gone)
   const small = !nav.wide;
   // the wide layout, to the redesign's mockup: how you buy, where, your numbers, your budget, the house; the catch on the right
@@ -239,26 +190,23 @@ export default function BuyBox() {
   const worst = Math.max(1, ...misses.map(([, n]) => n));
   return (
     <View style={{ gap: 24 }}>
-      <PageHeader above="Buy box" title="Tell your agents what a deal is." sub={small ? undefined : "Set it once. Scout, Analyst and Offer use it on every house from their next check-in."} />
+      {f.mode === "homebuyer" ? (
+        <PageHeader above="Budget" title="What are you looking for?" sub={small ? undefined : "Set it once. Every offer stays at or under what the home is worth, inside your budget."} />
+      ) : (
+        <PageHeader above="Buy box" title="Tell your agents what a deal is." sub={small ? undefined : "Set it once. Scout, Analyst and Offer use it on every house from their next check-in."} />
+      )}
       {small && scored !== null && scored.length > 0 && (
         <View style={{ backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 24, padding: 20, gap: 4 }}>
-          <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>What this buy box catches</Text>
+          <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>{f.mode === "homebuyer" ? "What fits" : "What this buy box catches"}</Text>
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10 }}>
             <Text style={{ color: C.ink, fontSize: 56, lineHeight: 60, fontWeight: "800", letterSpacing: -2.2 }}>{fit.length.toLocaleString("en-US")}</Text>
-            <Text style={{ color: C.muted, fontSize: 14, paddingBottom: 10, flex: 1 }}>of your {scored.length.toLocaleString("en-US")} valued leads fit</Text>
+            <Text style={{ color: C.muted, fontSize: 14, paddingBottom: 10, flex: 1 }}>of your {scored.length.toLocaleString("en-US")} valued {f.mode === "homebuyer" ? "homes" : "leads"} fit</Text>
           </View>
         </View>
       )}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
         <View style={{ flexGrow: 2, flexShrink: 1, flexBasis: 560, minWidth: 0, gap: 16 }}>
-          <View style={[tile, { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }]}>
-            <View style={{ flexShrink: 1, gap: 4 }}>
-              <Text accessibilityRole="header" style={h2}>How you buy</Text>
-              <Text style={sub}>{f.mode === "homebuyer" ? "Homebuyer mode keeps every offer at or under what the home is worth, inside your budget." : "Wholesaler mode also takes your assignment fee off the max offer."}</Text>
-            </View>
-            <Segmented options={[["investor", "Investor"], ["wholesaler", "Wholesaler"], ["homebuyer", "Homebuyer"]] as const} value={f.mode} onChange={(m) => set({ mode: m })} />
-          </View>
-
+          {/* how you buy is the version of the app itself since Dec 23: switched in Settings, not here */}
           <View style={tile}>
             <View style={{ gap: 4 }}>
               <Text accessibilityRole="header" style={h2}>Where</Text>
@@ -355,22 +303,22 @@ export default function BuyBox() {
 
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 320, minWidth: 0, backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: small ? 24 : 28, padding: small ? 20 : 28, gap: 14 }}>
           <View style={ui.between}>
-            <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>{small ? "Why the rest miss" : "What this buy box catches"}</Text>
+            <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>{small ? "Why the rest miss" : f.mode === "homebuyer" ? "What fits" : "What this buy box catches"}</Text>
             {checking && scored !== null && <ActivityIndicator size="small" color={C.gold} />}
           </View>
           {scored === null ? (
             <ActivityIndicator color={C.gold} />
           ) : scored.length === 0 ? (
-            <Text style={{ color: C.ink, fontSize: 15, lineHeight: 22 }}>Your Analyst hasn't valued any leads yet. Once it does, you'll see here how many fit.</Text>
+            <Text style={{ color: C.ink, fontSize: 15, lineHeight: 22 }}>Your Analyst hasn't valued any {f.mode === "homebuyer" ? "homes" : "leads"} yet. Once it does, you'll see here how many fit.</Text>
           ) : (
             <>
               {!small && (
                 <View>
                   <Text style={{ color: C.ink, fontSize: 84, lineHeight: 88, fontWeight: "800", letterSpacing: -3.4 }}>{fit.length.toLocaleString("en-US")}</Text>
-                  <Text style={{ color: C.muted, fontSize: 15 }}>of your {scored.length.toLocaleString("en-US")} valued leads fit</Text>
+                  <Text style={{ color: C.muted, fontSize: 15 }}>of your {scored.length.toLocaleString("en-US")} valued {f.mode === "homebuyer" ? "homes" : "leads"} fit</Text>
                 </View>
               )}
-              {typical != null && <Text style={{ color: C.ink, fontSize: 15 }}>Typical max offer: {money(typical)}</Text>}
+              {typical != null && <Text style={{ color: C.ink, fontSize: 15 }}>{f.mode === "homebuyer" ? "Typical offer, up to" : "Typical max offer:"} {money(typical)}</Text>}
               {misses.length > 0 && (
                 <View style={{ gap: 10 }}>
                   {!small && <Text style={{ color: C.ink, fontSize: 14, fontWeight: "700" }}>Why the rest miss</Text>}
@@ -387,18 +335,18 @@ export default function BuyBox() {
                   ))}
                 </View>
               )}
-              {unpriced > 0 && <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19 }}>{unpriced.toLocaleString("en-US")} more leads are waiting to be valued.</Text>}
+              {unpriced > 0 && <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19 }}>{unpriced.toLocaleString("en-US")} more {f.mode === "homebuyer" ? "homes" : "leads"} are waiting to be valued.</Text>}
             </>
           )}
           {msg && <Text style={[ui.note, { color: msg.startsWith("Saved.") ? C.green : C.red }]}>{msg}</Text>}
           {owner ? (
             <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save buy box</Text>}
+              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{f.mode === "homebuyer" ? "Save" : "Save buy box"}</Text>}
             </Pressable>
           ) : (
             <Text style={ui.note}>This is {p.team?.owner_email ?? "the account owner"}'s buy box. Only the owner changes it.</Text>
           )}
-          <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19 }}>The count updates as you type. Nothing changes for your agents until you save. Deals already in your pipeline stay put.</Text>
+          <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19 }}>The count updates as you type. Nothing changes until you save. {f.mode === "homebuyer" ? "Homes you've already saved" : "Deals already in your pipeline"} stay put.</Text>
         </View>
       </View>
     </View>

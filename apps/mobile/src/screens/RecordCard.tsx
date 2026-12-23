@@ -28,7 +28,7 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
       await saveRecordAsLead(nav.profile.id, r);
       setSaved("yes");
       nav.touch();
-      nav.toast("Saved to your leads.");
+      nav.toast(nav.app.mode === "homebuyer" ? "Saved under Find homes." : "Saved to your leads.");
     } catch (e) {
       setSaved("no");
       nav.toast(e instanceof Error ? e.message : "Couldn't save this lead. Try again.");
@@ -54,7 +54,7 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
       </View>
       {!viewer && (
         <Pressable style={[ui.button, saved !== "no" && { opacity: 0.7 }]} disabled={saved !== "no"} onPress={save} accessibilityRole="button">
-          <Text style={ui.buttonText}>{saved === "yes" ? "Saved to leads" : "Save to my leads"}</Text>
+          <Text style={ui.buttonText}>{nav.app.mode === "homebuyer" ? (saved === "yes" ? "Saved" : "Save this home") : saved === "yes" ? "Saved to leads" : "Save to my leads"}</Text>
         </Pressable>
       )}
       {r.asOf && <Text style={ui.note}>From public county records dated {niceDate(r.asOf)}.</Text>}

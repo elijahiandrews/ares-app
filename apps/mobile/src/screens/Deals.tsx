@@ -51,6 +51,7 @@ export default function Deals() {
     </ScrollView>
   );
   const [rows, setRows] = useState(8);
+  const home = nav.app.mode === "homebuyer"; // the homebuyer version calls these homes (engine appMode.ts)
 
   return (
     <View style={{ gap: 14 }}>
@@ -58,25 +59,25 @@ export default function Deals() {
         // the pipeline in one sentence, from the desk's own deals (redesign, Dec 22)
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 20, marginBottom: 6 }}>
           <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 520, minWidth: 0, gap: 10 }}>
-            <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Deals</Text>
+            <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>{home ? "My homes" : "Deals"}</Text>
             <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>
-              {inMotion === 0 ? "No deals in motion yet." : `${inMotion} ${inMotion === 1 ? "deal" : "deals"} in motion.`}
+              {home ? (inMotion === 0 ? "No homes yet." : `You're weighing up ${inMotion} ${inMotion === 1 ? "home" : "homes"}.`) : inMotion === 0 ? "No deals in motion yet." : `${inMotion} ${inMotion === 1 ? "deal" : "deals"} in motion.`}
             </Text>
             <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26 }}>
-              {underContract} under contract. {closedMonth} closed this month.
+              {home ? `${underContract} accepted ${underContract === 1 ? "offer" : "offers"}.` : `${underContract} under contract. ${closedMonth} closed this month.`}
             </Text>
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-            <ExportButton what="deals" run={exportDealsCsv} />
+            {nav.app.tools.csv && <ExportButton what="deals" run={exportDealsCsv} />}
             <Pressable accessibilityRole="button" style={ui.button} onPress={() => nav.go({ tab: "search" })}>
-              <Text style={ui.buttonText}>Analyze an address</Text>
+              <Text style={ui.buttonText}>{home ? "Check a home" : "Analyze an address"}</Text>
             </Pressable>
           </View>
         </View>
       ) : (
         <>
-          <Text accessibilityRole="header" style={ui.h1}>Deals</Text>
-          <ExportButton what="deals" run={exportDealsCsv} />
+          <Text accessibilityRole="header" style={ui.h1}>{home ? "My homes" : "Deals"}</Text>
+          {nav.app.tools.csv && <ExportButton what="deals" run={exportDealsCsv} />}
         </>
       )}
       {!nav.wide && chips}
@@ -85,10 +86,10 @@ export default function Deals() {
       {deals === null && !error && <ActivityIndicator color={C.gold} />}
       {deals && shown.length === 0 && (
         <View style={ui.card}>
-          <Text style={ui.body}>No deals here yet.</Text>
-          <Text style={ui.note}>Analyze an address and tap Start this deal. It lands here and moves through each stage to closed.</Text>
+          <Text style={ui.body}>{home ? "No homes here yet." : "No deals here yet."}</Text>
+          <Text style={ui.note}>{home ? "Check a home and tap Save this home. It lands here and moves through each step to closed." : "Analyze an address and tap Start this deal. It lands here and moves through each stage to closed."}</Text>
           <Pressable accessibilityRole="button" style={[ui.button, { marginTop: 8 }]} onPress={() => nav.go({ tab: "search" })}>
-            <Text style={ui.buttonText}>Analyze an address</Text>
+            <Text style={ui.buttonText}>{home ? "Check a home" : "Analyze an address"}</Text>
           </Pressable>
         </View>
       )}
@@ -115,7 +116,7 @@ export default function Deals() {
               </View>
             ) },
             { key: "worth", label: "Worth fixed up", flex: 1.6, sort: (d) => d.arv_low, render: (d) => <Cell>{money(d.arv_low)}–{money(d.arv_high)}</Cell> },
-            { key: "max", label: "Max offer", align: "right", sort: (d) => d.max_offer, render: (d) => <Cell strong>{money(d.max_offer)}</Cell> },
+            { key: "max", label: home ? "Offer up to" : "Max offer", align: "right", sort: (d) => d.max_offer, render: (d) => <Cell strong>{money(d.max_offer)}</Cell> },
             { key: "price", label: "Your price", align: "right", sort: (d) => d.contract_price ?? d.offer_price, render: (d) => <Cell>{money(d.contract_price ?? d.offer_price)}</Cell> },
             { key: "next", label: "Next step", flex: 2, render: (d) => <Cell>{stages.find((x) => x.key === stageKey(d.stage, mode))?.next ?? d.next_step ?? "—"}</Cell> },
             { key: "updated", label: "Updated", sort: (d) => d.updated_at, render: (d) => <Cell>{ago(d.updated_at)}</Cell> },
@@ -139,7 +140,7 @@ export default function Deals() {
               </View>
               <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800" }}>{d.address}</Text>
               <Text style={ui.note}>
-                Worth {money(d.arv_low)}–{money(d.arv_high)} · max offer {money(d.max_offer)}
+                Worth {money(d.arv_low)}–{money(d.arv_high)} · {home ? "offer up to" : "max offer"} {money(d.max_offer)}
                 {u ? ` · ${u}` : ""}
               </Text>
               {d.next_step && <Text style={{ color: C.gold, fontSize: 13 }}>Next: {d.next_step}</Text>}

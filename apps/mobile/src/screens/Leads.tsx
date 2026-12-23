@@ -29,6 +29,11 @@ export const SIGNAL_LABEL: Record<string, string> = {
 export default function Leads() {
   const nav = useNav();
   const hide = useScreenshotMode();
+  // the homebuyer version calls these homes, and the buy box is a budget (engine appMode.ts)
+  const home = nav.app.mode === "homebuyer";
+  const title = (fits: number) => (home ? `${fits.toLocaleString("en-US")} ${fits === 1 ? "home fits" : "homes fit"} your budget.` : `${fits.toLocaleString("en-US")} ${fits === 1 ? "owner fits" : "owners fit"} your box.`);
+  const thing = (n: number) => (home ? (n === 1 ? "home" : "homes") : n === 1 ? "owner" : "owners");
+  const none = home ? "No homes yet." : "No leads yet.";
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -77,7 +82,7 @@ export default function Leads() {
     clearTimeout(slow);
     setBusy(false);
     const asOf = r.countyAsOf ? ` County records were slow, so some of this is from ${shortDate(r.countyAsOf)}.` : "";
-    setMsg(r.error ?? (r.found ? `Scout found ${r.found} leads in ${nav.profile.markets.join(", ")}.${asOf}` : `No new leads in your ZIPs right now.${asOf} Try again tomorrow.`));
+    setMsg(r.error ?? (r.found ? `Scout found ${r.found} ${home ? "homes" : "leads"} in ${nav.profile.markets.join(", ")}.${asOf}` : `No new ${home ? "homes" : "leads"} in your ZIPs right now.${asOf} Try again tomorrow.`));
     load();
   }
 
@@ -90,13 +95,13 @@ export default function Leads() {
         // the leads in one sentence, with Scout's button beside it (redesign, Dec 22)
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 20, marginBottom: 6 }}>
           <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 520, minWidth: 0, gap: 12 }}>
-            <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Leads</Text>
+            <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>{home ? "Find homes" : "Leads"}</Text>
             <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>
-              {counts === null ? "Leads" : counts.all === 0 ? "No leads yet." : `${counts.fits.toLocaleString("en-US")} ${counts.fits === 1 ? "owner fits" : "owners fit"} your box.`}
+              {counts === null ? (home ? "Find homes" : "Leads") : counts.all === 0 ? none : title(counts.fits)}
             </Text>
             <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26 }}>
               {counts && counts.all > 0
-                ? `Scout found ${counts.all.toLocaleString("en-US")} ${counts.all === 1 ? "owner" : "owners"} in your ${nav.profile.markets.length === 1 ? "ZIP" : `${nav.profile.markets.length} ZIPs`}. Best first.`
+                ? `Scout found ${counts.all.toLocaleString("en-US")} ${thing(counts.all)} in your ${nav.profile.markets.length === 1 ? "ZIP" : `${nav.profile.markets.length} ZIPs`}${home ? ", from public records. Most aren't listed for sale." : ". Best first."}`
                 : `Scout reads the county records for your ZIPs (${nav.profile.markets.join(", ") || "set them in Settings"}) every day.`}
             </Text>
           </View>
@@ -110,11 +115,11 @@ export default function Leads() {
       ) : (
         <>
           <PageHeader
-            above="Leads"
-            title={counts === null ? "Leads" : counts.all === 0 ? "No leads yet." : `${counts.fits.toLocaleString("en-US")} ${counts.fits === 1 ? "owner fits" : "owners fit"} your box.`}
+            above={home ? "Find homes" : "Leads"}
+            title={counts === null ? (home ? "Find homes" : "Leads") : counts.all === 0 ? none : title(counts.fits)}
             sub={
               counts && counts.all > 0
-                ? `Scout found ${counts.all.toLocaleString("en-US")} ${counts.all === 1 ? "owner" : "owners"} in your ${nav.profile.markets.length === 1 ? "ZIP" : `${nav.profile.markets.length} ZIPs`}.`
+                ? `Scout found ${counts.all.toLocaleString("en-US")} ${thing(counts.all)} in your ${nav.profile.markets.length === 1 ? "ZIP" : `${nav.profile.markets.length} ZIPs`}.`
                 : `Scout reads the county records for your ZIPs (${nav.profile.markets.join(", ") || "set them in Settings"}) every day.`
             }
           />
@@ -134,7 +139,7 @@ export default function Leads() {
             {(
               [
                 ["all", "All"],
-                ["fits", "Fit your box"],
+                ["fits", home ? "In your budget" : "Fit your box"],
                 ["off", "Off-market"],
                 ["on", "Listed for sale"],
                 ["saved", "Saved"],
@@ -149,7 +154,7 @@ export default function Leads() {
             ))}
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            {leads && shown.length > 0 && <ExportButton what="leads" run={() => exportLeadsCsv(SIGNAL_LABEL)} />}
+            {nav.app.tools.csv && leads && shown.length > 0 && <ExportButton what="leads" run={() => exportLeadsCsv(SIGNAL_LABEL)} />}
             {HAS_LEADS_MAP && <Segmented options={[["table", "Table"], ["map", "Map"]] as const} value={view} onChange={setView} />}
           </View>
         </View>
@@ -158,7 +163,7 @@ export default function Leads() {
           {(
             [
               ["all", "All"],
-              ["fits", "Fit your box"],
+              ["fits", home ? "In your budget" : "Fit your box"],
               ["off", "Off-market"],
               ["on", "Listed"],
               ["saved", "Saved"],
@@ -175,11 +180,11 @@ export default function Leads() {
       )}
 
       {leads === null && <ActivityIndicator color={C.gold} />}
-      {!nav.wide && leads && shown.length > 0 && <ExportButton what="leads" run={() => exportLeadsCsv(SIGNAL_LABEL)} />}
+      {!nav.wide && nav.app.tools.csv && leads && shown.length > 0 && <ExportButton what="leads" run={() => exportLeadsCsv(SIGNAL_LABEL)} />}
       {nav.wide && HAS_LEADS_MAP && view === "map" && leads && shown.length > 0 && (
         <LeadsMap leads={shown} onPick={(l) => nav.go({ tab: "search", address: l.zip ? `${l.address}, ${l.zip}` : l.address })} />
       )}
-      {leads && shown.length === 0 && <Text style={ui.note}>No leads yet. Tap Run Scout now.</Text>}
+      {leads && shown.length === 0 && <Text style={ui.note}>{none} Tap Run Scout now.</Text>}
 
       {nav.wide && leads && shown.length > 0 && view === "table" && (
         <Table
@@ -208,11 +213,11 @@ export default function Leads() {
             { key: "signals", label: "Why Scout picked it", flex: 2.2, render: (l) => <Cell>{l.signals.map((s) => SIGNAL_LABEL[s] ?? s).join(" · ")}</Cell> },
             { key: "score", label: "Score", flex: 0.6, align: "right", sort: (l) => l.score, render: (l) => <Cell strong color={C.gold}>{l.score}</Cell> },
             {
-              key: "offer", label: "Max offer", flex: 1.1, align: "right", sort: (l) => l.max_offer ?? -1,
+              key: "offer", label: home ? "Offer up to" : "Max offer", flex: 1.1, align: "right", sort: (l) => l.max_offer ?? -1,
               render: (l) => (
                 <View style={{ gap: 2, alignItems: "flex-end" }}>
                   <Cell strong={l.max_offer != null} color={l.fits_box ? C.green : l.max_offer != null ? undefined : C.muted}>{l.max_offer != null ? money(l.max_offer) : l.priced_at ? "—" : "Valuing"}</Cell>
-                  {!!l.fits_box && <Text style={{ color: C.green, fontSize: 12 }}>Fits your box</Text>}
+                  {!!l.fits_box && <Text style={{ color: C.green, fontSize: 12 }}>{home ? "In your budget" : "Fits your box"}</Text>}
                 </View>
               ),
             },
@@ -221,7 +226,7 @@ export default function Leads() {
               render: (l) => (
                 <View style={[ui.row, { gap: 6 }]}>
                   <Pressable accessibilityRole="button" style={[ui.button, { paddingHorizontal: 16, paddingVertical: 9 }]} onPress={() => nav.go({ tab: "search", address: l.zip ? `${l.address}, ${l.zip}` : l.address })}>
-                    <Text style={[ui.buttonText, { fontSize: 13 }]}>Analyze</Text>
+                    <Text style={[ui.buttonText, { fontSize: 13 }]}>{home ? "Check it" : "Analyze"}</Text>
                   </Pressable>
                   <Pressable accessibilityRole="button" style={[ui.ghost, { paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.card }]} onPress={() => setStatus(l, "dismissed")}>
                     <Text style={[ui.ghostText, { fontSize: 13 }]}>Hide</Text>
@@ -246,19 +251,19 @@ export default function Leads() {
               {l.max_offer != null && (
                 <View style={{ alignItems: "flex-end" }}>
                   <Text style={{ color: l.fits_box ? C.gold : C.ink, fontSize: 18, fontWeight: "800", letterSpacing: -0.4 }}>{money(l.max_offer)}</Text>
-                  <Text style={{ color: l.fits_box ? C.gold : C.muted, fontSize: 12 }}>{l.fits_box ? "Fits your box" : "Max offer"}</Text>
+                  <Text style={{ color: l.fits_box ? C.gold : C.muted, fontSize: 12 }}>{l.fits_box ? (home ? "In your budget" : "Fits your box") : home ? "Offer up to" : "Max offer"}</Text>
                 </View>
               )}
             </View>
             {l.signals.length > 0 && <Text style={{ color: C.ink, fontSize: 14 }}>{l.signals.map((x) => SIGNAL_LABEL[x] ?? x).join(" · ")}</Text>}
             <Text style={{ color: C.muted, fontSize: 12 }}>
-              Lead score {l.score} · found {ago(l.found_at)}
-              {l.buyers_nearby ? ` · ${l.buyers_nearby} cash buyer${l.buyers_nearby === 1 ? "" : "s"} nearby` : ""}
+              {home ? "Score" : "Lead score"} {l.score} · found {ago(l.found_at)}
+              {l.buyers_nearby && !home ? ` · ${l.buyers_nearby} cash buyer${l.buyers_nearby === 1 ? "" : "s"} nearby` : ""}
               {l.owner_mailing && !hide ? ` · mails to ${l.owner_mailing}` : ""}
             </Text>
             <View style={[ui.row, { marginTop: 8 }]}>
               <Pressable accessibilityRole="button" style={[ui.button, ui.small, { flex: 2 }]} onPress={() => nav.go({ tab: "search", address: l.zip ? `${l.address}, ${l.zip}` : l.address })}>
-                <Text style={ui.buttonText}>Analyze</Text>
+                <Text style={ui.buttonText}>{home ? "Check it" : "Analyze"}</Text>
               </Pressable>
               <Pressable accessibilityRole="button"
                 style={[ui.ghost, ui.small, { flex: 1 }]}

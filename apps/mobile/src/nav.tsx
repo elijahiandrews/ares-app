@@ -3,6 +3,7 @@ import type { Profile } from "./supabase";
 import type { PlanNotice } from "@ares/engine/src/setup";
 import type { Outcome } from "./compose";
 import type { ComposeRequest } from "./screens/Composer";
+import type { AppVersion } from "@ares/engine/src/appMode";
 
 export type Tab = "site" | "pricing" | "learn" | "home" | "leads" | "search" | "deals" | "messages" | "buyers" | "buybox" | "billing" | "rentals" | "brain" | "bulk" | "first" | "me";
 
@@ -43,6 +44,10 @@ export interface Nav {
   sample: boolean;
   /** leave the sample desk for the sign-in screen */
   signIn: () => void;
+  /** which version of the app this is (Homebuyer, Investor, Wholesaler) and what it shows: engine appMode.ts */
+  app: AppVersion;
+  /** the sample desk: back to the choice of version (an account switches in Settings) */
+  switchVersion: () => void;
   /** a short message at the bottom of the screen */
   toast: (msg: string) => void;
   /** review/edit a message, then send it from this phone or hand it to the linked phone */

@@ -46,6 +46,7 @@ import { dealPageLink } from "../deal";
 import * as ImagePicker from "expo-image-picker";
 import { addPhotos } from "../deal";
 import DealPackage from "./DealPackage";
+import { inWords } from "@ares/engine/src/appMode";
 import Buyers from "./Buyers";
 import IntrosPanel from "./IntrosPanel";
 import OwnerPanel from "./OwnerPanel";
@@ -70,7 +71,7 @@ const MORE_ABOUT: Record<DealPanel | "people", string> = {
   taxes: "What the county treasurer shows",
   documents: "Contracts and walkthrough photos",
   intros: "Emails to your buyers who fit",
-  people: "Owner, title company, lender",
+  people: "Seller, title company, lender",
 };
 
 const toInt = (s: string) => {
@@ -165,7 +166,7 @@ export default function DealScreen({ id }: { id: string }) {
           <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: small ? "100%" : 520, minWidth: 0, gap: small ? 8 : 14 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <Pressable onPress={() => nav.go({ tab: "deals" })} hitSlop={10} accessibilityRole="link">
-                <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Deals</Text>
+                <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>{mode === "homebuyer" ? "My homes" : "Deals"}</Text>
               </Pressable>
               <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }} numberOfLines={1}>/ {deal.address}</Text>
             </View>
@@ -262,7 +263,7 @@ export default function DealScreen({ id }: { id: string }) {
 
         {/* what this stage doesn't need yet, one tap away (simplification, Dec 18), as tiles */}
         <View style={{ gap: 12 }}>
-          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 14, fontWeight: "700" }}>More on this deal</Text>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 14, fontWeight: "700" }}>{mode === "homebuyer" ? "More on this home" : "More on this deal"}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
             {tiles.map((k) => (
               <Pressable
@@ -272,7 +273,7 @@ export default function DealScreen({ id }: { id: string }) {
                 accessibilityState={{ expanded: shownMore === k }}
                 style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0, gap: 4, paddingVertical: 18, paddingHorizontal: 20, borderRadius: 20, backgroundColor: shownMore === k ? C.tint : C.card, borderWidth: 1, borderColor: shownMore === k ? C.gold : C.line }}
               >
-                <Text style={{ color: C.ink, fontSize: 15, fontWeight: "700" }}>{k === "people" ? `People on this deal${parties.length ? ` (${parties.length})` : ""}` : PANEL_NAME[k]}</Text>
+                <Text style={{ color: C.ink, fontSize: 15, fontWeight: "700" }}>{k === "people" ? `People on this ${mode === "homebuyer" ? "home" : "deal"}${parties.length ? ` (${parties.length})` : ""}` : PANEL_NAME[k]}</Text>
                 <Text style={{ color: C.muted, fontSize: 13 }}>{MORE_ABOUT[k]}</Text>
               </Pressable>
             ))}
@@ -282,7 +283,7 @@ export default function DealScreen({ id }: { id: string }) {
 
         {!dead && deal.stage !== "closed" && (
           <Pressable accessibilityRole="button" onPress={async () => onDeal(await setStage(deal, "dead", {}, "auditor"))} style={{ alignSelf: "center", padding: 10 }}>
-            <Text style={ui.note}>Mark this deal dead</Text>
+            <Text style={ui.note}>{mode === "homebuyer" ? "Pass on this home" : "Mark this deal dead"}</Text>
           </Pressable>
         )}
       </View>
@@ -550,6 +551,8 @@ export function NextAction({
       })();
       const fair = deal.arv_low != null ? deal.arv_low - (deal.rehab ?? 0) : null;
       const range = mode === "homebuyer" && fair != null ? offerRange(fair, nav.profile.max_budget) : null;
+      // a budget under 90% of fair value leaves one number, not a range
+      const span = !range ? "" : range.low >= range.high ? `up to ${money(range.high)}` : `${money(range.low)}–${money(range.high)}`;
       const top = approvedTop ?? (range ? range.high : deal.max_offer);
       const note = (body: string, kind: DealEvent["kind"] = "note", agent = "pricer") =>
         run(async () => {
@@ -559,9 +562,9 @@ export function NextAction({
       if (!deal.answer && deal.arv_low == null)
         return box("Valuing it", "Analyst hasn't valued this house yet. It does on its next run, or refresh it from Analyze.");
       if (v0.verdict === "PASS")
-        return box("Pass", `${v0.why}. Move on, or loosen your buy box.`, <Btn text="Mark dead" onPress={() => run(() => setStage(deal, "dead", {}, "auditor"))} />);
+        return box("Pass", `${v0.why}. Move on, or loosen your ${mode === "homebuyer" ? "budget" : "buy box"}.`, <Btn text={mode === "homebuyer" ? "Pass on it" : "Mark dead"} onPress={() => run(() => setStage(deal, "dead", {}, "auditor"))} />);
       if (v0.verdict === "VERIFY" && !verified)
-        return box("Verify before you offer", `${v0.why}. Analyst won't put an offer number on it until you've seen it.`, (
+        return box("Verify before you offer", `${v0.why}. ${mode === "homebuyer" ? "See it in person before you put a number on it." : "Analyst won't put an offer number on it until you've seen it."}`, (
           <Btn text="I walked it or have photos" onPress={() => note("Checked in person: the user walked it or has photos")} />
         ));
       if (!approved)
@@ -569,17 +572,17 @@ export function NextAction({
           mode === "homebuyer" ? "Approve your offer range" : "Approve your max offer",
           mode === "homebuyer"
             ? range
-              ? `Fair value is about ${money(fair)} (fixed-up value minus repairs). Offer between ${money(range.low)} and ${money(range.high)}${nav.profile.max_budget ? `, inside your ${money(nav.profile.max_budget)} budget` : ""}.`
+              ? `Fair value is about ${money(fair)} (fixed-up value minus repairs). Offer ${range.low >= range.high ? span : `between ${money(range.low)} and ${money(range.high)}`}${nav.profile.max_budget ? `, inside your ${money(nav.profile.max_budget)} budget` : ""}.`
               : "Analyst needs a value before it can suggest a range."
             : `${(deal.answer?.offer.rehab === deal.rehab && deal.answer?.offer.math) || `Max offer ${money(deal.max_offer)} (${money(deal.rehab)} repairs)`}. Approve it and it becomes your ceiling for this house.`,
           range || (mode !== "homebuyer" && deal.max_offer) ? (
             <Btn
-              text={range ? `Approve ${money(range.low)}–${money(range.high)}` : `Approve ${money(deal.max_offer)}`}
+              text={range ? `Approve ${span}` : `Approve ${money(deal.max_offer)}`}
               onPress={() => note(range ? `Offer range approved: ${money(range.low)}–${money(range.high)}` : `Max offer approved: ${money(deal.max_offer)}`, "offer", "offer")}
             />
           ) : undefined,
           range
-            ? { amount: `${money(range.low)}–${money(range.high)}` }
+            ? { amount: range.low >= range.high ? money(range.high) : span }
             : mode !== "homebuyer" && deal.max_offer
               ? { amount: money(deal.max_offer), bar: <MaxOfferBar arv={deal.arv_low} repairs={deal.rehab} maxOffer={deal.max_offer} heldLabel={heldLabelFor(deal, nav.profile, mode)} /> }
               : undefined,
@@ -1066,6 +1069,7 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
 
 /** The deal's log: every call, text, email, document and stage change, and which agent did it. */
 function Activity({ deal, events, reload }: { deal: DealRow; events: DealEvent[]; reload: () => void }) {
+  const nav = useNav();
   const [kind, setKind] = useState<"call" | "text" | "note">("call");
   const [text, setText] = useState("");
   return (
@@ -1107,7 +1111,7 @@ function Activity({ deal, events, reload }: { deal: DealRow; events: DealEvent[]
             </View>
             <Text style={ui.note}>{ago(e.created_at)}</Text>
           </View>
-          <Text style={{ color: C.ink }}>{e.body}</Text>
+          <Text style={{ color: C.ink }}>{inWords(nav.app, e.body ?? "")}</Text>
         </View>
       ))}
     </Section>

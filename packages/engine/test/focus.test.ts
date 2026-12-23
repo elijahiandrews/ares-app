@@ -23,6 +23,16 @@ describe("pickFocus", () => {
     expect(pickFocus(deals, new Set(["a"])).picks.map((x) => x.id)).toEqual(["g"]);
   });
 
+  it("keeps a deal priced exactly at its max offer, where the extra room is $0 by design", () => {
+    const deals = [
+      { id: "small", stage: "lead", upside: 0, maxOffer: 40000 },
+      { id: "big", stage: "lead", upside: 0, maxOffer: 115000 },
+      { id: "nothing", stage: "lead", upside: 0, maxOffer: 0 },
+      { id: "over", stage: "lead", upside: -5000, maxOffer: 90000 },
+    ];
+    expect(pickFocus(deals, new Set()).picks.map((x) => x.id)).toEqual(["big", "small"]);
+  });
+
   it("breaks a flat-profit tie with the bigger max offer", () => {
     const deals = [
       { id: "small", stage: "lead", upside: 10000, maxOffer: 40000 },

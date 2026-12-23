@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { bestLevel, boxExample, boxProblem, boxStart, coverageLines, parseZips, setupProfile, type BoxAnswers, type SetupMode } from "@ares/engine/src/setup";
+import { versionOf } from "@ares/engine/src/appMode";
 import { supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
 
@@ -10,19 +11,23 @@ import { C, ui } from "../theme";
  * them before the agents pick anything. Only settings that change what the agents do are asked (engine setupProfile).
  * Name and phone are asked for on the first call script; the rest is on the Command center's setup card. Then: FirstDeal.
  */
-export default function Onboarding({ userId, email, onDone }: { userId: string; email: string; onDone: (p: Profile) => void }) {
+export default function Onboarding({ userId, email, chosen, onDone }: { userId: string; email: string; /** the version picked on the choice screen, so setup doesn't ask again */ chosen?: SetupMode | null; onDone: (p: Profile) => void }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [text, setText] = useState("");
-  const [mode, setMode] = useState<SetupMode>("investor");
+  const [mode, setMode] = useState<SetupMode>(chosen ?? "investor");
   const [box, setBox] = useState<BoxAnswers>(boxStart);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const zips = parseZips(text);
+  // the version picked on the way in answers the middle question; "Change" still opens it
+  const [asked, setAsked] = useState(!chosen);
+  const steps = asked ? 3 : 2;
+  const at = asked ? step : step === 1 ? 1 : 2;
 
   function next() {
     if (!zips.length) return setError("Enter at least one 5-digit ZIP code.");
     setError(null);
-    setStep(2);
+    setStep(asked ? 2 : 3);
   }
 
   async function finish() {
@@ -47,7 +52,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
   const pick = (m: SetupMode, title: string, sub: string) => (
     <Pressable
-      onPress={() => { setMode(m); setError(null); setStep(3); }}
+      onPress={() => { setMode(m); setError(null); setStep(zips.length ? 3 : 1); if (!zips.length) setAsked(false); }}
       style={({ pressed }) => [ui.card, { gap: 4, borderRadius: 22, padding: 20 }, pressed && { borderColor: C.gold, backgroundColor: C.tint }]}
       accessibilityRole="button"
       accessibilityLabel={title}
@@ -81,14 +86,23 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
     <View style={{ gap: 16, flex: 1, width: "100%", maxWidth: 680, alignSelf: "center" }}>
       {step === 1 && (
         <View style={{ gap: 6, marginBottom: 8 }}>
-          <Text style={{ color: C.ink, fontSize: 40, lineHeight: 44, fontWeight: "800", letterSpacing: -1.4 }}>Three questions, then your agents start.</Text>
-          <Text style={{ color: C.muted, fontSize: 16, lineHeight: 23 }}>Everything else starts on the standard numbers. You can change any of it in your buy box.</Text>
+          <Text style={{ color: C.ink, fontSize: 40, lineHeight: 44, fontWeight: "800", letterSpacing: -1.4 }}>{mode === "homebuyer" && !asked ? "Two questions, then check a home." : `${asked ? "Three" : "Two"} questions, then your agents start.`}</Text>
+          <Text style={{ color: C.muted, fontSize: 16, lineHeight: 23 }}>Everything else starts on the standard numbers. You can change any of it {mode === "homebuyer" && !asked ? "under Budget" : "in your buy box"}.</Text>
         </View>
       )}
-      <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Question {step} of 3</Text>
+      <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Question {at} of {steps}</Text>
       <View style={{ height: 4, borderRadius: 2, backgroundColor: C.line, overflow: "hidden" }}>
-        <View style={{ height: 4, borderRadius: 2, width: `${Math.round((step / 3) * 100)}%`, backgroundColor: C.gold }} />
+        <View style={{ height: 4, borderRadius: 2, width: `${Math.round((at / steps) * 100)}%`, backgroundColor: C.gold }} />
       </View>
+
+      {!asked && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <Text style={ui.note}>Setting up the {versionOf(mode).name} version.</Text>
+          <Pressable onPress={() => { setAsked(true); setError(null); setStep(2); }} accessibilityRole="button" hitSlop={8}>
+            <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>Change</Text>
+          </Pressable>
+        </View>
+      )}
 
       {step === 1 ? (
         <>
@@ -171,7 +185,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
       {error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 10, marginTop: 8 }}>
         {step !== 1 ? (
-          <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24 }]} onPress={() => { setError(null); setStep(step === 3 ? 2 : 1); }} disabled={saving} accessibilityRole="button">
+          <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24 }]} onPress={() => { setError(null); setStep(step === 3 && asked ? 2 : 1); }} disabled={saving} accessibilityRole="button">
             <Text style={ui.ghostText}>Back</Text>
           </Pressable>
         ) : (
