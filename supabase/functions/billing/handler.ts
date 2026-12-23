@@ -76,12 +76,12 @@ async function onWaitlist(email: string | null, g: Gate): Promise<boolean> {
 }
 
 type HomeTerm = { id: string; minimumEndsAt: string; inMinimum: boolean; endsAt: string | null };
-/** The live Homebuyer subscription's minimum, read from Stripe (its start date is the truth). Null when there isn't one. */
+/** The live Homebuyer subscription's minimum, counted from the first charge (the trial's end, or the start when there was no trial). Null during the trial, when canceling is free, and when there isn't one. */
 async function homeTerm(userId: string): Promise<HomeTerm | null> {
   const row = (await select<{ stripe_subscription_id: string }>(`subscriptions?user_id=${eq(userId)}&status=in.(active,past_due)&price_lookup_key=eq.home_monthly&select=stripe_subscription_id&order=updated_at.desc&limit=1`))[0];
   if (!row) return null;
-  const s = await stripe<{ start_date: number; cancel_at: number | null }>("GET", `subscriptions/${row.stripe_subscription_id}`);
-  const start = new Date(s.start_date * 1000);
+  const s = await stripe<{ start_date: number; trial_end: number | null; cancel_at: number | null }>("GET", `subscriptions/${row.stripe_subscription_id}`);
+  const start = new Date((s.trial_end ?? s.start_date) * 1000);
   return { id: row.stripe_subscription_id, minimumEndsAt: homeMinimumEnd(start).toISOString(), inMinimum: inHomeMinimum(start, new Date()), endsAt: s.cancel_at ? new Date(s.cancel_at * 1000).toISOString() : null };
 }
 
@@ -131,7 +131,7 @@ async function status(userId: string) {
 }
 
 async function checkout(userId: string, interval: string | undefined, plan: string | undefined) {
-  // Dec 6: Desk (Founder or standard_monthly) and Desk Pro, monthly, each with a 7-day free trial (card at
+  // Desk (Founder or standard_monthly), Desk Pro and Homebuyer, monthly, each with a 7-day free trial (card at
   // checkout, one trial per account). Home and Custom are off the page; Starter waits.
   if (interval === "annual") return json({ error: "Plans are monthly." }, 400);
   // Homebuyer ($50, Elijah Dec 22) is sold only to accounts in homebuyer mode, and they are sold nothing else.

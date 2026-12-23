@@ -230,7 +230,7 @@ export interface PlanState {
   subscribed: boolean;
   comped: boolean;
   status: string | null;
-  /** The account's mode. Homebuyers have no free trial (Elijah, Dec 22), so they are never told about one. */
+  /** The account's mode: a homebuyer is told about the Homebuyer plan, not the agents. */
   mode?: string | null;
 }
 
@@ -250,13 +250,13 @@ export function planNotice(p: PlanState, now = new Date()): PlanNotice | null {
     return p.status
       ? { kind: "off", title: "Your agents are off", body: "Restart your plan and they pick up where they left off.", button: "SEE PLANS" }
       : p.mode === "homebuyer"
-        ? { kind: "off", title: "Your plan isn't on yet", body: "Subscribe to Homebuyer to check homes and turn Scout on.", button: "SEE THE PLAN" }
+        ? { kind: "off", title: "Your plan isn't on yet", body: "Homes and Scout turn on when your 7-day free trial starts.", button: "START FREE TRIAL" }
         : { kind: "off", title: "Your agents are off", body: "They start when your 7-day free trial does.", button: "START FREE TRIAL" };
   }
   if (p.agentsOn !== true || p.subscribed || p.comped || !p.enforceAt) return null;
   const at = new Date(p.enforceAt);
   if (!(at.getTime() > now.getTime())) return null;
   const day = at.toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric" });
-  if (p.mode === "homebuyer") return { kind: "soon", title: `Free until ${day}`, body: `Everything works free until ${day}. After that, the Homebuyer plan keeps it on.`, button: "SEE THE PLAN" };
+  if (p.mode === "homebuyer") return { kind: "soon", title: `Free until ${day}`, body: `Everything works free until ${day}. After that, the Homebuyer plan keeps it on, starting with a 7-day free trial.`, button: "SEE THE PLAN" };
   return { kind: "soon", title: `Free until ${day}`, body: `Your agents work free until ${day}. After that, a plan keeps them on, starting with a 7-day free trial.`, button: "SEE PLANS" };
 }

@@ -7,7 +7,7 @@ var PLAN_LOOKUP_KEYS = {
   desk_pro: "desk_pro_monthly",
   custom: "custom_annual"
 };
-var planHasTrial = (plan) => plan !== "home";
+var planHasTrial = (plan) => plan !== "custom";
 var checkoutPlanProblem = (plan, mode) => {
   const home = mode === "homebuyer";
   if (plan === "custom" || plan === "starter") return "That plan isn't offered.";
@@ -231,7 +231,7 @@ async function homeTerm(userId) {
   const row = (await select(`subscriptions?user_id=${eq(userId)}&status=in.(active,past_due)&price_lookup_key=eq.home_monthly&select=stripe_subscription_id&order=updated_at.desc&limit=1`))[0];
   if (!row) return null;
   const s = await stripe("GET", `subscriptions/${row.stripe_subscription_id}`);
-  const start = new Date(s.start_date * 1e3);
+  const start = new Date((s.trial_end ?? s.start_date) * 1e3);
   return { id: row.stripe_subscription_id, minimumEndsAt: homeMinimumEnd(start).toISOString(), inMinimum: inHomeMinimum(start, /* @__PURE__ */ new Date()), endsAt: s.cancel_at ? new Date(s.cancel_at * 1e3).toISOString() : null };
 }
 async function cancelHome(userId) {

@@ -170,7 +170,7 @@ export function addMonths(from: Date, months: number): Date {
   return new Date(Date.UTC(y, m, Math.min(from.getUTCDate(), last), from.getUTCHours(), from.getUTCMinutes(), from.getUTCSeconds()));
 }
 
-/** When a Homebuyer subscription that started at `start` has met its minimum. */
+/** When a Homebuyer subscription has met its minimum. `start` is the first charge: the end of the free trial, or checkout when there was none. */
 export const homeMinimumEnd = (start: Date): Date => addMonths(start, HOME_MIN_MONTHS);
 
 export const inHomeMinimum = (start: Date, now: Date): boolean => now.getTime() < homeMinimumEnd(start).getTime();
