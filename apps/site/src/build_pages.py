@@ -15,12 +15,12 @@ SITE = pathlib.Path(__file__).resolve().parent.parent
 ROOT = SITE.parent.parent
 BASE = "https://acqdesk.app"
 # The browser-tab and search title of every page ends with the name and this line
-# (Elijah, 2026-12-22). Share titles (og, twitter) keep the page's own title.
-TAGLINE = "AI-native real estate software"
+# (Elijah, 2026-12-22; wording changed 2026-12-23). Share titles (og, twitter) keep the page's own title.
+TAGLINE = "Agentic Real Estate Software"
 
 
 def tab_title(title):
-    return f"{title} | {TAGLINE}" if title.endswith("Acq.Desk") else f"{title} · Acq.Desk | {TAGLINE}"
+    return f"{title} - {TAGLINE}" if title.endswith("Acq.Desk") else f"{title} · Acq.Desk - {TAGLINE}"
 
 
 def page(path, title, description, body, ld=None, og_type="website", head_extra=""):
