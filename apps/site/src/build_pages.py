@@ -6,6 +6,7 @@ Writes into apps/site/. Articles live in apps/site/src/posts.py.
 import html
 import json
 import pathlib
+import re
 
 from posts import POSTS
 from product_pages import learn_body, pricing_body
@@ -22,7 +23,7 @@ def tab_title(title):
     return f"{title} | {TAGLINE}" if title.endswith("Acq.Desk") else f"{title} · Acq.Desk | {TAGLINE}"
 
 
-def page(path, title, description, body, ld=None, og_type="website"):
+def page(path, title, description, body, ld=None, og_type="website", head_extra=""):
     url = f"{BASE}{path}"
     ld_tag = f'<script type="application/ld+json">{json.dumps(ld)}</script>' if ld else ""
     t, d = html.escape(title), html.escape(description)
@@ -55,7 +56,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/legal.css" />
-{ld_tag}
+{head_extra}{ld_tag}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -123,6 +124,154 @@ def laws_body(rows):
 </main>"""
 
 
+# Machine-readable copies of what a blog page shows (2026-12-23). Search and AI engines read these.
+# Rule: nothing goes in here that a reader can't also see on the page. No hidden text, no text
+# written for crawlers only, no instructions to other software.
+FEED_LINK = f'<link rel="alternate" type="application/atom+xml" title="The Acq.Desk Blog" href="{BASE}/blog/feed.xml" />\n'
+ORG = {"@type": "Organization", "name": "Acq.Desk", "url": BASE, "logo": {"@type": "ImageObject", "url": f"{BASE}/logo-512.png"}}
+# Blog posts are signed by the founder (Elijah, 2026-12-23: "sign the post with my name Elijah Andrews, the author
+# and founder of acqdesk at the end"). This is the one place a personal name appears on the site. Posts dated
+# before SIGNED_FROM keep the "Acq.Desk Team" byline; a post can opt out with "signed": False.
+FOUNDER = "Elijah Andrews"
+SIGNED_FROM = "2026-12-23"
+
+
+def signed(p):
+    return p.get("signed", p["date"] >= SIGNED_FROM)
+
+
+def byline(p):
+    return FOUNDER if signed(p) else "Acq.Desk Team"
+
+
+def sign_off(p):
+    if not signed(p):
+        return ""
+    return f'<p style="margin-top:36px"><b>{FOUNDER}</b><br />Author and founder of Acq.Desk</p>'
+
+
+def plain(markup):
+    """Visible text of an HTML fragment (tags and inline SVG drawing removed)."""
+    text = re.sub(r"<svg.*?</svg>", " ", markup, flags=re.S)
+    return html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text))).strip()
+
+
+def findings_block(p):
+    """Optional post field "findings": a list of plain sentences, shown at the top of the post."""
+    items = p.get("findings") or []
+    if not items:
+        return ""
+    lis = "".join(f"<li>{html.escape(f)}</li>" for f in items)
+    return f'<div class="formula" style="font-weight:500"><b>Key findings</b><ul>{lis}</ul></div>'
+
+
+def faq_block(p):
+    """Optional post field "faq": a list of (question, answer) in plain text, shown at the end of the post."""
+    items = p.get("faq") or []
+    if not items:
+        return ""
+    rows = "".join(f"<h3>{html.escape(q)}</h3><p>{html.escape(a)}</p>" for q, a in items)
+    return f"<h2>Questions</h2>{rows}"
+
+
+def post_ld(p, path):
+    url = f"{BASE}{path}"
+    article = {
+        "@type": "Article",
+        "@id": f"{url}#article",
+        "headline": p["title"],
+        "description": p["description"],
+        "datePublished": p["date"],
+        "dateModified": p.get("updated", p["date"]),
+        "author": ({"@type": "Person", "name": FOUNDER, "jobTitle": "Founder", "worksFor": {"@type": "Organization", "name": "Acq.Desk", "url": BASE}}
+                   if signed(p) else {"@type": "Organization", "name": "Acq.Desk", "url": BASE}),
+        "publisher": ORG,
+        "mainEntityOfPage": url,
+        "image": f"{BASE}/og.png",
+        "articleSection": p["tag"],
+        "inLanguage": "en-US",
+        "isAccessibleForFree": True,
+        "wordCount": len(plain(p["body"]).split()),
+        "timeRequired": f"PT{p['minutes']}M",
+    }
+    if p.get("findings"):
+        article["abstract"] = " ".join(p["findings"])
+    if p.get("sources"):  # list of (name, url): the sources linked in the post
+        article["citation"] = [{"@type": "CreativeWork", "name": n, "url": u} for n, u in p["sources"]]
+    graph = [
+        article,
+        {"@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Blog", "item": f"{BASE}/blog"},
+            {"@type": "ListItem", "position": 2, "name": p["title"], "item": url},
+        ]},
+    ]
+    if p.get("faq"):
+        graph.append({"@type": "FAQPage", "mainEntity": [
+            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in p["faq"]
+        ]})
+    if p.get("dataset"):  # dict: name, description, and optionally temporalCoverage, spatialCoverage
+        d = p["dataset"]
+        graph.append({"@type": "Dataset", "name": d["name"], "description": d["description"], "url": url,
+                      "creator": ORG, "isAccessibleForFree": True,
+                      **{k: d[k] for k in ("temporalCoverage", "spatialCoverage") if k in d}})
+    return {"@context": "https://schema.org", "@graph": graph}
+
+
+def atom_feed(posts):
+    entries = "".join(
+        f"""  <entry>
+    <title>{html.escape(p['title'])}</title>
+    <link href="{BASE}/blog/{p['slug']}" />
+    <id>{BASE}/blog/{p['slug']}</id>
+    <published>{p['date']}T00:00:00Z</published>
+    <updated>{p.get('updated', p['date'])}T00:00:00Z</updated>
+    <author><name>{byline(p)}</name></author>
+    <summary>{html.escape(p['description'])}</summary>
+    <category term="{html.escape(p['tag'])}" />
+  </entry>
+""" for p in posts)
+    newest = max(p.get("updated", p["date"]) for p in posts)
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>The Acq.Desk Blog</title>
+  <subtitle>Research and guides on AI and real estate, built on public county records.</subtitle>
+  <link href="{BASE}/blog/feed.xml" rel="self" />
+  <link href="{BASE}/blog" />
+  <id>{BASE}/blog</id>
+  <updated>{newest}T00:00:00Z</updated>
+  <author><name>Acq.Desk</name></author>
+{entries}</feed>
+"""
+
+
+def llms_txt(posts):
+    """/llms.txt: a plain index of the site for AI engines. Same facts as the pages; nothing extra."""
+    lines = [
+        "# Acq.Desk",
+        "",
+        "> Acq.Desk is AI-native real estate software for wholesalers, investors and solo homebuyers. Eight AI agents find off-market owners in public county records, value houses from dated county sales and work out a maximum offer from the user's own numbers. The user approves every offer before any number goes out.",
+        "",
+        "Articles on the blog may be quoted with a link to the page they come from. Each article names its sources and the date range of its data.",
+        "",
+        "## Blog",
+    ]
+    lines += [f"- [{p['title']}]({BASE}/blog/{p['slug']}): {p['description']}" for p in posts]
+    lines += [
+        "",
+        "## Pages",
+        f"- [Learn]({BASE}/learn): guides, free tools and a six-step tour",
+        f"- [Wholesaling laws by state]({BASE}/laws): which states regulate wholesaling, with the source for each; not legal advice",
+        f"- [Pricing]({BASE}/pricing): plans and prices",
+        f"- [Press]({BASE}/press): company facts and contact",
+        "",
+        "## Feeds",
+        f"- [Blog feed (Atom)]({BASE}/blog/feed.xml)",
+        f"- [Sitemap]({BASE}/sitemap.xml)",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 def nice_date(iso):
     import datetime
     return datetime.date.fromisoformat(iso).strftime("%B %-d, %Y")
@@ -133,28 +282,20 @@ def build():
     posts = sorted(POSTS, key=lambda p: p["date"], reverse=True)
     for p in posts:
         path = f"/blog/{p['slug']}"
-        ld = {
-            "@context": "https://schema.org",
-            "@type": "Article",
-            "headline": p["title"],
-            "description": p["description"],
-            "datePublished": p["date"],
-            "dateModified": p["date"],
-            "author": {"@type": "Organization", "name": "Acq.Desk"},
-            "publisher": {"@type": "Organization", "name": "Acq.Desk", "logo": {"@type": "ImageObject", "url": f"{BASE}/logo-512.png"}},
-            "mainEntityOfPage": f"{BASE}{path}",
-            "image": f"{BASE}/og.png",
-        }
+        ld = post_ld(p, path)
         body = f"""<main class="wrap" id="main">
   <div class="crumbs"><a href="/learn">‹ Learn</a> · {html.escape(p['tag'])}</div>
   <article class="doc">
     <h1>{html.escape(p['title'])}</h1>
-    <p class="meta">{nice_date(p['date'])} · {p['minutes']} min read · Acq.Desk Team</p>
+    <p class="meta">{nice_date(p['date'])} · {p['minutes']} min read · {byline(p)}</p>
+    {findings_block(p)}
     {p['body']}
+    {faq_block(p)}
+    {sign_off(p)}
     {CTA}
   </article>
 </main>"""
-        (SITE / "blog" / f"{p['slug']}.html").write_text(page(path, f"{p['title']} · Acq.Desk", p["description"], body, ld, "article"))
+        (SITE / "blog" / f"{p['slug']}.html").write_text(page(path, f"{p['title']} · Acq.Desk", p["description"], body, ld, "article", FEED_LINK))
         written.append((path, p["date"]))
 
     cards = "\n".join(
@@ -172,7 +313,9 @@ def build():
   </div>
 </main>"""
     ld = {"@context": "https://schema.org", "@type": "Blog", "name": "The Acq.Desk Blog", "url": f"{BASE}/blog"}
-    (SITE / "blog" / "index.html").write_text(page("/blog", "Blog · Acq.Desk", "Guides for real estate investors and wholesalers on ARV, max offers, cash buyers and AI deal analysis.", body, ld))
+    (SITE / "blog" / "index.html").write_text(page("/blog", "Blog · Acq.Desk", "Guides for real estate investors and wholesalers on ARV, max offers, cash buyers and AI deal analysis.", body, ld, head_extra=FEED_LINK))
+    (SITE / "blog" / "feed.xml").write_text(atom_feed(posts))
+    (SITE / "llms.txt").write_text(llms_txt(posts))
     written.append(("/blog", posts[0]["date"]))
 
     press_body = """<main class="wrap" id="main">

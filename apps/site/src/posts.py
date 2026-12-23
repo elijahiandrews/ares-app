@@ -1,4 +1,16 @@
-"""Blog articles for acqdesk.app/blog. Body is HTML. Keep every number honest and the math consistent."""
+"""Blog articles for acqdesk.app/blog. Body is HTML. Keep every number honest and the math consistent.
+
+Optional fields on a post (build_pages.py shows each on the page and repeats it in the page's structured data,
+so search and AI engines read exactly what a reader sees; never put anything in them that isn't true of the post):
+  "updated":  "YYYY-MM-DD" when the post last changed.
+  "signed":   False to leave off the founder's sign-off. Posts dated 2026-12-23 or later are signed by build_pages.py
+              itself ("Elijah Andrews, Author and founder of Acq.Desk" at the end); never type the sign-off into a body.
+  "findings": ["One sentence.", ...]  2 to 4 plain sentences with the post's main numbers; shown as "Key findings" at the top.
+  "faq":      [("Question?", "Plain-text answer."), ...]  shown as "Questions" at the end.
+  "sources":  [("Name of the source", "https://..."), ...]  the primary sources the post links.
+  "dataset":  {"name": ..., "description": ..., "temporalCoverage": "2025-12/2026-12", "spatialCoverage": "Detroit, Michigan"}
+              only when the post publishes original numbers.
+"""
 
 POSTS = [
     {
