@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { sameCalendarMonth } from "@ares/engine";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { ago, listDeals, modeOf, money, stagesFor, stageKey, stageLabel, upside, upsideLabel, upsideShort, type DealRow, type Mode } from "../data";
@@ -31,10 +32,37 @@ export default function Deals() {
   );
   const filters = [{ key: "active", label: "Active" }, ...stages.map((s) => ({ key: s.key, label: s.label })), { key: "dead", label: "Dead" }, { key: "all", label: "All" }];
 
+  const inMotion = (deals ?? []).filter((d) => d.stage !== "closed" && d.stage !== "dead").length;
+  const underContract = (deals ?? []).filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage)).length;
+  const closedMonth = (deals ?? []).filter((d) => d.stage === "closed" && sameCalendarMonth(d.closed_at ?? d.updated_at, new Date())).length;
+
   return (
     <View style={{ gap: 14 }}>
-      <Text accessibilityRole="header" style={ui.h1}>Deals</Text>
-      <ExportButton what="deals" run={exportDealsCsv} />
+      {nav.wide && deals ? (
+        // the pipeline in one sentence, from the desk's own deals (redesign, Dec 22)
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 20, marginBottom: 6 }}>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 520, minWidth: 0, gap: 10 }}>
+            <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Deals</Text>
+            <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 48, lineHeight: 52, fontWeight: "800", letterSpacing: -1.6 }}>
+              {inMotion === 0 ? "No deals in motion yet." : `${inMotion} ${inMotion === 1 ? "deal" : "deals"} in motion.`}
+            </Text>
+            <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26 }}>
+              {underContract} under contract. {closedMonth} closed this month.
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+            <ExportButton what="deals" run={exportDealsCsv} />
+            <Pressable accessibilityRole="button" style={ui.button} onPress={() => nav.go({ tab: "search" })}>
+              <Text style={ui.buttonText}>ANALYZE AN ADDRESS</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <>
+          <Text accessibilityRole="header" style={ui.h1}>Deals</Text>
+          <ExportButton what="deals" run={exportDealsCsv} />
+        </>
+      )}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {filters.map((f) => {
           const n = (deals ?? []).filter((d) => (f.key === "active" ? d.stage !== "closed" && d.stage !== "dead" : f.key === "all" ? true : stageKey(d.stage, mode) === f.key)).length;
@@ -80,7 +108,7 @@ export default function Deals() {
             { key: "worth", label: "Worth fixed up", flex: 1.6, sort: (d) => d.arv_low, render: (d) => <Cell>{money(d.arv_low)}–{money(d.arv_high)}</Cell> },
             { key: "max", label: "Max offer", align: "right", sort: (d) => d.max_offer, render: (d) => <Cell>{money(d.max_offer)}</Cell> },
             { key: "price", label: "Your price", align: "right", sort: (d) => d.contract_price ?? d.offer_price, render: (d) => <Cell>{money(d.contract_price ?? d.offer_price)}</Cell> },
-            { key: "upside", label: upsideLabel(mode), align: "right", sort: (d) => upside(d, mode, pct)?.amount ?? null, render: (d) => <Cell strong color={C.green}>{upsideText(d)}</Cell> },
+            { key: "upside", label: upsideLabel(mode), flex: 1.5, align: "right", sort: (d) => upside(d, mode, pct)?.amount ?? null, render: (d) => <Cell strong color={C.green}>{upsideText(d)}</Cell> },
             { key: "next", label: "Next step", flex: 2, render: (d) => <Cell color={C.gold}>{d.next_step ?? "—"}</Cell> },
             { key: "updated", label: "Updated", sort: (d) => d.updated_at, render: (d) => <Cell>{ago(d.updated_at)}</Cell> },
           ]}

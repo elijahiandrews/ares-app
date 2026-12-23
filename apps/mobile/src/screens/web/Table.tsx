@@ -35,8 +35,8 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
     : rows;
 
   return (
-    <View style={{ borderColor: C.line, borderWidth: 1, borderRadius: 6, overflow: "hidden", backgroundColor: C.card }}>
-      <View style={{ flexDirection: "row", borderBottomColor: C.line, borderBottomWidth: 1, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: C.sunk }}>
+    <View style={{ borderColor: C.line, borderWidth: 1, borderRadius: 22, overflow: "hidden", backgroundColor: C.card, paddingHorizontal: 8, paddingVertical: 4 }}>
+      <View style={{ flexDirection: "row", borderBottomColor: C.line, borderBottomWidth: 1, paddingVertical: 12, paddingHorizontal: 14 }}>
         {columns.map((c) => (
           <Pressable accessibilityRole="button"
             key={c.key}
@@ -44,7 +44,7 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
             onPress={() => setSort((s) => (s?.key === c.key ? { key: c.key, dir: s.dir === 1 ? -1 : 1 } : { key: c.key, dir: -1 }))}
             style={{ flex: c.flex ?? 1, flexDirection: "row", alignItems: "center", gap: 4, paddingRight: 8, justifyContent: c.align === "right" ? "flex-end" : "flex-start" }}
           >
-            <Text style={{ color: sort?.key === c.key ? C.gold : C.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }}>{c.label.toUpperCase()}</Text>
+            <Text style={{ color: sort?.key === c.key ? C.gold : C.muted, fontSize: 12, fontWeight: "600" }}>{c.label}</Text>
             {sort?.key === c.key && <Feather name={sort.dir === 1 ? "chevron-up" : "chevron-down"} size={12} color={C.gold} />}
           </Pressable>
         ))}
@@ -56,7 +56,7 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
           onPress={onRow ? () => onRow(r) : undefined}
           style={(s) => {
             const hovered = (s as { hovered?: boolean }).hovered;
-            return { flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 14, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: hovered && onRow ? C.tint : "transparent" };
+            return { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 14, borderTopColor: C.line, borderTopWidth: 1, borderRadius: hovered && onRow ? 12 : 0, backgroundColor: hovered && onRow ? C.sunk : "transparent" };
           }}
         >
           {columns.map((c) => (
