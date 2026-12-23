@@ -1,10 +1,11 @@
 // packages/engine/src/billing.ts
 var PRICES = {
-  founder_monthly: 1e4,
-  standard_monthly: 14900,
+  // Dec 23 (Elijah): Homebuyer $50 with a 3-month minimum, Acq.Desk $100, Founder $75 for the first 100, Pro $150.
+  founder_monthly: 7500,
+  standard_monthly: 1e4,
   home_monthly: 5e3,
   starter_monthly: 4900,
-  desk_pro_monthly: 3e4,
+  desk_pro_monthly: 15e3,
   custom_annual: 6e5
 };
 var dollars = (cents) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -97,7 +98,7 @@ function welcome(email, token, spot = null, reserved = false) {
     "Public signup and subscriptions open January 2, 2027.",
     "",
     `Founder pricing is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only.`,
-    `Acq.Desk is ${standard} a month. Acq.Desk Pro is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export, bulk analyze and 5 seats. Every plan starts with 7 days free, then billed monthly.`,
+    `Acq.Desk is ${standard} a month. Acq.Desk Pro is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export, bulk analyze and 5 seats. Both start with 7 days free, then billed monthly. Homebuyer, for buying a home to live in, is ${dollars(PRICES.home_monthly)} a month with a 3-month minimum and no free trial.`,
     `Custom markets start from ${custom} a year. Reply to this email or write hello@acqdesk.app.`,
     "",
     "Nothing is sent, signed, or spent until you say yes.",
@@ -109,7 +110,7 @@ function welcome(email, token, spot = null, reserved = false) {
   const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#121513;line-height:1.5;max-width:560px">
 <p>${spotLine(spot)}${reserved ? ` ${seatLine()}` : ""}</p>
 <p>Waitlist members can create an account with this email, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2, 2027.</p>
-<p><b>Founder</b> is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. <b>Acq.Desk</b> is ${standard} a month. <b>Acq.Desk Pro</b> is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export, bulk analyze and 5 seats. Every plan starts with 7 days free, then billed monthly. <b>Custom</b> markets start from ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
+<p><b>Founder</b> is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. <b>Acq.Desk</b> is ${standard} a month. <b>Acq.Desk Pro</b> is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export, bulk analyze and 5 seats. Both start with 7 days free, then billed monthly. Homebuyer, for buying a home to live in, is ${dollars(PRICES.home_monthly)} a month with a 3-month minimum and no free trial. <b>Custom</b> markets start from ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
 <p>Nothing is sent, signed, or spent until you say yes.</p>${spot ? `
 <p>${referLine(spot).replace(referUrl(spot), `<a href="${referUrl(spot)}">${referUrl(spot).replace("https://", "")}</a>`)}</p>` : ""}
 <p style="color:#5C625F;font-size:14px">You're receiving this because ${email} joined the waitlist at acqdesk.app. <a href="${unsub}">Unsubscribe</a>.</p>

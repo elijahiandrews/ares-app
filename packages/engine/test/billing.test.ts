@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHECKOUT_KEYS, PRICES, trialDaysFor, agentsAllowed, checkoutGate, earnedHeadStart, isFounderKey, lookupKey, seatChange, signupAllowed } from "../src/billing";
+import { HOME_MIN_MONTHS, homeMinimumEnd, inHomeMinimum, CHECKOUT_KEYS, PRICES, trialDaysFor, agentsAllowed, checkoutGate, earnedHeadStart, isFounderKey, lookupKey, seatChange, signupAllowed } from "../src/billing";
 
 const gate = { waitlistOpenAt: "2027-01-01T06:00:00Z", publicOpenAt: "2027-01-02T06:00:00Z" };
 const at = (iso: string) => new Date(iso);
@@ -29,12 +29,12 @@ describe("head start", () => {
 });
 
 describe("prices", () => {
-  it("is Founder $100/mo, Desk $149/mo, Homebuyer $50/mo, Custom from $6,000/yr", () => {
-    expect(PRICES.founder_monthly).toBe(10000);
-    expect(PRICES.standard_monthly).toBe(14900);
+  it("is Founder $75/mo, Desk $100/mo, Pro $150/mo, Homebuyer $50/mo, Custom from $6,000/yr", () => {
+    expect(PRICES.founder_monthly).toBe(7500);
+    expect(PRICES.standard_monthly).toBe(10000);
     expect(PRICES.home_monthly).toBe(5000);
     expect(PRICES.starter_monthly).toBe(4900);
-    expect(PRICES.desk_pro_monthly).toBe(30000);
+    expect(PRICES.desk_pro_monthly).toBe(15000);
     expect(PRICES.custom_annual).toBe(600000);
     expect(CHECKOUT_KEYS).toEqual(["founder_monthly", "standard_monthly", "desk_pro_monthly", "home_monthly"]);
     expect(PRICES.home_monthly).toBe(5000);
@@ -51,6 +51,19 @@ describe("prices", () => {
     expect(isFounderKey("founder_annual")).toBe(false);
     expect(isFounderKey("custom_annual")).toBe(false);
     expect(isFounderKey("standard_monthly")).toBe(false);
+  });
+});
+
+describe("Homebuyer's 3-month minimum", () => {
+  it("ends on the third monthly renewal date, to the second", () => {
+    expect(HOME_MIN_MONTHS).toBe(3);
+    expect(homeMinimumEnd(at("2027-01-05T14:03:09Z")).toISOString()).toBe("2027-04-05T14:03:09.000Z");
+    expect(homeMinimumEnd(at("2027-11-30T01:00:00Z")).toISOString()).toBe("2028-02-29T01:00:00.000Z");
+  });
+  it("is over exactly at that date", () => {
+    const start = at("2027-01-05T14:03:09Z");
+    expect(inHomeMinimum(start, at("2027-04-05T14:03:08Z"))).toBe(true);
+    expect(inHomeMinimum(start, at("2027-04-05T14:03:09Z"))).toBe(false);
   });
 });
 

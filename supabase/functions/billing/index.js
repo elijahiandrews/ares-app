@@ -18,11 +18,12 @@ var checkoutPlanProblem = (plan, mode) => {
 
 // packages/engine/src/billing.ts
 var PRICES = {
-  founder_monthly: 1e4,
-  standard_monthly: 14900,
+  // Dec 23 (Elijah): Homebuyer $50 with a 3-month minimum, Acq.Desk $100, Founder $75 for the first 100, Pro $150.
+  founder_monthly: 7500,
+  standard_monthly: 1e4,
   home_monthly: 5e3,
   starter_monthly: 4900,
-  desk_pro_monthly: 3e4,
+  desk_pro_monthly: 15e3,
   custom_annual: 6e5
 };
 var trialDaysFor = (hadSubscription, days = 7) => hadSubscription ? null : days;
@@ -48,6 +49,14 @@ function earnedHeadStart(joinedAt, gate2) {
 }
 var LIVE = /* @__PURE__ */ new Set(["active", "trialing", "past_due"]);
 var isLiveStatus = (status2) => !!status2 && LIVE.has(status2);
+var HOME_MIN_MONTHS = 3;
+function addMonths(from, months) {
+  const y = from.getUTCFullYear(), m = from.getUTCMonth() + months;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(from.getUTCDate(), last), from.getUTCHours(), from.getUTCMinutes(), from.getUTCSeconds()));
+}
+var homeMinimumEnd = (start) => addMonths(start, HOME_MIN_MONTHS);
+var inHomeMinimum = (start, now) => now.getTime() < homeMinimumEnd(start).getTime();
 var PAUSE_MAX_MONTHS = 3;
 function pauseEnd(now, months) {
   if (!Number.isInteger(months) || months < 1 || months > PAUSE_MAX_MONTHS) return null;
@@ -218,15 +227,36 @@ async function onWaitlist(email, g) {
   const joined = await rpc("waitlist_joined_at", { p_email: email });
   return earnedHeadStart(joined, g);
 }
+async function homeTerm(userId) {
+  const row = (await select(`subscriptions?user_id=${eq(userId)}&status=in.(active,past_due)&price_lookup_key=eq.home_monthly&select=stripe_subscription_id&order=updated_at.desc&limit=1`))[0];
+  if (!row) return null;
+  const s = await stripe("GET", `subscriptions/${row.stripe_subscription_id}`);
+  const start = new Date(s.start_date * 1e3);
+  return { id: row.stripe_subscription_id, minimumEndsAt: homeMinimumEnd(start).toISOString(), inMinimum: inHomeMinimum(start, /* @__PURE__ */ new Date()), endsAt: s.cancel_at ? new Date(s.cancel_at * 1e3).toISOString() : null };
+}
+async function cancelHome(userId) {
+  const t2 = await homeTerm(userId);
+  if (!t2) return json({ error: "There's no Homebuyer plan to cancel." }, 400);
+  if (!t2.inMinimum) return json({ error: `Your ${HOME_MIN_MONTHS}-month minimum is done. Cancel in Manage billing.` }, 400);
+  await stripe("POST", `subscriptions/${t2.id}`, { cancel_at: Math.floor(Date.parse(t2.minimumEndsAt) / 1e3), proration_behavior: "none" });
+  return json({ ok: true, endsAt: t2.minimumEndsAt });
+}
+async function keepHome(userId) {
+  const t2 = await homeTerm(userId);
+  if (!t2?.endsAt) return json({ error: "Your plan isn't set to end." }, 400);
+  await stripe("POST", `subscriptions/${t2.id}`, { cancel_at: "", proration_behavior: "none" });
+  return json({ ok: true });
+}
 async function status(userId) {
-  const [g, a, email, left, comp, agentsOn] = await Promise.all([
+  const [g, a, email, left, comp, agentsOn, home] = await Promise.all([
     gate(),
     account(userId),
     userEmail(userId),
     rpc("founder_seats_left", {}),
     select(`profiles?id=${eq(userId)}&select=comped`),
     // the same check the agents make, so the app never says they're on when they aren't; null when it can't be read
-    hasAccess(userId).catch(() => null)
+    hasAccess(userId).catch(() => null),
+    homeTerm(userId).catch(() => null)
   ]);
   const wl = await onWaitlist(email, g);
   return {
@@ -240,6 +270,7 @@ async function status(userId) {
     comped: comp[0]?.comped ?? false,
     agentsOn,
     enforceAt: g.enforceAt ?? null,
+    home: home && { minimumEndsAt: home.minimumEndsAt, inMinimum: home.inMinimum, endsAt: home.endsAt },
     pausedUntil: a?.status === "paused" ? (await select(`subscriptions?user_id=${eq(userId)}&paused_until=not.is.null&select=paused_until&order=updated_at.desc&limit=1`).catch(() => []))[0]?.paused_until ?? null : null,
     plan: (await select(`profiles?id=${eq(userId)}&select=plan`).catch(() => []))[0]?.plan ?? null
   };
@@ -305,7 +336,9 @@ async function portal(userId) {
   if (!a?.stripe_customer_id) return json({ error: "You don't have a subscription yet." }, 400);
   const configuration = a.is_founder ? env("STRIPE_PORTAL_FOUNDER") : env("STRIPE_PORTAL_STANDARD");
   if (!configuration) return json({ error: "Billing isn't set up yet." }, 503);
-  const s = await stripe("POST", "billing_portal/sessions", { customer: a.stripe_customer_id, return_url: `${site()}/app`, configuration });
+  const home = await homeTerm(userId);
+  const flow = home?.inMinimum ? { flow_data: { type: "payment_method_update" } } : {};
+  const s = await stripe("POST", "billing_portal/sessions", { customer: a.stripe_customer_id, return_url: `${site()}/app`, configuration, ...flow });
   return json({ url: s.url });
 }
 async function currentSub(userId) {
@@ -316,6 +349,8 @@ async function pause(userId, months) {
   const now = /* @__PURE__ */ new Date();
   const why = pauseProblem(sub?.status, sub?.paused_until, now);
   if (why || !sub) return json({ error: why ?? "There's no active plan to pause." }, 400);
+  const home = await homeTerm(userId);
+  if (home?.inMinimum) return json({ error: `Homebuyer can be paused after its ${HOME_MIN_MONTHS}-month minimum.` }, 400);
   const until = pauseEnd(now, months);
   if (!until) return json({ error: "Pick 1, 2 or 3 months." }, 400);
   await stripe("POST", `subscriptions/${sub.stripe_subscription_id}`, { pause_collection: { behavior: "void", resumes_at: Math.floor(until.getTime() / 1e3) } });
@@ -403,6 +438,8 @@ async function handle(req) {
     if (b.action === "portal") return await portal(userId);
     if (b.action === "pause") return await pause(userId, Number(b.months));
     if (b.action === "resume") return await resume(userId);
+    if (b.action === "cancel_home") return await cancelHome(userId);
+    if (b.action === "keep_home") return await keepHome(userId);
     return json({ error: "Unknown action." }, 400);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

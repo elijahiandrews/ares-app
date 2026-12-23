@@ -192,7 +192,7 @@ def build():
       <tr><th>Available</th><td>On the web, with iPhone and Android apps coming</td></tr>
       <tr><th>Markets</th><td>Detroit, Michigan, with more markets coming</td></tr>
       <tr><th>Data</th><td>Public county property sales, deeds and parcel records</td></tr>
-      <tr><th>Price</th><td>Acq.Desk is $149/month. Founder is $100/month for the first 100 monthly subscribers, locked for life while active. Acq.Desk Pro is $300/month. Both start with a 7-day free trial.</td></tr>
+      <tr><th>Price</th><td>Acq.Desk is $100/month. Founder is $75/month for the first 100 monthly subscribers, locked for life while active. Acq.Desk Pro is $150/month. Both start with a 7-day free trial. Homebuyer is $50/month with a 3-month minimum.</td></tr>
     </table>
 
     <h2>Boilerplate</h2>
@@ -218,7 +218,7 @@ def build():
     (SITE / "laws.html").write_text(page("/laws", "Wholesaling laws by state, 2026 · Acq.Desk", "Which states regulate real estate wholesaling in 2026, what each requires and the source for each. Dated, sourced, not legal advice.", laws_body(rules)))
     written.append(("/laws", max(r[3] for r in rules)))
 
-    (SITE / "pricing.html").write_text(page("/pricing", "Pricing", "Acq.Desk is $149 a month, or $100 for the first 100 subscribers. Acq.Desk Pro is $300. Both start with 7 days free. Pause or cancel anytime.", pricing_body()))
+    (SITE / "pricing.html").write_text(page("/pricing", "Pricing", "Acq.Desk is $100 a month, or $75 for the first 100 subscribers. Acq.Desk Pro is $150. Both start with 7 days free. Homebuyer is $50 a month with a 3-month minimum.", pricing_body()))
     written.append(("/pricing", "2026-12-22"))
     (SITE / "learn.html").write_text(page("/learn", "Learn: guides and free tools for wholesalers and investors", "Learn to value a house from county records, set a max offer and find cash buyers. Free tools, state wholesaling laws and a six-step tour of Acq.Desk.", learn_body(posts)))
     written.append(("/learn", "2026-12-22"))

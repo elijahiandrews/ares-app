@@ -1,6 +1,6 @@
 # Launch checklist for Sage
 
-The repo does not create Stripe products, send mail, or change Cloudflare DNS. Prices already in Stripe: `founder_monthly` ($100/month, Founder on Desk), `standard_monthly` ($149/month, Desk), `custom_annual` ($3,000/year until it is replaced). Checkout sells monthly prices only. After the plan PRs are reviewed, create `home_monthly` ($10), `starter_monthly` ($49) and `desk_pro_monthly` ($300), and replace `custom_annual` so the charge matches the "from $6,000/yr" page. Do not create those prices before review. Health stays ready without the new keys.
+The repo does not create Stripe products, send mail, or change Cloudflare DNS. Prices already in Stripe: `founder_monthly` ($75/month, Founder on Desk), `standard_monthly` ($100/month, Desk), `custom_annual` ($3,000/year until it is replaced). Checkout sells monthly prices only. After the plan PRs are reviewed, create `home_monthly` ($10), `starter_monthly` ($49) and `desk_pro_monthly` ($300), and replace `custom_annual` so the charge matches the "from $6,000/yr" page. Do not create those prices before review. Health stays ready without the new keys.
 
 **Annual Standard was dropped.** The old app offered a "10 months for the price of 12" annual plan. Stripe has no `standard_annual` price, and Founder is monthly only (there is no `founder_annual` price in live). Inventing a $1,490 Standard annual plan would advertise a price that Checkout cannot charge. Custom is the annual plan, sold from the pricing section ("Talk to us") into `custom_requests`, not through Checkout.
 
