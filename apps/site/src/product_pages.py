@@ -73,7 +73,6 @@ COMPARE = [
     ("Off-market leads", "In your 3 ZIP codes", "Unlimited", "Unlimited"),
     ("Saved homes and deals", "Unlimited", "Unlimited", "Unlimited"),
     ("Free trial", "7 days", "7 days", "7 days"),
-    ("Minimum", "3 months", "None", "None"),
     ("Pause for 1 to 3 months and keep your price", "After the minimum", True, True),
     ("Bulk analyze", False, False, "500 addresses a list, 1,000 a day"),
     ("Buyer intros in Wholesaler mode", False, False, True),
@@ -92,12 +91,12 @@ def cell(v):
 
 
 FAQ = [
-    ("When am I charged?", "Your card is taken at checkout and nothing is charged for 7 days. On day 8 your plan starts and renews every month until you cancel in Manage billing. Each account gets one free trial. Homebuyer has a 3-month minimum that starts on day 8: $50 a month for at least 3 months ($150 in all, plus tax), then until you cancel. Cancel during the 7 free days and you pay nothing."),
+    ("When am I charged?", "Your card is taken at checkout and nothing is charged for 7 days. On day 8 your plan starts and renews every month until you cancel in Manage billing. Each account gets one free trial."),
     ("Which plan is for me?", "Homebuyer is for buying a home to live in, with or without an agent: you check up to 7 addresses a day and see what each is worth and what to offer. Acq.Desk and Acq.Desk Pro are for investors and wholesalers, with all eight agents finding and working deals."),
     ("What's unlimited?", "On Acq.Desk and Acq.Desk Pro: ZIP codes, off-market leads, saved deals, address checks, max offers, call scripts, seller emails and closing checklists. There are no credits and no per-lead fees. What has a number: Homebuyer checks 7 addresses a day in 3 ZIP codes; on Pro, bulk analyze takes 500 addresses a list and 1,000 a day, buyer intros go to 100 buyers a day, and the plan has 5 seats."),
     ("How does Founder pricing work?", "The first 100 monthly subscribers pay $75 a month instead of $100, for life, while the subscription stays active. The first 100 waitlist spots each hold a Founder seat until public signup opens. Founder is monthly only and covers the Acq.Desk plan."),
     ("When can I subscribe?", "Waitlist members can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then the full desk is free for waitlist members."),
-    ("Can I pause or cancel?", "Yes. A paid plan can be paused for 1 to 3 months: billing and your agents stop, and your data, price and any Founder seat are kept. Cancel Acq.Desk or Acq.Desk Pro anytime in Manage billing, and the plan runs to the end of the month you paid for. Homebuyer can be canceled free during the 7 free days, then has a 3-month minimum: cancel during it and the plan ends when the 3 months are up. After that, pause or cancel anytime."),
+    ("Can I pause or cancel?", "Yes. A paid plan can be paused for 1 to 3 months: billing and your agents stop, and your data, price and any Founder seat are kept. Cancel Acq.Desk or Acq.Desk Pro anytime in Manage billing, and the plan runs to the end of the month you paid for. Homebuyer has a 3-month minimum; the terms have the details."),
     ("Are there refunds?", "Past charges aren't refunded except where the law requires it. If a charge looks wrong, email hello@acqdesk.app within 14 days."),
     ("Is tax included?", "No. Prices are before tax, and Stripe adds any tax at checkout."),
 ]
@@ -118,10 +117,10 @@ def pricing_body():
     <span class="badge" style="background:var(--raise);color:var(--ink)">Buying a home to live in</span>
     <h2>Homebuyer</h2>
     <div class="price">$50 <small>/ month</small></div>
-    <p style="color:var(--ink);font-weight:600;margin-bottom:0">3-month minimum</p>
+    <p style="color:var(--ink);font-weight:600;margin-bottom:0">3-month minimum. <a href="/terms#billing">Terms</a></p>
     <p>Walk into every offer knowing what the home is really worth. For one buyer and one home, with or without an agent.</p>
     <ul><li>Check 7 homes a day against real county sales</li><li>See what the neighbors paid, sale by sale</li><li>An offer range that never tops the home's value or your budget</li><li>Scout watches 3 ZIP codes, with a brief every morning</li><li>Unlimited saved homes and a closing checklist, agent or no agent</li></ul>
-    <p class="fine" style="margin-bottom:16px"><b>3-month minimum</b> ($150 in all, plus tax), billed monthly from day 8. Cancel during the 7 free days and you pay nothing. Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
+    <p class="fine" style="margin-bottom:16px">Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
     <a class="btn2 quiet signed-out pre-only" href="/home#waitlist">Join the waitlist</a><a class="btn2 quiet signed-out live-only" href="/?signup">Start 7 days free</a><a class="btn2 quiet signed-in-only" href="/?desk" data-app-tab="billing">See your plan</a>
   </section>
     <section class="tile plan sage" aria-label="Acq.Desk plan">
@@ -141,7 +140,7 @@ def pricing_body():
       {button(True)}
     </section>
   </div>
-  <p class="fine" style="margin-top:18px">Your card is taken at checkout and charged on day 8 unless you cancel, then every month until you cancel. Homebuyer runs for at least 3 months once it starts billing. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
+  <p class="fine" style="margin-top:18px">Your card is taken at checkout and charged on day 8 unless you cancel, then every month until you cancel. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
 
   <section class="sec"><h2>What each plan includes</h2>
     <div class="box" role="region" aria-label="Plan comparison" tabindex="0"><table class="cmp"><thead><tr><th scope="col">Feature</th><th scope="col">Homebuyer</th><th scope="col">Acq.Desk</th><th scope="col">Pro</th></tr></thead><tbody>
