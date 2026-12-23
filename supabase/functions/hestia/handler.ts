@@ -43,7 +43,7 @@ import { fetchDetroitSales } from "../../../packages/engine/src/sources/detroit"
 import type { Sale } from "../../../packages/engine/src/types";
 import { countyFetch } from "../_shared/countyCache";
 import { verifyTurnstile } from "../_shared/turnstile";
-import { env, eq, insert, remove, rpc, select, update } from "../_shared/db";
+import { env, eq, insert, NO_BUYERS, remove, rpc, seesBuyers, select, update } from "../_shared/db";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -227,10 +227,11 @@ async function quote(b: Record<string, unknown>, ip: string, parts: Set<HestiaPa
 
 // ---------- signed in ----------
 
-async function houseBid(b: { zip?: unknown; sqft?: unknown }): Promise<Response> {
+async function houseBid(userId: string, b: { zip?: unknown; sqft?: unknown }): Promise<Response> {
   const zip = String(b.zip ?? "").trim();
   if (!ZIP.test(zip)) return json({ error: "Type a 5-digit ZIP." }, 400);
   const sqft = Number(b.sqft) > 0 ? Math.round(Number(b.sqft)) : null;
+  if (!(await seesBuyers((await deskOf(userId)).deskId))) return json({ error: NO_BUYERS }, 402);
   const { bid, source } = await buyersIn(zip);
   return json({ bid: standingBid({ zip, sqft }, bid, new Date(), source), note: BID_NOTE });
 }
@@ -272,6 +273,7 @@ async function house(userId: string, b: { deal_id?: unknown }): Promise<Response
   if (!UUID.test(dealId)) return json({ error: "Pick a deal." }, 400);
   const [deal] = await select<DealRow>(`deals?id=${eq(dealId)}&user_id=${eq(deskId)}&select=id,user_id,address,zip,stage,sqft,lat,lng`);
   if (!deal) return json({ error: "That deal isn't on your desk." }, 404);
+  if (!(await seesBuyers(deskId))) return json({ error: NO_BUYERS }, 402);
   const zip = deal.zip ?? "";
   if (!ZIP.test(zip)) return json({ bid: null, twins: [], note: BID_NOTE, twinsNote: TWINS_NOTE });
   const [buyers, twins] = await Promise.all([buyersIn(zip), twinsFor(deal)]);
@@ -540,7 +542,7 @@ export async function handle(req: Request): Promise<Response> {
 
     const userId = await signedIn(req);
     if (!userId) return json({ error: "Sign in to Acq.Desk first." }, 401);
-    if (action === "bid") return await houseBid(b);
+    if (action === "bid") return await houseBid(userId, b);
     if (action === "house") return await house(userId, b);
     if (action === "file_open") return b.open === true ? (gate("lenders") ?? (await fileOpen(userId, b))) : await fileOpen(userId, b);
     if (action === "records") return gate("records") ?? (await records(b));

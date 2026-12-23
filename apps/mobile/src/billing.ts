@@ -47,6 +47,30 @@ export const pausePlan = (months: 1 | 2 | 3) => call<{ ok: true; pausedUntil: st
 /** Homebuyer inside its 3-month minimum: end the plan when the minimum is met, or undo that. */
 export const cancelHome = () => call<{ ok: true; endsAt: string }>({ action: "cancel_home" });
 export const keepHome = () => call<{ ok: true }>({ action: "keep_home" });
+/** What moving up from Homebuyer costs. `dueNow` is what the card is charged today (cents); `exact` false means before tax, worked out here. */
+export interface UpgradeQuote {
+  quote: { at: number; key: string };
+  plan: "desk" | "desk_pro";
+  founder: boolean;
+  monthly: number;
+  dueNow: number;
+  exact: boolean;
+  trialing: boolean;
+  nextChargeAt: string | null;
+}
+/** Asks the price only; nothing changes. */
+export const quoteUpgrade = (plan: "desk" | "desk_pro") => call<UpgradeQuote>({ action: "upgrade", plan });
+/** Moves the plan at the price just shown. A declined card changes nothing. */
+export const upgradePlan = (q: UpgradeQuote) => call<{ ok: true; plan: "desk" | "desk_pro"; founder: boolean }>({ action: "upgrade", plan: q.plan, quote: q.quote });
+/**
+ * Is this account held in the Homebuyer version by a Homebuyer plan that's still running? The database decides
+ * (lock_homebuyer_mode); this asks the same thing first, so the version switch can say so.
+ */
+export async function onHomePlan(p: Profile): Promise<boolean> {
+  if (p.plan !== "home" || p.comped) return false;
+  const { data } = await supabase.from("billing_accounts").select("status").eq("user_id", p.id).maybeSingle();
+  return ["active", "trialing", "past_due", "paused"].includes((data as { status?: string } | null)?.status ?? "");
+}
 export const resumePlan = () => call<{ ok: true }>({ action: "resume" });
 
 /** The access message the agents send when an account has no subscription (keep in sync with _shared/db.ts NO_ACCESS). */

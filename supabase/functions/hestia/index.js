@@ -1432,6 +1432,8 @@ async function rpc(fn, args) {
   const text = await r.text();
   return text ? JSON.parse(text) : null;
 }
+var seesBuyers = (deskId) => rpc("desk_sees_buyers", { p_desk: deskId });
+var NO_BUYERS = "The cash buyer list comes with Acq.Desk. Start a plan in Settings, Plan & billing.";
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
 // supabase/functions/_shared/markets.ts
@@ -1730,10 +1732,11 @@ async function quote(b, ip, parts) {
   await insert("deal_file_quotes", { file_id: row.id, funder_id: listed?.id ?? null, ...clean }, { returning: false });
   return json({ ok: true });
 }
-async function houseBid(b) {
+async function houseBid(userId, b) {
   const zip = String(b.zip ?? "").trim();
   if (!ZIP.test(zip)) return json({ error: "Type a 5-digit ZIP." }, 400);
   const sqft = Number(b.sqft) > 0 ? Math.round(Number(b.sqft)) : null;
+  if (!await seesBuyers((await deskOf(userId)).deskId)) return json({ error: NO_BUYERS }, 402);
   const { bid, source } = await buyersIn(zip);
   return json({ bid: standingBid({ zip, sqft }, bid, /* @__PURE__ */ new Date(), source), note: BID_NOTE });
 }
@@ -1759,6 +1762,7 @@ async function house(userId, b) {
   if (!UUID.test(dealId)) return json({ error: "Pick a deal." }, 400);
   const [deal] = await select(`deals?id=${eq(dealId)}&user_id=${eq(deskId)}&select=id,user_id,address,zip,stage,sqft,lat,lng`);
   if (!deal) return json({ error: "That deal isn't on your desk." }, 404);
+  if (!await seesBuyers(deskId)) return json({ error: NO_BUYERS }, 402);
   const zip = deal.zip ?? "";
   if (!ZIP.test(zip)) return json({ bid: null, twins: [], note: BID_NOTE, twinsNote: TWINS_NOTE });
   const [buyers, twins] = await Promise.all([buyersIn(zip), twinsFor(deal)]);
@@ -2009,7 +2013,7 @@ async function handle(req) {
     if (action === "funder_inbox") return gate("lenders") ?? await funderInbox(b, ip);
     const userId = await signedIn(req);
     if (!userId) return json({ error: "Sign in to Acq.Desk first." }, 401);
-    if (action === "bid") return await houseBid(b);
+    if (action === "bid") return await houseBid(userId, b);
     if (action === "house") return await house(userId, b);
     if (action === "file_open") return b.open === true ? gate("lenders") ?? await fileOpen(userId, b) : await fileOpen(userId, b);
     if (action === "records") return gate("records") ?? await records(b);

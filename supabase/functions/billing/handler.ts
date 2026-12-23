@@ -8,8 +8,10 @@
 //   {"action":"resume"}                           -> end a pause now
 //   {"action":"cancel_home"}                      -> Homebuyer in its 3-month minimum: end the plan when the minimum is met
 //   {"action":"keep_home"}                        -> undo that
+//   {"action":"upgrade","plan":"desk"|"desk_pro"} -> Homebuyer moving up: what it costs today and each month. Changes nothing.
+//   {"action":"upgrade",...,"quote":{at,key}}     -> do it at that quote: the same subscription changes price, never a second one
 //   {"action":"health"} + x-cron-key header      -> which secrets are set, key mode, prices and portals found (no values)
-import { HOME_MIN_MONTHS, PRICES, SEAT_HOLD_MINUTES, homeMinimumEnd, inHomeMinimum, checkoutGate, pauseEnd, pauseProblem, earnedHeadStart, isLiveStatus, lookupKey, trialDaysFor, type Gate, type Tier } from "../../../packages/engine/src/billing";
+import { UPGRADE_QUOTE_MINUTES, isFounderKey, isUpgradePlan, quoteFresh, upgradeEstimate, upgradeProblem, HOME_MIN_MONTHS, PRICES, SEAT_HOLD_MINUTES, homeMinimumEnd, inHomeMinimum, checkoutGate, pauseEnd, pauseProblem, earnedHeadStart, isLiveStatus, lookupKey, trialDaysFor, type Gate, type Tier } from "../../../packages/engine/src/billing";
 import { PLAN_LOOKUP_KEYS, checkoutPlanProblem, planHasTrial } from "../../../packages/engine/src/plans";
 import { userIdFrom } from "../_shared/auth";
 import { env, eq, hasAccess, insert, rpc, select, update } from "../_shared/db";
@@ -141,6 +143,8 @@ async function checkout(userId: string, interval: string | undefined, plan: stri
   const home = plan === "home";
   const [g, a, email] = await Promise.all([gate(), account(userId), userEmail(userId)]);
   if (isLiveStatus(a?.status)) return json({ error: "You're already subscribed. Manage your plan in Billing.", subscribed: true }, 409);
+  // a paused subscription picks up again on its own, so a second one would bill twice
+  if (a?.status === "paused") return json({ error: "Your plan is paused. Resume it instead of starting another.", subscribed: true }, 409);
   const wl = await onWaitlist(email, g);
   const open = checkoutGate(g, new Date(), wl);
   if (!open.open) {
@@ -241,6 +245,123 @@ async function resume(userId: string) {
   return json({ ok: true });
 }
 
+type LiveSub = {
+  id: string;
+  status: string;
+  trial_end: number | null;
+  cancel_at: number | null;
+  cancel_at_period_end: boolean;
+  current_period_start?: number;
+  current_period_end?: number;
+  metadata: Record<string, string>;
+  items: { data: { id: string; price: { lookup_key: string | null; unit_amount: number | null }; current_period_start?: number; current_period_end?: number }[] };
+};
+type UpgradeQuote = { at?: unknown; key?: unknown };
+
+/**
+ * A Homebuyer moves up to Acq.Desk or Acq.Desk Pro (Elijah, Dec 23). Two steps: without a quote it only says what it
+ * costs; with that quote it changes the price on the subscription they already have. There is never a second
+ * subscription, so nobody is billed twice. Stripe charges the difference for the rest of the month now, and if the
+ * card is declined nothing changes (`error_if_incomplete`). A free trial keeps its days. Founder works as at checkout.
+ */
+async function upgrade(userId: string, plan: unknown, quote: UpgradeQuote | undefined) {
+  if (!isUpgradePlan(plan)) return json({ error: "Pick Acq.Desk or Acq.Desk Pro." }, 400);
+  const row = (await select<{ stripe_subscription_id: string; status: string; price_lookup_key: string | null; paused_until: string | null }>(
+    `subscriptions?user_id=${eq(userId)}&status=in.(active,trialing,past_due)&select=stripe_subscription_id,status,price_lookup_key,paused_until&order=updated_at.desc&limit=1`,
+  ))[0];
+  const now = new Date();
+  const early = upgradeProblem({ lookupKey: row?.price_lookup_key, status: row?.status, pausedUntil: row?.paused_until }, now);
+  if (early || !row) return json({ error: early }, 400);
+  // Stripe is the truth: our copy can be a moment behind
+  const sub = await stripe<LiveSub>("GET", `subscriptions/${row.stripe_subscription_id}`);
+  const item = sub.items.data[0];
+  const why = upgradeProblem({ lookupKey: item?.price.lookup_key, status: sub.status }, now);
+  if (why) return json({ error: why }, 400);
+
+  const trialing = sub.status === "trialing";
+  const confirm = quote !== undefined;
+  if (confirm && (!quoteFresh(Number(quote.at), now) || typeof quote.key !== "string")) return json({ error: `That price was shown over ${UPGRADE_QUOTE_MINUTES} minutes ago. Check it again.`, stale: true }, 409);
+
+  // the same Founder rule as checkout: the first 100 monthly Acq.Desk subscribers, never someone who let a seat lapse
+  const seat = plan === "desk_pro" || (await lapsedFounder(userId)) ? null : await rpc<number | null>("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
+  const key = plan === "desk_pro" ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(seat ? "founder" : "standard");
+  const hold = `upgrade_${sub.id}`;
+  if (seat) await rpc("attach_founder_session", { p_seat: seat, p_user: userId, p_session: hold });
+  const release = () => (seat ? rpc("release_founder_seat", { p_session: hold }).catch(() => null) : Promise.resolve(null));
+  const price = (await pricesByLookupKey([key]))[key];
+  if (!price) {
+    await release();
+    return json({ error: "Billing isn't set up yet." }, 503);
+  }
+  const items = [{ id: item.id, price: price.id }];
+
+  if (!confirm) {
+    const at = Math.floor(now.getTime() / 1000);
+    let dueNow = 0, exact = true;
+    if (!trialing) {
+      try {
+        const inv = await stripe<{ amount_due: number }>("POST", "invoices/create_preview", { subscription: sub.id, subscription_details: { items, proration_behavior: "always_invoice", proration_date: at } });
+        dueNow = inv.amount_due;
+      } catch (e) {
+        // the restricted key may not be allowed to preview: say what we can work out, before tax, and call it that
+        console.error("billing: upgrade preview failed", e instanceof Error ? e.message : String(e));
+        exact = false;
+        const start = item.current_period_start ?? sub.current_period_start ?? at, end = item.current_period_end ?? sub.current_period_end ?? at;
+        dueNow = upgradeEstimate({ fromCents: item.price.unit_amount ?? PRICES.home_monthly, toCents: price.unit_amount, periodStart: new Date(start * 1000), periodEnd: new Date(end * 1000), now, trialing });
+      }
+    }
+    const next = trialing ? sub.trial_end : item.current_period_end ?? sub.current_period_end;
+    return json({ quote: { at, key }, plan, founder: isFounderKey(key), monthly: price.unit_amount, dueNow, exact, trialing, nextChargeAt: next ? new Date(next * 1000).toISOString() : null });
+  }
+
+  if (quote.key !== key) {
+    // a Founder seat came or went since the price was shown
+    await release();
+    return json({ error: "The price changed since you looked. Check it again.", stale: true }, 409);
+  }
+  const moved = (s: LiveSub) => s.items.data[0]?.price.lookup_key === key;
+  let done: LiveSub;
+  try {
+    done = await stripe<LiveSub>(
+      "POST",
+      `subscriptions/${sub.id}`,
+      {
+        items,
+        proration_behavior: "always_invoice",
+        payment_behavior: "error_if_incomplete",
+        ...(trialing ? {} : { proration_date: Number(quote.at) }),
+        // a plan they had set to end keeps going: they just chose to stay and move up
+        ...(sub.cancel_at_period_end ? { cancel_at_period_end: "false" } : sub.cancel_at ? { cancel_at: "" } : {}),
+        metadata: { tier: seat ? "founder" : "standard", seat_no: seat ? String(seat) : "", upgraded_from: "home" },
+      },
+      `upgrade-${sub.id}-${key}-${Number(quote.at)}`,
+    );
+  } catch (e) {
+    // no answer isn't a no: look before telling them it failed
+    const after = await stripe<LiveSub>("GET", `subscriptions/${sub.id}`).catch(() => null);
+    if (!after) {
+      console.error("billing: upgrade outcome unknown", sub.id);
+      return json({ error: "Stripe didn't answer. Check this page in a minute before trying again; your plan shows here if it went through." }, 503);
+    }
+    if (!moved(after)) {
+      await release();
+      if (e instanceof StripeError && e.status === 402) return json({ error: "Your card was declined, so nothing changed. Update it in Manage billing and try again." }, 402);
+      throw e;
+    }
+    done = after;
+  }
+  // The webhook does all of this too; doing it now means the new version opens right away. Money has moved, so never fail here.
+  try {
+    if (seat) await rpc("take_founder_seat", { p_session: hold, p_subscription: sub.id });
+    await update("subscriptions", `stripe_subscription_id=${eq(sub.id)}`, { status: done.status, price_lookup_key: key, is_founder: !!seat, founder_seat_no: seat, cancel_at_period_end: false, updated_at: new Date().toISOString() });
+    await rpc("refresh_billing_status", { p_user: userId });
+    await update("profiles", `id=${eq(userId)}`, { plan });
+  } catch (e) {
+    console.error("billing: upgraded at Stripe, saving here is left to the webhook", sub.id, e instanceof Error ? e.message : String(e));
+  }
+  return json({ ok: true, plan, founder: !!seat });
+}
+
 /** True when the request carries the server-only cron key (app_config.cron_token), as pg_cron jobs do. */
 async function cronOk(req: Request): Promise<boolean> {
   const k = req.headers.get("x-cron-key") ?? "";
@@ -308,7 +429,7 @@ async function health() {
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  let b: { action?: string; interval?: string; plan?: string; months?: number } = {};
+  let b: { action?: string; interval?: string; plan?: string; months?: number; quote?: UpgradeQuote } = {};
   try {
     b = await req.json();
   } catch {
@@ -328,6 +449,7 @@ export async function handle(req: Request): Promise<Response> {
     if (b.action === "resume") return await resume(userId);
     if (b.action === "cancel_home") return await cancelHome(userId);
     if (b.action === "keep_home") return await keepHome(userId);
+    if (b.action === "upgrade") return await upgrade(userId, b.plan, b.quote && typeof b.quote === "object" ? b.quote : undefined);
     return json({ error: "Unknown action." }, 400);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

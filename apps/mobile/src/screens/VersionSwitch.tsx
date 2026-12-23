@@ -5,6 +5,7 @@ import { switchPatch, VERSION_ORDER, versionOf, VERSIONS, type AppMode } from "@
 import { useNav, type Nav } from "../nav";
 import { supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
+import { onHomePlan } from "../billing";
 
 export const VERSION_ICON: Record<AppMode, keyof typeof Feather.glyphMap> = { homebuyer: "home", investor: "trending-up", wholesaler: "repeat" };
 
@@ -14,29 +15,40 @@ export const switchNote = (from: AppMode, to: AppMode) =>
   `${from === "homebuyer" ? "Offers" : "Max offers"} you approved stay as they are; the rest are worked out again. Your plan and price don't change.`;
 
 /**
- * The $50 Homebuyer plan covers the Homebuyer version only. The database holds the account there (lock_homebuyer_mode),
- * so say so before trying: switching is never a way to get Acq.Desk at the Homebuyer price.
+ * The $50 Homebuyer plan covers the Homebuyer version only, for as long as it runs. The database holds the account there
+ * (lock_homebuyer_mode), so say so before trying: switching is never a way to get Acq.Desk at the Homebuyer price.
+ * The way up is Plan & billing (UpgradeCard). `held` comes from useHeld.
  */
-export const heldNote = (p: Profile, to: AppMode): string | null =>
-  p.plan === "home" && to !== "homebuyer" ? `Your Homebuyer plan covers the Homebuyer version only. ${VERSIONS[to].name} comes with Acq.Desk. To move your plan, email hello@acqdesk.app.` : null;
+export const heldNote = (held: boolean, to: AppMode): string | null =>
+  held && to !== "homebuyer" ? `Your Homebuyer plan covers the Homebuyer version only. ${VERSIONS[to].name} comes with Acq.Desk, and you can move your plan up any time.` : null;
+
+/** Whether a running Homebuyer plan holds this account. Checked when `ask` turns true. False until known: the database still decides. */
+export function useHeld(ask: boolean): boolean {
+  const p = useNav().profile;
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!ask) return;
+    let live = true;
+    onHomePlan(p).then((h) => live && setHeld(h)).catch(() => null);
+    return () => {
+      live = false;
+    };
+  }, [ask, p.id, p.plan]);
+  return held;
+}
 
 /** Switches a signed-in account's version. True when it saved. */
 export async function switchAccount(nav: Nav, m: AppMode): Promise<boolean> {
   const p = nav.profile;
-  const held = heldNote(p, m);
-  if (held) {
-    nav.toast(held);
-    return false;
-  }
   const { data, error } = await supabase.from("profiles").update(switchPatch(p, m)).eq("id", p.id).select("*").single();
   if (error || !data) {
     nav.toast("Couldn't switch. Check your connection and try again.");
     return false;
   }
   if (data.mode !== m) {
-    // the plan changed since this page loaded, and the database kept the version it covers
+    // a running Homebuyer plan: the database kept the version it covers
     nav.setProfile({ ...(data as Profile), team: p.team } as Profile);
-    nav.toast(`Your plan covers the ${versionOf(data.mode).name} version only.`);
+    nav.toast(`Your plan covers the ${versionOf(data.mode).name} version only. You can move it up in Plan & billing.`);
     return false;
   }
   // leads and open deals are re-checked with the new version's math; if that doesn't answer, the agents do it on their next run
@@ -61,6 +73,7 @@ export default function VersionSwitch({ small = false }: { small?: boolean }) {
   const [next, setNext] = useState<AppMode | null>(null);
   const [busy, setBusy] = useState(false);
   const now = nav.app.mode;
+  const held = useHeld(!!at && !nav.sample);
   const menu = Math.min(320, width - 24);
   const close = () => {
     setAt(null);
@@ -107,10 +120,15 @@ export default function VersionSwitch({ small = false }: { small?: boolean }) {
             {next ? (
               <View style={{ padding: 12, gap: 14 }}>
                 <View style={{ gap: 6 }}>
-                  <Text style={{ color: C.ink, fontSize: 17, fontWeight: "800" }}>{heldNote(nav.profile, next) ? `${VERSIONS[next].name} isn't on your plan` : `Switch to ${VERSIONS[next].name}?`}</Text>
-                  <Text style={{ color: C.muted, fontSize: 14, lineHeight: 20 }}>{heldNote(nav.profile, next) ?? switchNote(now, next)}</Text>
+                  <Text style={{ color: C.ink, fontSize: 17, fontWeight: "800" }}>{heldNote(held, next) ? `${VERSIONS[next].name} isn't on your plan` : `Switch to ${VERSIONS[next].name}?`}</Text>
+                  <Text style={{ color: C.muted, fontSize: 14, lineHeight: 20 }}>{heldNote(held, next) ?? switchNote(now, next)}</Text>
                 </View>
-                {!heldNote(nav.profile, next) && <Pressable style={[ui.button, { paddingVertical: 13 }]} onPress={confirm} disabled={busy} accessibilityRole="button">
+                {!!heldNote(held, next) && (
+                  <Pressable style={[ui.button, { paddingVertical: 13 }]} onPress={() => { close(); nav.go({ tab: "billing" }); }} accessibilityRole="button">
+                    <Text style={ui.buttonText}>See what it costs</Text>
+                  </Pressable>
+                )}
+                {!heldNote(held, next) && <Pressable style={[ui.button, { paddingVertical: 13 }]} onPress={confirm} disabled={busy} accessibilityRole="button">
                   {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Switch to {VERSIONS[next].name}</Text>}
                 </Pressable>}
                 <Pressable style={[ui.ghost, { paddingVertical: 12 }]} onPress={close} disabled={busy} accessibilityRole="button">

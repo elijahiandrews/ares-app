@@ -181,6 +181,41 @@ export const homeMinimumEnd = (start: Date): Date => addMonths(start, HOME_MIN_M
 
 export const inHomeMinimum = (start: Date, now: Date): boolean => now.getTime() < homeMinimumEnd(start).getTime();
 
+// ---------- moving up from Homebuyer to Acq.Desk (Elijah, Dec 23) ----------
+
+/** The plans a Homebuyer can move up to. */
+export type UpgradePlan = "desk" | "desk_pro";
+export const isUpgradePlan = (p: unknown): p is UpgradePlan => p === "desk" || p === "desk_pro";
+
+/**
+ * Why this account can't move up right now, or null. The subscription they have is changed, never a second one started,
+ * so there has to be a live Homebuyer one with nothing owed on it.
+ */
+export function upgradeProblem(p: { lookupKey: string | null | undefined; status: string | null | undefined; pausedUntil?: string | null }, now: Date): string | null {
+  if (p.lookupKey !== "home_monthly" || !isLiveStatus(p.status)) return "There's no Homebuyer plan to move up from.";
+  if (p.status === "past_due") return "Update your card in Manage billing first. Your last payment didn't go through.";
+  if (p.pausedUntil && Date.parse(p.pausedUntil) > now.getTime()) return "Your plan is paused. Resume it first.";
+  return null;
+}
+
+/**
+ * What moving up costs today, before tax: the price difference for what's left of the month already paid for.
+ * Only used when Stripe's own preview can't be read; Stripe's figure is the one charged. Nothing during a free trial.
+ */
+export function upgradeEstimate(p: { fromCents: number; toCents: number; periodStart: Date; periodEnd: Date; now: Date; trialing: boolean }): number {
+  if (p.trialing) return 0;
+  const whole = p.periodEnd.getTime() - p.periodStart.getTime();
+  const left = Math.min(whole, Math.max(0, p.periodEnd.getTime() - p.now.getTime()));
+  return whole > 0 ? Math.max(0, Math.round(((p.toCents - p.fromCents) * left) / whole)) : 0;
+}
+
+/** A quote is good for this long; after that the person sees a fresh one before anything is charged. */
+export const UPGRADE_QUOTE_MINUTES = 30;
+export const quoteFresh = (quotedAt: number, now: Date): boolean => {
+  const s = Math.floor(now.getTime() / 1000);
+  return Number.isInteger(quotedAt) && quotedAt <= s + 5 && s - quotedAt <= UPGRADE_QUOTE_MINUTES * 60;
+};
+
 // ---------- pause instead of cancel, and dunning notices (Command request 20261205-pause-not-cancel) ----------
 
 /** Approved Dec 5: a pause lasts up to 3 months; the price and any Founder seat are kept; the agents stop. */
