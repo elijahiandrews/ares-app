@@ -20,7 +20,10 @@ TAGLINE = "Agentic Real Estate Software"
 
 
 def tab_title(title):
-    return f"{title} - {TAGLINE}" if title.endswith("Acq.Desk") else f"{title} · Acq.Desk - {TAGLINE}"
+    # In tab titles the name is written without its period (Elijah, 2026-12-23); everywhere else it stays "Acq.Desk".
+    if title.endswith("Acq.Desk"):
+        return f"{title[:-len('Acq.Desk')]}AcqDesk - {TAGLINE}"
+    return f"{title} · AcqDesk - {TAGLINE}"
 
 
 def page(path, title, description, body, ld=None, og_type="website", head_extra=""):
