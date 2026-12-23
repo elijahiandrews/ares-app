@@ -42,7 +42,7 @@
   // one-time code and state to Acq.Desk's server, which finishes the connection and returns to the app.
   (function () {
     var q = location.search || "";
-    if (!/[?&](state|error)=/.test(q)) { location.replace("/app"); return; }
+    if (!/[?&](state|error)=/.test(q)) { location.replace("/"); return; }
     location.replace("https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/gmail" + q);
   })();
 </script>

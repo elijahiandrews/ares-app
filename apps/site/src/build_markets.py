@@ -74,7 +74,7 @@ def source_line(z, snap):
 CTA_INVESTOR = """<div class="cta-box">
   <h2 style="margin:0;color:#fff">See the deals in this ZIP</h2>
   <p>Acq.Desk's agents find off-market houses here every day, value each one from these county sales and set your max offer for you to approve. Waitlist members can subscribe January 1, 2027.</p>
-  <a class="btn" href="/#waitlist">Join the waitlist</a>
+  <a class="btn" href="/home#waitlist">Join the waitlist</a>
 </div>"""
 
 

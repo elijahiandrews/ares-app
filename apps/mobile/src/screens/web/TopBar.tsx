@@ -76,13 +76,13 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 16, rowGap: 10, paddingHorizontal: 32, paddingTop: 12, paddingBottom: 10 }}>
         {/* the wordmark opens the homepage, signed in (Elijah, Dec 6: no need to sign out to see it) */}
         <Pressable
-          onPress={() => { if (typeof window !== "undefined") window.location.href = "/?home"; }}
+          onPress={() => nav.go({ tab: "site" })}
           accessibilityRole="link"
           accessibilityLabel="Acq.Desk homepage"
         >
           <Wordmark size={19} />
         </Pressable>
-        <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+        <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 2 }}>
           {tabs.map((t) => {
             const on = nav.route.tab === t.key || (t.key === "deals" && !!nav.route.dealId);
             return (
@@ -92,7 +92,7 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={t.label}
-                style={{ height: 40, justifyContent: "center", paddingHorizontal: 16, borderRadius: 20, backgroundColor: on ? C.sunk : "transparent" }}
+                style={{ height: 40, justifyContent: "center", paddingHorizontal: 13, borderRadius: 20, backgroundColor: on ? C.sunk : "transparent" }}
               >
                 <Text numberOfLines={1} style={{ color: on ? C.ink : C.muted, fontSize: 14, fontWeight: on ? "700" : "500" }}>{t.label}</Text>
               </Pressable>
@@ -123,6 +123,17 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
           >
             <Feather name={dark ? "sun" : "moon"} size={16} color={C.ink} />
           </Pressable>
+          {nav.sample ? (
+            // the sample desk has no account behind it: the way in, and the way to a real desk
+            <>
+              <Pressable onPress={nav.signIn} accessibilityRole="button" style={{ height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, paddingHorizontal: 18, justifyContent: "center" }}>
+                <Text style={{ color: C.ink, fontSize: 14, fontWeight: "600" }}>Log in</Text>
+              </Pressable>
+              <Pressable onPress={() => nav.go({ tab: "site", hash: "waitlist" })} accessibilityRole="button" style={{ height: 44, borderRadius: 22, paddingHorizontal: 18, justifyContent: "center", backgroundColor: C.gold }}>
+                <Text numberOfLines={1} style={{ color: C.bg, fontSize: 14, fontWeight: "700" }}>Join the waitlist</Text>
+              </Pressable>
+            </>
+          ) : (
           <Pressable
             onPress={() => nav.go({ tab: "me" })}
             accessibilityRole="button"
@@ -131,6 +142,7 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
           >
             {initials ? <Text style={{ color: C.ink, fontSize: 13, fontWeight: "800" }}>{initials}</Text> : <Feather name="user" size={16} color={C.ink} />}
           </Pressable>
+          )}
         </View>
       </View>
       <Modal visible={!!at} transparent animationType="fade" onRequestClose={() => setAt(null)}>

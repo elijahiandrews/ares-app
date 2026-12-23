@@ -11,6 +11,9 @@ import Guard from "./src/screens/Guard";
 import { C, loadSavedTheme, setTheme, ui, useTheme } from "./src/theme";
 import { NavContext, type Nav, type Route, type Tab } from "./src/nav";
 import Auth from "./src/screens/Auth";
+import { useNav } from "./src/nav";
+import HomeFrame from "./src/screens/HomeFrame";
+import { SAMPLE_NOTE, isSampleUser, onSampleBlocked, sampleOn, sampleSession, setSample } from "./src/sample/backend";
 import Onboarding from "./src/screens/Onboarding";
 import FirstDeal from "./src/screens/FirstDeal";
 import Search from "./src/screens/Search";
@@ -46,6 +49,8 @@ type TabDef = { key: Tab; label: string; icon: keyof typeof Feather.glyphMap };
 // Elijah approved on the mockups). Command is what the app opens on. Analyze has no tab: the top bar's search
 // and the Analyze buttons on leads and deals open it. Settings is the round button at the right end.
 const WEB_TABS: TopTab[] = [
+  // Home is the website's homepage, inside the app since the two share acqdesk.app (Elijah, Dec 22)
+  { key: "site", label: "Home" },
   { key: "home", label: "Command" },
   { key: "deals", label: "Deals" },
   { key: "leads", label: "Leads" },
@@ -67,6 +72,24 @@ const PHONE_TABS: TabDef[] = [
   { key: "buyers", label: "Contacts", icon: "users" },
   { key: "buybox", label: "Buy box", icon: "crosshair" },
 ];
+
+// the website's homepage, as the first tab of the web app at phone width
+const PHONE_HOME: TabDef = { key: "site", label: "Home", icon: "home" };
+
+/** The sample desk's one standing line: what this is, and the way to a real one. */
+function SampleBanner() {
+  const nav = useNav();
+  return (
+    <View accessibilityRole="alert" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", columnGap: 14, rowGap: 6, paddingVertical: 9, paddingHorizontal: 16, backgroundColor: C.hero, borderBottomColor: C.heroLine, borderBottomWidth: 1 }}>
+      <Text style={{ color: C.ink, fontSize: 13, fontWeight: "600", textAlign: "center" }}>
+        {nav.wide ? "Sample desk: every house, owner and number here is made up, and every search shows the same sample house." : "Sample desk: everything here is made up."}
+      </Text>
+      <Pressable onPress={() => nav.go({ tab: "site", hash: "waitlist" })} accessibilityRole="link">
+        <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>Join the waitlist for your own →</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 // A buyer or title company opening a deal link (?d=<share id>) sees the public deal page, no sign-in.
 function publicShareId(): string | null {
@@ -94,6 +117,15 @@ const OPENED_FROM_RESET_LINK =
   typeof window !== "undefined" &&
   (/[#&]type=recovery\b/.test(window.location.hash) || new URLSearchParams(window.location.search).get("reset") === "1");
 
+// A link that asks for the sign-in screen (the homepage's Log in, old /app links to sign-in emails): ?login or ?signup.
+const WANTS_SIGN_IN =
+  OPENED_FROM_RESET_LINK ||
+  (Platform.OS === "web" && typeof window !== "undefined" && /[?&](login|signup|signin)\b/.test(window.location.search));
+// /app was the app's address until Dec 22, 2026; old links still open it, and the address bar is put right.
+if (Platform.OS === "web" && typeof window !== "undefined" && /^\/app(\/|$)/.test(window.location.pathname)) {
+  window.history.replaceState(null, "", "/" + window.location.search + window.location.hash);
+}
+
 function Main() {
   const theme = useTheme(); // redraws everything below when the theme changes
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -105,10 +137,36 @@ function Main() {
   const profileRef = useRef<Profile | null | undefined>(undefined);
   profileRef.current = profile;
   const signedInRef = useRef<string | null>(null);
+  // Web, signed out: acqdesk.app opens on the sample desk (the real screens on made-up data), not a sign-in wall.
+  // "door" is what such a visitor sees: the sample desk, or the sign-in screen once they ask for it.
+  const [door, setDoor] = useState<"sample" | "signin">(WANTS_SIGN_IN ? "signin" : "sample");
+  const startSample = async () => {
+    setSample(true);
+    const { error } = await supabase.auth.setSession(sampleSession());
+    if (error) {
+      setSample(false);
+      setDoor("signin");
+    }
+  };
+  const openSignIn = async () => {
+    setDoor("signin");
+    signedInRef.current = null;
+    setProfile(null);
+    await signOutHere(); // the sample session only; answered in the browser, nothing is sent
+    setSample(false);
+    setSession(null);
+  };
 
   useEffect(() => {
     loadSavedTheme();
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    supabase.auth.getSession().then(({ data }) => {
+      // a sample session left in this browser from an earlier visit: keep answering it from sample data
+      if (isSampleUser(data.session?.user.id)) {
+        if (WANTS_SIGN_IN) return void openSignIn();
+        setSample(true);
+      }
+      setSession(data.session);
+    });
     if (OPENED_FROM_RESET_LINK && new URLSearchParams(window.location.search).has("reset")) {
       window.history.replaceState(null, "", window.location.pathname + window.location.hash);
     }
@@ -119,6 +177,7 @@ function Main() {
         return; // stay on the current screen
       }
       if (s) setReauth(null);
+      if (s && !isSampleUser(s.user.id)) setSample(false);
       setSession(s);
     });
     return () => sub.subscription.unsubscribe();
@@ -150,17 +209,23 @@ function Main() {
     load();
   }, [session?.user.id]);
 
+  const sampleDoor = Platform.OS === "web" && door === "sample" && !resetting;
+  useEffect(() => {
+    if (session === null && sampleDoor) startSample();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, sampleDoor]);
+
   let body;
-  if (session === undefined || (session && profile === undefined)) {
+  if (session === undefined || (session && profile === undefined) || (!session && sampleDoor)) {
     body = <Centered><ActivityIndicator color={C.gold} /></Centered>;
   } else if (!session) {
-    body = <Auth />;
+    body = <Auth onSample={Platform.OS === "web" ? () => setDoor("sample") : undefined} />;
   } else if (!profile?.onboarded_at) {
     body = <Plain><Onboarding userId={session.user.id} email={session.user.email ?? ""} onDone={(p) => { justOnboarded = true; setProfile(p); }} /></Plain>;
   } else {
-    body = <Shell profile={profile} setProfile={setProfile} />;
+    body = <Shell profile={profile} setProfile={setProfile} onSignIn={openSignIn} />;
   }
-  if (reauth && profile?.onboarded_at) body = <Shell profile={profile} setProfile={setProfile} />;
+  if (reauth && profile?.onboarded_at) body = <Shell profile={profile} setProfile={setProfile} onSignIn={openSignIn} />;
 
   return (
     <SafeAreaView style={ui.screen}>
@@ -234,7 +299,8 @@ function useExtraTabs(userId: string, tab: Tab) {
 // the best deal they find, or says plainly what works in that market.
 let justOnboarded = false;
 
-function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
+function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile: (p: Profile) => void; onSignIn: () => void }) {
+  const sample = sampleOn();
   const { width } = useWindowDimensions();
   const wide = width >= 900;
   const theme = useTheme(); // the shell holds the route, so it redraws in place: nothing typed on a screen is lost
@@ -273,14 +339,20 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
     // monthly users, counted per device the way Zillow counts (Scale Plan 10M)
     countAppOpen();
   }, []);
+  // the sample desk: say once, plainly, when a tap would have saved or sent something on a real desk
+  useEffect(() => {
+    if (!sample) return;
+    onSampleBlocked(() => setToastMsg(`${SAMPLE_NOTE} Join the waitlist to run your own.`));
+    return () => onSampleBlocked(null);
+  }, [sample]);
   useEffect(() => {
     if (!toastMsg) return;
     const t = setTimeout(() => setToastMsg(null), 6000);
     return () => clearTimeout(t);
   }, [toastMsg]);
   const nav: Nav = useMemo(
-    () => ({ route, go: setRoute, profile, setProfile, version, touch: () => setVersion((v) => v + 1), wide, agentsOff, toast: setToastMsg, compose }),
-    [route, profile, setProfile, version, wide, agentsOff],
+    () => ({ route, go: setRoute, profile, setProfile, version, touch: () => setVersion((v) => v + 1), wide, agentsOff, sample, signIn: onSignIn, toast: setToastMsg, compose }),
+    [route, profile, setProfile, version, wide, agentsOff, sample, onSignIn],
   );
   const toast = toastMsg ? (
     <Pressable accessibilityRole="button" onPress={() => setToastMsg(null)} style={{ position: "absolute", left: wide ? 32 : 16, right: wide ? 32 : 16, bottom: wide ? 24 : 76, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, borderRadius: 12, padding: 14 }}>
@@ -297,6 +369,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
 
   let screen;
   if (route.dealId) screen = <DealScreen key={route.dealId} id={route.dealId} />;
+  else if (route.tab === "site") screen = null;
   else if (route.tab === "home") screen = wide ? <Command /> : <Today />;
   else if (route.tab === "leads") screen = <Leads />;
   else if (route.tab === "first") screen = <FirstDeal />;
@@ -311,7 +384,9 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   else if (route.tab === "brain") screen = <Brain />;
   else screen = <Me />;
 
-  const content = (
+  const content = route.tab === "site" && !route.dealId ? (
+    <HomeFrame hash={route.hash} />
+  ) : (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
       <ScrollView
         contentContainerStyle={[ui.wrap, { paddingBottom: 40 }, wide && { maxWidth: 1384, width: "100%", alignSelf: "center", paddingHorizontal: 32, paddingTop: 48, paddingBottom: 72 }]}
@@ -342,7 +417,8 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   };
   const phoneRound = { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center" } as const;
   const phoneInitials = (profile.full_name ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]!.toUpperCase()).join("");
-  const webTabs = WEB_TABS.filter((t) => (t.key !== "bulk" && t.key !== "rentals") || extras[t.key] || route.tab === t.key).map((t) =>
+  // the sample desk keeps to the six everyday tabs, so its Log in and waitlist buttons fit beside them
+  const webTabs = WEB_TABS.filter((t) => (t.key !== "site" || Platform.OS === "web") && ((t.key !== "bulk" && t.key !== "rentals") || (!sample && extras[t.key]) || route.tab === t.key)).map((t) =>
     t.key === "buyers" && profile.mode === "wholesaler" ? { ...t, label: "Buyers" } : t,
   );
 
@@ -354,6 +430,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
           <ViewOnlyBanner profile={profile} />
           <AgentsOffBanner />
           <TopBar tabs={webTabs} />
+          {sample && route.tab !== "site" && <SampleBanner />}
           {content}
           {overlays}
         </View>
@@ -376,13 +453,20 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
               <Pressable onPress={() => setTheme(theme === "dark" ? "light" : "dark")} hitSlop={6} accessibilityRole="button" accessibilityLabel={theme === "dark" ? "Switch to light" : "Switch to dark"} style={phoneRound}>
                 <Feather name={theme === "dark" ? "sun" : "moon"} size={17} color={C.ink} />
               </Pressable>
-              <Pressable onPress={() => setRoute({ tab: "me" })} hitSlop={6} accessibilityRole="button" accessibilityLabel="Settings" style={[phoneRound, route.tab === "me" && { borderColor: C.gold }]}>
-                {phoneInitials ? <Text style={{ color: C.ink, fontSize: 13, fontWeight: "800" }}>{phoneInitials}</Text> : <Feather name="user" size={17} color={C.ink} />}
-              </Pressable>
+              {sample ? (
+                <Pressable onPress={onSignIn} accessibilityRole="button" style={{ height: 40, borderRadius: 20, paddingHorizontal: 14, justifyContent: "center", backgroundColor: C.gold }}>
+                  <Text style={{ color: C.bg, fontSize: 13, fontWeight: "700" }}>Log in</Text>
+                </Pressable>
+              ) : (
+                <Pressable onPress={() => setRoute({ tab: "me" })} hitSlop={6} accessibilityRole="button" accessibilityLabel="Settings" style={[phoneRound, route.tab === "me" && { borderColor: C.gold }]}>
+                  {phoneInitials ? <Text style={{ color: C.ink, fontSize: 13, fontWeight: "800" }}>{phoneInitials}</Text> : <Feather name="user" size={17} color={C.ink} />}
+                </Pressable>
+              )}
             </View>
           </View>
+          {sample && route.tab !== "site" && <SampleBanner />}
           {content}
-          <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{PHONE_TABS.map((t) => tabButton(t))}</View>
+          <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{(Platform.OS === "web" ? [PHONE_HOME, ...PHONE_TABS] : PHONE_TABS).map((t) => tabButton(t))}</View>
           {overlays}
         </View>
       )}

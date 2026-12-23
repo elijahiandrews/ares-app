@@ -29,7 +29,7 @@ async function providersEnabled(): Promise<{ google: boolean; apple: boolean }> 
  * Phones get the left side only. The role question is asked after the account exists (onboarding).
  * Waitlist head-start rules are unchanged (signup_allowed + the database trigger).
  */
-export default function Auth() {
+export default function Auth({ onSample }: { onSample?: () => void } = {}) {
   const { width } = useWindowDimensions();
   const wide = Platform.OS === "web" && width >= 960;
   const [step, setStep] = useState<"welcome" | "signup" | "signin">("welcome");
@@ -39,6 +39,11 @@ export default function Auth() {
       <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: wide ? "center" : "flex-start", padding: 24 }} keyboardShouldPersistTaps="handled">
           <View style={{ width: "100%", maxWidth: 440, alignSelf: "center", gap: 14 }}>
+            {onSample && (
+              <Pressable onPress={onSample} accessibilityRole="link" style={{ alignSelf: "flex-start", paddingVertical: 6 }}>
+                <Text style={{ color: C.gold, fontSize: 14, fontWeight: "600" }}>‹ Back to the sample desk</Text>
+              </Pressable>
+            )}
             {step === "welcome" ? <Welcome onContinue={() => setStep("signup")} onSignIn={() => setStep("signin")} /> : <SignIn start={step} onBack={() => setStep("welcome")} />}
           </View>
         </ScrollView>
