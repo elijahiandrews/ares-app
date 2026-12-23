@@ -9,6 +9,7 @@ import { ago, linkedPhone, type Device } from "../../phoneLink";
 import { useVisiblePoll } from "../../freshness";
 import LogoMark from "../../LogoMark";
 import SearchBox from "../SearchBox";
+import VersionSwitch from "../VersionSwitch";
 import AgentStatus from "./AgentStatus";
 
 export type TopTab = { key: Tab; label: string };
@@ -83,14 +84,15 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
     const search = step >= 2 ? 44 : 200;
     const agents = !nav.app.commandCenter ? 0 : step >= 1 ? 44 : 118;
     const account = nav.sample ? 245 : 44;
-    return (step >= 1 ? 40 : 64) + 34 + tabsWide + search + agents + 44 + account + 70;
+    const version = 128 + (step >= 1 ? 0 : 6); // the version switch; "Wholesaler" is the widest
+    return (step >= 1 ? 40 : 64) + 34 + tabsWide + search + agents + 44 + account + version + 70;
   };
   const step = width >= need(0) ? 0 : width >= need(1) ? 1 : width >= need(2) ? 2 : 3;
   const shortAgents = step >= 2 || (step === 1 && width < need(1) + 74); // "8" in place of "8 agents on"
   // the narrowest step still short of room: the last tabs move under More until the rest fit
   let shown = tabs.length;
   if (step === 3) {
-    const room = width - (40 + 34 + 44 * 3 + (nav.sample ? 222 : 44) + 48);
+    const room = width - (40 + 34 + 138 + 44 * 3 + (nav.sample ? 222 : 44) + 48);
     const wide = (n: number) => tabs.slice(0, n).reduce((w, t) => w + t.label.length * 7.3 + 14, 0);
     if (wide(shown) > room) while (shown > 1 && wide(shown) + 66 > room) shown--;
   }
@@ -106,6 +108,7 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
       <View style={{ flexDirection: "row", alignItems: "center", columnGap: 10, paddingHorizontal: step === 0 ? 32 : 20, paddingTop: 12, paddingBottom: 10 }}>
         {/* the mark alone, not a link (Elijah, Dec 22): the Home tab beside it opens the homepage */}
         <LogoMark size={34} />
+        <VersionSwitch small={step > 0} />
         <View accessibilityRole="tablist" style={{ flexDirection: "row", flexShrink: 0, gap: step === 3 ? 0 : 2 }}>
           {tabs.slice(0, shown).map((t) => {
             const on = isOn(t);

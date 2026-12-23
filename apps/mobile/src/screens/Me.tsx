@@ -10,7 +10,8 @@ import { signOutHere, supabase, type Profile } from "../supabase";
 import { C, setTheme, ui, useTheme } from "../theme";
 import TeamCard from "./TeamCard";
 import GmailCard from "./GmailCard";
-import { switchPatch, VERSION_ORDER, VERSIONS, type AppMode } from "@ares/engine/src/appMode";
+import { switchAccount, switchNote } from "./VersionSwitch";
+import { VERSION_ORDER, VERSIONS, type AppMode } from "@ares/engine/src/appMode";
 
 const num = (s: string) => {
   const d = s.replace(/[^\d.]/g, "");
@@ -73,17 +74,7 @@ export default function Me() {
   const [switching, setSwitching] = useState(false);
   async function switchTo(m: AppMode) {
     setSwitching(true);
-    const { data, error } = await supabase.from("profiles").update(switchPatch(p, m)).eq("id", p.id).select("*").single();
-    if (error || !data) {
-      setSwitching(false);
-      return nav.toast("Couldn't switch. Check your connection and try again.");
-    }
-    // leads are re-checked against the new version's math; if that doesn't answer, the agents do it on their next run
-    await supabase.functions.invoke("lookup", { body: { action: "box_rescore" } }).catch(() => null);
-    nav.setProfile({ ...(data as Profile), team: p.team } as Profile);
-    nav.touch();
-    nav.toast(`You're on the ${VERSIONS[m].name} version.`);
-    nav.go({ tab: VERSIONS[m].start });
+    if (!(await switchAccount(nav, m))) setSwitching(false);
   }
   // a teammate works inside the owner's desk: the owner keeps the buy box, settings and billing
   const member = p.team?.role === "member";
@@ -151,7 +142,7 @@ export default function Me() {
                   {next && (
                     <View style={{ backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 14, padding: 16, gap: 12 }}>
                       <Text style={{ color: C.ink, fontSize: 14, lineHeight: 20 }}>
-                        Switch to {VERSIONS[next].name}? Your screens change and new offers use that version's math{next === "wholesaler" ? ", with your assignment fee taken off" : next === "homebuyer" ? ", inside your budget" : ""}. {nav.app.mode === "homebuyer" ? "Homes" : "Deals"} you already have keep their numbers. Your plan and price don't change.
+                        Switch to {VERSIONS[next].name}? {switchNote(nav.app.mode, next)}
                       </Text>
                       <View style={[ui.row, { flexWrap: "wrap" }]}>
                         <Pressable style={[ui.button, { paddingVertical: 12, paddingHorizontal: 22 }]} onPress={() => switchTo(next)} disabled={switching} accessibilityRole="button">
