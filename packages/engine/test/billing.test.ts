@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOME_MIN_MONTHS, homeMinimumEnd, inHomeMinimum, CHECKOUT_KEYS, PRICES, trialDaysFor, agentsAllowed, checkoutGate, earnedHeadStart, isFounderKey, lookupKey, seatChange, signupAllowed } from "../src/billing";
+import { activeMeansPaid, HOME_MIN_MONTHS, homeMinimumEnd, inHomeMinimum, CHECKOUT_KEYS, PRICES, trialDaysFor, agentsAllowed, checkoutGate, earnedHeadStart, isFounderKey, lookupKey, seatChange, signupAllowed } from "../src/billing";
 
 const gate = { waitlistOpenAt: "2027-01-01T06:00:00Z", publicOpenAt: "2027-01-02T06:00:00Z" };
 const at = (iso: string) => new Date(iso);
@@ -128,5 +128,14 @@ describe("founder seats", () => {
     expect(seatChange("customer.subscription.updated", "past_due")).toBe("keep");
     expect(seatChange("customer.subscription.updated", "active")).toBe("keep");
     expect(seatChange("invoice.payment_failed")).toBe("keep");
+  });
+});
+
+describe("activeMeansPaid", () => {
+  it("counts an active plan as paid only when there was no trial", () => {
+    expect(activeMeansPaid("active", null)).toBe(true);
+    expect(activeMeansPaid("active", 1798783200)).toBe(false); // the trial just ended; the card hasn't been charged yet
+    expect(activeMeansPaid("trialing", 1798783200)).toBe(false);
+    expect(activeMeansPaid("past_due", null)).toBe(false);
   });
 });

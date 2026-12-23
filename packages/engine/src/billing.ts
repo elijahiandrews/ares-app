@@ -135,6 +135,12 @@ export function seatChange(event: string, subscriptionStatus?: string | null, pa
   return "keep";
 }
 
+/**
+ * Does this status alone prove money was collected? Only when there was no free trial: Stripe marks a finished
+ * trial "active" before it charges the card, so after a trial only a paid invoice counts (`invoice.paid`).
+ */
+export const activeMeansPaid = (status: string | null | undefined, trialEnd: number | null | undefined): boolean => status === "active" && !trialEnd;
+
 export const dollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
 /**

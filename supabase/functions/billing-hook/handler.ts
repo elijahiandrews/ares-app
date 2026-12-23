@@ -3,7 +3,7 @@
 // Keeps `subscriptions`, `billing_accounts` and the Founder seats in step with Stripe.
 // Each event is applied once (event ids in `stripe_events`); if handling fails, the id is removed and
 // Stripe's retry gets another go.
-import { dunningEmail, isFounderKey, isLiveStatus, seatChange } from "../../../packages/engine/src/billing";
+import { activeMeansPaid, dunningEmail, isFounderKey, isLiveStatus, seatChange } from "../../../packages/engine/src/billing";
 import { planFromLookupKey } from "../../../packages/engine/src/plans";
 import { env, eq, insert, remove, rpc, select, update } from "../_shared/db";
 import { stripe, verifyStripeSignature } from "../_shared/stripe";
@@ -13,6 +13,7 @@ type Sub = {
   customer: string;
   status: string;
   cancel_at_period_end: boolean;
+  trial_end?: number | null;
   current_period_end?: number;
   pause_collection?: { behavior: string; resumes_at: number | null } | null;
   metadata: Record<string, string>;
@@ -56,8 +57,8 @@ async function syncSubscription(sub: Sub, eventType: string) {
       // pause instead of cancel (0054): Stripe's pause_collection, cleared when it resumes
       paused_until: sub.pause_collection?.resumes_at ? new Date(sub.pause_collection.resumes_at * 1000).toISOString() : null,
       updated_at: new Date().toISOString(),
-      // active (not trialing) means a real invoice was paid; never set it back to false here
-      ...(sub.status === "active" ? { paid: true } : {}),
+      // active without a trial means a real invoice was paid; after a trial, invoice.paid says so. Never set back to false here
+      ...(activeMeansPaid(sub.status, sub.trial_end) ? { paid: true } : {}),
     },
     { upsert: "stripe_subscription_id", returning: false },
   );

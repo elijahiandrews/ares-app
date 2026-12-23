@@ -30,6 +30,7 @@ function seatChange(event, subscriptionStatus, paid = true) {
   if (ended) return paid ? "lapse" : "release";
   return "keep";
 }
+var activeMeansPaid = (status, trialEnd) => status === "active" && !trialEnd;
 var day = (d) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
 function dunningEmail(p) {
   const amount = `$${(p.amountCents / 100).toFixed(2)}`;
@@ -175,8 +176,8 @@ async function syncSubscription(sub, eventType) {
       // pause instead of cancel (0054): Stripe's pause_collection, cleared when it resumes
       paused_until: sub.pause_collection?.resumes_at ? new Date(sub.pause_collection.resumes_at * 1e3).toISOString() : null,
       updated_at: (/* @__PURE__ */ new Date()).toISOString(),
-      // active (not trialing) means a real invoice was paid; never set it back to false here
-      ...sub.status === "active" ? { paid: true } : {}
+      // active without a trial means a real invoice was paid; after a trial, invoice.paid says so. Never set back to false here
+      ...activeMeansPaid(sub.status, sub.trial_end) ? { paid: true } : {}
     },
     { upsert: "stripe_subscription_id", returning: false }
   );
