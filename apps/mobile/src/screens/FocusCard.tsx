@@ -118,7 +118,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
   return (
     <View style={[ui.card, { gap: 12, borderColor: C.gold, borderWidth: 1 }]}>
       <View style={ui.between}>
-        <Text style={ui.label}>Your {total === 1 ? "Deal" : `${total} deals`} Today</Text>
+        <Text style={ui.label}>Your {total === 1 ? "deal" : `${total} deals`} today</Text>
         <Text style={[ui.agent, { color: all ? C.green : C.gold }]}>{all ? "ALL WORKED" : `${done} OF ${total} WORKED`}</Text>
       </View>
 
