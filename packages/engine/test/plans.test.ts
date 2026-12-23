@@ -29,7 +29,7 @@ describe("plan decisions", () => {
     expect(ENTITLEMENTS.explore.visible).toBe(false);
     const d = planDecision({ mode: "enforce", plan: "explore", action: "analysis", used: 0 });
     expect(d.allow).toBe(false);
-    expect(d.reason).toBe("Start your 7-day free trial to analyze addresses.");
+    expect(d.reason).toBe("Pick a plan to analyze addresses.");
     expect(planDecision({ mode: "enforce", plan: "explore", action: "agents" }).allow).toBe(false);
     expect(planDecision({ mode: "enforce", plan: "desk", action: "analysis", used: 500 }).allow).toBe(true);
   });

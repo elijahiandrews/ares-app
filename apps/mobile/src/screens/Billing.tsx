@@ -254,7 +254,7 @@ export default function Billing() {
                       )}
                     </View>
                   )}
-                  <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>
+                  {!homebuyer && <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>}
                 </View>
               )}
             </View>
@@ -403,7 +403,7 @@ export default function Billing() {
                   <Text style={ui.ghostText}>Acq.Desk Pro · {usd(s.prices.desk_pro_monthly ?? 30000)}/mo after 7 free days</Text>
                 </Pressable>
               )}
-              <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>
+              {!homebuyer && <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>}
             </View>
           ) : (
             <Text style={ui.body}>Subscribe on the web at acqdesk.app, then sign in here.</Text>

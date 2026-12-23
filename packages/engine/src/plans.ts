@@ -114,10 +114,10 @@ export function planDecision(input: {
   const used = input.used ?? 0;
   let reason: string | null = null;
   const none = input.plan === "explore";
-  if (input.action === "agents" && !e.agents && !e.scout && !e.morningBrief && !e.closingChecklists) reason = none ? "Start your 7-day free trial to turn on the agents." : "The agents are on the Desk plans.";
-  if (input.action === "mao" && !e.maoTools) reason = none ? "Start your 7-day free trial to use the offer tools." : "Offer tools are on the Desk plans.";
-  if (input.action === "analysis" && e.analysesPerDay != null && used >= e.analysesPerDay) reason = none ? "Start your 7-day free trial to analyze addresses." : "You've used today's analyses on this plan.";
-  if (input.action === "saved_deal" && e.savedDeals != null && used >= e.savedDeals) reason = none ? "Start your 7-day free trial to save deals." : "You've saved the deals included in this plan.";
+  if (input.action === "agents" && !e.agents && !e.scout && !e.morningBrief && !e.closingChecklists) reason = none ? "Pick a plan to turn on the agents." : "The agents are on the Desk plans.";
+  if (input.action === "mao" && !e.maoTools) reason = none ? "Pick a plan to use the offer tools." : "Offer tools are on the Desk plans.";
+  if (input.action === "analysis" && e.analysesPerDay != null && used >= e.analysesPerDay) reason = none ? "Pick a plan to analyze addresses." : "You've used today's analyses on this plan.";
+  if (input.action === "saved_deal" && e.savedDeals != null && used >= e.savedDeals) reason = none ? "Pick a plan to save deals." : "You've saved the deals included in this plan.";
   if (input.action === "zip_scan" && e.zipScans != null && used >= e.zipScans) reason = "Today's ZIP scans on this plan are used.";
   if (!reason || input.mode === "off") return { allow: true, shadow: false, reason };
   if (input.mode === "shadow") return { allow: true, shadow: true, reason };

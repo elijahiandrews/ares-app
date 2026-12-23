@@ -193,4 +193,12 @@ describe("a quiet home screen outside Detroit", () => {
     expect(closingChecklist("investor", "MI").map((i) => i.key)).not.toContain("rep");
     expect(closingChecklist("wholesaler", "MI").map((i) => i.key)).not.toContain("rep");
   });
+  it("a homebuyer is never told about a free trial", () => {
+    const off = planNotice({ agentsOn: false, enforceAt: null, subscribed: false, comped: false, status: null, mode: "homebuyer" })!;
+    expect(off.body + off.button + off.title).not.toMatch(/trial/i);
+    const soon = planNotice({ agentsOn: true, enforceAt: "2027-01-01T06:00:00Z", subscribed: false, comped: false, status: null, mode: "homebuyer" }, new Date("2026-12-23T00:00:00Z"))!;
+    expect(soon.body + soon.button).not.toMatch(/trial/i);
+    const inv = planNotice({ agentsOn: false, enforceAt: null, subscribed: false, comped: false, status: null, mode: "investor" })!;
+    expect(inv.button).toBe("START FREE TRIAL");
+  });
 });

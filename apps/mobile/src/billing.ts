@@ -48,8 +48,8 @@ export const resumePlan = () => call<{ ok: true }>({ action: "resume" });
 export const isNoAccess = (msg: string | null | undefined) => !!msg && /work for subscribed accounts/i.test(msg);
 
 /** What a status answer means for the agents, in words. Null when there's nothing to say or nothing is known. */
-export const noticeFrom = (s: BillingStatus | null): PlanNotice | null =>
-  s ? planNotice({ agentsOn: s.agentsOn, enforceAt: s.enforceAt, subscribed: s.subscribed, comped: s.comped, status: s.status }) : null;
+export const noticeFrom = (s: BillingStatus | null, mode?: string | null): PlanNotice | null =>
+  s ? planNotice({ agentsOn: s.agentsOn, enforceAt: s.enforceAt, subscribed: s.subscribed, comped: s.comped, status: s.status, mode }) : null;
 
 /**
  * "Your agents are off" for the signed-in owner, or null. Checked on open, when `version` changes, and every 30 minutes
@@ -64,7 +64,7 @@ export function useAgentsOff(profile: Profile, version: unknown): PlanNotice | n
     const check = () =>
       billingStatus()
         .then((s) => {
-          const x = noticeFrom(s);
+          const x = noticeFrom(s, profile.mode);
           if (live) setN(x?.kind === "off" ? x : null);
         })
         .catch(() => {}); // billing unreachable: keep what we last knew

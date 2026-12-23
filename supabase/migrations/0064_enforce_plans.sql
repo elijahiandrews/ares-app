@@ -72,6 +72,42 @@ $$;
 revoke all on function public.plan_gate(uuid, text, integer) from public, anon, authenticated;
 grant execute on function public.plan_gate(uuid, text, integer) to service_role;
 
+-- 5. Address checks have no daily limit on Acq.Desk and Acq.Desk Pro, as the pricing page says (Elijah, Dec 22:
+--    "change the cap to reflect the pricing page"). The shared daily ceiling (app_config daily_analyses, 100 by
+--    default) used to stop every account. It now applies only to plans that carry their own daily number
+--    (Homebuyer: 7) and to accounts with no plan; a plan whose analyses_per_day is null (Acq.Desk, Acq.Desk Pro,
+--    Custom, comped accounts) is never stopped by it.
+create or replace function public.take_analysis(p_user uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  today date := (now() at time zone 'America/Detroit')::date;
+  used integer;
+  ceiling integer := coalesce((select value::integer from public.app_config where key = 'daily_analyses'), 100);
+  v_plan text := public.effective_plan(p_user);
+  no_limit boolean := exists (select 1 from public.plan_entitlements pe where pe.plan = v_plan and pe.analyses_per_day is null);
+  gate jsonb;
+begin
+  select coalesce(n, 0) into used from public.usage_daily
+  where user_id = p_user and day = today and kind = 'analyses';
+  used := coalesce(used, 0);
+  if not no_limit and (ceiling <= 0 or used >= ceiling) then
+    return jsonb_build_object('allow', false, 'shadow', false, 'reason', 'You''ve used today''s analyses. They reset overnight.', 'plan', v_plan);
+  end if;
+  gate := public.plan_gate(p_user, 'analysis', used);
+  if coalesce((gate->>'allow')::boolean, true) then
+    insert into public.usage_daily as u (user_id, day, kind, n) values (p_user, today, 'analyses', 1)
+    on conflict (user_id, day, kind) do update set n = u.n + 1;
+  end if;
+  return gate;
+end;
+$$;
+revoke all on function public.take_analysis(uuid) from public, anon, authenticated;
+grant execute on function public.take_analysis(uuid) to service_role;
+
 update public.plan_entitlements set analyses_per_day = 0, saved_deals = 0, zip_scans = 0 where plan = 'explore';
 
 insert into public.app_config (key, value) values ('plans_enforced', 'true')
