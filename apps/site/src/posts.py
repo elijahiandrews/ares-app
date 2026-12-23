@@ -1,4 +1,16 @@
-"""Blog articles for acqdesk.app/blog. Body is HTML. Keep every number honest and the math consistent."""
+"""Blog articles for acqdesk.app/blog. Body is HTML. Keep every number honest and the math consistent.
+
+Optional fields on a post (build_pages.py shows each on the page and repeats it in the page's structured data,
+so search and AI engines read exactly what a reader sees; never put anything in them that isn't true of the post):
+  "updated":  "YYYY-MM-DD" when the post last changed.
+  "signed":   False to leave off the founder's sign-off. Posts dated 2026-12-23 or later are signed by build_pages.py
+              itself ("Elijah Andrews, Author and founder of Acq.Desk" at the end); never type the sign-off into a body.
+  "findings": ["One sentence.", ...]  2 to 4 plain sentences with the post's main numbers; shown as "Key findings" at the top.
+  "faq":      [("Question?", "Plain-text answer."), ...]  shown as "Questions" at the end.
+  "sources":  [("Name of the source", "https://..."), ...]  the primary sources the post links.
+  "dataset":  {"name": ..., "description": ..., "temporalCoverage": "2025-12/2026-12", "spatialCoverage": "Detroit, Michigan"}
+              only when the post publishes original numbers.
+"""
 
 POSTS = [
     {
@@ -180,15 +192,15 @@ POSTS = [
 """,
     },
     {
-        "slug": "how-ai-prices-real-estate-from-eight-nearby-sales",
-        "title": "How AI Prices Real Estate From Eight Nearby Sales",
+        "slug": "the-math-behind-ai-real-estate-pricing",
+        "title": "The Math Behind AI Real Estate Pricing: Eight Nearby Sales",
         "description": "How Acq.Desk's open-source code values a house: up to eight nearby renovated county sales, adjusted for size and date, give a low and a high value.",
         "tag": "Engineering",
         "date": "2026-12-23",
         "minutes": 13,
         "findings": [
             "Acq.Desk values a house from up to eight renovated county sales that score closest by distance, age, size and house details.",
-            "A house that resold 60 days to 2 years after its purchase for at least 1.6 times the price, gaining at least $30,000 and at least $20 per square foot, counts as a proven flip; when three or more are nearby, other sales rank behind them.",
+            "A house that resold 60 days to 2 years after its purchase for at least 1.6 times the price, gaining at least $30,000 and at least $20 per square foot, counts as a proven flip; when three or more are nearby, other sales carry a penalty in the ranking.",
             "The high value is the weighted median of the chosen sales; the low value, which the max offer uses, is their weighted 25th percentile, held at least 10% under the high value before both are rounded.",
             "When fewer than three of the comps are close, or the top quarter sold for more than 1.6 times the bottom quarter per square foot, the value is marked thin instead of county-verified.",
         ],
@@ -225,7 +237,7 @@ POSTS = [
 <p>"Near" means within one mile in a straight line, across ZIP lines, when the house and the sale both have coordinates. Without coordinates it means the house's own ZIP. There is one more condition, covered in the edge cases below: in a sparse area the candidates come from the house's ZIP alone.</p>
 
 <h2>Step 2: which of those are renovated</h2>
-<p>County records carry no "renovated" flag, so the code infers it two ways. The first is a price tier. It takes the sales within 1.5 miles (or the ZIP, when fewer than 10 sales are that close), finds the 90th percentile of price per square foot, meaning the level that nine in ten of those sales sold below, and calls a sale renovated when it sold at or above 70% of that level.</p>
+<p>County records carry no "renovated" flag, so the code infers it two ways. The first is a price tier. It takes the sales within 1.5 miles (or the ZIP, when fewer than 10 sales are that close), finds the 90th percentile of price per square foot, meaning the level that nine in ten of those sales sold at or below, and calls a sale renovated when it sold at or above 70% of that level.</p>
 <pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>export function classifySales(sales: Sale[]): Sale[] {
   const ppsf = sales
     .filter((s) =&gt; s.armsLength)
@@ -332,7 +344,7 @@ POSTS = [
   <li><b>No coordinates.</b> The ZIP stands in for "near", and a same-ZIP comp is scored as if it were 0.75 miles away.</li>
   <li><b>A thin neighborhood.</b> With fewer than 10 sales within 1.5 miles, the renovated tier is set from the house's ZIP instead, so one or two sales don't define the top of the market. In that case the tier candidates also come from that ZIP alone; a sale across the ZIP line is used when it is a proven flip.</li>
   <li><b>Comps that agree too well.</b> Three identical sales would make the low value equal the high one. The cushion keeps a gap.</li>
-  <li><b>Comps that disagree.</b> Each priced house gets one of three verdicts: GO, VERIFY or PASS. <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/agents.ts#L338-L347"><code>analystVerdict</code></a> returns VERIFY when there are no renovated comps. With one or two comps, or a spread past 1.6, it also returns VERIFY, with a message that says to walk the house or get photos before making an offer.</li>
+  <li><b>Comps that disagree.</b> Each priced house gets one of three verdicts: GO, VERIFY or PASS. <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/agents.ts#L338-L347"><code>analystVerdict</code></a> returns VERIFY when there are no renovated comps. When the max offer comes out at zero or less, it returns PASS: repairs eat the whole value. Otherwise, with one or two comps, or a spread past 1.6, it returns VERIFY, with a message that says to walk the house or get photos before making an offer.</li>
   <li><b>Looking ahead.</b> For testing on past sales, the <code>before</code> option hides every sale on or after a date from the comps, the flip check and the price index the function fits for itself.</li>
   <li><b>Missing details.</b> A county that publishes no bedrooms or lot sizes doesn't break the score. A detail counts when both houses have it and adds nothing when either lacks it.</li>
 </ul>
