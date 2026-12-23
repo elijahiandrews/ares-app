@@ -464,7 +464,7 @@
   .pricing { padding: 110px 0 20px; }
   .pricing h2 { font-size: clamp(34px, 5vw, 64px); font-weight: 800; text-align: center; }
   .pricing .sub { text-align: center; margin-top: 14px; font-size: 19px; color: var(--muted); }
-  .plans { margin: 36px auto 0; max-width: 860px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .plans { margin: 36px auto 0; max-width: 1160px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .plan { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 30px; }
   .plan.feat { background: var(--night); color: #fff; border-color: var(--night); }
   html.dark .plan.feat, html.dark .cta, html.dark .stage { box-shadow: 0 0 0 1px var(--line); }
@@ -474,15 +474,18 @@
   .plan .price s { font-size: 26px; font-weight: 600; opacity: .5; margin-right: 8px; }
   .plan .price small { font-size: 16px; font-weight: 500; letter-spacing: 0; opacity: .7; }
   .plan p { margin-top: 14px; font-size: 16px; opacity: .78; }
+  .plan .min { margin-top: 10px; font-size: 15px; font-weight: 600; opacity: 1; }
+  .plan .min a, .pricing .sub a { text-decoration: underline; }
   .terms { max-width: 860px; margin: 18px auto 0; text-align: center; font-size: 14px; color: var(--muted); }
   .terms a { text-decoration: underline; }
-  @media (max-width: 720px) { .plans { grid-template-columns: 1fr; } }
+  @media (max-width: 1000px) { .plans { grid-template-columns: 1fr; max-width: 560px; } }
 </style>
 <section class="pricing" id="pricing">
   <div class="wrap">
     <h2 class="rev">Simple pricing</h2>
-    <p class="sub">Every plan starts with 7 days free. Buying a home to live in? See the Homebuyer plan, $50 a month, on <a href="/pricing">Pricing</a>. Pause or cancel Acq.Desk anytime.</p>
+    <p class="sub">Every plan starts with 7 days free. Pause or cancel Acq.Desk anytime. <a href="/pricing">See what each plan includes</a>.</p>
     <div class="plans">
+      <div class="plan rev"><h3>Homebuyer</h3><div class="price">$50 <small>/ month</small></div><p class="min">3-month minimum. <a href="/terms#billing">Terms</a></p><p>For buying a home to live in, with or without an agent. Check 7 homes a day against real county sales and see what to offer.</p></div>
       <div class="plan feat rev"><span class="badge">FIRST 100</span><h3>Acq.Desk</h3><div class="price"><s>$100</s>$75 <small>/ month</small></div><p>The full eight-agent desk. Founder price for the first 100 monthly subscribers, for life while the subscription stays active.</p></div>
       <div class="plan rev"><h3>Acq.Desk Pro</h3><div class="price">$150 <small>/ month</small></div><p>Adds Bulk analyze, buyer intros, priority agent runs, CSV export and 5 team seats.</p></div>
     </div>
