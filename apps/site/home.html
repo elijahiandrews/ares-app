@@ -390,8 +390,8 @@
   </div>
   <div class="marquee" aria-label="The eight agents">
     <div>
-      <span><b>Scout</b>finds the owners</span><span><b>Analyst</b>values the house</span><span><b>Offer</b>sets your max</span><span><b>Matchmaker</b>maps cash buyers</span><span><b>Envoy</b>drafts your outreach</span><span><b>Logger</b>tracks every call</span><span><b>Auditor</b>catches missed steps</span><span><b>Closer</b>builds the checklist</span>
-      <span aria-hidden="true"><b>Scout</b>finds the owners</span><span aria-hidden="true"><b>Analyst</b>values the house</span><span aria-hidden="true"><b>Offer</b>sets your max</span><span aria-hidden="true"><b>Matchmaker</b>maps cash buyers</span><span aria-hidden="true"><b>Envoy</b>drafts your outreach</span><span aria-hidden="true"><b>Logger</b>tracks every call</span><span aria-hidden="true"><b>Auditor</b>catches missed steps</span><span aria-hidden="true"><b>Closer</b>builds the checklist</span>
+      <span><b>Scout</b>finds the owners</span><span><b>Analyst</b>values the house</span><span><b>Offer</b>sets your max</span><span><b>Matchmaker</b>finds cash buyers</span><span><b>Envoy</b>drafts your outreach</span><span><b>Logger</b>tracks every call</span><span><b>Auditor</b>catches missed steps</span><span><b>Closer</b>builds the checklist</span>
+      <span aria-hidden="true"><b>Scout</b>finds the owners</span><span aria-hidden="true"><b>Analyst</b>values the house</span><span aria-hidden="true"><b>Offer</b>sets your max</span><span aria-hidden="true"><b>Matchmaker</b>finds cash buyers</span><span aria-hidden="true"><b>Envoy</b>drafts your outreach</span><span aria-hidden="true"><b>Logger</b>tracks every call</span><span aria-hidden="true"><b>Auditor</b>catches missed steps</span><span aria-hidden="true"><b>Closer</b>builds the checklist</span>
     </div>
   </div>
   <div class="wrap">
@@ -407,6 +407,52 @@
       </div>
     </div>
     <div class="clipbar"><span class="sample">Every address, buyer and sale shown is sample data</span><button type="button" id="pause" aria-pressed="false">Pause motion</button></div>
+  </div>
+</section>
+
+<!-- ───────── Matchmaker finds buyers (sample buyers, the app's Find buyers list) ───────── -->
+<style>
+  .buyers { padding: 110px 0 0; }
+  .buyers .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 56px; align-items: center; }
+  .buyers h2 { font-size: clamp(34px, 5vw, 64px); font-weight: 800; }
+  .buyers h2 span { color: var(--green); }
+  .buyers .say { margin-top: 16px; font-size: 19px; color: var(--muted); max-width: 34ch; }
+  .buyers .where { margin-top: 14px; font-size: 15px; color: var(--muted); max-width: 42ch; }
+  .bstage { background: var(--night); color: #fff; border: 1px solid var(--night); border-radius: var(--r); padding: 26px; }
+  html.dark .bstage { border-color: var(--line); }
+  .bhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-family: var(--mono); font-size: 12.5px; letter-spacing: .08em; color: #B9C4BD; }
+  .bhead b { color: #9FE0BC; font-weight: 400; }
+  .scan { height: 3px; margin: 16px 0 18px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .scan i { display: block; height: 100%; width: 100%; background: #9FE0BC; transform-origin: left; }
+  .bstage ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .bstage li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 18px 20px; border-radius: 18px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); transition: opacity .55s ease, transform .55s cubic-bezier(.2,.7,.2,1), border-color .4s ease, background-color .4s ease; }
+  .bstage li b { font-size: 19px; font-weight: 800; }
+  .bstage li p { grid-column: 1; color: #B9C4BD; font-size: 15.5px; }
+  .bstage .fit { grid-column: 2; grid-row: 1 / span 2; font-family: var(--mono); font-size: 14px; padding: 8px 12px; border-radius: 999px; background: rgba(159,224,188,.14); color: #9FE0BC; white-space: nowrap; }
+  .bstage li.top { border-color: #9FE0BC; background: rgba(159,224,188,.1); }
+  .buyers.wait .bstage li { opacity: 0; transform: translateY(18px); }
+  .buyers.wait .scan i { transform: scaleX(0); }
+  .buyers.go .scan i { animation: bscan 1.9s cubic-bezier(.4,0,.2,1) both; }
+  .buyers.go .bstage li:nth-child(1) { transition-delay: .5s; } .buyers.go .bstage li:nth-child(2) { transition-delay: 1s; } .buyers.go .bstage li:nth-child(3) { transition-delay: 1.5s; }
+  @keyframes bscan { from { transform: scaleX(0); } to { transform: none; } }
+  @media (max-width: 860px) { .buyers { padding-top: 80px; } .buyers .wrap { grid-template-columns: minmax(0, 1fr); gap: 28px; } .bstage { padding: 20px; } .bstage li { padding: 16px; } }
+</style>
+<section class="buyers" id="buyers" aria-labelledby="buyers-h">
+  <div class="wrap">
+    <div class="rev">
+      <h2 id="buyers-h">Matchmaker finds <span>your buyers.</span></h2>
+      <p class="say">It reads county deeds to see who keeps buying nearby, what they pay and which ones fit.</p>
+      <p class="where">Detroit today, plus Chicago homes sold for $1M or more. You choose who to contact.</p>
+    </div>
+    <div class="bstage">
+      <div class="bhead"><span><b>MATCHMAKER</b> · COUNTY DEEDS, LAST 24 MONTHS</span><span>SAMPLE DATA</span></div>
+      <div class="scan" aria-hidden="true"><i></i></div>
+      <ul>
+        <li class="top"><b>Sample Homes LLC</b><p>7 houses in 12 months · $45,000 to $90,000</p><span class="fit">Fit 94</span></li>
+        <li><b>Example Holdings LLC</b><p>4 houses in 12 months · $60,000 to $110,000</p><span class="fit">Fit 86</span></li>
+        <li><b>Placeholder Rentals LLC</b><p>3 houses in 12 months · $38,000 to $72,000</p><span class="fit">Fit 78</span></li>
+      </ul>
+    </div>
   </div>
 </section>
 
@@ -427,7 +473,7 @@
   <div class="wrap">
     <h2 class="rev">Built for how you buy</h2>
     <div class="grid">
-      <div class="mode rev"><div class="ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div><h3>Wholesalers</h3><p>Your max offer leaves room for your assignment fee.</p></div>
+      <div class="mode rev"><div class="ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div><h3>Wholesalers</h3><p>Your max offer leaves room for your assignment fee, and Matchmaker finds active cash buyers.</p></div>
       <div class="mode rev"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></div><h3>Investors</h3><p>See who bought closest and what they paid.</p></div>
       <div class="mode rev"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg></div><h3>Homebuyers</h3><p>A fair offer range from real county sales, capped at your budget.</p></div>
     </div>
@@ -515,8 +561,9 @@
 <section class="faq" id="faq">
   <div class="wrap">
     <h2 class="rev">Questions</h2>
-    <details><summary>Is it for wholesalers or investors?</summary><p>Both, and you pick your mode when you sign up. Wholesalers get a max offer that leaves room for their assignment fee, a cash buyer list in the app, the buyers who fit each deal, and a checklist for the assignment or double close. Investors get a max offer from their MAO % and repairs, and see who bought closest and what they paid.</p></details>
+    <details><summary>Is it for wholesalers or investors?</summary><p>Both, and you pick your mode when you sign up. Wholesalers get a max offer that leaves room for their assignment fee, active cash buyers found in county deeds, the buyers on your list who fit each deal, and a checklist for the assignment or double close. Investors get a max offer from their MAO % and repairs, and see who bought closest and what they paid.</p></details>
 <details><summary>Which markets does Acq.Desk cover?</summary><p>Acq.Desk has public county records on file in 35+ states, and what the agents can do depends on the market. Detroit has everything: off-market owners found every day, each house valued from dated county sales, and your max offer ready to approve. In Chicago, Philadelphia and Cleveland you can analyze any house: its value from two years of county sales and your max offer. Scout also finds off-market owners in DeKalb County, Georgia, across Florida (homes worth $750,000 and up) and in Cook County, Illinois (homes worth $2 million and up), with automatic values there coming next. More counties are added every night, so Acq.Desk can follow you wherever you buy.</p></details>
+<details><summary>How does Acq.Desk find buyers?</summary><p>Matchmaker reads recorded county deeds for people and companies who keep buying, then works out where they buy, what they pay and how recently. It covers Detroit today, plus Chicago (Cook County) homes sold for $1 million or more. You get one-tap links to look each buyer up; deeds don't list phone numbers or emails. Acq.Desk never contacts a buyer on its own. It comes with Acq.Desk and Acq.Desk Pro.</p></details>
 <details><summary>What is Hestia?</summary><p>Hestia is the brain behind Acq.Desk: the one brain all eight agents ask. Every number it uses comes from tested math and dated county sales, with the source shown. Each account gets its own brain that learns how you buy from what you approve, pass on and edit. You can see, edit or delete everything it has learned in Settings, and nothing it learns changes a max offer on its own.</p></details>
 <details><summary>Where do the numbers come from?</summary><p>From free public county records: recorded sales, deeds and parcel data. Every value links to the dated sales behind it, so you can check it yourself.</p></details>
 <details><summary>Does Acq.Desk text or call people on its own?</summary><p>No. Envoy drafts messages, and you send them from your own phone. Nothing is sent, signed or spent until you say yes. Text only people who agreed to hear from you. When you paste a reply that says STOP, Acq.Desk records it.</p></details>
@@ -636,6 +683,12 @@
 
   /* reveals: only things below the fold start hidden, and only when motion is welcome */
   if (!calm && "IntersectionObserver" in window) {
+    var bs = $("buyers");
+    if (bs.getBoundingClientRect().top > innerHeight * 0.9) {
+      bs.classList.add("wait");
+      var bio = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { bs.classList.remove("wait"); bs.classList.add("go"); bio.disconnect(); } }, { threshold: 0.35 });
+      bio.observe(bs.querySelector(".bstage"));
+    }
     var io = new IntersectionObserver(function (es) { es.forEach(function (e) {
       if (!e.isIntersecting) return;
       e.target.classList.remove("pre");
