@@ -18,10 +18,10 @@ export default class Guard extends Component<{ children: ReactNode }, { failed: 
     if (!this.state.failed) return this.props.children;
     return (
       <View style={[ui.card, { gap: 10, marginTop: 20 }]}>
-        <Text style={ui.label}>THIS SCREEN HIT A SNAG</Text>
+        <Text style={ui.label}>This screen hit a snag</Text>
         <Text style={ui.body}>Your deals and data are safe. Tap to load it again.</Text>
         <Pressable style={ui.button} onPress={() => this.setState({ failed: false })} accessibilityRole="button">
-          <Text style={[ui.buttonText, { color: C.bg }]}>RELOAD THIS SCREEN</Text>
+          <Text style={[ui.buttonText, { color: C.bg }]}>Reload this screen</Text>
         </Pressable>
       </View>
     );

@@ -136,7 +136,7 @@ export default function SearchBox({ floating, initial = "", onAnalyze }: { float
           onBlur={() => setTimeout(() => setOpen(false), 180)}
           onSubmitEditing={submit}
           onKeyPress={key}
-          placeholder="Address, owner or contact"
+          placeholder={floating ? "Analyze an address" : "Address, owner or contact"}
           placeholderTextColor={C.muted}
           autoCapitalize="words"
           autoCorrect={false}

@@ -126,7 +126,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
             <Pulse color={C.green} />
             <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Live county records</Text>
           </View>
-          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 48, lineHeight: 52, fontWeight: "800", letterSpacing: -1.6 }}>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>
             {result ? `${result.subject.address}.` : "Type an address. Get the deal."}
           </Text>
           <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26, maxWidth: 720 }}>
@@ -161,8 +161,8 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
             }}
             accessibilityRole="button"
           >
-            <Text style={ui.chipText}>
-              {l.toUpperCase()} ${rates[l]}
+            <Text style={[ui.chipText, level === l && ui.chipOnText]}>
+              {l} ${rates[l]}
             </Text>
           </Pressable>
         ))}
@@ -177,22 +177,22 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
       ))}
       {cap && (
         <View style={[ui.card, { gap: 8, borderColor: C.green }]}>
-          <Text style={ui.label}>THIS PLAN IS FULL</Text>
+          <Text style={ui.label}>This plan is full</Text>
           <Text style={ui.body}>{cap}</Text>
           <Text style={ui.note}>County sales stay visible on the analyses you already ran. A higher plan raises the cap.</Text>
           <Pressable style={ui.button} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
-            <Text style={ui.buttonText}>SEE PLANS</Text>
+            <Text style={ui.buttonText}>See plans</Text>
           </Pressable>
         </View>
       )}
       {countyDown && (
         <View style={[ui.card, { gap: 8, borderColor: C.silver }]}>
-          <Text style={ui.label}>COUNTY RECORDS ARE OFFLINE</Text>
+          <Text style={ui.label}>County records are offline</Text>
           <Text style={ui.body}>
             The county's records aren't answering right now, and Acq.Desk hasn't priced this address before, so there are no saved numbers to show yet. This is on the county's side; your deals, leads and buyers are all here.
           </Text>
           <Pressable style={ui.button} onPress={() => run()} accessibilityRole="button">
-            <Text style={ui.buttonText}>TRY AGAIN</Text>
+            <Text style={ui.buttonText}>Try again</Text>
           </Pressable>
         </View>
       )}
@@ -218,7 +218,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
           </View>
           {result.countyAsOf ? (
             <View style={[ui.card, { borderColor: C.silver, gap: 4, paddingVertical: 10 }]}>
-              <Text style={[ui.label, { color: C.steel }]}>SAVED COUNTY DATA</Text>
+              <Text style={[ui.label, { color: C.steel }]}>Saved county data</Text>
               <Text style={ui.note}>
                 The county's records didn't answer, so these numbers use county data Acq.Desk saved{" "}
                 {new Date(result.countyAsOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Search it again later for a fresh pull.
@@ -235,7 +235,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
           <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 12, alignItems: "stretch" }}>
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
-                <Text style={ui.label}>1 · WHAT IT'S REALLY WORTH</Text>
+                <Text style={ui.label}>1 · What it's really worth</Text>
                 <AgentTag agent="pricer" />
               </View>
               <Text style={ui.big}>
@@ -256,7 +256,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
 
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
-                <Text style={ui.label}>2 · WHAT TO OFFER</Text>
+                <Text style={ui.label}>2 · What to offer</Text>
                 <AgentTag agent="offer" />
               </View>
               <Text style={ui.big}>Up to {$(result.offer.maxOffer)}</Text>
@@ -272,7 +272,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
 
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
-                <Text style={ui.label}>3 · {modeOf(nav.profile) === "homebuyer" ? "WHAT NEIGHBORS PAID" : modeOf(nav.profile) === "wholesaler" ? "WHO BUYS IT" : "WHO BOUGHT CLOSEST"}</Text>
+                <Text style={ui.label}>3 · {modeOf(nav.profile) === "homebuyer" ? "What neighbors paid" : modeOf(nav.profile) === "wholesaler" ? "Who buys it" : "Who bought closest"}</Text>
                 <AgentTag agent="matchmaker" />
               </View>
               <Buyers deal={{ answer: result, zip: result.subject.zip, max_offer: result.offer.maxOffer } as unknown as DealRow} mode={modeOf(nav.profile)} />
@@ -280,7 +280,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
           </View>
 
           <Pressable style={({ pressed }) => [ui.button, { paddingVertical: 18 }, pressed && { opacity: 0.85 }]} onPress={start} disabled={starting} accessibilityRole="button">
-            {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{existing ? "OPEN THIS DEAL (NUMBERS REFRESHED)" : "START THIS DEAL"}</Text>}
+            {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{existing ? "Open this deal (numbers refreshed)" : "Start this deal"}</Text>}
           </Pressable>
           <Text style={[ui.note, { textAlign: "center" }]}>
             The deal keeps these numbers and the county sales behind them. Next you'll log your offer. When the seller accepts, Closer lays out your closing checklist.

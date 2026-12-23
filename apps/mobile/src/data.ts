@@ -378,6 +378,14 @@ export async function leadCounts(): Promise<{ total: number; priced: number; fit
   return { total: a.count ?? 0, priced: b.count ?? 0, fits: c.count ?? 0 };
 }
 
+/** How many leads each Leads filter holds, without downloading the leads. */
+export async function leadFilterCounts(): Promise<Record<LeadFilter, number>> {
+  const head = { count: "exact" as const, head: true };
+  const base = () => supabase.from("leads").select("id", head).neq("status", "dismissed");
+  const [all, off, on, saved, fits] = await Promise.all([base(), base().eq("market", "off"), base().eq("market", "on"), base().eq("status", "saved"), base().eq("fits_box", true)]);
+  return { all: all.count ?? 0, off: off.count ?? 0, on: on.count ?? 0, saved: saved.count ?? 0, fits: fits.count ?? 0 };
+}
+
 /** Every lead (avoid on screens: use listLeadsPage or leadCounts). */
 export async function listLeads(): Promise<Lead[]> {
   // every lead, 1,000 at a time (no cap)

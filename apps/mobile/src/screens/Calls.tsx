@@ -70,13 +70,13 @@ function CallSettings({ s, onSaved }: { s: VoiceStatus; onSaved: () => void }) {
   };
   return (
     <View style={[ui.card, { gap: 10 }]}>
-      <Text style={ui.label}>YOUR ACQ.DESK NUMBER · {nicePhone(s.line.from_number)}</Text>
+      <Text style={ui.label}>Your Acq.Desk number · {nicePhone(s.line.from_number)}</Text>
       {!s.ready && s.note && <Text style={ui.note}>{s.note}</Text>}
       <Text style={ui.note}>Your cell phone (we ring it for every call):</Text>
       <View style={[ui.row, { gap: 8 }]}>
         <TextInput style={[ui.input, { flex: 1 }]} value={phone} onChangeText={setPhone} placeholder="(313) 555-0100" placeholderTextColor={C.muted} keyboardType="phone-pad" accessibilityLabel="Your cell phone" />
         <Pressable style={[ui.button, ui.small]} onPress={() => save({ myPhone: phone.trim() || null })} accessibilityRole="button">
-          <Text style={ui.buttonText}>{saved ? "SAVED" : "SAVE"}</Text>
+          <Text style={ui.buttonText}>{saved ? "Saved" : "Save"}</Text>
         </Pressable>
       </View>
       <View style={ui.between}>
@@ -129,7 +129,7 @@ function CallCard({ c, open, onToggle }: { c: Call; open: boolean; onToggle: () 
       </Pressable>
       {live && (
         <Pressable style={[ui.button, ui.small, { backgroundColor: C.red }]} onPress={() => hangupCall(c.id).catch(() => null)} accessibilityRole="button">
-          <Text style={ui.buttonText}>HANG UP</Text>
+          <Text style={ui.buttonText}>Hang up</Text>
         </Pressable>
       )}
       {open && !live && (
@@ -148,7 +148,7 @@ function CallCard({ c, open, onToggle }: { c: Call; open: boolean; onToggle: () 
           <View style={[ui.row, { gap: 8, flexWrap: "wrap" }]}>
             {(c.recording_id || c.answered_at) && (
               <Pressable style={[ui.ghost, ui.small]} onPress={play} disabled={busy} accessibilityRole="button">
-                <Text style={ui.ghostText}>{busy ? "OPENING…" : "PLAY RECORDING"}</Text>
+                <Text style={ui.ghostText}>{busy ? "Opening…" : "Play recording"}</Text>
               </Pressable>
             )}
             <Pressable
@@ -156,16 +156,16 @@ function CallCard({ c, open, onToggle }: { c: Call; open: boolean; onToggle: () 
               onPress={() => nav.compose({ channel: "call", toName: who, toAddress: c.phone, body: "", dealId: c.deal_id })}
               accessibilityRole="button"
             >
-              <Text style={ui.ghostText}>CALL BACK</Text>
+              <Text style={ui.ghostText}>Call back</Text>
             </Pressable>
             {c.deal_id && (
               <Pressable style={[ui.ghost, ui.small]} onPress={() => nav.go({ tab: "deals", dealId: c.deal_id! })} accessibilityRole="button">
-                <Text style={ui.ghostText}>OPEN DEAL</Text>
+                <Text style={ui.ghostText}>Open deal</Text>
               </Pressable>
             )}
             {c.outcome !== "do_not_call" && (
               <Pressable style={[ui.ghost, ui.small]} onPress={() => setDoNotCall({ phone: c.phone }).then(() => setErr("Marked do not call."), () => null)} accessibilityRole="button">
-                <Text style={ui.ghostText}>DO NOT CALL</Text>
+                <Text style={ui.ghostText}>Do not call</Text>
               </Pressable>
             )}
           </View>

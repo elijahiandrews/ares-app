@@ -70,7 +70,7 @@ export default function AgentStatus({ panel = false }: { panel?: boolean }) {
     return (
       <View style={[ui.card, { margin: panel ? 0 : 12, padding: 16, gap: 8, borderRadius: 14 }]}>
         <View style={ui.between}>
-          <Text style={[ui.label, { fontSize: 11 }]}>YOUR AGENTS</Text>
+          <Text style={[ui.label, { fontSize: 11 }]}>Your agents</Text>
           <Text style={[ui.agent, { color: C.muted, fontSize: 10 }]}>OFF</Text>
         </View>
         <Text style={[ui.note, { fontSize: 12 }]}>{off.body}</Text>
@@ -83,7 +83,7 @@ export default function AgentStatus({ panel = false }: { panel?: boolean }) {
   return (
     <View style={[ui.card, { margin: panel ? 0 : 12, padding: 16, gap: 8, borderRadius: 14 }]}>
       <View style={ui.between}>
-        <Text style={[ui.label, { fontSize: 11 }]}>YOUR AGENTS</Text>
+        <Text style={[ui.label, { fontSize: 11 }]}>Your agents</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.green }} />
           <Text style={[ui.agent, { color: C.green, fontSize: 10 }]}>8 ONLINE</Text>
@@ -99,7 +99,7 @@ export default function AgentStatus({ panel = false }: { panel?: boolean }) {
       </View>
       <Pressable onPress={run} disabled={running} style={[ui.button, { paddingVertical: 11, flexDirection: "row", gap: 8, opacity: running ? 0.7 : 1 }]} accessibilityRole="button">
         {running ? <ActivityIndicator size="small" color={C.bg} /> : <Feather name="play" size={13} color={C.bg} />}
-        <Text style={[ui.buttonText, { fontSize: 12 }]}>{running ? "RUNNING…" : "RUN AGENTS NOW"}</Text>
+        <Text style={[ui.buttonText, { fontSize: 12 }]}>{running ? "Running…" : "Run agents now"}</Text>
       </Pressable>
     </View>
   );

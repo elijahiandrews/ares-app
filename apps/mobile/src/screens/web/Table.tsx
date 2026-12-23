@@ -14,13 +14,15 @@ export interface Column<T> {
 }
 
 /** Dashboard table: sortable headers, hover rows, click to open. Web only. */
-export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialSort }: {
+export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialSort, limit }: {
   rows: T[];
   columns: Column<T>[];
   rowKey: (r: T) => string;
   onRow?: (r: T) => void;
   empty?: string;
   initialSort?: { key: string; dir: 1 | -1 };
+  /** show only the first N rows after sorting (the screen offers "Show more") */
+  limit?: number;
 }) {
   const [sort, setSort] = useState(initialSort ?? null);
   const col = sort && columns.find((c) => c.key === sort.key);
@@ -50,7 +52,7 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
         ))}
       </View>
       {sorted.length === 0 && <Text style={{ color: C.muted, padding: 16 }}>{empty ?? "Nothing here yet."}</Text>}
-      {sorted.map((r) => (
+      {(limit ? sorted.slice(0, limit) : sorted).map((r) => (
         <Pressable
           key={rowKey(r)}
           onPress={onRow ? () => onRow(r) : undefined}

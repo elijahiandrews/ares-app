@@ -103,10 +103,10 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
   if (quiet) {
     return (
       <View style={[ui.card, { gap: 10, borderColor: C.gold, borderWidth: 1 }]}>
-        <Text style={ui.label}>{quiet.title.toUpperCase()}</Text>
+        <Text style={ui.label}>{quiet.title}</Text>
         <Text style={ui.body}>{quiet.body}</Text>
         <Pressable style={[ui.ghost, ui.small, { alignSelf: "flex-start" }]} onPress={() => nav.go({ tab: quiet.tab })} accessibilityRole="button">
-          <Text style={ui.ghostText}>{quiet.button}</Text>
+          <Text style={ui.ghostText}>{quiet.button.charAt(0) + quiet.button.slice(1).toLowerCase()}</Text>
         </Pressable>
         {learned > 0 && <BrainLine n={learned} />}
       </View>
@@ -118,7 +118,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
   return (
     <View style={[ui.card, { gap: 12, borderColor: C.gold, borderWidth: 1 }]}>
       <View style={ui.between}>
-        <Text style={ui.label}>YOUR {total === 1 ? "DEAL" : `${total} DEALS`} TODAY</Text>
+        <Text style={ui.label}>Your {total === 1 ? "Deal" : `${total} deals`} Today</Text>
         <Text style={[ui.agent, { color: all ? C.green : C.gold }]}>{all ? "ALL WORKED" : `${done} OF ${total} WORKED`}</Text>
       </View>
 

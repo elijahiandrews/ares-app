@@ -53,7 +53,7 @@ export default function DealPage({ shareId }: { shareId: string }) {
       ) : (
         <>
           <View>
-            <Text style={[ui.label, { color: C.green }]}>OFF-MARKET · CASH BUYERS</Text>
+            <Text style={[ui.label, { color: C.green }]}>Off-market · cash buyers</Text>
             <Text accessibilityRole="header" style={[ui.h1, { fontSize: 28 }]}>{nice(info.address)}</Text>
             <Text style={ui.note}>
               {cityLine(info.zip)}
@@ -85,7 +85,7 @@ export default function DealPage({ shareId }: { shareId: string }) {
             )}
             {info.comps.length > 0 && (
               <View style={[ui.divider, { gap: 4 }]}>
-                <Text style={ui.label}>RECENT RENOVATED SALES NEARBY (COUNTY RECORDS)</Text>
+                <Text style={ui.label}>Recent renovated sales nearby (county records)</Text>
                 {info.comps.map((c) => (
                   <Text key={c.address + c.saleDate} style={ui.note}>
                     {nice(c.address)} · {$(c.price)}
@@ -98,13 +98,13 @@ export default function DealPage({ shareId }: { shareId: string }) {
 
           {info.contract && (
             <Pressable accessibilityRole="button" style={[ui.ghost]} onPress={() => Linking.openURL(info.contract!)}>
-              <Text style={ui.ghostText}>VIEW THE SIGNED CONTRACT</Text>
+              <Text style={ui.ghostText}>View the signed contract</Text>
             </Pressable>
           )}
 
           {info.photos.length > 0 && (
             <View style={{ gap: 10 }}>
-              <Text style={ui.label}>PHOTOS</Text>
+              <Text style={ui.label}>Photos</Text>
               {info.photos.map((p, i) => (
                 <Image key={p} source={{ uri: p }} accessibilityLabel={`Photo ${i + 1}`} style={{ width: "100%", aspectRatio: 4 / 3, borderRadius: 6, backgroundColor: C.sunk }} resizeMode="cover" />
               ))}

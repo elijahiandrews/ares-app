@@ -142,13 +142,13 @@ export default function FirstDeal() {
           <Text accessibilityRole="header" style={ui.h1}>{r.title}</Text>
           <Text style={ui.body}>{r.body}</Text>
           {r.kind === "check" ? (
-            <Main text="VALUE THE STRONGEST ONE" onPress={() => nav.go({ tab: "search", address: r.address })} />
+            <Main text="Value the strongest one" onPress={() => nav.go({ tab: "search", address: r.address })} />
           ) : r.kind === "leads" ? (
-            <Main text="SEE MY LEADS" onPress={() => nav.go({ tab: "leads" })} />
+            <Main text="See my leads" onPress={() => nav.go({ tab: "leads" })} />
           ) : r.kind === "nofit" ? (
-            <Main text="CHANGE MY BUY BOX" onPress={() => nav.go({ tab: "buybox" })} />
+            <Main text="Change my buy box" onPress={() => nav.go({ tab: "buybox" })} />
           ) : (
-            <Main text="GO TO MY COMMAND CENTER" onPress={home} />
+            <Main text="Go to my command center" onPress={home} />
           )}
           {r.kind === "check" && <Quiet text="See all my leads" onPress={() => nav.go({ tab: "leads" })} />}
           {r.kind === "nofit" && <Quiet text="Go to my Command center" onPress={home} />}

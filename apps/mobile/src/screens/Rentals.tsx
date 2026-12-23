@@ -71,7 +71,7 @@ export default function Rentals() {
   return (
     <View style={{ gap: 14 }}>
       <View style={{ gap: 4 }}>
-        <Text style={ui.label}>MY RENTALS</Text>
+        <Text style={ui.label}>My rentals</Text>
         <Text style={ui.note}>
           What each of your rentals would sell for fixed up, from county sales, plus the price trend in its ZIP and how many cash buyers work there.
           {res?.limit.cap != null ? ` ${res.limit.count} of ${res.limit.cap} on the free plan.` : ""}
@@ -79,7 +79,7 @@ export default function Rentals() {
       </View>
 
       <View style={ui.card}>
-        <Text style={ui.label}>ADD A RENTAL</Text>
+        <Text style={ui.label}>Add a rental</Text>
         <TextInput accessibilityLabel="House number and street"
           style={ui.input}
           placeholder="House number and street, like 123 Main St"
@@ -101,7 +101,7 @@ export default function Rentals() {
             editable={!busy && !full}
           />
           <Pressable style={[ui.button, ui.small, { flex: 1 }]} onPress={add} disabled={busy || full || !address.trim()} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>ADD</Text>}
+            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Add</Text>}
           </Pressable>
         </View>
         {full && <Text style={ui.note}>The free plan keeps up to {res!.limit.cap} rentals. Desk keeps as many as you own.</Text>}
@@ -125,7 +125,7 @@ export default function Rentals() {
             <Pressable onPress={() => setOpen(open === r.id ? null : r.id)} accessibilityRole="button">
               <View style={ui.between}>
                 <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700", flex: 1 }}>{hide ? "Address hidden" : r.address} {r.zip}</Text>
-                {v && <Text style={[ui.chipText, { color: C.gold }]}>{v.confidence === "thin" ? "FEW SALES" : "COUNTY SALES"}</Text>}
+                {v && <Text style={[ui.chipText, { color: C.gold }]}>{v.confidence === "thin" ? "Few sales" : "County sales"}</Text>}
               </View>
               {v ? (
                 <>
@@ -147,7 +147,7 @@ export default function Rentals() {
             </Pressable>
             {open === r.id && (
               <View style={[ui.divider, { gap: 4 }]}>
-                {v && v.comps.length > 0 && <Text style={ui.label}>THE SALES BEHIND IT</Text>}
+                {v && v.comps.length > 0 && <Text style={ui.label}>The sales behind it</Text>}
                 {v?.comps.map((c) => (
                   <Text key={c.address + c.saleDate} style={ui.note}>
                     {niceDate(c.saleDate)} · {hide ? "address hidden" : c.address} · {money(c.price)}
@@ -158,11 +158,11 @@ export default function Rentals() {
                 <View style={[ui.row, { flexWrap: "wrap", marginTop: 6 }]}>
                   {r.covered && (
                     <Pressable style={[ui.button, ui.small]} onPress={() => nav.go({ tab: "search", address: r.zip ? `${r.address}, ${r.zip}` : r.address })} accessibilityRole="button">
-                      <Text style={ui.buttonText}>WHAT WOULD A CASH BUYER PAY?</Text>
+                      <Text style={ui.buttonText}>What would a cash buyer pay?</Text>
                     </Pressable>
                   )}
                   <Pressable style={[ui.ghost, ui.small]} onPress={() => drop(r)} accessibilityRole="button">
-                    <Text style={ui.ghostText}>REMOVE</Text>
+                    <Text style={ui.ghostText}>Remove</Text>
                   </Pressable>
                 </View>
                 {r.covered && <Text style={[ui.note, { fontSize: 12 }]}>Opens a full analysis of this house (counts as one of today's analyses).</Text>}

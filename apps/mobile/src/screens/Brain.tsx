@@ -105,7 +105,7 @@ export default function Brain() {
       {rows !== null && (
         <>
           <View style={ui.card}>
-            <Text style={ui.label}>YOUR REAL NUMBERS</Text>
+            <Text style={ui.label}>Your real numbers</Text>
             {calibration.length === 0 ? (
               <Text style={ui.note}>
                 {closedDeals === 0
@@ -126,7 +126,7 @@ export default function Brain() {
 
           {suggestions.length > 0 && (
             <View style={ui.card}>
-              <Text style={ui.label}>SUGGESTIONS</Text>
+              <Text style={ui.label}>Suggestions</Text>
               {suggestions.map((s) => (
                 <Text key={s.text} style={ui.body}>
                   {s.text}
@@ -152,10 +152,10 @@ export default function Brain() {
                         <TextInput accessibilityLabel="Edit what Acq.Desk learned" style={ui.input} value={editing.text} onChangeText={(t) => setEditing({ id: r.id, text: t })} multiline placeholderTextColor={C.muted} />
                         <View style={ui.row}>
                           <Pressable style={[ui.chip, ui.chipOn]} onPress={saveEdit} disabled={busy} accessibilityRole="button">
-                            <Text style={ui.chipText}>SAVE</Text>
+                            <Text style={ui.chipText}>Save</Text>
                           </Pressable>
                           <Pressable style={ui.chip} onPress={() => setEditing(null)} accessibilityRole="button">
-                            <Text style={ui.chipText}>CANCEL</Text>
+                            <Text style={ui.chipText}>Cancel</Text>
                           </Pressable>
                         </View>
                       </>
@@ -169,10 +169,10 @@ export default function Brain() {
                         </Text>
                         <View style={ui.row}>
                           <Pressable style={ui.chip} onPress={() => setEditing({ id: r.id, text: r.content })} accessibilityRole="button">
-                            <Text style={ui.chipText}>EDIT</Text>
+                            <Text style={ui.chipText}>Edit</Text>
                           </Pressable>
                           <Pressable style={ui.chip} onPress={() => forget(r.id)} accessibilityRole="button">
-                            <Text style={ui.chipText}>DELETE</Text>
+                            <Text style={ui.chipText}>Delete</Text>
                           </Pressable>
                         </View>
                       </>
@@ -196,16 +196,16 @@ export default function Brain() {
                 <Text style={ui.body}>This clears everything on this page. Your deals and buy box stay.</Text>
                 <View style={ui.row}>
                   <Pressable style={[ui.chip, { borderColor: C.red }]} onPress={reset} disabled={busy} accessibilityRole="button">
-                    <Text style={[ui.chipText, { color: C.red }]}>{busy ? "CLEARING…" : "YES, CLEAR IT"}</Text>
+                    <Text style={[ui.chipText, { color: C.red }]}>{busy ? "Clearing…" : "Yes, clear it"}</Text>
                   </Pressable>
                   <Pressable style={ui.chip} onPress={() => setConfirmReset(false)} accessibilityRole="button">
-                    <Text style={ui.chipText}>KEEP IT</Text>
+                    <Text style={ui.chipText}>Keep it</Text>
                   </Pressable>
                 </View>
               </View>
             ) : (
               <Pressable style={ui.ghost} onPress={() => setConfirmReset(true)} accessibilityRole="button">
-                <Text style={ui.ghostText}>CLEAR ALL</Text>
+                <Text style={ui.ghostText}>Clear all</Text>
               </Pressable>
             ))}
         </>

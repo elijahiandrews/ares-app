@@ -128,22 +128,22 @@ export default function DealScreen({ id }: { id: string }) {
   });
   const more = morePanels(placed);
   const owner = (
-    <Section title="REACH THE OWNER" agent="ENVOY">
+    <Section title="Reach the owner" agent="ENVOY">
       <OwnerPanel key={ownerTab ?? "call"} start={ownerTab ?? "call"} deal={deal} parties={parties} events={events} mode={mode} reload={reload} />
     </Section>
   );
   const taxes = (
-    <Section title="TAXES AND LIENS" agent="CLOSER">
+    <Section title="Taxes and liens" agent="CLOSER">
       <TaxesPanel deal={deal} mode={mode} onDeal={onDeal} />
     </Section>
   );
   const documents = (
-    <Section title="DOCUMENTS" agent="CLOSER">
+    <Section title="Documents" agent="CLOSER">
       <DealPackage deal={deal} onDeal={onDeal} />
     </Section>
   );
   const intros = (
-    <Section title="BUYER INTROS" agent="ENVOY">
+    <Section title="Buyer intros" agent="ENVOY">
       <IntrosPanel deal={deal} />
     </Section>
   );
@@ -232,7 +232,7 @@ export default function DealScreen({ id }: { id: string }) {
             <Numbers deal={deal} mode={mode} events={events} onDeal={onDeal} />
           </View>
           <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 380, minWidth: 0 }}>
-            <Section title={mode === "homebuyer" ? "WHAT NEIGHBORS PAID" : mode === "wholesaler" ? "BUYERS FOR THIS DEAL" : "WHO BOUGHT CLOSEST"} agent="MATCHMAKER">
+            <Section title={mode === "homebuyer" ? "What neighbors paid" : mode === "wholesaler" ? "Buyers for this deal" : "Who bought closest"} agent="MATCHMAKER">
               <Buyers deal={deal} mode={mode} />
             </Section>
           </View>
@@ -319,7 +319,7 @@ export default function DealScreen({ id }: { id: string }) {
           {placed.owner === "show" && owner}
           {placed.taxes === "show" && taxes}
           {placed.documents === "show" && documents}
-          <Section title={mode === "homebuyer" ? "WHAT NEIGHBORS PAID" : mode === "wholesaler" ? "BUYERS FOR THIS DEAL" : "WHO BOUGHT CLOSEST"} agent="MATCHMAKER">
+          <Section title={mode === "homebuyer" ? "What neighbors paid" : mode === "wholesaler" ? "Buyers for this deal" : "Who bought closest"} agent="MATCHMAKER">
             <Buyers deal={deal} mode={mode} />
           </Section>
           {placed.intros === "show" && intros}
@@ -379,7 +379,7 @@ function QuickBar({ deal, parties, events, onDeal, reload }: { deal: DealRow; pa
   return (
     <View style={{ gap: 8 }}>
       <View style={[ui.row, { gap: 8 }]}>
-        {btn("phone", seller ? "CALL SELLER" : "NO SELLER #", async () => {
+        {btn("phone", seller ? "Call seller" : "NO SELLER #", async () => {
           if (!seller) return;
           const gate = callGate(seller.phone, events);
           if (!gate.ok) return nav.toast(`${gate.why}. Check this number on the Do Not Call registry first (REACH THE OWNER → FIND THE OWNER).`);
@@ -390,7 +390,7 @@ function QuickBar({ deal, parties, events, onDeal, reload }: { deal: DealRow; pa
             reload();
           }
         }, !seller)}
-        {btn("camera", busy ? "UPLOADING" : "PHOTO", camera, busy)}
+        {btn("camera", busy ? "Uploading" : "Photo", camera, busy)}
         {btn("edit-3", "LOG CALL", () => setNote(note === null ? "" : null))}
       </View>
       {note !== null && (
@@ -406,7 +406,7 @@ function QuickBar({ deal, parties, events, onDeal, reload }: { deal: DealRow; pa
               nav.toast("Saved to the deal's log.");
             }}
           >
-            <Text style={ui.buttonText}>SAVE</Text>
+            <Text style={ui.buttonText}>Save</Text>
           </Pressable>
         </View>
       )}
@@ -449,7 +449,7 @@ function MoreOnThisDeal({ names, children }: { names: string[]; children: React.
         style={[ui.card, ui.between, { paddingVertical: 12 }]}
       >
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>MORE ON THIS DEAL</Text>
+          <Text style={ui.label}>More on this deal</Text>
           <Text style={ui.note} numberOfLines={1}>{names.join(" · ")}</Text>
         </View>
         <Feather name={open ? "chevron-up" : "chevron-down"} size={18} color={C.gold} />
@@ -515,7 +515,7 @@ export function NextAction({
       </View>
     ) : (
       <View style={[ui.card, { borderColor: C.gold }]}>
-        <Text style={ui.label}>NEXT · {label}</Text>
+        <Text style={ui.label}>Next · {label}</Text>
         <Text style={ui.note}>{hint}</Text>
         {children}
         {err && <Text style={ui.error}>{err}</Text>}
@@ -535,7 +535,7 @@ export function NextAction({
   const sendToTitle =
     title && (title.email || title.phone) ? (
       <Btn
-        text={`SEND THE DEAL TO ${title.name.toUpperCase()}`}
+        text={`Send the deal to ${title.name}`}
         onPress={() =>
           run(async () => {
             const o = await nav.compose({
@@ -559,7 +559,7 @@ export function NextAction({
   /** Wholesaler: Matchmaker writes the deal text for your opted-in buyers; you check it and send it in Messages. */
   const textBuyers = (
     <Btn
-      text="TEXT MY BUYERS"
+      text="Text my buyers"
       onPress={() =>
         run(async () => {
           const fee = nav.profile.min_fee || 0;
@@ -581,7 +581,7 @@ export function NextAction({
       <TextInput accessibilityLabel="Your buyer's name or company" style={ui.input} placeholder="Your buyer's name or company" placeholderTextColor={C.muted} value={buyerName} onChangeText={setBuyerName} />
       {Amount({ placeholder: "Their price (what they pay you)" })}
       <Btn
-        text="BUYER FOUND: ASSIGN IT"
+        text="Buyer found: assign it"
         onPress={() =>
           run(async () => {
             const v = toInt(amount);
@@ -620,16 +620,16 @@ export function NextAction({
           reload();
         });
       if (!deal.answer && deal.arv_low == null)
-        return box("VALUING IT", "Analyst hasn't valued this house yet. It does on its next run, or refresh it from Analyze.");
+        return box("Valuing it", "Analyst hasn't valued this house yet. It does on its next run, or refresh it from Analyze.");
       if (v0.verdict === "PASS")
-        return box("PASS", `${v0.why}. Move on, or loosen your buy box.`, <Btn text="MARK DEAD" onPress={() => run(() => setStage(deal, "dead", {}, "auditor"))} />);
+        return box("Pass", `${v0.why}. Move on, or loosen your buy box.`, <Btn text="Mark dead" onPress={() => run(() => setStage(deal, "dead", {}, "auditor"))} />);
       if (v0.verdict === "VERIFY" && !verified)
-        return box("VERIFY BEFORE YOU OFFER", `${v0.why}. Analyst won't put an offer number on it until you've seen it.`, (
-          <Btn text="I WALKED IT OR HAVE PHOTOS" onPress={() => note("Checked in person: the user walked it or has photos")} />
+        return box("Verify before you offer", `${v0.why}. Analyst won't put an offer number on it until you've seen it.`, (
+          <Btn text="I walked it or have photos" onPress={() => note("Checked in person: the user walked it or has photos")} />
         ));
       if (!approved)
         return box(
-          mode === "homebuyer" ? "APPROVE YOUR OFFER RANGE" : "APPROVE YOUR MAX OFFER",
+          mode === "homebuyer" ? "Approve your offer range" : "Approve your max offer",
           mode === "homebuyer"
             ? range
               ? `Fair value is about ${money(fair)} (fixed-up value minus repairs). Offer between ${money(range.low)} and ${money(range.high)}${nav.profile.max_budget ? `, inside your ${money(nav.profile.max_budget)} budget` : ""}.`
@@ -648,7 +648,7 @@ export function NextAction({
               : undefined,
         );
       return box(
-        "MAKE THE SELLER AN OFFER",
+        "Make the seller an offer",
         mode === "homebuyer" ? `You approved offers up to ${money(top)}. What did you offer?` : `Your approved max offer is ${money(top)}. What did you offer?`,
         <>
           {Amount({ placeholder: top ? `Offer, e.g. ${dollars(mode === "homebuyer" && range ? range.low : top)}` : "Offer" })}
@@ -658,7 +658,7 @@ export function NextAction({
             </Text>
           )}
           <Btn
-            text="I MADE THIS OFFER"
+            text="I made this offer"
             onPress={() =>
               run(async () => {
                 const v = toInt(amount);
@@ -679,11 +679,11 @@ export function NextAction({
       );
     }
     case "offer_sent":
-      return box("WAITING ON THE SELLER", wholesale ? "When the seller signs, enter the contract price. Closer then lays out your wholesale checklist." : "When the seller accepts, enter the price you agreed on. Closer then lays out your closing checklist.", (
+      return box("Waiting on the seller", wholesale ? "When the seller signs, enter the contract price. Closer then lays out your wholesale checklist." : "When the seller accepts, enter the price you agreed on. Closer then lays out your closing checklist.", (
         <>
           {Amount({ placeholder: wholesale ? (deal.offer_price ? `Contract price, e.g. ${dollars(deal.offer_price)}` : "Contract price") : deal.offer_price ? `Accepted price, e.g. ${dollars(deal.offer_price)}` : "Accepted price" })}
           <Btn
-            text={wholesale ? "UNDER CONTRACT" : "OFFER ACCEPTED"}
+            text={wholesale ? "Under contract" : "Offer accepted"}
             onPress={() =>
               run(async () => {
                 const v = toInt(amount) ?? deal.offer_price;
@@ -699,14 +699,14 @@ export function NextAction({
       ));
     case "under_contract":
       if (wholesale)
-        return box("GET IT TO YOUR BUYERS", `Under contract at ${money(deal.contract_price)}. Matchmaker writes the text for your opted-in buyers; you check it and send it. Found a buyer already? Enter them below.`, (
+        return box("Get it to your buyers", `Under contract at ${money(deal.contract_price)}. Matchmaker writes the text for your opted-in buyers; you check it and send it. Found a buyer already? Enter them below.`, (
           <>
             {textBuyers}
             {buyerFound}
           </>
         ));
       return box(
-        "WORK THE CLOSING CHECKLIST",
+        "Work the closing checklist",
         checklistOpen
           ? `${checklistOpen} step${checklistOpen === 1 ? "" : "s"} left on Closer's checklist, under Follow-ups and on Today. Your title company or attorney prepares the purchase agreement. When they set a closing date, tap CLOSING SCHEDULED.`
           : title
@@ -715,44 +715,44 @@ export function NextAction({
         <>
           {sendToTitle}
           {!followups.some((f) => f.task_key?.startsWith("close:")) && (
-            <Btn text="MAKE CLOSER'S CHECKLIST" onPress={() => run(async () => {
+            <Btn text="Make Closer's checklist" onPress={() => run(async () => {
                 await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null, deal);
                 reload();
               })} />
           )}
-          <Btn text="CLOSING SCHEDULED" onPress={() => run(() => setStage(deal, "at_title", {}, "closer"))} />
+          <Btn text="Closing scheduled" onPress={() => run(() => setStage(deal, "at_title", {}, "closer"))} />
         </>,
       );
     case "marketing":
-      return box("FIND YOUR BUYER", "Your deal is out to your buyers. When one commits, enter them and their price; title prepares the assignment.", (
+      return box("Find your buyer", "Your deal is out to your buyers. When one commits, enter them and their price; title prepares the assignment.", (
         <>
           {buyerFound}
           {textBuyers}
         </>
       ));
     case "assigned":
-      return box("CLOSE AT TITLE", `Assigned to ${deal.assigned_buyer ?? "your buyer"}${deal.assignment_price ? ` at ${money(deal.assignment_price)}` : ""}.${up ? ` ${up.label} ${money(up.amount)}.` : ""} When title closes and pays your fee, mark it closed.`, (
+      return box("Close at title", `Assigned to ${deal.assigned_buyer ?? "your buyer"}${deal.assignment_price ? ` at ${money(deal.assignment_price)}` : ""}.${up ? ` ${up.label} ${money(up.amount)}.` : ""} When title closes and pays your fee, mark it closed.`, (
         <>
           {sendToTitle}
           {!followups.some((f) => f.task_key?.startsWith("close:")) && (
-            <Btn text="MAKE CLOSER'S CHECKLIST" onPress={() => run(async () => {
+            <Btn text="Make Closer's checklist" onPress={() => run(async () => {
                 await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null, deal);
                 reload();
               })} />
           )}
-          <Btn text="MARK CLOSED" onPress={() => run(() => setStage(deal, "closed", {}, "closer"))} />
+          <Btn text="Mark closed" onPress={() => run(() => setStage(deal, "closed", {}, "closer"))} />
         </>
       ));
     case "at_title":
-      return box("CLOSE IT", "When title funds and you have the keys, mark it closed.", <Btn text="MARK CLOSED" onPress={() => run(() => setStage(deal, "closed", {}, "closer"))} />);
+      return box("Close it", "When title funds and you have the keys, mark it closed.", <Btn text="Mark closed" onPress={() => run(() => setStage(deal, "closed", {}, "closer"))} />);
     case "closed":
       return box(
-        "CLOSED",
+        "Closed",
         `Closed ${deal.closed_at ? shortDate(deal.closed_at) : ""}.${up ? ` ${up.label} ${money(up.amount)} (projected, not cash collected).` : ""}`,
         <OutcomeForm deal={deal} />,
       );
     default:
-      return box("DEAD", "This deal is off.", <Btn text="REOPEN" onPress={() => run(() => setStage(deal, "analyzing", {}, "auditor"))} />);
+      return box("Dead", "This deal is off.", <Btn text="Reopen" onPress={() => run(() => setStage(deal, "analyzing", {}, "auditor"))} />);
   }
 }
 
@@ -774,7 +774,7 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
     (gateVerdict !== "VERIFY" || events.some((e) => e.body?.startsWith("Checked in person")));
 
   return (
-    <Section title="THE NUMBERS" agent="ANALYST">
+    <Section title="The numbers" agent="ANALYST">
       <Text style={ui.big}>
         {money(deal.arv_low)} – {money(deal.arv_high)}
       </Text>
@@ -825,7 +825,7 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
               setV({ offer: "", contract: "", buyer: "" });
             }}
           >
-            <Text style={ui.buttonText}>SAVE</Text>
+            <Text style={ui.buttonText}>Save</Text>
           </Pressable>
         </View>
       ) : (
@@ -874,7 +874,7 @@ function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[
       <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
         {(["light", "medium", "heavy"] as const).map((l) => (
           <Pressable key={l} onPress={() => pick(l)} style={[ui.chip, current === l && { backgroundColor: C.gold }, !seen.seen && l !== "heavy" && { opacity: 0.5 }]} accessibilityRole="button" accessibilityState={{ selected: current === l }}>
-            <Text style={[ui.chipText, current === l && { color: C.bg }]}>{REPAIR_LEVEL_LABEL[l].toUpperCase()}</Text>
+            <Text style={[ui.chipText, current === l && { color: C.bg }]}>{REPAIR_LEVEL_LABEL[l]}</Text>
           </Pressable>
         ))}
       </View>
@@ -925,7 +925,7 @@ function OutcomeForm({ deal }: { deal: DealRow }) {
   if (!open)
     return (
       <Pressable style={[ui.ghost, { marginTop: 6 }]} onPress={() => setOpen(true)} accessibilityRole="button">
-        <Text style={ui.ghostText}>WHAT REALLY HAPPENED?</Text>
+        <Text style={ui.ghostText}>What really happened?</Text>
       </Pressable>
     );
   const field = (label: string, key: "paid" | "rehab" | "resale", hint: string) => (
@@ -940,7 +940,7 @@ function OutcomeForm({ deal }: { deal: DealRow }) {
       {field("What did it sell for? (skip if not sold yet)", "resale", deal.arv_low ? `we estimated ${money(deal.arv_low)}` : "e.g. 185000")}
       {!deal.contract_price && field("What did you pay?", "paid", "e.g. 62000")}
       <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={save} disabled={busy || (!f.rehab && !f.resale && !f.paid)} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
+        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save</Text>}
       </Pressable>
       {msg && <Text style={ui.note}>{msg}</Text>}
     </View>
@@ -960,7 +960,7 @@ function Line({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
 function Followups({ deal, items, reload }: { deal: DealRow; items: DealEvent[]; reload: () => void }) {
   const [note, setNote] = useState("");
   return (
-    <Section title="FOLLOW-UPS" agent="ENVOY">
+    <Section title="Follow-ups" agent="ENVOY">
       {items.length === 0 && <Text style={ui.note}>None scheduled. Closer adds your closing checklist here when an offer is accepted.</Text>}
       {items.map((f) => (
         <View key={f.id} style={[ui.between, ui.divider]}>
@@ -975,7 +975,7 @@ function Followups({ deal, items, reload }: { deal: DealRow; items: DealEvent[];
               reload();
             }}
           >
-            <Text style={ui.ghostText}>DONE</Text>
+            <Text style={ui.ghostText}>Done</Text>
           </Pressable>
         </View>
       ))}
@@ -993,7 +993,7 @@ function Followups({ deal, items, reload }: { deal: DealRow; items: DealEvent[];
                 reload();
               }}
             >
-              <Text style={ui.chipText}>{d === 1 ? "TOMORROW" : `IN ${d} DAYS`}</Text>
+              <Text style={ui.chipText}>{d === 1 ? "Tomorrow" : `In ${d} days`}</Text>
             </Pressable>
           ))}
         </View>
@@ -1040,7 +1040,7 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
   };
 
   return (
-    <Section title="PEOPLE ON THIS DEAL" agent="LOGGER">
+    <Section title="People on this deal" agent="LOGGER">
       {parties.length === 0 && <Text style={ui.note}>Add the seller, your title company or attorney, and your lender. Calls, texts and emails are logged automatically.</Text>}
       {parties.map((p) => (
         <View key={p.id} style={[ui.divider, { gap: 6 }]}>
@@ -1062,7 +1062,7 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
           <View style={ui.row}>
             {p.phone && (
               <Pressable accessibilityRole="button" style={[ui.chip, { flex: 1, alignItems: "center" }]} onPress={() => call(p)}>
-                <Text style={ui.chipText}>CALL</Text>
+                <Text style={ui.chipText}>Call</Text>
               </Pressable>
             )}
             {p.phone && (
@@ -1077,12 +1077,12 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
                   reload();
                 }}
               >
-                <Text style={ui.chipText}>TEXT</Text>
+                <Text style={ui.chipText}>Text</Text>
               </Pressable>
             )}
             {(p.email || p.phone) && (
               <Pressable accessibilityRole="button" style={[ui.chip, ui.chipOn, { flex: 2, alignItems: "center" }]} onPress={() => sendDocs(p)}>
-                <Text style={ui.chipText}>SEND PAPERWORK</Text>
+                <Text style={[ui.chipText, ui.chipOnText]}>Send paperwork</Text>
               </Pressable>
             )}
           </View>
@@ -1093,7 +1093,7 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {ROLES.map((r) => (
               <Pressable accessibilityRole="button" key={r} style={[ui.chip, f.role === r && ui.chipOn]} onPress={() => setF({ ...f, role: r })}>
-                <Text style={ui.chipText}>{r.toUpperCase()}</Text>
+                <Text style={[ui.chipText, f.role === r && ui.chipOnText]}>{r}</Text>
               </Pressable>
             ))}
           </View>
@@ -1116,12 +1116,12 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
               }
             }}
           >
-            <Text style={ui.buttonText}>ADD</Text>
+            <Text style={ui.buttonText}>Add</Text>
           </Pressable>
         </View>
       ) : (
         <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { marginTop: 6 }]} onPress={() => setOpen(true)}>
-          <Text style={ui.ghostText}>ADD A PERSON</Text>
+          <Text style={ui.ghostText}>Add a person</Text>
         </Pressable>
       )}
     </Section>
@@ -1133,12 +1133,12 @@ function Activity({ deal, events, reload }: { deal: DealRow; events: DealEvent[]
   const [kind, setKind] = useState<"call" | "text" | "note">("call");
   const [text, setText] = useState("");
   return (
-    <Section title="ACTIVITY LOG" agent="AUDITOR">
+    <Section title="Activity log" agent="AUDITOR">
       <View style={{ gap: 8 }}>
         <View style={ui.row}>
           {(["call", "text", "note"] as const).map((k) => (
             <Pressable accessibilityRole="button" key={k} style={[ui.chip, kind === k && ui.chipOn, { flex: 1, alignItems: "center" }]} onPress={() => setKind(k)}>
-              <Text style={ui.chipText}>{k === "call" ? "LOG A CALL" : k === "text" ? "LOG A TEXT" : "NOTE"}</Text>
+              <Text style={[ui.chipText, kind === k && ui.chipOnText]}>{k === "call" ? "Log a call" : k === "text" ? "Log a text" : "Note"}</Text>
             </Pressable>
           ))}
         </View>
@@ -1159,7 +1159,7 @@ function Activity({ deal, events, reload }: { deal: DealRow; events: DealEvent[]
             reload();
           }}
         >
-          <Text style={ui.ghostText}>SAVE TO LOG</Text>
+          <Text style={ui.ghostText}>Save to log</Text>
         </Pressable>
       </View>
       {events.map((e) => (

@@ -66,7 +66,7 @@ export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean;
         <View style={[ui.row, { flexWrap: "wrap" }]}>
           {res.markets.map((m) => (
             <Pressable key={m.key} style={[ui.chip, shown === m.key && ui.chipOn]} onPress={() => setMarket(m.key)} accessibilityRole="tab" accessibilityState={{ selected: shown === m.key }}>
-              <Text style={ui.chipText}>{m.label}</Text>
+              <Text style={[ui.chipText, shown === m.key && ui.chipOnText]}>{m.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -74,7 +74,7 @@ export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean;
       <View style={[ui.row, { flexWrap: "wrap" }]}>
         {TIERS.map(([k, l]) => (
           <Pressable key={k} style={[ui.chip, tier === k && ui.chipOn]} onPress={() => setTier(k)} accessibilityRole="tab" accessibilityState={{ selected: tier === k }}>
-            <Text style={ui.chipText}>{l}</Text>
+            <Text style={[ui.chipText, tier === k && ui.chipOnText]}>{l}</Text>
           </Pressable>
         ))}
       </View>
@@ -87,14 +87,14 @@ export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean;
           <Pressable onPress={() => setOpen(open === b.key ? null : b.key)} accessibilityRole="button">
             <View style={ui.between}>
               <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700", flex: 1 }}>{hide ? "Buyer (hidden)" : b.name}</Text>
-              <Text style={[ui.chipText, { color: C.gold }]}>FIT {b.fit}</Text>
+              <Text style={[ui.chipText, { color: C.gold }]}>Fit {b.fit}</Text>
             </View>
             <Text style={ui.body}>{b.card}</Text>
             {b.why.length > 0 && <Text style={[ui.note, { color: C.gold }]}>{b.why.join(" · ")}</Text>}
           </Pressable>
           {open === b.key && (
             <View style={[ui.divider, { gap: 4 }]}>
-              <Text style={ui.label}>LATEST PURCHASES</Text>
+              <Text style={ui.label}>Latest purchases</Text>
               {b.purchases.map((p) => (
                 <Text key={p.address + p.saleDate} style={ui.note}>
                   {niceDate(p.saleDate)} · {hide ? "address hidden" : p.address} {p.zip} ·{" "}
@@ -106,12 +106,12 @@ export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean;
               <View style={[ui.row, { flexWrap: "wrap", marginTop: 6 }]}>
                 {b.research.map((l) => (
                   <Pressable accessibilityRole="button" key={l.url} style={[ui.ghost, ui.small]} onPress={() => Linking.openURL(l.url)}>
-                    <Text style={ui.ghostText}>{l.label.toUpperCase()}</Text>
+                    <Text style={ui.ghostText}>{l.label}</Text>
                   </Pressable>
                 ))}
                 {wholesale && (
                   <Pressable accessibilityRole="button" style={[ui.button, ui.small]} disabled={added[b.key]} onPress={() => add(b)}>
-                    <Text style={ui.buttonText}>{added[b.key] ? "ADDED" : "ADD TO MY BUYERS"}</Text>
+                    <Text style={ui.buttonText}>{added[b.key] ? "Added" : "Add to my buyers"}</Text>
                   </Pressable>
                 )}
               </View>

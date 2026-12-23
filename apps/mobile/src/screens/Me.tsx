@@ -83,7 +83,7 @@ export default function Me() {
 
   const accountCard = member ? null : (
       <View style={ui.card}>
-        <Text style={ui.label}>ACCOUNT</Text>
+        <Text style={ui.label}>Account</Text>
         {hide ? (
           <Text style={ui.note}>Name and phone are hidden while screenshot mode is on.</Text>
         ) : (
@@ -117,7 +117,7 @@ export default function Me() {
       <Group title="Your desk" />
       <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "buybox" })} accessibilityRole="button">
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>YOUR BUY BOX</Text>
+          <Text style={ui.label}>Your buy box</Text>
           <Text style={ui.body}>
             {p.mode === "homebuyer" ? "First-time homebuyer" : p.mode === "wholesaler" ? "Wholesaler" : "Investor"} · {(p.markets ?? []).join(", ") || "no ZIPs yet"}
           </Text>
@@ -126,7 +126,7 @@ export default function Me() {
       </Pressable>
 
       <View style={ui.card}>
-        <Text style={ui.label}>YOUR LOCAL REPAIR PRICES ($ PER SQ FT)</Text>
+        <Text style={ui.label}>Your local repair prices ($ per sq ft)</Text>
         <Text style={ui.note}>From your contractors' quotes. Every repair estimate uses these; houses built before 1950 add 15%.</Text>
         <View style={ui.row}>
           {field("Light", "light", { kb: "number-pad" })}
@@ -136,7 +136,7 @@ export default function Me() {
       </View>
 
       {hasPicks && <View style={ui.card}>
-        <Text style={ui.label}>YOUR TITLE COMPANY AND LENDER</Text>
+        <Text style={ui.label}>Your title company and lender</Text>
         <Text style={ui.note}>Closer names them in every closing checklist, so each step says exactly who to send it to. Your team sees them too.</Text>
         <View style={ui.row}>
           {field("Title company or attorney", "titleCompany")}
@@ -158,21 +158,21 @@ export default function Me() {
       <Group title="Tools" />
       <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "brain" })} accessibilityRole="button">
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>WHAT ACQ.DESK HAS LEARNED</Text>
+          <Text style={ui.label}>What Acq.Desk has learned</Text>
           <Text style={[ui.note, { color: C.gold }]}>Your rules, decisions and real numbers. Edit or delete any of it →</Text>
         </View>
       </Pressable>
 
       <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "bulk" })} accessibilityRole="button">
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>BULK ANALYZE</Text>
+          <Text style={ui.label}>Bulk analyze</Text>
           <Text style={[ui.note, { color: C.gold }]}>Value a whole list of addresses at once →</Text>
         </View>
       </Pressable>
 
       <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "rentals" })} accessibilityRole="button">
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>MY RENTALS</Text>
+          <Text style={ui.label}>My rentals</Text>
           <Text style={[ui.note, { color: C.gold }]}>What your rentals are worth today, from county sales →</Text>
         </View>
       </Pressable>
@@ -182,7 +182,7 @@ export default function Me() {
       {!member && <GmailCard />}
 
       <View style={ui.card}>
-        <Text style={ui.label}>PHONE LINK</Text>
+        <Text style={ui.label}>Phone link</Text>
         {Platform.OS === "web" ? (
           <Text style={[ui.body, { color: phone ? C.green : C.ink }]}>
             {phone === undefined ? "Checking…" : phone ? `${phone.label ?? "Phone"} linked · ${ago(phone.last_seen)}` : "No phone linked yet."}
@@ -200,7 +200,7 @@ export default function Me() {
       {!member && (<>
       <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>PLAN & BILLING</Text>
+          <Text style={ui.label}>Plan & billing</Text>
           <Text style={[ui.note, { color: C.gold }]}>See your plan, Founder seats and billing →</Text>
         </View>
       </Pressable>
@@ -208,7 +208,7 @@ export default function Me() {
 
       <Pressable style={[ui.card, ui.between]} onPress={() => setTheme(dark ? "light" : "dark")} accessibilityRole="switch" accessibilityState={{ checked: dark }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>DARK MODE</Text>
+          <Text style={ui.label}>Dark mode</Text>
           <Text style={ui.note}>Light is the standard look. Dark is easier on the eyes at night. Kept on this device.</Text>
         </View>
         <Text style={{ color: dark ? C.green : C.muted, fontWeight: "800" }}>{dark ? "ON" : "OFF"}</Text>
@@ -216,7 +216,7 @@ export default function Me() {
 
       <Pressable style={[ui.card, ui.between]} onPress={() => setScreenshotMode(!hide)} accessibilityRole="switch" accessibilityState={{ checked: hide }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>SCREENSHOT MODE</Text>
+          <Text style={ui.label}>Screenshot mode</Text>
           <Text style={ui.note}>Hides owner names, mailing addresses and your name and phone on this device, so you can show or record the app.</Text>
         </View>
         <Text style={{ color: hide ? C.green : C.muted, fontWeight: "800" }}>{hide ? "ON" : "OFF"}</Text>
@@ -229,7 +229,7 @@ export default function Me() {
       {!member && (<>
       {msg && <Text style={[ui.note, { color: msg.startsWith("Saved") ? C.green : C.red }]}>{msg}</Text>}
       <Pressable style={[ui.button, nav.wide && { alignSelf: "flex-start", minWidth: 260 }]} onPress={save} disabled={busy} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
+        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save</Text>}
       </Pressable>
       </>)}
       <View style={nav.wide ? { flexDirection: "row", gap: 10, alignItems: "center", flexWrap: "wrap" } : { gap: 14 }}>
@@ -238,10 +238,10 @@ export default function Me() {
         onPress={() => (Platform.OS === "web" ? (window.location.href = "/?home") : Linking.openURL("https://acqdesk.app/?home"))}
         accessibilityRole="link"
       >
-        <Text style={ui.ghostText}>VIEW THE HOMEPAGE</Text>
+        <Text style={ui.ghostText}>View the homepage</Text>
       </Pressable>
       <Pressable style={ui.ghost} onPress={() => signOutHere()} accessibilityRole="button">
-        <Text style={ui.ghostText}>SIGN OUT</Text>
+        <Text style={ui.ghostText}>Sign out</Text>
       </Pressable>
       </View>
       <Text style={[ui.note, { textAlign: nav.wide ? "left" : "center" }]}>Version {(process.env.EXPO_PUBLIC_BUILD ?? "dev").slice(0, 7)}</Text>

@@ -60,7 +60,7 @@ function Welcome({ onContinue, onSignIn }: { onContinue: () => void; onSignIn: (
       <Text accessibilityRole="header" style={[ui.h1, { marginTop: 28, fontSize: 32 }]}>Welcome to Acq.Desk</Text>
       <Text style={[ui.body, { color: C.muted, fontSize: 17, lineHeight: 25 }]}>Your AI acquisitions team: type an address, get the deal.</Text>
       <Pressable style={({ pressed }) => [ui.button, { marginTop: 18 }, pressed && { opacity: 0.8 }]} onPress={onContinue} accessibilityRole="button">
-        <Text style={ui.buttonText}>CONTINUE</Text>
+        <Text style={ui.buttonText}>Continue</Text>
       </Pressable>
       <Text style={[ui.note, { textAlign: "center" }]}>
         Already have an account?{" "}
@@ -265,7 +265,7 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
         </Text>
       )}
       <Pressable style={({ pressed }) => [ui.button, pressed && { opacity: 0.8 }]} onPress={submit} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{mode === "signup" ? "CREATE ACCOUNT" : "SIGN IN"}</Text>}
+        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{mode === "signup" ? "Create account" : "Sign in"}</Text>}
       </Pressable>
       {mode === "signin" && (
         <Pressable onPress={forgot} disabled={busy} style={{ alignItems: "center", padding: 6 }} accessibilityRole="button">
@@ -332,7 +332,7 @@ function SampleCommand() {
   }, []);
   return (
     <View style={{ width: "100%", maxWidth: 1100, gap: 14 }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Sample of the command center: your eight agents at work">
-      <Text style={[ui.label, { textAlign: "center" }]}>YOUR COMMAND CENTER</Text>
+      <Text style={[ui.label, { textAlign: "center" }]}>Your command center</Text>
       {w > 0 && (
         <View style={{ borderRadius: 8, overflow: "hidden", borderWidth: 1, borderColor: C.line }}>
           <AgentNetwork events={events} stats={SAMPLE_STATS} height={Math.round(w * 0.5625)} />

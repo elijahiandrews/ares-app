@@ -86,7 +86,7 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
   if (call) {
     return (
       <View style={[ui.card, { gap: 8, borderColor: C.green }]}>
-        <Text style={[ui.label, { color: C.green }]}>{isLive(call) ? "LIVE CALL" : "CALL ENDED"}</Text>
+        <Text style={[ui.label, { color: C.green }]}>{isLive(call) ? "Live call" : "Call ended"}</Text>
         <Text style={ui.body}>{callStatusText(call)}</Text>
         {isLive(call) && (
           <Pressable
@@ -99,7 +99,7 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
             }}
             accessibilityRole="button"
           >
-            <Text style={ui.buttonText}>HANG UP</Text>
+            <Text style={ui.buttonText}>Hang up</Text>
           </Pressable>
         )}
       </View>
@@ -117,18 +117,18 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
   return (
     <View style={{ gap: 8 }}>
       <Pressable style={[ui.button, (busy !== null || (canOverride && !override)) && { opacity: 0.5 }]} disabled={busy !== null || (canOverride && !override)} onPress={go} accessibilityRole="button">
-        {busy === "call" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>CALL FROM {nicePhone(s.line!.from_number)}</Text>}
+        {busy === "call" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Call from {nicePhone(s.line!.from_number)}</Text>}
       </Pressable>
       <Text style={ui.note}>
         We ring {s.line?.my_phone ? nicePhone(s.line.my_phone) : "your phone"} first. Answer and press 1, and we connect you. They see your Acq.Desk number. The call is recorded (both sides hear a notice), and the summary goes on the deal.
       </Text>
       {canOverride && box(override, setOverride, "They've asked me to call them since they said not to.")}
       <Pressable style={[ui.ghost, (busy !== null || (needConsent && !consentReady)) && { opacity: 0.5 }]} disabled={busy !== null || (needConsent && !consentReady)} onPress={assistant} accessibilityRole="button">
-        {busy === "ai" ? <ActivityIndicator color={C.green} /> : <Text style={ui.ghostText}>HAVE MY ASSISTANT CALL</Text>}
+        {busy === "ai" ? <ActivityIndicator color={C.green} /> : <Text style={ui.ghostText}>Have my assistant call</Text>}
       </Pressable>
       {needConsent && (
         <View style={{ gap: 8 }}>
-          <Text style={ui.label}>THEIR CONSENT TO ASSISTANT CALLS</Text>
+          <Text style={ui.label}>Their consent to assistant calls</Text>
           <Text style={ui.note}>An automated voice needs their agreement to calls from your business. Record how they agreed and their exact words. The assistant says it's automated, never talks price, and stops if they ask.</Text>
           <View style={[ui.row, { flexWrap: "wrap", gap: 6 }]}>
             {(Object.keys(CONSENT_HOW_LABEL) as ConsentHow[]).map((k) => (

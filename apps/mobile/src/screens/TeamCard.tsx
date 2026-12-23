@@ -83,7 +83,7 @@ export default function TeamCard() {
   if (team === undefined) {
     return (
       <View style={ui.card}>
-        <Text style={ui.label}>TEAM</Text>
+        <Text style={ui.label}>Team</Text>
         <ActivityIndicator color={C.gold} />
       </View>
     );
@@ -94,7 +94,7 @@ export default function TeamCard() {
     const mine = team.members.find((m) => m.status === "active");
     return (
       <View style={ui.card}>
-        <Text style={ui.label}>TEAM</Text>
+        <Text style={ui.label}>Team</Text>
         <Text style={ui.body}>
           You're on {team.owner_email ?? "the account owner"}'s desk as {roleLabel(team.my_role === "viewer" ? "viewer" : "acquisitions").name}.
         </Text>
@@ -105,7 +105,7 @@ export default function TeamCard() {
         </Text>
         {mine && (
           <Pressable style={ui.ghost} onPress={() => remove(mine.id, true)} disabled={busy} accessibilityRole="button">
-            <Text style={ui.ghostText}>LEAVE THIS DESK</Text>
+            <Text style={ui.ghostText}>Leave this desk</Text>
           </Pressable>
         )}
         {msg && <Text style={[ui.note, { color: msg.ok ? C.green : C.red }]}>{msg.text}</Text>}
@@ -116,7 +116,7 @@ export default function TeamCard() {
   const left = seatsLeft(team.seats, team.members);
   return (
     <View style={ui.card}>
-      <Text style={ui.label}>TEAM</Text>
+      <Text style={ui.label}>Team</Text>
       <Text style={ui.body}>{seatLine(team.seats, team.members)}</Text>
       {team.seats > 1 && (
         <Text style={ui.note}>Teammates sign in with their own email and work inside your desk. You keep the buy box, settings, billing, calls and the team.</Text>
@@ -158,7 +158,7 @@ export default function TeamCard() {
           />
           <RolePicker value={role} onChange={setRole} disabled={busy} />
           <Pressable style={ui.button} onPress={invite} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>INVITE TEAMMATE</Text>}
+            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Invite teammate</Text>}
           </Pressable>
         </View>
       )}

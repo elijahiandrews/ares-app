@@ -315,7 +315,7 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
   const content = (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
       <ScrollView
-        contentContainerStyle={[ui.wrap, { paddingBottom: 40 }, wide && { maxWidth: 1400, width: "100%", alignSelf: "center", padding: 32 }]}
+        contentContainerStyle={[ui.wrap, { paddingBottom: 40 }, wide && { maxWidth: 1384, width: "100%", alignSelf: "center", paddingHorizontal: 32, paddingTop: 48, paddingBottom: 72 }]}
         keyboardShouldPersistTaps="handled"
       >
         <Guard key={JSON.stringify(route)}>{screen}</Guard>

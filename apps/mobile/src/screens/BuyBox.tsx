@@ -188,7 +188,7 @@ export default function BuyBox() {
   const preview = (
     <View style={[ui.card, { gap: 8, borderColor: C.gold }]}>
       <View style={ui.between}>
-        <Text style={ui.label}>WHAT THIS BUY BOX CATCHES</Text>
+        <Text style={ui.label}>What this buy box catches</Text>
         {checking && scored !== null && <ActivityIndicator size="small" color={C.gold} />}
       </View>
       {scored === null ? (
@@ -231,7 +231,7 @@ export default function BuyBox() {
       {nav.wide ? (
         <View style={{ gap: 10, marginBottom: 6 }}>
           <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Buy box</Text>
-          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 48, lineHeight: 52, fontWeight: "800", letterSpacing: -1.6 }}>What your agents look for.</Text>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>What your agents look for.</Text>
           <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26, maxWidth: 720 }}>Only houses that fit go into your pipeline, and every max offer uses these numbers.</Text>
         </View>
       ) : (
@@ -251,7 +251,7 @@ export default function BuyBox() {
 
           {f.mode !== "homebuyer" ? (
             <View style={[ui.card, { gap: 10 }]}>
-              <Text style={ui.label}>YOUR NUMBERS</Text>
+              <Text style={ui.label}>Your numbers</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                 {field(f.mode === "wholesaler" ? "Buyers' % of fixed-up value" : "Max offer % of fixed-up value", "pct", "70")}
                 {f.mode === "wholesaler" && field("Your assignment fee per deal", "profit", "10000", "$")}
@@ -286,7 +286,7 @@ export default function BuyBox() {
             </View>
           ) : (
             <View style={[ui.card, { gap: 10 }]}>
-              <Text style={ui.label}>YOUR BUDGET</Text>
+              <Text style={ui.label}>Your budget</Text>
               {field("The most you can spend", "budget", "No limit", "$")}
               <Text style={ui.note}>Your agents suggest offers at or under each home's fair value (fixed-up value minus repairs), never above your budget. Talk to a lender about what you can borrow.</Text>
               <View style={[ui.between, { marginTop: 4 }]}>
@@ -300,7 +300,7 @@ export default function BuyBox() {
           )}
 
           <View style={[ui.card, { gap: 10 }]}>
-            <Text style={ui.label}>THE HOUSE</Text>
+            <Text style={ui.label}>The house</Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
               {field("Smallest (sq ft)", "sqftMin", "Any")}
               {field("Largest (sq ft)", "sqftMax", "Any")}
@@ -309,7 +309,7 @@ export default function BuyBox() {
           </View>
 
           <View style={[ui.card, { gap: 10 }]}>
-            <Text style={ui.label}>WHERE</Text>
+            <Text style={ui.label}>Where</Text>
             {field("Your ZIP codes", "markets", "48202, 48206")}
             <Text style={ui.note}>Scout scans these every day.</Text>
           </View>
@@ -322,7 +322,7 @@ export default function BuyBox() {
             <Text style={ui.note}>This is {p.team.owner_email ?? "the account owner"}'s buy box. Only the owner changes it.</Text>
           ) : (
             <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE BUY BOX</Text>}
+              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save buy box</Text>}
             </Pressable>
           )}
           <Text style={[ui.note, { fontSize: 12 }]}>Deals already in your pipeline stay put. Leads that fit after a change join it on your agents' next check-in.</Text>

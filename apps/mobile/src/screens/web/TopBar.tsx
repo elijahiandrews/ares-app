@@ -119,10 +119,9 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
             accessibilityRole="switch"
             accessibilityState={{ checked: dark }}
             accessibilityLabel="Dark mode"
-            style={[pill, { backgroundColor: C.sunk }]}
+            style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center" }}
           >
-            <Feather name={dark ? "sun" : "moon"} size={15} color={C.ink} />
-            <Text style={{ color: C.ink, fontSize: 13, fontWeight: "700" }}>{dark ? "Light" : "Dark"}</Text>
+            <Feather name={dark ? "sun" : "moon"} size={16} color={C.ink} />
           </Pressable>
           <Pressable
             onPress={() => nav.go({ tab: "me" })}
@@ -133,23 +132,6 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
             {initials ? <Text style={{ color: C.ink, fontSize: 13, fontWeight: "800" }}>{initials}</Text> : <Feather name="user" size={16} color={C.ink} />}
           </Pressable>
         </View>
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 32, paddingBottom: 10, minHeight: 28 }}>
-        <Pressable onPress={() => nav.go({ tab: "home" })} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }} accessibilityRole="button" accessibilityLabel="Latest agent activity">
-          {/* the command center shows the latest action itself, with the agent's mark */}
-          {latest && !(nav.route.tab === "home" && !nav.route.dealId) && (
-            <>
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.green }} />
-              <Text numberOfLines={1} style={{ flexShrink: 1, color: C.muted, fontSize: 13, fontWeight: "600" }}>{headline(latest.agent, latest.body)}</Text>
-            </>
-          )}
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => nav.go({ tab: "me" })} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Feather name="smartphone" size={14} color={live ? C.green : C.muted} />
-          <Text style={{ color: live ? C.green : C.muted, fontSize: 12, fontWeight: "700" }}>
-            {phone === undefined ? "Phone…" : phone ? `${phone.label ?? "Phone"} · ${ago(phone.last_seen)}` : "Link your phone"}
-          </Text>
-        </Pressable>
       </View>
       <Modal visible={!!at} transparent animationType="fade" onRequestClose={() => setAt(null)}>
         {/* anywhere outside the panel closes it */}

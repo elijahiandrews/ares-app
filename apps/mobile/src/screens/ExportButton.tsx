@@ -26,8 +26,8 @@ export default function ExportButton({ what, run }: { what: string; run: () => P
   }
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-      <Pressable style={[ui.chip, busy && { opacity: 0.7 }]} onPress={go} disabled={busy} accessibilityRole="button" accessibilityLabel={`Export ${what} as CSV`}>
-        {busy ? <ActivityIndicator color={C.green} /> : <Text style={ui.chipText}>EXPORT CSV</Text>}
+      <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24 }, busy && { opacity: 0.7 }]} onPress={go} disabled={busy} accessibilityRole="button" accessibilityLabel={`Export ${what} as CSV`}>
+        {busy ? <ActivityIndicator color={C.green} /> : <Text style={ui.ghostText}>Export CSV</Text>}
       </Pressable>
       {msg && <Text style={ui.note}>{msg}</Text>}
     </View>

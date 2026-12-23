@@ -129,7 +129,7 @@ export default function PhoneCommand({
 
       <View style={[ui.card, { gap: 0 }]}>
         <View style={[ui.between, { marginBottom: 4 }]}>
-          <Text style={ui.label}>SYSTEM LOG</Text>
+          <Text style={ui.label}>System log</Text>
           <AgentTag agent="logger" />
         </View>
         {events === null && <Text style={ui.note}>Loading…</Text>}
@@ -260,7 +260,7 @@ export function AgentGrid({ events }: { events: NetEvent[] | null }) {
   return (
     <View style={[ui.card, { gap: 10 }]}>
       <View style={ui.between}>
-        <Text style={ui.label}>YOUR AGENTS</Text>
+        <Text style={ui.label}>Your agents</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Animated.View
             style={{

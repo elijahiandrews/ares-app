@@ -25,7 +25,7 @@ export default function MarketPanel({ dealId, zip }: { dealId: string; zip: stri
   return (
     <View style={ui.card}>
       <View style={ui.between}>
-        <Text style={ui.label}>THE MARKET</Text>
+        <Text style={ui.label}>The market</Text>
         <AgentTag agent="matchmaker" />
       </View>
       {bid && (

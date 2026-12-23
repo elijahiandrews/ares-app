@@ -37,7 +37,7 @@ export default function CallerCard() {
       <TextInput accessibilityLabel="Your name" style={ui.input} placeholder="Your name" placeholderTextColor={C.muted} value={name} onChangeText={setName} autoComplete="name" />
       <TextInput accessibilityLabel="Your phone number" style={ui.input} placeholder="Your phone number" placeholderTextColor={C.muted} keyboardType="phone-pad" autoComplete="tel" value={phone} onChangeText={setPhone} />
       <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={save} disabled={busy} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
+        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save</Text>}
       </Pressable>
       {err && <Text accessibilityRole="alert" style={ui.error}>{err}</Text>}
     </View>

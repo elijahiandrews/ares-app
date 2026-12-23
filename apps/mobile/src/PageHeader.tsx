@@ -11,7 +11,7 @@ export function PageHeader({ above, title, sub, right }: { above?: ReactNode; ti
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 20, marginBottom: 6 }}>
       <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 520, minWidth: 0, gap: 10 }}>
         {typeof above === "string" ? <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>{above}</Text> : above}
-        <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 48, lineHeight: 52, fontWeight: "800", letterSpacing: -1.6 }}>
+        <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>
           {title}
         </Text>
         {sub != null && (typeof sub === "string" ? <Text style={{ color: C.muted, fontSize: 16, lineHeight: 24, maxWidth: 760 }}>{sub}</Text> : sub)}

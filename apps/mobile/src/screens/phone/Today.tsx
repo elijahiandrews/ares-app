@@ -148,7 +148,7 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
                     load();
                   }}
                 >
-                  <Text style={ui.ghostText}>DONE</Text>
+                  <Text style={ui.ghostText}>Done</Text>
                 </Pressable>
               )}
             </View>
@@ -167,16 +167,16 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
                   <>
                     <Pressable accessibilityRole="button" style={[ui.button, ui.small, { flex: 1, flexDirection: "row", gap: 6 }]} onPress={() => act(f, "call")}>
                       <Feather name="phone" size={14} color={C.bg} />
-                      <Text style={ui.buttonText}>CALL</Text>
+                      <Text style={ui.buttonText}>Call</Text>
                     </Pressable>
                     <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { flex: 1, flexDirection: "row", gap: 6 }]} onPress={() => act(f, "text")}>
                       <Feather name="message-square" size={14} color={C.ink} />
-                      <Text style={ui.ghostText}>TEXT</Text>
+                      <Text style={ui.ghostText}>Text</Text>
                     </Pressable>
                   </>
                 ) : (
                   <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { flex: 2 }]} onPress={() => open(f)}>
-                    <Text style={ui.ghostText}>{f.deal_id ? "OPEN DEAL" : "OPEN LEADS"}</Text>
+                    <Text style={ui.ghostText}>{f.deal_id ? "Open deal" : "Open leads"}</Text>
                   </Pressable>
                 )}
                 <Pressable accessibilityRole="button"
@@ -186,7 +186,7 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
                     load();
                   }}
                 >
-                  <Text style={ui.ghostText}>DONE</Text>
+                  <Text style={ui.ghostText}>Done</Text>
                 </Pressable>
               </View>
             </View>

@@ -79,7 +79,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
 
   return (
     <View style={{ gap: 16, flex: 1 }}>
-      <Text style={ui.label}>STEP {step} OF 3</Text>
+      <Text style={ui.label}>Step {step} of 3</Text>
       <View style={{ height: 3, backgroundColor: C.line }}>
         <View style={{ height: 3, width: `${Math.round((step / 3) * 100)}%`, backgroundColor: C.gold }} />
       </View>
@@ -116,7 +116,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
           <Text accessibilityRole="header" style={ui.h1}>Your buy box</Text>
           <Text style={ui.note}>Your agents only bring you houses that fit this. It's filled in with common numbers, so change what you know and leave the rest.</Text>
           <View style={[ui.card, { gap: 12 }]}>
-            <Text style={ui.label}>THE HOUSE</Text>
+            <Text style={ui.label}>The house</Text>
             {field("Highest price you'll pay", "priceMax", { hint: "No limit", before: "$" })}
             <View style={row}>
               {field("Smallest (sq ft)", "sqftMin", { hint: "Any" })}
@@ -124,7 +124,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
             </View>
           </View>
           <View style={[ui.card, { gap: 12 }]}>
-            <Text style={ui.label}>YOUR NUMBERS</Text>
+            <Text style={ui.label}>Your numbers</Text>
             <View style={row}>
               {field(mode === "wholesaler" ? "Buyers pay, % fixed up" : "The most you'll pay, % of fixed-up value", "percent", { hint: "70", after: "%" })}
               {mode === "wholesaler" && field("Your fee per deal", "fee", { hint: "10000", before: "$" })}
@@ -140,12 +140,12 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
       <View style={{ flex: 1 }} />
       {step !== 2 && (
         <Pressable style={({ pressed }) => [ui.button, (pressed || saving) && { opacity: 0.8 }]} onPress={step === 1 ? next : finish} disabled={saving} accessibilityRole="button">
-          {saving ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{step === 1 ? "NEXT" : bestLevel(zips) === "auto" ? "FIND MY FIRST DEAL" : "FIND OWNERS"}</Text>}
+          {saving ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{step === 1 ? "Next" : bestLevel(zips) === "auto" ? "Find my first deal" : "Find owners"}</Text>}
         </Pressable>
       )}
       {step !== 1 && (
         <Pressable style={ui.ghost} onPress={() => { setError(null); setStep(step === 3 ? 2 : 1); }} disabled={saving} accessibilityRole="button">
-          <Text style={ui.ghostText}>BACK</Text>
+          <Text style={ui.ghostText}>Back</Text>
         </Pressable>
       )}
     </View>

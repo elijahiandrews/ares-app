@@ -46,21 +46,21 @@ export default function GmailCard() {
 
   return (
     <View style={ui.card}>
-      <Text style={ui.label}>GMAIL FOR BUYER INTROS</Text>
+      <Text style={ui.label}>Gmail for buyer intros</Text>
       {g.connected ? (
         <>
           <Text style={ui.body}>Connected as {g.email}.</Text>
           {g.problem ? <Text style={[ui.note, { color: C.red }]}>{g.problem}</Text> : null}
           <Text style={ui.note}>Approved intros send from this address, one every 10 seconds, up to 100 a day. Replies come back into the deal. Acq.Desk opens only the threads of intros it sent.</Text>
           <Pressable style={ui.ghost} disabled={busy} onPress={() => go(async () => { await disconnectGmail(); setG({ connected: false }); })} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>DISCONNECT</Text>}
+            {busy ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>Disconnect</Text>}
           </Pressable>
         </>
       ) : (
         <>
           <Text style={ui.note}>Send approved buyer intros from your own Gmail address instead of one at a time from your mail app, and get buyers' replies back in the deal.</Text>
           <Pressable style={ui.button} disabled={busy} onPress={() => go(connectGmail)} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>CONNECT GMAIL</Text>}
+            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Connect Gmail</Text>}
           </Pressable>
         </>
       )}

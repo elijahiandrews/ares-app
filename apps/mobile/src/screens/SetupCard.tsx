@@ -30,7 +30,7 @@ export default function SetupCard() {
   if (!left.length) return null;
   return (
     <View style={[ui.card, { gap: 10 }]}>
-      <Text style={ui.label}>FINISH SETTING UP</Text>
+      <Text style={ui.label}>Finish setting up</Text>
       {left.map((x) => (
         <Pressable key={x.key} style={[ui.between, { gap: 12 }]} onPress={() => nav.go({ tab: WHERE[x.key] })} accessibilityRole="button" accessibilityLabel={x.title}>
           <View style={{ flex: 1, gap: 2 }}>

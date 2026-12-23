@@ -58,7 +58,7 @@ export default function PhoneInbox({ userId, onHandled }: { userId: string; onHa
     <View style={{ borderBottomColor: C.gold, borderBottomWidth: 1, backgroundColor: C.card, padding: 12, gap: 8 }}>
       <View style={ui.row}>
         <Feather name="smartphone" size={16} color={C.gold} />
-        <Text style={ui.label}>FROM YOUR DASHBOARD · {items.length} TO SEND</Text>
+        <Text style={ui.label}>From your dashboard · {items.length} to send</Text>
       </View>
       {items.slice(0, 3).map((i) => (
         <View key={i.id} style={ui.between}>
@@ -73,7 +73,7 @@ export default function PhoneInbox({ userId, onHandled }: { userId: string; onHa
             )}
           </View>
           <Pressable style={[ui.button, ui.small]} onPress={() => send(i)} accessibilityRole="button">
-            <Text style={ui.buttonText}>{i.channel === "call" ? "CALL" : "SEND"}</Text>
+            <Text style={ui.buttonText}>{i.channel === "call" ? "Call" : "Send"}</Text>
           </Pressable>
           <Pressable onPress={() => skip(i)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Skip">
             <Feather name="x" size={18} color={C.muted} />

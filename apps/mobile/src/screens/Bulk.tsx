@@ -93,7 +93,7 @@ export default function Bulk() {
   return (
     <View style={{ gap: 14 }}>
       <View style={{ gap: 4 }}>
-        <Text style={ui.label}>BULK ANALYZE</Text>
+        <Text style={ui.label}>Bulk analyze</Text>
         <Text style={ui.note}>
           Paste or upload a list of addresses. Every house gets the full analysis: fixed-up value from dated county sales, repairs, your max offer and the Analyst's verdict.
         </Text>
@@ -114,7 +114,7 @@ export default function Bulk() {
         </View>
       ) : (
         <View style={ui.card}>
-          <Text style={ui.label}>NEW LIST</Text>
+          <Text style={ui.label}>New list</Text>
           <TextInput accessibilityLabel="Addresses, one per line"
             style={[ui.input, { minHeight: 140, textAlignVertical: "top", fontSize: 15 }]}
             placeholder={"One address per line, like:\n123 Main St, Detroit, MI 48202\n456 Oak Ave 48207\nor paste rows from a spreadsheet"}
@@ -127,7 +127,7 @@ export default function Bulk() {
           />
           <View style={[ui.row, { flexWrap: "wrap" }]}>
             <Pressable style={ui.chip} onPress={upload} disabled={busy} accessibilityRole="button">
-              <Text style={ui.chipText}>UPLOAD CSV</Text>
+              <Text style={ui.chipText}>Upload CSV</Text>
             </Pressable>
             {text.trim() ? (
               <Text style={ui.note}>
@@ -142,12 +142,12 @@ export default function Bulk() {
           <View style={[ui.row, { flexWrap: "wrap" }]}>
             {LEVELS.map((l) => (
               <Pressable key={l.key} style={[ui.chip, level === l.key && ui.chipOn]} onPress={() => setLevel(l.key)} accessibilityRole="radio" accessibilityState={{ selected: level === l.key }}>
-                <Text style={[ui.chipText, level === l.key && { color: C.gold }]}>{l.label.toUpperCase()}</Text>
+                <Text style={[ui.chipText, level === l.key && ui.chipOnText]}>{l.label}</Text>
               </Pressable>
             ))}
           </View>
           <Pressable style={[ui.button, (!parsed.rows.length || busy) && { opacity: 0.6 }]} onPress={start} disabled={busy || !parsed.rows.length} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>ANALYZE {parsed.rows.length ? parsed.rows.length.toLocaleString() : ""} ADDRESSES</Text>}
+            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Analyze {parsed.rows.length ? parsed.rows.length.toLocaleString() : ""} addresses</Text>}
           </Pressable>
           <Text style={ui.note}>Max offers use your buy box. Nothing is sent to anyone.</Text>
         </View>
@@ -155,7 +155,7 @@ export default function Bulk() {
 
       {err && <Text style={ui.error}>{err}</Text>}
 
-      {runs && runs.length > 0 && <Text style={ui.label}>YOUR LISTS</Text>}
+      {runs && runs.length > 0 && <Text style={ui.label}>Your lists</Text>}
       {runs?.map((r) => (
         <Pressable key={r.id} style={[ui.card, ui.between]} onPress={() => setOpen(r.id)} accessibilityRole="button">
           <View style={{ flex: 1, gap: 2 }}>
@@ -247,8 +247,8 @@ function RunView({ id, hide, onBack, canWrite }: { id: string; hide: boolean; on
       <View style={[ui.row, { flexWrap: "wrap" }]}>
         {(["all", "GO", "VERIFY", "PASS", "failed"] as const).map((f) => (
           <Pressable key={f} style={[ui.chip, filter === f && ui.chipOn]} onPress={() => setFilter(f)} accessibilityRole="radio" accessibilityState={{ selected: filter === f }}>
-            <Text style={[ui.chipText, filter === f && { color: C.gold }]}>
-              {f === "all" ? `ALL ${items.length}` : f === "failed" ? `NOT VALUED ${counts.failed}` : `${f} ${counts[f]}`}
+            <Text style={[ui.chipText, filter === f && ui.chipOnText]}>
+              {f === "all" ? `All ${items.length}` : f === "failed" ? `Not valued ${counts.failed}` : `${f} ${counts[f]}`}
             </Text>
           </Pressable>
         ))}
@@ -265,7 +265,7 @@ function RunView({ id, hide, onBack, canWrite }: { id: string; hide: boolean; on
             }}
             accessibilityRole="button"
           >
-            <Text style={ui.chipText}>DOWNLOAD CSV</Text>
+            <Text style={ui.chipText}>Download CSV</Text>
           </Pressable>
         )}
       </View>
@@ -283,7 +283,7 @@ function RunView({ id, hide, onBack, canWrite }: { id: string; hide: boolean; on
               {r ? (
                 <Text style={[ui.chipText, { color: verdictColor(r.verdict) }]}>{r.verdict}</Text>
               ) : i.status === "failed" ? (
-                <Text style={[ui.chipText, { color: C.muted }]}>NOT VALUED</Text>
+                <Text style={[ui.chipText, { color: C.muted }]}>Not valued</Text>
               ) : (
                 <ActivityIndicator color={C.gold} size="small" />
               )}
@@ -303,7 +303,7 @@ function RunView({ id, hide, onBack, canWrite }: { id: string; hide: boolean; on
                   </Pressable>
                 ) : canWrite ? (
                   <Pressable style={[ui.chip, { alignSelf: "flex-start" }]} onPress={() => add(i)} disabled={adding === i.id} accessibilityRole="button">
-                    {adding === i.id ? <ActivityIndicator color={C.gold} size="small" /> : <Text style={ui.chipText}>ADD TO PIPELINE</Text>}
+                    {adding === i.id ? <ActivityIndicator color={C.gold} size="small" /> : <Text style={ui.chipText}>Add to pipeline</Text>}
                   </Pressable>
                 ) : null}
               </>
