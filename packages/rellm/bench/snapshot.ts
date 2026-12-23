@@ -7,6 +7,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { DETROIT, factsQueryUrl, detroitFacts, isBusiness, permitsPageUrl, salesPageUrl, toSales } from "../../engine/src/sources/detroit";
 import { CHICAGO_TOWNSHIPS, COOK_HOMES, cookToSales, pin14, type CookCharRow, type CookSaleRow, type CookUniverseRow } from "../../engine/src/sources/cookHomes";
 import { ATLAS_SOURCES, alleghenyRowsToSales, alleghenySql, cuyahogaPageUrl, cuyahogaToSales, franklinPageUrl, franklinToSales, phillySalesSql, phillyToSales } from "../../engine/src/sources/atlasHomes";
+import { ARC_COUNTIES, arcCountyPageUrl, arcCountySales, arcPoint } from "../../engine/src/sources/arcCounties";
+import { floridaHomeSales, floridaSalesPageUrl } from "../../engine/src/sources/florida";
 import type { Sale } from "../../engine/src/types";
 
 const OUT = process.argv[2] ?? "bench-data";
@@ -283,12 +285,53 @@ async function allegheny(): Promise<Sale[]> {
   return alleghenyRowsToSales(rows, SINCE);
 }
 
+// ---------- Statewide parcel layers (the sales `atlas_refresh` loads into market_sales) ----------
+/** Every page of a layer, by object id, the way the loader reads it. */
+async function byObjectId(name: string, order: string, pageUrl: (after: number) => string, each: (feats: any[]) => void) {
+  let after = 0, pages = 0;
+  for (; pages < 5000; pages++) {
+    const feats: any[] = (await getJson(pageUrl(after))).features ?? [];
+    if (!feats.length) break;
+    each(feats);
+    const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes[order]) || 0), 0);
+    if (!(last > after)) break;
+    after = last;
+    if (pages % 50 === 49) console.log(`${name}: ${pages + 1} pages read`);
+  }
+  console.log(`${name}: ${pages} pages`);
+}
+
+/** A layer from the settings list (`arcCountyList.ts`): last sale, prior sale and location where the settings have them. */
+async function arcState(id: string): Promise<Sale[]> {
+  const c = ARC_COUNTIES.find((x) => x.id === id);
+  if (!c) throw new Error(`no layer named ${id}`);
+  const out: Sale[] = [];
+  const today = new Date();
+  await byObjectId(id, c.order, (after) => arcCountyPageUrl(c, after, true), (feats) => {
+    out.push(...arcCountySales(c, feats.map((f) => f.attributes), SINCE, today, feats.map(arcPoint)));
+  });
+  return out;
+}
+
+/** Florida's tax roll: up to two sales a parcel, qualification codes, and the parcel's centroid. */
+async function floridaState(): Promise<Sale[]> {
+  const out: Sale[] = [];
+  const today = new Date();
+  await byObjectId("fl-statewide", "OBJECTID", (after) => floridaSalesPageUrl(after, SINCE), (feats) => {
+    out.push(...floridaHomeSales(feats.map((f) => f.attributes), SINCE, today, feats.map(arcPoint)));
+  });
+  return out;
+}
+
 const FETCHERS: Record<string, () => Promise<Sale[]>> = {
   detroit, cook: () => cook(), philadelphia, cuyahoga, franklin, allegheny,
+  "fl-statewide": floridaState,
+  ...Object.fromEntries(["md-statewide", "ct-statewide", "ma-statewide"].map((id) => [id, () => arcState(id)])),
 };
 
 mkdirSync(OUT, { recursive: true });
-for (const m of MARKETS) {
+// BENCH_PARALLEL=1 reads the markets side by side (the statewide layers are separate servers and take many pages)
+const one = async (m: string) => {
   try {
     const sales = FETCHERS[m] ? await FETCHERS[m]() : [];
     stats(m, sales);
@@ -297,5 +340,7 @@ for (const m of MARKETS) {
     console.error(`${m} failed:`, e);
     process.exitCode = 1;
   }
-}
+};
+if (process.env.BENCH_PARALLEL) await Promise.all(MARKETS.map(one));
+else for (const m of MARKETS) await one(m);
 console.log(`detroit sales source ${DETROIT.sales}`);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountyParcel, dayOf, stateOfMailing, yymmdd, NO_OWNER_NAME, type ArcCounty } from "../src/sources/arcCounties";
+import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountyParcel, arcCountySales, arcPoint, dayOf, stateOfMailing, yymmdd, NO_OWNER_NAME, type ArcCounty } from "../src/sources/arcCounties";
 
 const at = new Date("2026-12-21T12:00:00Z");
 const C: ArcCounty = {
@@ -50,6 +50,42 @@ describe("county layers as settings", () => {
     expect(yymmdd("200306", at)).toBe("2020-03-06");
     expect(yymmdd("000000", at)).toBeNull();
     expect(arcCountyLeads(C, [row({ SD: null, M1: "PO BOX 9202", CSZ: "COPPELL TX 75019" })], at)).toHaveLength(0);
+  });
+  it("asks for each house's location and prior sale only when reading sales, and only where the settings have them", () => {
+    const S: ArcCounty = { ...C, location: "centroid", fields: { ...C.fields, salePrice: "SP", priorSaleDate: "PD", priorSalePrice: "PP" } };
+    const leads = new URL(arcCountyPageUrl(S, 0)).searchParams;
+    expect([leads.get("returnGeometry"), leads.get("returnCentroid"), leads.get("outFields")?.includes("PD")]).toEqual(["false", null, false]);
+    const sales = new URL(arcCountyPageUrl(S, 0, true)).searchParams;
+    expect([sales.get("returnGeometry"), sales.get("returnCentroid"), sales.get("outSR")]).toEqual(["false", "true", "4326"]);
+    expect(sales.get("outFields")).toContain("PD,PP");
+    const pts = new URL(arcCountyPageUrl({ ...S, location: "point" }, 0, true)).searchParams;
+    expect([pts.get("returnGeometry"), pts.get("returnCentroid"), pts.get("outSR")]).toEqual(["true", null, "4326"]);
+    expect(new URL(arcCountyPageUrl(C, 0, true)).searchParams.get("returnGeometry")).toBe("false");
+  });
+  it("reads a location in degrees and nothing else", () => {
+    expect(arcPoint({ centroid: { x: -72.7, y: 41.6 } })).toEqual({ lat: 41.6, lng: -72.7 });
+    expect(arcPoint({ geometry: { x: -78.36, y: 39.67 } })).toEqual({ lat: 39.67, lng: -78.36 });
+    expect(arcPoint({ geometry: { x: 0, y: 0 } })).toBeNull();
+    expect(arcPoint({ geometry: { x: 1021000, y: 835000 } })).toBeNull(); // projected feet, not degrees
+    expect(arcPoint({ attributes: {} } as never)).toBeNull();
+    expect(arcPoint(null)).toBeNull();
+  });
+  it("puts the location on each sale and adds the prior sale as its own, earlier sale", () => {
+    const S: ArcCounty = { ...C, location: "centroid", fields: { ...C.fields, sqft: "SF", salePrice: "SP", priorSaleDate: "PD", priorSalePrice: "PP" } };
+    const day = (d: string) => Date.parse(d);
+    const rows = [
+      row({ PIN: "1", SD: day("2026-06-01"), SP: 250000, PD: day("2025-09-01"), PP: "$90,000.00", SF: 1200 }),
+      row({ PIN: "2", SD: day("2026-03-01"), SP: 180000, PD: day("2026-03-01"), PP: "180000", SF: 1000 }), // the prior repeats the last
+      row({ PIN: "3", SD: day("2026-02-01"), SP: 150000, PD: day("2019-01-01"), PP: "60000", SF: 900 }), // prior before the window
+      row({ PIN: "4", SD: day("2026-01-01"), SP: 140000, PD: null, PP: "", SF: 800 }),
+    ];
+    const out = arcCountySales(S, rows, "2025-01-01", at, [{ lat: 41.6, lng: -72.7 }, null, { lat: 41.5, lng: -72.6 }]);
+    expect(out.map((s) => [s.parcelId, s.saleDate, s.price, s.lat ?? null, s.lng ?? null])).toEqual([
+      ["1", "2026-06-01", 250000, 41.6, -72.7], ["1", "2025-09-01", 90000, 41.6, -72.7],
+      ["2", "2026-03-01", 180000, null, null], ["3", "2026-02-01", 150000, 41.5, -72.6], ["4", "2026-01-01", 140000, null, null],
+    ]);
+    // without points or prior-sale settings it reads as before
+    expect(arcCountySales({ ...C, fields: { ...C.fields, salePrice: "SP" } }, rows, "2025-01-01", at)).toHaveLength(4);
   });
   it("asks only for the columns it uses", () => {
     const u = new URL(arcCountyPageUrl(C, 2000));

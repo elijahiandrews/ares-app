@@ -47,8 +47,17 @@ export interface ArcCounty {
     /** The sale date is text YYMMDD ("941008"); without this only full dates are read. */
     saleDateYYMMDD?: boolean;
     salePrice?: string;
+    /** The sale before the last one, when the layer carries it: a second sale row, so a resale after a rehab can be seen. */
+    priorSaleDate?: string;
+    priorSalePrice?: string;
     use?: string;
   };
+  /**
+   * Where each house is, asked for with its sales so comps can be picked by distance: "point" when the layer's
+   * features are points, "centroid" when they are polygons on a server that returns centroids. Set only after the
+   * live layer was seen to answer; without it sales load with a ZIP and no location.
+   */
+  location?: "point" | "centroid";
   /** Residential test for layers that can't be filtered in `where`: a column and a pattern (case-insensitive). */
   residential?: { field: string; match: string };
   /**
@@ -106,11 +115,13 @@ export function yymmdd(v: unknown, today = new Date()): string | null {
   return dayOf(`${Number(m[1]) > today.getUTCFullYear() % 100 ? 19 : 20}${m[1]}${m[2]}${m[3]}`, today);
 }
 
-export function arcCountyPageUrl(c: ArcCounty, afterId: number): string {
+/** A page of a layer. `forSales` also asks for the prior sale and each house's location, where the settings have them. */
+export function arcCountyPageUrl(c: ArcCounty, afterId: number, forSales = false): string {
   const f = c.fields;
-  const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, f.use, c.residential?.field, c.optOut, c.zipFromStreet?.street, c.zipFromStreet?.town, c.zipFromStreet?.mailZip].flat().filter(Boolean) as string[];
+  const where: Record<string, string> = forSales && c.location ? (c.location === "point" ? { returnGeometry: "true", outSR: "4326" } : { returnGeometry: "false", returnCentroid: "true", outSR: "4326" }) : { returnGeometry: "false" };
+  const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, ...(forSales ? [f.priorSaleDate, f.priorSalePrice] : []), f.use, c.residential?.field, c.optOut, c.zipFromStreet?.street, c.zipFromStreet?.town, c.zipFromStreet?.mailZip].flat().filter(Boolean) as string[];
   const p = new URLSearchParams({
-    where: c.byOffset ? c.where || "1=1" : `${c.where ? `(${c.where}) AND ` : ""}${c.order} > ${afterId}`, ...(c.byOffset ? { resultOffset: String(afterId) } : {}), outFields: [...new Set(cols)].join(","), returnGeometry: "false",
+    where: c.byOffset ? c.where || "1=1" : `${c.where ? `(${c.where}) AND ` : ""}${c.order} > ${afterId}`, ...(c.byOffset ? { resultOffset: String(afterId) } : {}), outFields: [...new Set(cols)].join(","), ...where,
     orderByFields: c.order, resultRecordCount: String(c.page), f: "json",
   });
   return `${c.layer}/query?${p}`;
@@ -208,29 +219,56 @@ export function arcCountyLeads(c: ArcCounty, rows: Attrs[], today = new Date()):
   return keep.map((l) => all.get(l.parcel_id)!);
 }
 
+export type ArcPoint = { lat: number; lng: number };
+
+/**
+ * A feature's location in degrees: its point, or the centroid the server worked out for its polygon. Anything that
+ * isn't inside the United States (a 0,0 placeholder, projected feet or metres) is no location.
+ */
+export function arcPoint(feature: { geometry?: { x?: unknown; y?: unknown } | null; centroid?: { x?: unknown; y?: unknown } | null } | null | undefined): ArcPoint | null {
+  const g = feature?.centroid ?? feature?.geometry;
+  const lng = typeof g?.x === "number" ? g.x : NaN, lat = typeof g?.y === "number" ? g.y : NaN;
+  return lat >= 17 && lat <= 72 && lng >= -180 && lng <= -64 ? { lat, lng } : null;
+}
+
+/** A price column that may be text: "250000", "$250,000.00". */
+const money = (v: unknown) => num(typeof v === "string" ? v.replace(/[$,\s]/g, "") : v);
+
 /** Below this a recorded price is a gift, a family transfer or a fee, not a sale. */
 const MIN_SALE_PRICE = 10_000;
 
 /**
- * The recorded house sales on one page since a date: each house's last sale, when the layer gives a date and a price.
- * These layers carry no "valid sale" code and the current owner isn't proof of the buyer, so no party is named. The same
- * price on the same day in the same ZIP for 2+ houses on a page reads as one bundled deed: marked not arm's length.
+ * The recorded house sales on one page since a date: each house's last sale, and the one before it where the layer has
+ * it, when the layer gives a date and a price. These layers carry no "valid sale" code and the current owner isn't proof
+ * of the buyer, so no party is named. The same price on the same day in the same ZIP for 2+ houses on a page reads as one
+ * bundled deed: marked not arm's length. `points` are the rows' locations, in the same order (`arcPoint`).
  */
-export function arcCountySales(c: ArcCounty, rows: Attrs[], sinceIso: string, today = new Date()): Sale[] {
+export function arcCountySales(c: ArcCounty, rows: Attrs[], sinceIso: string, today = new Date(), points: (ArcPoint | null)[] = []): Sale[] {
   if (!c.fields.saleDate || !c.fields.salePrice) return [];
   const zips = streetZipsOf(c, rows);
   const seen = new Set<string>();
   const out: Sale[] = [];
-  for (const a of rows) {
+  const until = today.toISOString().slice(0, 10);
+  const f = c.fields;
+  rows.forEach((a, i) => {
     const p = arcCountyParcel(c, a, zips);
-    if (!p || seen.has(p.parcelId) || !p.lastSaleDate || !p.lastSalePrice) continue;
-    if (p.lastSaleDate < sinceIso || p.lastSaleDate > today.toISOString().slice(0, 10) || p.lastSalePrice < MIN_SALE_PRICE) continue;
-    seen.add(p.parcelId);
-    out.push({
-      address: p.address, zip: p.zip, saleDate: p.lastSaleDate, price: p.lastSalePrice, sqft: num(a[c.fields.sqft ?? ""]), buyer: "", seller: "",
-      armsLength: true, condition: "unknown", parcelId: p.parcelId, facts: { yearBuilt: p.yearBuilt ?? null },
-    });
-  }
+    if (!p || seen.has(p.parcelId)) return;
+    const at = points[i] ?? null;
+    const prior = f.priorSaleDate && f.priorSalePrice ? { date: f.saleDateYYMMDD ? yymmdd(a[f.priorSaleDate], today) : dayOf(a[f.priorSaleDate], today), price: money(a[f.priorSalePrice]) } : null;
+    const last = { date: p.lastSaleDate, price: p.lastSalePrice };
+    let any = false;
+    for (const s of [last, prior]) {
+      // the prior sale must be a different, earlier sale; a repeat of the last one adds nothing
+      if (!s || !s.date || !s.price || s.date < sinceIso || s.date > until || s.price < MIN_SALE_PRICE) continue;
+      if (s === prior && (!last.date || s.date >= last.date)) continue;
+      any = true;
+      out.push({
+        address: p.address, zip: p.zip, saleDate: s.date, price: s.price, sqft: num(a[f.sqft ?? ""]), buyer: "", seller: "",
+        armsLength: true, condition: "unknown", parcelId: p.parcelId, facts: { yearBuilt: p.yearBuilt ?? null }, lat: at?.lat ?? null, lng: at?.lng ?? null,
+      });
+    }
+    if (any) seen.add(p.parcelId);
+  });
   const deed = (s: Sale) => `${s.saleDate}|${Math.round(s.price)}|${s.zip}`;
   const n = new Map<string, number>();
   for (const s of out) n.set(deed(s), (n.get(deed(s)) ?? 0) + 1);

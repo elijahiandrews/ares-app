@@ -53,6 +53,16 @@ describe("Atlas loaders", () => {
     expect(JSON.stringify(out.rows[0])).not.toMatch(/owner|buyer":/i);
     expect(md.next(0, 8, false, 8)).toBe(8);
     expect(md.next(8, 0, false, 0)).toBeNull();
+    // the sales pass asks for each house's point and saves it; the leads pass doesn't
+    expect(new URL(md.pageUrl(0, "2024-12-01")).searchParams.get("returnGeometry")).toBe("true");
+    expect(new URL(src("md-statewide").pageUrl(0, "2024-12-01")).searchParams.get("returnGeometry")).toBe("false");
+    const placed = md.read({ features: [{ ...f(1), geometry: { x: -76.61, y: 39.29 } }, { ...f(2), geometry: { x: 0, y: 0 } }] }, "2026-12-23");
+    expect(placed.rows.map((r) => [r.lat, r.lng])).toEqual([[39.29, -76.61], [null, null]]);
+    // Connecticut carries the sale before the last one: two rows for a house that resold
+    const ct = src("ct-statewide-sales");
+    expect(new URL(ct.pageUrl(0, "2024-12-01")).searchParams.get("returnCentroid")).toBe("true");
+    const c = ct.read({ features: [{ attributes: { OBJECTID: 1, CAMA_Link: "T-1", Location: "1 TEST ST", ZIP_CODE: "06101", Owner: "TEST OWNER", Mailing_Address: "1 TEST ST", Mailing_City: "HARTFORD", Mailing_State: "CT", Living_Area: 1100, AYB: 1930, Sale_Date: "2026-06-15", Sale_Price: 310000, Prior_Sale_Date: "2025-08-01", Prior_Sale_Price: "120000", State_Use_Description: "Single Family" }, centroid: { x: -72.68, y: 41.76 } }] }, "2026-12-23");
+    expect(c.rows.map((r) => [r.sale_key, r.lat, r.lng])).toEqual([["T-1|2026-06-15|310000", 41.76, -72.68], ["T-1|2025-08-01|120000", 41.76, -72.68]]);
   });
   it("reads Florida home sales: qualified codes only as arm's length, bundled deeds once, land and $2M+ left out", () => {
     const fl = src("fl-statewide-sales");
@@ -60,6 +70,9 @@ describe("Atlas loaders", () => {
     expect(u.searchParams.get("where")).toContain("SALE_YR1>=2024");
     expect(u.searchParams.get("where")).toContain("OBJECTID > 50");
     expect(u.searchParams.get("outFields")).not.toMatch(/OWN_/);
+    expect([u.searchParams.get("returnCentroid"), u.searchParams.get("outSR")]).toEqual(["true", "4326"]);
+    const here = fl.read({ features: [{ attributes: { OBJECTID: 1, CO_NO: 58, STATE_PAR_: "P1", DOR_UC: "001", PHY_ADDR1: "1 TEST ST", PHY_ZIPCD: 32801, TOT_LVG_AR: 1500, QUAL_CD1: "01", VI_CD1: "I", SALE_PRC1: 300000, SALE_YR1: 2025, SALE_MO1: "06" }, centroid: { x: -81.38, y: 28.54 } }] }, "2026-12-23");
+    expect(here.rows.map((r) => [r.lat, r.lng])).toEqual([[28.54, -81.38]]);
     const f = (n: number, o: Record<string, unknown> = {}) => ({ attributes: { OBJECTID: n, CO_NO: 58, STATE_PAR_: `P${n}`, DOR_UC: "001", PHY_ADDR1: `${n} TEST ST`, PHY_ZIPCD: 32801, ACT_YR_BLT: 1990, TOT_LVG_AR: 1500, M_PAR_SAL1: null, QUAL_CD1: "01", VI_CD1: "I", SALE_PRC1: 300000 + n, SALE_YR1: 2025, SALE_MO1: "06", OR_BOOK1: "", OR_PAGE1: "", CLERK_NO1: `R${n}`, S_CHNG_CD1: null, SALE_PRC2: 0, SALE_YR2: 0, SALE_MO2: "", ...o } });
     const page = (features: unknown[]) => fl.read({ features }, "2026-12-23");
     const out = page([

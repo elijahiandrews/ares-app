@@ -159,7 +159,8 @@ export function floridaSalesPageUrl(afterId: number, sinceIso: string): string {
   const p = new URLSearchParams({
     where: `DOR_UC IN (${Object.keys(FL_HOME).map((c) => `'${c}'`).join(",")}) AND (${sale(1)} OR ${sale(2)}) AND OBJECTID > ${afterId}`,
     outFields: ["OBJECTID", "CO_NO", "STATE_PAR_", "DOR_UC", "PHY_ADDR1", "PHY_ZIPCD", "ACT_YR_BLT", "TOT_LVG_AR", ...FL_SALE_COLS(1), ...FL_SALE_COLS(2)].join(","),
-    returnGeometry: "false", orderByFields: "OBJECTID", resultRecordCount: String(FL_SALES_PAGE), f: "json",
+    // each parcel's centroid in degrees, so comps can be picked by distance
+    returnGeometry: "false", returnCentroid: "true", outSR: "4326", orderByFields: "OBJECTID", resultRecordCount: String(FL_SALES_PAGE), f: "json",
   });
   return `${FL_SALES_LAYER}/query?${p}`;
 }
@@ -167,14 +168,18 @@ export function floridaSalesPageUrl(afterId: number, sinceIso: string): string {
 /** A recorded sale; `deedKey` is set when the deed covers several parcels, and is the same on each of them. */
 export type FloridaSale = Sale & { deedKey?: string };
 
-/** The home sales on a page since a date. No party is named: the layer has only today's owner. */
-export function floridaHomeSales(rows: Record<string, unknown>[], sinceIso: string, today = new Date()): FloridaSale[] {
+/**
+ * The home sales on a page since a date. No party is named: the layer has only today's owner. `points` are the rows'
+ * locations in the same order; a deed over several parcels keeps the first parcel's.
+ */
+export function floridaHomeSales(rows: Record<string, unknown>[], sinceIso: string, today = new Date(), points: ({ lat: number; lng: number } | null)[] = []): FloridaSale[] {
   const text = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
   const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
   const until = today.toISOString().slice(0, 10);
   const seen = new Set<string>();
   const out: FloridaSale[] = [];
-  for (const a of rows) {
+  for (const [i, a] of rows.entries()) {
+    const at = points[i] ?? null;
     const style = FL_HOME[text(a.DOR_UC)];
     const parcelId = text(a.STATE_PAR_);
     const address = text(a.PHY_ADDR1);
@@ -201,7 +206,7 @@ export function floridaHomeSales(rows: Record<string, unknown>[], sinceIso: stri
       out.push({
         address, zip, saleDate, price, sqft: bundled || resized ? null : num(a.TOT_LVG_AR), buyer: "", seller: "",
         armsLength: !bundled && (qual === "01" || qual === "02"), condition: "unknown", parcelId,
-        facts: { yearBuilt: num(a.ACT_YR_BLT), style }, ...(deedKey ? { deedKey } : {}),
+        facts: { yearBuilt: num(a.ACT_YR_BLT), style }, lat: at?.lat ?? null, lng: at?.lng ?? null, ...(deedKey ? { deedKey } : {}),
       });
     }
   }

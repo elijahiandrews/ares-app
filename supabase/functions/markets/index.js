@@ -1784,8 +1784,8 @@ var ARC_COUNTY_LIST = [
   { id: "nc-statewide", state: "NC", label: "North Carolina (NC OneMap, part of the state)", layer: "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1", page: 2e3, where: "siteadd>'0' AND mstate>'A' AND (szip>'2' OR saddstr>'A') AND improvval>0 AND (UPPER(parusedesc) LIKE '%RESID%' OR UPPER(parusedesc) LIKE '%FAMILY%' OR UPPER(parusedesc) LIKE '%RES/%' OR UPPER(parusedesc) LIKE '%SFD%' OR UPPER(parusedesc) LIKE '%TOWN%HO%' OR UPPER(parusedesc) LIKE '%DUPLEX%' OR UPPER(parusedesc) LIKE 'CONDOMINIUM%' OR UPPER(parusedesc) LIKE '%PATIO HOME%') AND UPPER(parusedesc) NOT LIKE '%VAC%' AND UPPER(parusedesc) NOT LIKE '%COMMON%' AND UPPER(parusedesc) NOT LIKE '%COMMERC%' AND UPPER(parusedesc) NOT LIKE '%MULTI FAM%' AND UPPER(parusedesc) NOT LIKE '%APARTMENT%'", order: "objectid", fields: { id: "nparno", address: "siteadd", zip: "szip", owner: ["ownname", "ownname2"], mail: ["mailadd", "mcity", "mstate", "mzip"], mailState: "mstate", yearBuilt: "structyear", value: "parval", saleDate: "saledate", use: "parusedesc" }, zipFromStreet: { street: ["saddstr", "saddsttyp"], town: "scity", mailZip: "mzip" }, terms: "free to use by anyone without restriction (NC OneMap disclaimer)", checked: "2026-12-21" },
   { id: "va-york", state: "VA", label: "York County, VA (Yorktown, Williamsburg area)", layer: "https://maps.yorkcounty.gov/arcgis/rest/services/AGOservices/Landrecords_Service/MapServer/7", page: 2e3, where: "useCode IN ('SI','TI','WI','XI','DI','LI','MD')", order: "OBJECTID", fields: { id: "GPIN", address: "ADDRESS", zip: "propertyZipCode", owner: ["ownerName"], mail: ["ownerAddress1", "ownerCity", "ownerState", "ownerZip"], mailState: "ownerState", sqft: "livingArea", yearBuilt: "yearBuilt", value: "currTotalVal", saleDate: "transferDate", salePrice: "consideration", use: "useDescription" }, terms: "none posted", checked: "2026-12-21" },
   { id: "sc-greenville", state: "SC", label: "Greenville, SC (city and surrounding area)", layer: "https://citygis.greenvillesc.gov/arcgis/rest/services/AddressSearch/Property/MapServer/3", page: 2500, where: "LANDUSE='1100' AND SQFEET>0", order: "OBJECTID", fields: { id: "PIN", address: ["STRNUM", "LOCATE"], owner: ["OWNAM1", "OWNAM2"], mail: ["STREET", "CITY", "STATE", "ZIP5"], mailState: "STATE", sqft: "SQFEET", value: "FAIRMKTVAL", saleDate: "DEEDTE", salePrice: "SLPRICE", use: "LANDUSE" }, zipFromStreet: { street: ["LOCATE"], town: "DIST", mailZip: "ZIP5" }, terms: "none posted", checked: "2026-12-21" },
-  { id: "md-statewide", state: "MD", label: "Maryland (statewide, SDAT parcel points, includes Baltimore City)", layer: "https://mdgeodata.md.gov/imap/rest/services/PlanningCadastre/MD_PropertyData/MapServer/0", page: 2e3, where: "LU = 'R' AND SQFTSTRC > 0", order: "OBJECTID", fields: { id: "ACCTID", address: "ADDRESS", zip: "ZIPCODE", mail: ["OWNADD1", "OWNADD2", "OWNCITY", "OWNSTATE", "OWNERZIP"], mailState: "OWNSTATE", sqft: "SQFTSTRC", yearBuilt: "YEARBLT", value: "NFMTTLVL", saleDate: "TRADATE", salePrice: "CONSIDR1", use: "DESCLU" }, terms: "None posted on the layer. Copyright: MD iMAP, SDAT, MDP.", checked: "2026-12-21" },
-  { id: "ct-statewide", state: "CT", label: "Connecticut (statewide, 2026 parcels and CAMA)", layer: "https://services3.arcgis.com/3FL1kr7L4LvwA2Kb/arcgis/rest/services/Connecticut_CAMA_and_Parcel_Layer/FeatureServer/0", page: 2e3, where: "State_Use LIKE '10%' AND State_Use NOT LIKE '102%' AND Living_Area > 0", order: "OBJECTID", fields: { id: "CAMA_Link", address: "Location", zip: "ZIP_CODE", owner: ["Owner", "Co_Owner"], mail: ["Mailing_Address", "Mailing_City", "Mailing_State"], mailState: "Mailing_State", sqft: "Living_Area", yearBuilt: "AYB", saleDate: "Sale_Date", salePrice: "Sale_Price", use: "State_Use_Description" }, terms: "None on the layer. The state's 2025 edition is CC0 (public domain) on data.gov; not confirmed for this 2026 edition.", checked: "2026-12-21" },
+  { id: "md-statewide", state: "MD", label: "Maryland (statewide, SDAT parcel points, includes Baltimore City)", layer: "https://mdgeodata.md.gov/imap/rest/services/PlanningCadastre/MD_PropertyData/MapServer/0", page: 2e3, location: "point", where: "LU = 'R' AND SQFTSTRC > 0", order: "OBJECTID", fields: { id: "ACCTID", address: "ADDRESS", zip: "ZIPCODE", mail: ["OWNADD1", "OWNADD2", "OWNCITY", "OWNSTATE", "OWNERZIP"], mailState: "OWNSTATE", sqft: "SQFTSTRC", yearBuilt: "YEARBLT", value: "NFMTTLVL", saleDate: "TRADATE", salePrice: "CONSIDR1", use: "DESCLU" }, terms: "None posted on the layer. Copyright: MD iMAP, SDAT, MDP.", checked: "2026-12-21" },
+  { id: "ct-statewide", state: "CT", label: "Connecticut (statewide, 2026 parcels and CAMA)", layer: "https://services3.arcgis.com/3FL1kr7L4LvwA2Kb/arcgis/rest/services/Connecticut_CAMA_and_Parcel_Layer/FeatureServer/0", page: 2e3, where: "State_Use LIKE '10%' AND State_Use NOT LIKE '102%' AND Living_Area > 0", order: "OBJECTID", fields: { id: "CAMA_Link", address: "Location", zip: "ZIP_CODE", owner: ["Owner", "Co_Owner"], mail: ["Mailing_Address", "Mailing_City", "Mailing_State"], mailState: "Mailing_State", sqft: "Living_Area", yearBuilt: "AYB", saleDate: "Sale_Date", salePrice: "Sale_Price", priorSaleDate: "Prior_Sale_Date", priorSalePrice: "Prior_Sale_Price", use: "State_Use_Description" }, location: "centroid", terms: "None on the layer. The state's 2025 edition is CC0 (public domain) on data.gov; not confirmed for this 2026 edition.", checked: "2026-12-21" },
   { id: "dc-washington", state: "DC", label: "Washington, DC (Owner Polygons)", layer: "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Property_and_Land/MapServer/40", page: 2e3, where: "USECODE IN ('011','012','013')", order: "OBJECTID", fields: { id: "SSL", address: "PREMISEADD", owner: ["OWNERNAME"], mail: ["ADDRESS1", "ADDRESS2", "CITYSTZIP"], value: "ASSESSMENT", saleDate: "SALEDATE", salePrice: "SALEPRICE", use: "USECODE" }, terms: "None posted. Copyright: District of Columbia.", checked: "2026-12-21" },
   { id: "ny-statewide", state: "NY", label: "New York (participating counties outside NYC, tax parcel centroids)", layer: "https://nysgeohub.ny.gov/arcgis/rest/services/Parcels/NYS_Tax_Parcel_Centroid_Points/MapServer/0", page: 2e3, where: "PROP_CLASS IN ('210','215','220','230') AND MAIL_STATE IS NOT NULL", order: "OBJECTID", fields: { id: "SWIS_SBL_ID", address: "PARCEL_ADDR", zip: "LOC_ZIP", owner: ["PRIMARY_OWNER"], mail: ["MAIL_ADDR", "PO_BOX", "MAIL_CITY", "MAIL_STATE", "MAIL_ZIP"], mailState: "MAIL_STATE", sqft: "SQFT_LIVING", yearBuilt: "YR_BLT", value: "FULL_MARKET_VAL", use: "PROP_CLASS" }, zipFromStreet: { street: ["LOC_STREET"], town: "SWIS", mailZip: "MAIL_ZIP" }, terms: "No license posted; the layer says it 'is available to the public', as is. Counties that did not authorize redistribution are left out of it.", checked: "2026-12-21" },
   { id: "co-statewide", state: "CO", label: "Colorado (state parcel composite)", layer: "https://gis.colorado.gov/Public/rest/services/Address_and_Parcel/Colorado_Public_Parcels/MapServer/0", page: 1e3, where: "sitAddZip LIKE '8%' AND (landUseDsc LIKE 'Res%' OR landUseDsc LIKE 'S%F%')", order: "OBJECTID", fields: { id: "parcel_id", address: "situsAdd", zip: "sitAddZip", owner: ["owner", "owner2"], mail: ["ownerAdd", "ownAddCty", "ownAddStt", "ownAddZip"], mailState: "ownAddStt", value: "apprValTot", saleDate: "saleDate", salePrice: "salePrice", use: "landUseDsc" }, terms: "none posted (layer copyright and description are empty)", checked: "2026-12-21" },
@@ -1795,7 +1795,7 @@ var ARC_COUNTY_LIST = [
   { id: "nm-bernalillo", state: "NM", label: "Bernalillo County, NM (Albuquerque)", layer: "https://abqgis01.cabq.gov/arcgis/rest/services/agis/BaseMapLayers/MapServer/5", page: 2e3, where: "PROPCLASS='R' AND IMPTVALUE>0", order: "OBJECTID", fields: { id: "UPC", address: "SITUSADD", zip: "SITUSZIP", owner: ["OWNER"], mail: ["OWNADD", "OWNADD2"], mailState: "OWNSTATE", value: "TOTVALUE", use: "PROPCLASS" }, terms: "none posted; copyright line: Bernalillo County Assessor", checked: "2026-12-21" },
   { id: "mt-statewide", state: "MT", label: "Montana (statewide cadastral)", layer: "https://gis.dnrc.mt.gov/arcgis/rest/services/DNRALL/Cadastral/MapServer/0", page: 2e3, where: "PropType IN ('Improved Property','Condominium','Townhouse')", order: "OBJECTID", fields: { id: "PARCELID", address: ["AddressLine1", "CityStateZip"], owner: ["OwnerName"], mail: ["OwnerAddress1", "OwnerAddress2", "OwnerCity", "OwnerState", "OwnerZipCode"], mailState: "OwnerState", value: "TotalValue", use: "PropType" }, terms: "none posted", checked: "2026-12-21" },
   { id: "or-jackson", state: "OR", label: "Jackson County, OR (Medford)", layer: "https://jcportal.jacksoncountyor.gov/server/rest/services/Property/Taxlots2/MapServer/1", page: 2e3, where: "PROPCLASS IN ('101','102','109','401','409')", order: "OBJECTID", fields: { id: "ACCOUNT", address: "SITEADD", owner: ["FEEOWNER"], mail: ["ADDRESS1", "ADDRESS2", "CITY", "STATE", "ZIPCODE"], mailState: "STATE", value: "ASSESSEDVALUE", use: "PROPCLASS" }, zipFromStreet: { street: ["STREETNAME"], town: "TAXCODE", mailZip: "ZIPCODE" }, terms: "none posted", checked: "2026-12-21" },
-  { id: "ma-statewide", state: "MA", label: "Massachusetts (statewide, MassGIS)", layer: "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0", page: 2e3, where: "USE_CODE LIKE '101%' OR USE_CODE LIKE '104%' OR USE_CODE LIKE '105%' OR USE_CODE LIKE '109%'", order: "OBJECTID", fields: { id: "LOC_ID", address: "SITE_ADDR", zip: "ZIP", owner: ["OWNER1"], mail: ["OWN_ADDR", "OWN_CITY", "OWN_STATE", "OWN_ZIP"], mailState: "OWN_STATE", sqft: "RES_AREA", yearBuilt: "YEAR_BUILT", value: "TOTAL_VAL", saleDate: "LS_DATE", salePrice: "LS_PRICE", use: "USE_DESC" }, terms: "None posted. Copyright: Commonwealth of Massachusetts Bureau of Geographic Information (MassGIS). MassGIS calls the assessing data an 'as is' copy and not an au", checked: "2026-12-21" }
+  { id: "ma-statewide", state: "MA", label: "Massachusetts (statewide, MassGIS)", layer: "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0", page: 2e3, where: "USE_CODE LIKE '101%' OR USE_CODE LIKE '104%' OR USE_CODE LIKE '105%' OR USE_CODE LIKE '109%'", order: "OBJECTID", fields: { id: "LOC_ID", address: "SITE_ADDR", zip: "ZIP", owner: ["OWNER1"], mail: ["OWN_ADDR", "OWN_CITY", "OWN_STATE", "OWN_ZIP"], mailState: "OWN_STATE", sqft: "RES_AREA", yearBuilt: "YEAR_BUILT", value: "TOTAL_VAL", saleDate: "LS_DATE", salePrice: "LS_PRICE", use: "USE_DESC" }, location: "centroid", terms: "None posted. Copyright: Commonwealth of Massachusetts Bureau of Geographic Information (MassGIS). MassGIS calls the assessing data an 'as is' copy and not an au", checked: "2026-12-21" }
 ];
 
 // packages/engine/src/sources/arcCounties.ts
@@ -1824,14 +1824,15 @@ function yymmdd(v, today = /* @__PURE__ */ new Date()) {
   if (!m || m[2] === "00" || m[3] === "00") return null;
   return dayOf(`${Number(m[1]) > today.getUTCFullYear() % 100 ? 19 : 20}${m[1]}${m[2]}${m[3]}`, today);
 }
-function arcCountyPageUrl(c, afterId) {
+function arcCountyPageUrl(c, afterId, forSales = false) {
   const f = c.fields;
-  const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, f.use, c.residential?.field, c.optOut, c.zipFromStreet?.street, c.zipFromStreet?.town, c.zipFromStreet?.mailZip].flat().filter(Boolean);
+  const where = forSales && c.location ? c.location === "point" ? { returnGeometry: "true", outSR: "4326" } : { returnGeometry: "false", returnCentroid: "true", outSR: "4326" } : { returnGeometry: "false" };
+  const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, ...forSales ? [f.priorSaleDate, f.priorSalePrice] : [], f.use, c.residential?.field, c.optOut, c.zipFromStreet?.street, c.zipFromStreet?.town, c.zipFromStreet?.mailZip].flat().filter(Boolean);
   const p = new URLSearchParams({
     where: c.byOffset ? c.where || "1=1" : `${c.where ? `(${c.where}) AND ` : ""}${c.order} > ${afterId}`,
     ...c.byOffset ? { resultOffset: String(afterId) } : {},
     outFields: [...new Set(cols)].join(","),
-    returnGeometry: "false",
+    ...where,
     orderByFields: c.order,
     resultRecordCount: String(c.page),
     f: "json"
@@ -1933,31 +1934,49 @@ function arcCountyLeads(c, rows, today = /* @__PURE__ */ new Date()) {
   const keep = marketLeads([...all.values()].filter((p) => !service.has(p.mailing ?? "") && !TAX_SERVICE.test((p.mailing ?? "").toUpperCase())).map((p) => ({ ...p, marketState: p.marketState ?? null, lastSaleDate: p.lastSaleDate })), today);
   return keep.map((l) => all.get(l.parcel_id));
 }
+function arcPoint(feature) {
+  const g = feature?.centroid ?? feature?.geometry;
+  const lng = typeof g?.x === "number" ? g.x : NaN, lat = typeof g?.y === "number" ? g.y : NaN;
+  return lat >= 17 && lat <= 72 && lng >= -180 && lng <= -64 ? { lat, lng } : null;
+}
+var money = (v) => num8(typeof v === "string" ? v.replace(/[$,\s]/g, "") : v);
 var MIN_SALE_PRICE = 1e4;
-function arcCountySales(c, rows, sinceIso, today = /* @__PURE__ */ new Date()) {
+function arcCountySales(c, rows, sinceIso, today = /* @__PURE__ */ new Date(), points = []) {
   if (!c.fields.saleDate || !c.fields.salePrice) return [];
   const zips = streetZipsOf(c, rows);
   const seen = /* @__PURE__ */ new Set();
   const out = [];
-  for (const a of rows) {
+  const until = today.toISOString().slice(0, 10);
+  const f = c.fields;
+  rows.forEach((a, i) => {
     const p = arcCountyParcel(c, a, zips);
-    if (!p || seen.has(p.parcelId) || !p.lastSaleDate || !p.lastSalePrice) continue;
-    if (p.lastSaleDate < sinceIso || p.lastSaleDate > today.toISOString().slice(0, 10) || p.lastSalePrice < MIN_SALE_PRICE) continue;
-    seen.add(p.parcelId);
-    out.push({
-      address: p.address,
-      zip: p.zip,
-      saleDate: p.lastSaleDate,
-      price: p.lastSalePrice,
-      sqft: num8(a[c.fields.sqft ?? ""]),
-      buyer: "",
-      seller: "",
-      armsLength: true,
-      condition: "unknown",
-      parcelId: p.parcelId,
-      facts: { yearBuilt: p.yearBuilt ?? null }
-    });
-  }
+    if (!p || seen.has(p.parcelId)) return;
+    const at = points[i] ?? null;
+    const prior = f.priorSaleDate && f.priorSalePrice ? { date: f.saleDateYYMMDD ? yymmdd(a[f.priorSaleDate], today) : dayOf(a[f.priorSaleDate], today), price: money(a[f.priorSalePrice]) } : null;
+    const last = { date: p.lastSaleDate, price: p.lastSalePrice };
+    let any = false;
+    for (const s of [last, prior]) {
+      if (!s || !s.date || !s.price || s.date < sinceIso || s.date > until || s.price < MIN_SALE_PRICE) continue;
+      if (s === prior && (!last.date || s.date >= last.date)) continue;
+      any = true;
+      out.push({
+        address: p.address,
+        zip: p.zip,
+        saleDate: s.date,
+        price: s.price,
+        sqft: num8(a[f.sqft ?? ""]),
+        buyer: "",
+        seller: "",
+        armsLength: true,
+        condition: "unknown",
+        parcelId: p.parcelId,
+        facts: { yearBuilt: p.yearBuilt ?? null },
+        lat: at?.lat ?? null,
+        lng: at?.lng ?? null
+      });
+    }
+    if (any) seen.add(p.parcelId);
+  });
   const deed = (s) => `${s.saleDate}|${Math.round(s.price)}|${s.zip}`;
   const n2 = /* @__PURE__ */ new Map();
   for (const s of out) n2.set(deed(s), (n2.get(deed(s)) ?? 0) + 1);
@@ -1978,14 +1997,17 @@ function floridaSalesPageUrl(afterId, sinceIso) {
   const p = new URLSearchParams({
     where: `DOR_UC IN (${Object.keys(FL_HOME).map((c) => `'${c}'`).join(",")}) AND (${sale(1)} OR ${sale(2)}) AND OBJECTID > ${afterId}`,
     outFields: ["OBJECTID", "CO_NO", "STATE_PAR_", "DOR_UC", "PHY_ADDR1", "PHY_ZIPCD", "ACT_YR_BLT", "TOT_LVG_AR", ...FL_SALE_COLS(1), ...FL_SALE_COLS(2)].join(","),
+    // each parcel's centroid in degrees, so comps can be picked by distance
     returnGeometry: "false",
+    returnCentroid: "true",
+    outSR: "4326",
     orderByFields: "OBJECTID",
     resultRecordCount: String(FL_SALES_PAGE),
     f: "json"
   });
   return `${FL_SALES_LAYER}/query?${p}`;
 }
-function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) {
+function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date(), points = []) {
   const text2 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
   const num10 = (v) => {
     const n2 = Number(v);
@@ -1994,7 +2016,8 @@ function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) {
   const until = today.toISOString().slice(0, 10);
   const seen = /* @__PURE__ */ new Set();
   const out = [];
-  for (const a of rows) {
+  for (const [i, a] of rows.entries()) {
+    const at = points[i] ?? null;
     const style = FL_HOME[text2(a.DOR_UC)];
     const parcelId = text2(a.STATE_PAR_);
     const address = text2(a.PHY_ADDR1);
@@ -2029,6 +2052,8 @@ function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) {
         condition: "unknown",
         parcelId,
         facts: { yearBuilt: num10(a.ACT_YR_BLT), style },
+        lat: at?.lat ?? null,
+        lng: at?.lng ?? null,
         ...deedKey ? { deedKey } : {}
       });
     }
@@ -2454,12 +2479,13 @@ var arcSalesSource = (c) => ({
   table: "market_sales",
   label: `${c.label}: recorded sales`,
   months: 24,
+  pageUrl: (o) => arcCountyPageUrl(c, o, true),
   read(page, asOf) {
     const p = page;
     const feats = p.features ?? [];
     const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes[c.order]) || 0), 0);
     const at = /* @__PURE__ */ new Date(`${asOf}T12:00:00Z`);
-    const sales = arcCountySales(c, feats.map((f) => f.attributes), sinceFor(24, at), at);
+    const sales = arcCountySales(c, feats.map((f) => f.attributes), sinceFor(24, at), at, feats.map(arcPoint));
     return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows: toMarketRows(c.id, sales).map((r) => ({ ...r, loaded_at: now() })) };
   }
 });
@@ -2476,7 +2502,7 @@ var floridaSales = {
     const feats = p.features ?? [];
     const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes.OBJECTID) || 0), 0);
     const at = /* @__PURE__ */ new Date(`${asOf}T12:00:00Z`);
-    const sales = floridaHomeSales(feats.map((f) => f.attributes), sinceFor(24, at), at);
+    const sales = floridaHomeSales(feats.map((f) => f.attributes), sinceFor(24, at), at, feats.map(arcPoint));
     const rows = sales.flatMap((s) => toMarketRows("fl-statewide", [s]).map((r) => ({ ...r, ...s.deedKey ? { sale_key: `${s.deedKey}|${s.saleDate}|${Math.round(s.price)}` } : {}, loaded_at: now() })));
     return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows };
   },
