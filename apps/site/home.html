@@ -153,18 +153,22 @@
   .live i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #6FCF97; margin-right: 7px; animation: pulse 1.8s infinite; }
 
   .deals { position: absolute; right: 0; bottom: -34px; width: min(340px, 44%); text-align: left; z-index: 3; }
-  .deals .head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 6px 8px; }
-  .deals .head b { font: 700 13px var(--mono); letter-spacing: .14em; }
+  .deals .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 10px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 18px 36px -20px rgba(18,21,19,.45); }
+  .deals .head .sample { font-size: 10.5px; letter-spacing: .06em; white-space: nowrap; }
+  .deals .head b { white-space: nowrap; font: 800 16px var(--display); letter-spacing: -.02em; }
   .deal { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px; margin-top: 8px; box-shadow: 0 18px 36px -20px rgba(18,21,19,.45); animation: land 12s cubic-bezier(.2,.8,.2,1) infinite both; }
   .deal:nth-of-type(2) { animation-delay: .9s; } .deal:nth-of-type(3) { animation-delay: 1.8s; }
-  .deal small { display: block; color: var(--muted); font-size: 12.5px; }
+  .deal small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; }
   .deal strong { font-size: 15px; }
-  .deal em { font-style: normal; font-weight: 800; font-size: 19px; color: var(--green-dk); font-variant-numeric: tabular-nums; }
-  .deal em small { text-align: right; font-weight: 600; }
+  .deal .st { color: var(--muted); font-weight: 700; }
+  .deal.first { background: var(--sage); border-color: var(--sage-dk); } .deal.first .st { color: var(--green-dk); }
+  .deal em { font-style: normal; font-weight: 800; font-size: 20px; letter-spacing: -.03em; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .deal em small { text-align: right; font-weight: 500; letter-spacing: 0; }
   @keyframes land { 0% { opacity: 0; transform: translate(-90px, -60px) scale(.8); } 9% { opacity: 1; transform: none; } 11% { box-shadow: 0 0 0 6px rgba(54,105,72,.22), 0 18px 36px -20px rgba(18,21,19,.45); } 16%, 92% { opacity: 1; transform: none; box-shadow: 0 18px 36px -20px rgba(18,21,19,.45); } 100% { opacity: 0; transform: translateY(14px); } }
   @media (max-width: 760px) {
     .deskwrap { padding: 0 12px; }
     .deals { position: static; width: auto; margin-top: 22px; }
+    .deals .head { background: none; border: 0; box-shadow: none; padding: 0 6px 2px; }
   }
 </style>
 <section class="hero">
@@ -183,11 +187,11 @@
   <div class="deskwrap">
     <span class="live"><i></i>LIVE COMMAND CENTER</span>
     <div class="desk"><div id="cc" role="img" aria-label="The Acq.Desk command center: eight agents around a core, passing leads, values and offers along live wires."></div></div>
-    <div class="deals" aria-label="Your 3 deals today, sample data">
-      <div class="head"><b>YOUR 3 DEALS TODAY</b><span class="sample">Sample data</span></div>
-      <div class="deal"><span><strong>2714 Sample St</strong><small>Fixed up $165,000</small></span><em>$81,500<small>max offer</small></em></div>
-      <div class="deal"><span><strong>118 Example Ave</strong><small>Fixed up $296,000</small></span><em>$173,200<small>max offer</small></em></div>
-      <div class="deal"><span><strong>905 Demo Blvd</strong><small>Fixed up $282,000</small></span><em>$166,400<small>max offer</small></em></div>
+    <div class="deals" aria-label="Today's deals, sample data">
+      <div class="head"><b>Three deals need you today.</b><span class="sample">Sample data</span></div>
+      <div class="deal first"><span><small class="st">1 · Analyzing</small><strong>2714 Sample St</strong><small>$165,000 × 70% − $34,000 repairs</small></span><em><small>Max offer</small>$81,500</em></div>
+      <div class="deal"><span><small class="st">2 · Lead</small><strong>118 Example Ave</strong><small>$296,000 × 70% − $34,000 repairs</small></span><em><small>Max offer</small>$173,200</em></div>
+      <div class="deal"><span><small class="st">3 · Lead</small><strong>905 Demo Blvd</strong><small>$282,000 × 70% − $31,000 repairs</small></span><em><small>Max offer</small>$166,400</em></div>
     </div>
   </div>
 </section>
@@ -392,15 +396,15 @@
     </div>
   </div>
   <div class="wrap">
-    <div class="screen rev"><video muted loop playsinline preload="metadata" poster="/video/demo-command-center-v3.jpg" src="/video/demo-command-center-v3.mp4" aria-label="Screen recording of the Acq.Desk command center with sample data"></video></div>
+    <div class="screen rev"><video muted loop playsinline preload="metadata" poster="/video/demo-command-center-v4.jpg" src="/video/demo-command-center-v4.mp4" aria-label="Screen recording of the Acq.Desk command center with sample data"></video></div>
     <div class="duo">
       <div class="rev">
         <h2>Every value shows its sales.</h2>
         <p>Open each dated county sale behind a number. When the sales disagree, it says VERIFY.</p>
       </div>
       <div class="shots rev">
-        <div class="screen"><video muted loop playsinline preload="metadata" poster="/video/demo-analyze-v3.jpg" src="/video/demo-analyze-v3.mp4" aria-label="Screen recording of an address being analyzed, sample data"></video></div>
-        <div class="phone"><video muted loop playsinline preload="metadata" poster="/video/phone-analyze-v3.jpg" src="/video/phone-analyze-v3.mp4" aria-label="The same analysis on a phone, sample data"></video></div>
+        <div class="screen"><video muted loop playsinline preload="metadata" poster="/video/demo-analyze-v4.jpg" src="/video/demo-analyze-v4.mp4" aria-label="Screen recording of an address being analyzed, sample data"></video></div>
+        <div class="phone"><video muted loop playsinline preload="metadata" poster="/video/phone-analyze-v4.jpg" src="/video/phone-analyze-v4.mp4" aria-label="The same analysis on a phone, sample data"></video></div>
       </div>
     </div>
     <div class="clipbar"><span class="sample">Every address, buyer and sale shown is sample data</span><button type="button" id="pause" aria-pressed="false">Pause motion</button></div>
@@ -564,18 +568,28 @@
   })();
 
 
-  /* hero: the app's own command center drawing, fed sample events */
-  var feed = [
-    ["scout", "found", "Out-of-state owner, held 19 years"], ["pricer", "valued", "Fixed up $165,000 from 8 dated sales"],
-    ["offer", "max offer", "Fits your buy box. Waiting for your OK"], ["matchmaker", "buyers", "4 cash buyers bought within a mile"],
-    ["envoy", "draft", "Call script ready"], ["logger", "logged", "Call summary saved to the deal"],
-    ["auditor", "check", "All numbers have a dated source"], ["closer", "checklist", "Closing checklist started"]
+  /* hero: the app's own command center drawing, fed sample events. Each line is worded the way the app writes it
+     (supabase/functions/agents/handler.ts, engine agents.ts, DealScreen.tsx); keep them in step. */
+  var homes = [
+    { a: "2714 Sample St", v: "$165k–$184k", n: 8, r: "$34k", m: "$81,500", o: "$83,000", b: 4, by: "Demo Holdings LLC" },
+    { a: "118 Example Ave", v: "$296k–$329k", n: 11, r: "$34k", m: "$173,200", o: "$175,000", b: 6, by: "Sample Homes LLC" },
+    { a: "905 Demo Blvd", v: "$282k–$313k", n: 9, r: "$31k", m: "$166,400", o: "$168,000", b: 3, by: "Example Properties LLC" }
   ];
-  var streets = ["2714 Sample St", "118 Example Ave", "905 Demo Blvd"], seq = 0;
-  var mk = function () { var f = feed[seq % feed.length], a = streets[Math.floor(seq / feed.length) % 3]; seq++; return { id: "e" + seq, agent: f[0], kind: f[1], body: f[2], created_at: new Date().toISOString(), address: a }; };
+  var feed = [
+    ["scout", "scan", function () { return "Scanned 12345, 12346, 12347 and found 12 new leads"; }],
+    ["pricer", "price", function (h) { return "Valued " + h.a + ": fixed-up " + h.v + " from " + h.n + " renovated county sales, repairs about " + h.r + ", max offer " + h.m; }],
+    ["offer", "offer", function (h) { return h.a + " fits your buy box: offer up to " + h.m; }],
+    ["matchmaker", "match", function (h) { return h.b + " cash buyers bought near " + h.a + ", led by " + h.by; }],
+    ["envoy", "draft", function () { return "Drafted a reply to Sample Seller. It's waiting for your OK in Messages."; }],
+    ["logger", "brief", function () { return "Morning brief: Scout found 12 new leads, 1 draft waiting for your OK, 3 tasks due today."; }],
+    ["auditor", "alert", function (h) { return "Offer " + h.o + " is above the approved max offer (" + h.m + ")"; }],
+    ["closer", "note", function () { return "Closing checklist ready: your title company or attorney prepares the purchase agreement"; }]
+  ];
+  var seq = 0;
+  var mk = function () { var f = feed[seq % feed.length], h = homes[Math.floor(seq / feed.length) % homes.length]; seq++; return { id: "e" + seq, agent: f[0], kind: f[1], body: f[2](h), created_at: new Date().toISOString(), address: f[0] === "scout" || f[0] === "logger" ? "" : h.a }; };
   var events = []; for (var i = 0; i < 8; i++) events.unshift(mk());
-  var stats = { zips: ["48202", "60619", "19134"], leads: 3000, buyers: 104, activeDeals: 3, underContract: 1, asIs: 78000, fixedUp: 165000 };
-  try { window.mountCommandCenter($("cc"), events, stats); } catch (e) { $("cc").innerHTML = '<img src="/video/demo-command-center-v3.jpg" alt="" style="width:100%;height:100%;object-fit:cover">'; }
+  var stats = { zips: ["12345", "12346", "12347"], leads: 3000, buyers: 12, activeDeals: 14, underContract: 1, asIs: 78000, fixedUp: 165000 };
+  try { window.mountCommandCenter($("cc"), events, stats); } catch (e) { $("cc").innerHTML = '<img src="/video/demo-command-center-v4.jpg" alt="" style="width:100%;height:100%;object-fit:cover">'; }
   var paused = false;
   if (!calm) setInterval(function () { if (!paused && !document.hidden) { events.unshift(mk()); events.length = 8; } }, 5200);
 

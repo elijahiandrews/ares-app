@@ -15,6 +15,6 @@ for (let i = 0; i < 18; i++) {
   const d = new Date(2026, 11, 1); d.setDate(d.getDate() - Math.round(rnd() * 320));
   sales.push({ address: `${100 + Math.round(rnd() * 9800)} ${streets[(i + 3) % 6]}`, zip: "12345", saleDate: d.toISOString().slice(0, 10), price: Math.round((sq * (62 + rnd() * 20)) / 500) * 500, sqft: sq, buyer: buyers[i % 5], seller: `SAMPLE SELLER ${i + 1}`, armsLength: true, condition: "as-is", lat: subj.lat + (rnd() - 0.5) * 0.02, lng: subj.lng + (rnd() - 0.5) * 0.03 });
 }
-const box = { strategy: "flip" as const, mode: "investor" as const, buyerPercentOfArv: 0.7, minFee: 10000, rehabPerSqft: 40, rehabLevel: "medium" as const, priceMin: 20000, priceMax: 150000 };
+const box = { strategy: "flip" as const, mode: "investor" as const, buyerPercentOfArv: 0.7, minFee: 0, rehabPerSqft: 60, rehabLevel: "heavy" as const, priceMin: 20000, priceMax: 150000 };
 const a = answer(subj as any, sales, box, new Date(2026, 11, 5));
 console.log(JSON.stringify({ ...a, source: "Sample County records", parcelId: "SAMPLE-0001", location: { lat: subj.lat, lng: subj.lng } }));
