@@ -183,17 +183,17 @@ def learn_body(posts):
     <h1>Learn the deal, then the desk.</h1>
     <p class="lede">Plain-English guides, free tools and a six-step tour, for wholesalers and investors.</p>
   </header>
-  <section class="sec" id="guides"><h2>Guides</h2><p>Read them in order if you're new.</p><div class="grid g2">
-{guides}
+  <section class="sec" id="desk"><h2>Your desk in six steps</h2><p>Each step opens the real screen. No account yet? You'll see it with sample data.</p><div class="grid g3">
+{steps}
   </div></section>
   <section class="sec" id="tools"><h2>Free tools</h2><p>No account needed.</p><div class="grid g3">
 {tools}
   </div></section>
-  <section class="sec" id="desk"><h2>Your desk in six steps</h2><p>Each step opens the real screen. No account yet? You'll see it with sample data.</p><div class="grid g3">
-{steps}
-  </div></section>
   <section class="sec" id="laws"><h2>Know your state's rules</h2><div class="grid"><a class="tile" href="/laws"><h3>Wholesaling laws by state, 2026</h3><p>Which states we've checked, what each one asks for, and the source and date. Not legal advice.</p><span class="go">See the states</span></a></div></section>
-  <section class="sec" id="words" style="margin-bottom:56px"><h2>Words you'll hear</h2><dl class="words">
+  <section class="sec" id="words"><h2>Words you'll hear</h2><dl class="words">
 {words}
   </dl></section>
+  <section class="sec" id="guides" style="margin-bottom:56px"><h2>Guides</h2><p>Read them in order if you're new.</p><div class="grid g2">
+{guides}
+  </div></section>
 </main>"""
