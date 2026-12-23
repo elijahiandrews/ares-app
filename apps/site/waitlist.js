@@ -17,7 +17,7 @@
       fetch(STEP_RPC, { method: "POST", keepalive: true, headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_step: step }) }).catch(function () {});
     } catch (e) {}
   };
-  var pageKind = location.pathname === "/" || location.pathname === "/index.html" ? "home" : null;
+  var pageKind = location.pathname === "/home" || location.pathname === "/home.html" ? "home" : null;
   if (pageKind === "home") window.acqStep("home_view");
   var store = {
     get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -165,7 +165,7 @@
         form.classList.add("wl-done");
         msg.className = "wl-msg ok";
         msg.innerHTML = (spot ? "You're #" + spot + " on the waitlist. " : "You're in. ") + "Create your account with this email and use Acq.Desk free until launch on January 1. "
-          + '<a class="wl-open" href="/app">Open my desk &rarr;</a>';
+          + '<a class="wl-open" href="/">Open my desk &rarr;</a>';
         var open = msg.querySelector(".wl-open");
         if (open) open.addEventListener("click", function () { if (pageKind) window.acqStep(pageKind + "_open_desk"); });
         if (pageKind) window.acqStep(pageKind + "_joined");

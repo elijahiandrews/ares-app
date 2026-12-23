@@ -4,7 +4,7 @@ import type { PlanNotice } from "@ares/engine/src/setup";
 import type { Outcome } from "./compose";
 import type { ComposeRequest } from "./screens/Composer";
 
-export type Tab = "home" | "leads" | "search" | "deals" | "messages" | "buyers" | "buybox" | "billing" | "rentals" | "brain" | "bulk" | "first" | "me";
+export type Tab = "site" | "home" | "leads" | "search" | "deals" | "messages" | "buyers" | "buybox" | "billing" | "rentals" | "brain" | "bulk" | "first" | "me";
 
 export interface Route {
   tab: Tab;
@@ -18,6 +18,8 @@ export interface Route {
   blastId?: string;
   /** Contacts: show the people matching this name */
   find?: string;
+  /** Home tab: the section of the homepage to open on ("waitlist") */
+  hash?: string;
 }
 
 export interface Nav {
@@ -31,6 +33,10 @@ export interface Nav {
   wide: boolean;
   /** set while the owner's agents don't run (no plan, or paused): screens say off instead of live */
   agentsOff: PlanNotice | null;
+  /** the sample desk a signed-out visitor sees on the web: made-up data, nothing saves */
+  sample: boolean;
+  /** leave the sample desk for the sign-in screen */
+  signIn: () => void;
   /** a short message at the bottom of the screen */
   toast: (msg: string) => void;
   /** review/edit a message, then send it from this phone or hand it to the linked phone */

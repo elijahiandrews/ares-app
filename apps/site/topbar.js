@@ -1,7 +1,7 @@
 // The site's shared header behavior. One thin launch bar at the top of every site page: the launch countdown and the real Founder seats left
 // (founder_seats_left(): paid Founder seats plus seats held by waitlist spots until public signup, migration 0044). It is the only urgency on the site.
-// It also makes the one main button say the same thing everywhere: "Join the waitlist" (→ /#waitlist)
-// before launch, "Open my desk" (→ /app) from window.ACQ.liveAt. ?live=1 previews the launch state.
+// It also makes the one main button say the same thing everywhere: "Join the waitlist" (→ /home#waitlist)
+// before launch, "Open my desk" (→ /?signup) from window.ACQ.liveAt. ?live=1 previews the launch state.
 (function () {
   var SEATS = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/founder_seats_left";
   // Public anon key (same as waitlist.js); it can only call public RPCs.
@@ -45,8 +45,8 @@
     liveLogo();
     // Pages outside the homepage: the nav button follows the launch switch too.
     if (live) {
-      [].forEach.call(document.querySelectorAll('nav a.pill[href="/#waitlist"]'), function (a) {
-        a.setAttribute("href", "/app");
+      [].forEach.call(document.querySelectorAll('nav a.pill[href="/home#waitlist"]'), function (a) {
+        a.setAttribute("href", "/?signup");
         a.textContent = "Open my desk";
       });
     }
@@ -65,7 +65,7 @@
     // A landmark, not a live region: the countdown changes every minute and shouldn't interrupt a screen reader.
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Launch");
-    var href = live ? "/app" : document.getElementById("waitlist") ? "#waitlist" : "/#waitlist";
+    var href = live ? "/?signup" : document.getElementById("waitlist") ? "#waitlist" : "/home#waitlist";
     bar.innerHTML = '<a href="' + href + '"><i></i><span data-tb-when></span><span class="sep" data-tb-sep hidden>·</span><span data-tb-seats hidden><b data-tb-n></b> of 100 Founder seats left</span></a>';
     var skip = document.querySelector("a.skip");
     document.body.insertBefore(bar, skip ? skip.nextSibling : document.body.firstChild);

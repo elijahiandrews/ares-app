@@ -59,7 +59,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 <a class="skip" href="#main">Skip to content</a>
 <nav aria-label="Main"><div class="wrap">
   <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /></a>
-  <div class="navlinks"><a class="t" href="/blog">Blog</a><a class="t" href="/press">Press</a><a class="pill" href="/#waitlist">Join the waitlist</a></div>
+  <div class="navlinks"><a class="t" href="/blog">Blog</a><a class="t" href="/press">Press</a><a class="pill" href="/home#waitlist">Join the waitlist</a></div>
 </div></nav>
 {body}
 <footer><div class="wrap">
@@ -76,7 +76,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 CTA = """<div class="cta-box">
   <h2 style="margin:0;color:#fff">Get your deal with just an address</h2>
   <p>Acq.Desk is your AI acquisitions team: agents that find off-market houses, price them from county sales, set your max offer and keep sellers and buyers moving. Waitlist members can subscribe January 1, 2027. Public signup opens January 2.</p>
-  <a class="btn" href="/#waitlist">Join the waitlist</a>
+  <a class="btn" href="/home#waitlist">Join the waitlist</a>
 </div>"""
 
 
@@ -214,12 +214,12 @@ def build():
     (SITE / "laws.html").write_text(page("/laws", "Wholesaling laws by state, 2026 · Acq.Desk", "Which states regulate real estate wholesaling in 2026, what each requires and the source for each. Dated, sourced, not legal advice.", laws_body(rules)))
     written.append(("/laws", max(r[3] for r in rules)))
 
-    urls = [("/", "2026-12-22"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written
+    urls = [("/", "2026-12-22"), ("/home", "2026-12-22"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written
     sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     sitemap += "".join(f"  <url><loc>{BASE}{u}</loc><lastmod>{d}</lastmod></url>\n" for u, d in urls)
     sitemap += "</urlset>\n"
     (SITE / "sitemap.xml").write_text(sitemap)
-    (SITE / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /confirm\nDisallow: /stop\nDisallow: /gmail\n\nSitemap: {BASE}/sitemap.xml\nSitemap: {BASE}/sitemap-markets.xml\n")
+    (SITE / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /confirm\nDisallow: /stop\nDisallow: /gmail\n\nSitemap: {BASE}/sitemap.xml\nSitemap: {BASE}/sitemap-markets.xml\n")
     print("\n".join(u for u, _ in urls))
 
 

@@ -42,13 +42,13 @@
     <section id="done" hidden>
       <h1>You're in. Welcome to Acq.Desk.</h1>
       <p>Your email is confirmed and you're signed in. Set up your markets and buy box, then type in your first address.</p>
-      <a class="btn" href="/app">Open your dashboard</a>
+      <a class="btn" href="/">Open your dashboard</a>
     </section>
 
     <section id="fail" hidden>
       <h1>This link has expired</h1>
       <p id="why">Confirmation links work once and expire after a while. If you already confirmed, just sign in. Otherwise, sign up again and we'll send a fresh link.</p>
-      <a class="btn" href="/app">Go to sign in</a>
+      <a class="btn" href="/?login">Go to sign in</a>
     </section>
     <div class="brand">Acq.<b>Desk</b></div>
   </main>
@@ -72,7 +72,7 @@
       var r = await client.auth.verifyOtp({ token_hash: tokenHash, type: type });
       if (r.error) throw r.error;
       history.replaceState(null, "", "/confirm");
-      if (type === "recovery") { location.replace("/app?reset=1"); return; }
+      if (type === "recovery") { location.replace("/?reset=1"); return; }
       // the one-time link is out of the address bar now; the tags load only if this visitor allowed them before
       if (window.acqLoadTags) window.acqLoadTags();
       if (window.fbq) fbq("track", "CompleteRegistration");

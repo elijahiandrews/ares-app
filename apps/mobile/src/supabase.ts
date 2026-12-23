@@ -2,6 +2,7 @@ import "react-native-url-polyfill/auto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient } from "@supabase/supabase-js";
 import { AppState, Platform } from "react-native";
+import { sampleFetch, sampleOn } from "./sample/backend";
 
 // Public by design: the URL and anon key only allow what row-level security allows.
 export const SUPABASE_URL = "https://hnonwatsxxmhwypbjtzt.supabase.co";
@@ -9,6 +10,8 @@ export const SUPABASE_ANON_KEY =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  // The sample desk (signed-out visitors on the web) answers data calls from made-up data; otherwise this is plain fetch.
+  global: { fetch: (input: RequestInfo | URL, init?: RequestInit) => sampleFetch(input, init) ?? fetch(input, init) },
   auth: {
     storage: Platform.OS === "web" ? undefined : AsyncStorage,
     autoRefreshToken: true,
@@ -17,6 +20,19 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     detectSessionInUrl: Platform.OS === "web",
   },
 });
+
+// The sample desk has no live updates: its listeners are quiet stand-ins, so nothing knocks on the real server.
+const quiet = () => {
+  const c: Record<string, unknown> = { __quiet: true, unsubscribe: async () => "ok" };
+  c.on = () => c;
+  c.subscribe = () => c;
+  return c;
+};
+const realChannel = supabase.channel.bind(supabase);
+const realRemove = supabase.removeChannel.bind(supabase);
+(supabase as unknown as { channel: unknown }).channel = (...a: Parameters<typeof realChannel>) => (sampleOn() ? quiet() : realChannel(...a));
+(supabase as unknown as { removeChannel: unknown }).removeChannel = (c: Parameters<typeof realRemove>[0]) =>
+  (c as unknown as { __quiet?: boolean })?.__quiet ? Promise.resolve("ok") : realRemove(c);
 
 // Keep the session fresh only while the app is open.
 if (Platform.OS !== "web") {
