@@ -7,7 +7,8 @@ import { C, ui } from "../../theme";
 import { completeFollowup, dueFollowups, listDeals, modeOf, upside, listNetwork, listParties, logEvent, money, type DealEvent, type DealRow } from "../../data";
 import { useAgentFeed } from "../useAgentFeed";
 import PhoneCommand from "./PhoneCommand";
-import FocusCard from "../FocusCard";
+import FocusCard, { useFocus } from "../FocusCard";
+import { DealCards, dayHeadline } from "../web/CommandParts";
 import SetupCard from "../SetupCard";
 
 type Due = DealEvent & { deals: { address: string } | null };
@@ -29,9 +30,11 @@ export default function Today() {
   return (
     <TodayBody
       between={(focusCard) => (
+        // today's deals first, then the command center (redesign, Dec 22: the deals sit above the visual)
         <View style={{ gap: 16 }}>
-          <Text accessibilityRole="header" style={[ui.h1, { fontSize: 22 }]}>Command center</Text>
-          <PhoneCommand events={events} stats={stats} afterVisual={focusCard} />
+          {focusCard}
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4, marginTop: 6 }}>Command center</Text>
+          <PhoneCommand events={events} stats={stats} />
         </View>
       )}
     />
@@ -61,6 +64,7 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
     load();
   }, [load, nav.version]);
 
+  const day = useFocus(deals);
   const active = (deals ?? []).filter((d) => d.stage !== "closed" && d.stage !== "dead");
   const pipeline = active.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage)).reduce((a, d) => a + Math.max(0, upside(d, modeOf(nav.profile), nav.profile.buyer_percent_of_arv)?.amount ?? 0), 0);
 
@@ -90,7 +94,8 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
 
   const top = focus ? (
     <>
-      <FocusCard deals={deals} />
+      {/* redesign (Dec 22): today's deals as the same cards as the web, one under the other; a quiet day keeps its honest card */}
+      {day.ready && day.picks.length > 0 ? <DealCards picks={day.picks} worked={day.worked} /> : <FocusCard deals={deals} />}
       <SetupCard />
     </>
   ) : null;
@@ -98,9 +103,11 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
   return (
     <View style={{ gap: 16 }}>
       {heading && (
-        <View style={{ gap: 2 }}>
-          <Text accessibilityRole="header" style={[ui.h1, { fontSize: 22 }]}>Today</Text>
-          <Text style={ui.note}>{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</Text>
+        <View style={{ gap: 6 }}>
+          <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</Text>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -1 }}>
+            {day.ready ? dayHeadline(day.picks.length, day.done, day.quiet) : "Today"}
+          </Text>
         </View>
       )}
 
@@ -110,16 +117,16 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
       {typeof between === "function" ? between(top) : between}
 
       {showStats && (
-        <View style={[ui.row, { gap: 8 }]}>
-          <Stat label="ACTIVE" value={String(active.length)} />
-          <Stat label="DUE" value={String(cards)} hot={cards > 0} />
-          <Stat label={modeOf(nav.profile) === "homebuyer" ? "UNDER FAIR VALUE" : modeOf(nav.profile) === "wholesaler" ? "FEES IN PLAY" : "PROJECTED PROFIT"} value={money(pipeline)} />
+        <View style={[ui.card, { flexDirection: "row", paddingVertical: 14, paddingHorizontal: 6 }]}>
+          <Stat label="Active deals" value={String(active.length)} />
+          <Stat label="Due today" value={String(cards)} hot={cards > 0} line />
+          <Stat label={modeOf(nav.profile) === "homebuyer" ? "Under fair value" : modeOf(nav.profile) === "wholesaler" ? "Fees in play" : "Projected profit"} value={money(pipeline)} wide line />
         </View>
       )}
 
 
       <View style={{ gap: 8 }}>
-        <Text style={ui.label}>DUE TODAY</Text>
+        <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4, marginTop: 6 }}>Due today</Text>
         {deals === null && <ActivityIndicator color={C.gold} />}
         {deals && cards === 0 && <Text style={ui.note}>Nothing due. Your agents add tasks here as they work your leads and deals.</Text>}
         {leadReach.length > 0 && (
@@ -142,7 +149,7 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
                     load();
                   }}
                 >
-                  <Text style={ui.ghostText}>DONE</Text>
+                  <Text style={ui.ghostText}>Done</Text>
                 </Pressable>
               )}
             </View>
@@ -161,16 +168,16 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
                   <>
                     <Pressable accessibilityRole="button" style={[ui.button, ui.small, { flex: 1, flexDirection: "row", gap: 6 }]} onPress={() => act(f, "call")}>
                       <Feather name="phone" size={14} color={C.bg} />
-                      <Text style={ui.buttonText}>CALL</Text>
+                      <Text style={ui.buttonText}>Call</Text>
                     </Pressable>
                     <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { flex: 1, flexDirection: "row", gap: 6 }]} onPress={() => act(f, "text")}>
                       <Feather name="message-square" size={14} color={C.ink} />
-                      <Text style={ui.ghostText}>TEXT</Text>
+                      <Text style={ui.ghostText}>Text</Text>
                     </Pressable>
                   </>
                 ) : (
                   <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { flex: 2 }]} onPress={() => open(f)}>
-                    <Text style={ui.ghostText}>{f.deal_id ? "OPEN DEAL" : "OPEN LEADS"}</Text>
+                    <Text style={ui.ghostText}>{f.deal_id ? "Open deal" : "Open leads"}</Text>
                   </Pressable>
                 )}
                 <Pressable accessibilityRole="button"
@@ -180,7 +187,7 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
                     load();
                   }}
                 >
-                  <Text style={ui.ghostText}>DONE</Text>
+                  <Text style={ui.ghostText}>Done</Text>
                 </Pressable>
               </View>
             </View>
@@ -197,11 +204,11 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
   );
 }
 
-function Stat({ label, value, hot }: { label: string; value: string; hot?: boolean }) {
+function Stat({ label, value, hot, wide, line }: { label: string; value: string; hot?: boolean; wide?: boolean; line?: boolean }) {
   return (
-    <View style={[ui.card, { flex: 1, padding: 12, gap: 2 }]}>
-      <Text style={[ui.label, { fontSize: 10 }]}>{label}</Text>
-      <Text style={{ color: hot ? C.red : C.hot, fontSize: 20, fontWeight: "800" }}>{value}</Text>
+    <View style={[{ flex: wide ? 1.5 : 1, paddingHorizontal: 12, gap: 2 }, line && { borderLeftColor: C.line, borderLeftWidth: 1 }]}>
+      <Text style={{ color: hot ? C.red : C.hot, fontSize: 22, fontWeight: "800", letterSpacing: -0.5 }} numberOfLines={1}>{value}</Text>
+      <Text style={{ color: C.muted, fontSize: 12 }} numberOfLines={1}>{label}</Text>
     </View>
   );
 }

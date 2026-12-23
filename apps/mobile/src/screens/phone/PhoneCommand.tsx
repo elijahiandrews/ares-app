@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import AgentTag from "../../AgentTag";
+import AgentMark, { agentColor } from "../../AgentMark";
+import { agentKey } from "../../agentIdentity";
 import {
   Animated,
   Modal,
@@ -10,7 +13,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
-import { C, ui } from "../../theme";
+import { C, ON_LIGHT, ui } from "../../theme";
 import AgentNetwork, {
   type NetEvent,
   type NetStats,
@@ -96,18 +99,18 @@ export default function PhoneCommand({
               alignItems: "center",
               gap: 6,
               backgroundColor: "rgba(255,255,255,0.92)",
-              borderRadius: 4,
-              borderColor: C.gold,
+              borderRadius: 999,
+              borderColor: ON_LIGHT.green,
               borderWidth: 1,
               paddingHorizontal: 8,
               paddingVertical: 5,
             }}
             accessibilityRole="button"
           >
-            <Feather name="maximize-2" size={12} color={C.gold} />
+            <Feather name="maximize-2" size={12} color={ON_LIGHT.green} />
             <Text
               style={{
-                color: C.gold,
+                color: ON_LIGHT.green,
                 fontSize: 10,
                 fontWeight: "800",
                 letterSpacing: 1.5,
@@ -126,8 +129,8 @@ export default function PhoneCommand({
 
       <View style={[ui.card, { gap: 0 }]}>
         <View style={[ui.between, { marginBottom: 4 }]}>
-          <Text style={ui.label}>SYSTEM LOG</Text>
-          <Text style={ui.agent}>LOGGER</Text>
+          <Text style={ui.label}>System log</Text>
+          <AgentTag agent="logger" />
         </View>
         {events === null && <Text style={ui.note}>Loading…</Text>}
         {events && evs.length === 0 && (
@@ -143,26 +146,14 @@ export default function PhoneCommand({
               i > 0 && { borderTopColor: C.line, borderTopWidth: 1 },
             ]}
           >
-            <View style={{ width: 62 }}>
-              <Text style={{ color: C.muted, fontSize: 11 }}>
-                {hhmm(e.created_at)}
+            <AgentMark agent={agentKey(agentOf(e))} size={28} />
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={{ fontSize: 12 }}>
+                <Text style={{ color: agentColor(agentKey(agentOf(e))), fontWeight: "700" }}>{LABEL[agentOf(e)]}</Text>
+                <Text style={{ color: C.muted }}> · {hhmm(e.created_at)}</Text>
               </Text>
-              <Text
-                style={{
-                  color: C.gold,
-                  fontSize: 11,
-                  fontWeight: "800",
-                  letterSpacing: 0.5,
-                }}
-              >
-                {LABEL[agentOf(e)].toUpperCase()}
-              </Text>
+              <Text style={{ color: C.ink, fontSize: 14, lineHeight: 20 }}>{e.body}</Text>
             </View>
-            <Text
-              style={{ flex: 1, color: C.ink, fontSize: 13, lineHeight: 18 }}
-            >
-              {e.body}
-            </Text>
           </View>
         ))}
       </View>
@@ -192,18 +183,18 @@ export default function PhoneCommand({
                 alignItems: "center",
                 gap: 6,
                 backgroundColor: "rgba(255,255,255,0.92)",
-                borderRadius: 4,
-                borderColor: C.gold,
+                borderRadius: 999,
+                borderColor: ON_LIGHT.green,
                 borderWidth: 1,
                 paddingHorizontal: 12,
                 paddingVertical: 8,
               }}
               accessibilityRole="button"
             >
-              <Feather name="minimize-2" size={14} color={C.gold} />
+              <Feather name="minimize-2" size={14} color={ON_LIGHT.green} />
               <Text
                 style={{
-                  color: C.gold,
+                  color: ON_LIGHT.green,
                   fontSize: 12,
                   fontWeight: "800",
                   letterSpacing: 1.5,
@@ -269,7 +260,7 @@ export function AgentGrid({ events }: { events: NetEvent[] | null }) {
   return (
     <View style={[ui.card, { gap: 10 }]}>
       <View style={ui.between}>
-        <Text style={ui.label}>YOUR AGENTS</Text>
+        <Text style={ui.label}>Your agents</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Animated.View
             style={{
@@ -294,27 +285,30 @@ export function AgentGrid({ events }: { events: NetEvent[] | null }) {
                 flexGrow: 1,
                 borderColor: on ? C.gold : C.line,
                 borderWidth: 1,
-                borderRadius: 6,
-                padding: 10,
+                borderRadius: 16,
+                padding: 12,
                 backgroundColor: on ? C.tint : "transparent",
-                gap: 2,
+                gap: 6,
               }}
             >
-              <View style={ui.between}>
-                <Text style={{ color: C.ink, fontWeight: "800", fontSize: 14 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <AgentMark agent={agentKey(a)} size={28} />
+                <Text style={{ color: C.ink, fontWeight: "700", fontSize: 14, flex: 1 }} numberOfLines={1}>
                   {LABEL[a]}
                 </Text>
-                <Text style={{ color: C.hot, fontWeight: "800", fontSize: 15 }}>
+              </View>
+              <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 6 }}>
+                <Text style={{ color: on ? C.gold : C.muted, fontSize: 12, flex: 1 }} numberOfLines={1}>
+                  {on
+                    ? `Working · ${hhmm(last[a])}`
+                    : last[a]
+                      ? `Last ${hhmm(last[a])}`
+                      : JOB[a]}
+                </Text>
+                <Text accessibilityLabel={`${count[a] ?? 0} today`} style={{ color: C.hot, fontWeight: "800", fontSize: 16 }}>
                   {count[a] ?? 0}
                 </Text>
               </View>
-              <Text style={{ color: on ? C.gold : C.muted, fontSize: 12 }}>
-                {on
-                  ? `Working · ${hhmm(last[a])}`
-                  : last[a]
-                    ? `Last ${hhmm(last[a])}`
-                    : JOB[a]}
-              </Text>
             </View>
           );
         })}

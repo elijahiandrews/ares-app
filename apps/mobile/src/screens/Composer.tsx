@@ -133,7 +133,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
                 </Pressable>
               )}
               <Pressable style={[ui.button, (busy || !body.trim() || (askOk && !ok)) && { opacity: 0.5 }]} disabled={busy || !body.trim() || (askOk && !ok)} onPress={viaLine} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SEND FROM {nicePhone(line.from_number)}</Text>}
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Send from {nicePhone(line.from_number)}</Text>}
               </Pressable>
               <Text style={[ui.note, { textAlign: "center" }]}>or</Text>
             </>
@@ -143,17 +143,17 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
             <>
               <Text style={[ui.note, { color: phone ? C.green : C.muted }]}>{phoneLine}</Text>
               <Pressable style={[ui.button, (!phone || busy) && { opacity: 0.5 }]} disabled={!phone || busy} onPress={viaPhone} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{req.channel === "call" ? "CALL FROM MY PHONE" : `SEND FROM MY PHONE`}</Text>}
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{req.channel === "call" ? "Call from my phone" : `Send from my phone`}</Text>}
               </Pressable>
               {req.channel === "email" && (
                 <Pressable style={ui.ghost} onPress={here} accessibilityRole="button">
-                  <Text style={ui.ghostText}>OPEN IN THIS COMPUTER'S MAIL</Text>
+                  <Text style={ui.ghostText}>Open in this computer's mail</Text>
                 </Pressable>
               )}
             </>
           ) : (
             <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={here} disabled={busy} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{req.channel === "text" ? "OPEN IN MESSAGES" : req.channel === "email" ? "OPEN IN MAIL" : `CALL ${req.toName.toUpperCase()}`}</Text>}
+              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{req.channel === "text" ? "Open in messages" : req.channel === "email" ? "Open in mail" : `Call ${req.toName}`}</Text>}
             </Pressable>
           )}
           <Pressable style={{ alignItems: "center", padding: 8 }} onPress={() => onDone({ ok: false, status: "cancelled" })} accessibilityRole="button">

@@ -1,4 +1,6 @@
 import { cityLine, nice, niceDate } from "../format";
+import { PageHeader } from "../PageHeader";
+import AgentTag from "../AgentTag";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { CountyDown, lookup, RecordOnly, WhichHouse, type LiveAnswer } from "../api";
@@ -8,16 +10,21 @@ import SearchBox from "./SearchBox";
 import RecordCard from "./RecordCard";
 import { PlanLimit } from "../limits";
 import { useNav } from "../nav";
-import { C, ui } from "../theme";
+import { C, themed, ui } from "../theme";
 import { findDealByAddress, modeOf, money as $, startDeal, type DealRow } from "../data";
 import Buyers from "./Buyers";
 import MapScan from "./MapScan";
 import PipelineScan from "./PipelineScan";
+import MaxOfferBar from "../MaxOfferBar";
+import AnalyzeAnswer from "./web/AnalyzeAnswer";
+import { Pulse } from "../motion";
+import type { Profile } from "../supabase";
 
 type Level = "light" | "medium" | "heavy";
 
 /** Analyze: one address in, three answers out, then START THIS DEAL. */
 export default function Search({ initialAddress, initialRef }: { initialAddress?: string; initialRef?: string }) {
+  const s = styles();
   const nav = useNav();
   const [address, setAddress] = useState(initialAddress ?? "");
   // full gut until you've seen it (set light or medium on the deal after a walkthrough or photos)
@@ -113,21 +120,35 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
     }
   }
 
+  // wide screens: the answer has its own layout (the address is the headline; the search box in the top bar finds the next one)
+  if (result && modeOf(nav.profile) !== "homebuyer")
+    return <AnalyzeAnswer result={result} pulledAt={pulledAt} onStart={start} starting={starting} existing={!!existing} onAnother={() => { setResult(null); setAddress(""); }} />;
+
   return (
     <View style={{ gap: 14 }}>
-      <Text accessibilityRole="header" style={ui.h1}>Analyze</Text>
-      <View style={s.liveRow}>
-        <View style={s.dot} />
-        <Text style={s.live}>LIVE · COUNTY RECORDS</Text>
-      </View>
-      <Text style={ui.note}>Every search pulls the county's sales and deeds the moment you pick a house.</Text>
+      {nav.wide ? (
+        <View style={{ gap: 10, marginBottom: 6 }}>
+          <View style={s.liveRow}>
+            <Pulse color={C.green} />
+            <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Live county records</Text>
+          </View>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>
+            {result ? `${result.subject.address}.` : "Type an address. Get the deal."}
+          </Text>
+          <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26, maxWidth: 720 }}>
+            {result ? cityLine(result.subject.zip) : "Every search pulls the county's sales and deeds the moment you pick a house."}
+          </Text>
+        </View>
+      ) : (
+        <PageHeader above="Analyze · Live county records" title="Type an address. Get the deal." sub="Every search pulls the county's sales and deeds the moment you pick a house." />
+      )}
 
       <View style={s.searchRow}>
         <SearchBox key={address} initial={address} onAnalyze={(a, ref) => run(level, false, a, ref ?? "")} />
         {busy && <ActivityIndicator color={C.gold} />}
       </View>
 
-      {!record && <View style={ui.row}>
+      {!record && <View style={[ui.row, nav.wide && { maxWidth: 620 }]}>
         <Text style={[ui.note, { marginRight: 2 }]}>Repairs:</Text>
         {(["light", "medium", "heavy"] as const).map((l) => (
           <Pressable
@@ -139,8 +160,8 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
             }}
             accessibilityRole="button"
           >
-            <Text style={ui.chipText}>
-              {l.toUpperCase()} ${rates[l]}
+            <Text style={[ui.chipText, level === l && ui.chipOnText]}>
+              {l} ${rates[l]}
             </Text>
           </Pressable>
         ))}
@@ -155,22 +176,22 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
       ))}
       {cap && (
         <View style={[ui.card, { gap: 8, borderColor: C.green }]}>
-          <Text style={ui.label}>THIS PLAN IS FULL</Text>
+          <Text style={ui.label}>This plan is full</Text>
           <Text style={ui.body}>{cap}</Text>
           <Text style={ui.note}>County sales stay visible on the analyses you already ran. A higher plan raises the cap.</Text>
           <Pressable style={ui.button} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
-            <Text style={ui.buttonText}>SEE PLANS</Text>
+            <Text style={ui.buttonText}>See plans</Text>
           </Pressable>
         </View>
       )}
       {countyDown && (
         <View style={[ui.card, { gap: 8, borderColor: C.silver }]}>
-          <Text style={ui.label}>COUNTY RECORDS ARE OFFLINE</Text>
+          <Text style={ui.label}>County records are offline</Text>
           <Text style={ui.body}>
             The county's records aren't answering right now, and Acq.Desk hasn't priced this address before, so there are no saved numbers to show yet. This is on the county's side; your deals, leads and buyers are all here.
           </Text>
           <Pressable style={ui.button} onPress={() => run()} accessibilityRole="button">
-            <Text style={ui.buttonText}>TRY AGAIN</Text>
+            <Text style={ui.buttonText}>Try again</Text>
           </Pressable>
         </View>
       )}
@@ -188,7 +209,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
 
       {result && (
         <View style={{ gap: 12 }}>
-          <View style={s.found}>
+          <View style={[s.found, nav.wide && { display: "none" }]}>
             <Text style={s.foundTitle}>PROPERTY FOUND</Text>
             <Text style={s.foundAddr}>
               {result.subject.address}, {cityLine(result.subject.zip)}
@@ -196,7 +217,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
           </View>
           {result.countyAsOf ? (
             <View style={[ui.card, { borderColor: C.silver, gap: 4, paddingVertical: 10 }]}>
-              <Text style={[ui.label, { color: C.steel }]}>SAVED COUNTY DATA</Text>
+              <Text style={[ui.label, { color: C.steel }]}>Saved county data</Text>
               <Text style={ui.note}>
                 The county's records didn't answer, so these numbers use county data Acq.Desk saved{" "}
                 {new Date(result.countyAsOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Search it again later for a fresh pull.
@@ -213,8 +234,8 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
           <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 12, alignItems: "stretch" }}>
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
-                <Text style={ui.label}>1 · WHAT IT'S REALLY WORTH</Text>
-                <Text style={ui.agent}>ANALYST</Text>
+                <Text style={ui.label}>1 · What it's really worth</Text>
+                <AgentTag agent="pricer" />
               </View>
               <Text style={ui.big}>
                 {$(result.valuation.lowArv)} – {$(result.valuation.highArv)}
@@ -234,26 +255,31 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
 
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
-                <Text style={ui.label}>2 · WHAT TO OFFER</Text>
-                <Text style={ui.agent}>OFFER</Text>
+                <Text style={ui.label}>2 · What to offer</Text>
+                <AgentTag agent="offer" />
               </View>
               <Text style={ui.big}>Up to {$(result.offer.maxOffer)}</Text>
               <Text style={ui.note}>{result.offer.math}</Text>
+              {modeOf(nav.profile) !== "homebuyer" && (
+                <View style={{ marginVertical: 6 }}>
+                  <MaxOfferBar arv={result.valuation.lowArv} repairs={result.offer.rehab} maxOffer={result.offer.maxOffer} heldLabel={heldLabel(result, nav.profile)} />
+                </View>
+              )}
               <Text style={[ui.note, { color: C.ink }]}>Repairs: {result.offer.rehabMath ?? $(result.offer.rehab)}</Text>
               <Text style={ui.note}>Repairs use your local price per sq ft (set in Settings). Walk it before you sign.</Text>
             </View>
 
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
-                <Text style={ui.label}>3 · {modeOf(nav.profile) === "homebuyer" ? "WHAT NEIGHBORS PAID" : modeOf(nav.profile) === "wholesaler" ? "WHO BUYS IT" : "WHO BOUGHT CLOSEST"}</Text>
-                <Text style={ui.agent}>MATCHMAKER</Text>
+                <Text style={ui.label}>3 · {modeOf(nav.profile) === "homebuyer" ? "What neighbors paid" : modeOf(nav.profile) === "wholesaler" ? "Who buys it" : "Who bought closest"}</Text>
+                <AgentTag agent="matchmaker" />
               </View>
               <Buyers deal={{ answer: result, zip: result.subject.zip, max_offer: result.offer.maxOffer } as unknown as DealRow} mode={modeOf(nav.profile)} />
             </View>
           </View>
 
           <Pressable style={({ pressed }) => [ui.button, { paddingVertical: 18 }, pressed && { opacity: 0.85 }]} onPress={start} disabled={starting} accessibilityRole="button">
-            {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{existing ? "OPEN THIS DEAL (NUMBERS REFRESHED)" : "START THIS DEAL"}</Text>}
+            {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{existing ? "Open this deal (numbers refreshed)" : "Start this deal"}</Text>}
           </Pressable>
           <Text style={[ui.note, { textAlign: "center" }]}>
             The deal keeps these numbers and the county sales behind them. Next you'll log your offer. When the seller accepts, Closer lays out your closing checklist.
@@ -264,13 +290,21 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
   );
 }
 
-const s = StyleSheet.create({
+/** Names the bar's third part only when this answer's figures match the desk's own MAO % (and fee); else it is just the rest. */
+function heldLabel(r: LiveAnswer, p: Profile): string {
+  const wholesale = modeOf(p) === "wholesaler";
+  const expected = r.valuation.lowArv * (1 - (Number(p.buyer_percent_of_arv) || 0)) + (wholesale ? Number(p.min_fee) || 0 : 0);
+  const held = r.valuation.lowArv - r.offer.rehab - r.offer.maxOffer;
+  return Math.abs(held - expected) <= 150 ? (wholesale ? "held back by your MAO % and fee" : "held back by your MAO %") : "the rest of the fixed-up value";
+}
+
+const styles = themed(() => StyleSheet.create({
   live: { color: C.green, fontSize: 11, letterSpacing: 2 },
   liveRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.green },
   searchRow: { flexDirection: "row", gap: 8, alignItems: "center", zIndex: 50 },
-  found: { borderColor: C.gold, borderWidth: 1, backgroundColor: C.card, padding: 18, gap: 4, alignItems: "center" },
+  found: { borderColor: C.gold, borderWidth: 1, borderRadius: 22, backgroundColor: C.card, padding: 18, gap: 4, alignItems: "center" },
   foundTitle: { color: C.hot, fontSize: 20, fontWeight: "900", letterSpacing: 2, textAlign: "center" },
   foundAddr: { color: C.ink, fontSize: 14, letterSpacing: 2 },
   comp: { color: C.ink, fontSize: 12, opacity: 0.85 },
-});
+}));

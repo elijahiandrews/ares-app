@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { View } from "react-native";
+import { AGENT, agentKey } from "../../agentIdentity";
 
 /**
  * The agent network, live. Same look as the marketing film (hex agents around the core,
@@ -554,7 +555,28 @@ export default function AgentNetwork({ events, stats, height }: { events: NetEve
           X.strokeStyle = isAct ? "rgba(54,105,72,0.45)" : "rgba(138,144,151,0.35)";
           X.lineWidth = 1;
           X.stroke();
-          txt(String((n.i ?? 0) + 1).padStart(2, "0"), 0, -6, { w: 700, sz: 26, c: isAct ? BRIGHT : GOLD, al: "center" });
+          {
+            // each agent's own mark in place of its number (Elijah, Dec 22: "use an icon for each agent")
+            X.save();
+            X.translate(-17, -27);
+            X.scale(34 / 24, 34 / 24);
+            X.strokeStyle = isAct ? BRIGHT : GOLD;
+            X.lineWidth = 1.9;
+            X.lineCap = "round";
+            X.lineJoin = "round";
+            for (const p of AGENT[agentKey(id)].mark) {
+              if (typeof p === "string") X.stroke(new Path2D(p));
+              else {
+                X.beginPath();
+                X.arc(p[0], p[1], p[2], 0, 7);
+                if (p[3]) {
+                  X.fillStyle = X.strokeStyle;
+                  X.fill();
+                } else X.stroke();
+              }
+            }
+            X.restore();
+          }
           txt(isAct ? "ACTIVE" : busy ? "ONLINE" : "STANDBY", 0, 17, { f: "STM", sz: 12, c: isAct ? HOT : SOFT(0.55), al: "center", ls: 1 });
           X.restore();
           const above = n.y < 480;

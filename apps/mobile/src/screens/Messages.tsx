@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AgentTag from "../AgentTag";
+import { Initials, PageHeader, Segmented } from "../PageHeader";
 import { ActivityIndicator, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
@@ -48,6 +50,11 @@ export default function Messages({ blastId }: { blastId?: string }) {
   const [status, setStatus] = useState<Line | null | undefined>(undefined);
   const [mode, setMode] = useState<"phone" | "line">("phone");
   const [note, setNote] = useState<string | null>(null);
+  // wide header: how many conversations have an unread reply, and a tap on New text (both live in the inbox below)
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const [newText, setNewText] = useState(0);
+  // phones: an open conversation takes the whole screen (redesign, Dec 22)
+  const [inThread, setInThread] = useState(false);
 
   const loadStatus = useCallback(async () => {
     const s = await textingStatus();
@@ -61,27 +68,51 @@ export default function Messages({ blastId }: { blastId?: string }) {
 
   return (
     <View style={{ gap: 14 }}>
-      <View style={ui.between}>
-        <Text accessibilityRole="header" style={ui.h1}>Messages</Text>
-        <Text style={ui.agent}>ENVOY</Text>
-      </View>
-      {status === undefined && <ActivityIndicator color={C.gold} />}
-      {status !== undefined && (
-        <View style={ui.row}>
-          {([["inbox", "Conversations"], ["calls", "Calls"], ...(wholesale && (mode === "phone" || status) ? ([["blasts", "Text your buyers"]] as const) : [])] as const).map(([k, l]) => (
-            <Pressable key={k} style={[ui.chip, tab === k && ui.chipOn]} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
-              <Text style={ui.chipText}>{l}</Text>
-            </Pressable>
-          ))}
-        </View>
+      {nav.wide ? (
+        <PageHeader
+          above="Messages"
+          title={waiting === null ? "Messages." : waiting === 0 ? "No replies waiting." : `${waiting} ${waiting === 1 ? "reply is" : "replies are"} waiting on you.`}
+          sub={mode === "phone" ? "Envoy drafts each answer. You edit it and send it from your own phone." : "Envoy drafts each answer. Nothing goes out until you send it."}
+          right={
+            status !== undefined ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <Segmented
+                  options={[["inbox", "Texts"], ["calls", "Calls"], ...(wholesale && (mode === "phone" || status) ? ([["blasts", "Text your buyers"]] as const) : [])] as const}
+                  value={tab}
+                  onChange={setTab}
+                />
+                {tab === "inbox" && (mode === "phone" || status) && (
+                  <Pressable style={[ui.button, { paddingHorizontal: 24 }]} onPress={() => setNewText((n) => n + 1)} accessibilityRole="button">
+                    <Text style={ui.buttonText}>New text</Text>
+                  </Pressable>
+                )}
+              </View>
+            ) : undefined
+          }
+        />
+      ) : inThread && tab === "inbox" ? null : (
+        <>
+          <View style={ui.between}>
+            <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -1 }}>Messages</Text>
+            <AgentTag agent="envoy" />
+          </View>
+          {status !== undefined && (
+            <Segmented
+              options={[["inbox", "Conversations"], ["calls", "Calls"], ...(wholesale && (mode === "phone" || status) ? ([["blasts", "Text your buyers"]] as const) : [])] as const}
+              value={tab}
+              onChange={setTab}
+            />
+          )}
+        </>
       )}
+      {status === undefined && <ActivityIndicator color={C.gold} />}
       {tab === "calls" ? (
         <Calls noLine={<GetNumber onDone={loadStatus} />} />
       ) : wholesale && tab === "blasts" && status !== undefined && (mode === "phone" || status) ? (
         <Blasts viaPhone={mode === "phone"} openId={blastId} />
       ) : (
         <>
-      {status !== undefined && mode === "phone" && <PhoneTexting />}
+      {status !== undefined && mode === "phone" && <PhoneTexting onWaiting={setWaiting} newText={newText} onOpen={setInThread} />}
       {status === null && mode === "line" && <GetNumber onDone={loadStatus} />}
       {status && mode === "line" && (
         <>
@@ -96,7 +127,7 @@ export default function Messages({ blastId }: { blastId?: string }) {
               <Text style={ui.body}>{note}</Text>
             </View>
           )}
-          <Inbox />
+          <Inbox onWaiting={setWaiting} composeTick={newText} onOpen={setInThread} />
           {status.provider === "dialpad" && (
             <Pressable
               onPress={async () => {
@@ -112,6 +143,15 @@ export default function Messages({ blastId }: { blastId?: string }) {
       )}
         </>
       )}
+      {nav.wide && tab === "inbox" && status !== undefined && (
+        <View style={[ui.card, { borderRadius: 28, padding: 28, gap: 14 }]}>
+          <View style={[ui.between, { flexWrap: "wrap", gap: 8 }]}>
+            <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "700" }}>Recent calls</Text>
+            <Text style={{ color: C.muted, fontSize: 13 }}>Every recorded call starts with a recorded-call notice.</Text>
+          </View>
+          <Calls noLine={<GetNumber onDone={loadStatus} />} />
+        </View>
+      )}
     </View>
   );
 }
@@ -120,17 +160,22 @@ export default function Messages({ blastId }: { blastId?: string }) {
  * Phone mode (the default): every text goes from the user's own phone and number, one tap each. That's a
  * person-to-person text, so carriers need no business registration. Replies arrive on the phone, not here.
  */
-function PhoneTexting() {
+function PhoneTexting({ onWaiting, newText, onOpen }: { onWaiting?: (n: number) => void; newText?: number; onOpen?: (open: boolean) => void }) {
+  const wide = useNav().wide;
+  const [inThread, setInThread] = useState(false);
   return (
     <View style={{ gap: 12 }}>
-      <View style={[ui.card, { backgroundColor: C.tint, paddingVertical: 10, gap: 4 }]}>
-        <Text style={ui.body}>Texts go from your own phone, from your number. Envoy writes them, you check them, and one tap sends each one.</Text>
-        <Text style={ui.note}>
-          {Platform.OS === "web" ? "On the computer, each text goes to your linked phone to send. " : ""}
-          When they reply on your phone, open the conversation here and paste their reply: Envoy drafts your answer.
-        </Text>
-      </View>
-      <Inbox phone />
+      {/* wide screens say this in the header's one line */}
+      {!wide && !inThread && (
+        <View style={[ui.card, { backgroundColor: C.tint, paddingVertical: 10, gap: 4 }]}>
+          <Text style={ui.body}>Texts go from your own phone, from your number. Envoy writes them, you check them, and one tap sends each one.</Text>
+          <Text style={ui.note}>
+            {Platform.OS === "web" ? "On the computer, each text goes to your linked phone to send. " : ""}
+            When they reply on your phone, open the conversation here and paste their reply: Envoy drafts your answer.
+          </Text>
+        </View>
+      )}
+      <Inbox phone onWaiting={onWaiting} composeTick={newText} onOpen={(o) => { setInThread(o); onOpen?.(o); }} />
     </View>
   );
 }
@@ -160,7 +205,7 @@ function GetNumber({ onDone }: { onDone: () => void }) {
   return (
     <View style={{ gap: 12, maxWidth: 640 }}>
       <View style={[ui.card, { gap: 10 }]}>
-        <Text style={ui.label}>YOUR ACQ.DESK NUMBER</Text>
+        <Text style={ui.label}>Your Acq.Desk number</Text>
         <Text style={ui.body}>
           Get a local number for your deals. Call and text sellers, title and your other contacts from it right here: calls are recorded and summarized on the deal, your assistant answers the calls you miss, and Envoy drafts every text reply for you to edit and send. You only text people who agreed to it, and a STOP reply opts them out on the spot.
         </Text>
@@ -168,7 +213,7 @@ function GetNumber({ onDone }: { onDone: () => void }) {
         <TextInput style={[ui.input, { maxWidth: 160 }]} value={area} onChangeText={(t) => setArea(t.replace(/\D/g, "").slice(0, 3))} keyboardType="number-pad" placeholder="313" placeholderTextColor={C.muted} accessibilityLabel="Area code" />
         {err && <Text style={ui.error}>{err}</Text>}
         <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go("new")} disabled={busy} accessibilityRole="button">
-          {busy && more === "none" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>GET MY NUMBER</Text>}
+          {busy && more === "none" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Get my number</Text>}
         </Pressable>
         <Text style={ui.note}>Included with Acq.Desk. If that area code is sold out, you get another US number.</Text>
       </View>
@@ -185,7 +230,7 @@ function GetNumber({ onDone }: { onDone: () => void }) {
         <View style={[ui.card, { gap: 10 }]}>
           <TextInput style={ui.input} value={claim} onChangeText={setClaim} keyboardType="phone-pad" placeholder="The number, like (313) 555-0100" placeholderTextColor={C.muted} accessibilityLabel="Your Acq.Desk number" />
           <Pressable style={[ui.button, (!claim || busy) && { opacity: 0.6 }]} onPress={() => go("claim")} disabled={!claim || busy} accessibilityRole="button">
-            <Text style={ui.buttonText}>USE THIS NUMBER</Text>
+            <Text style={ui.buttonText}>Use this number</Text>
           </Pressable>
         </View>
       )}
@@ -214,7 +259,7 @@ function Connect({ onDone }: { onDone: () => void }) {
   }
   return (
     <View style={[ui.card, { gap: 10, maxWidth: 640 }]}>
-      <Text style={ui.label}>CONNECT DIALPAD</Text>
+      <Text style={ui.label}>Connect Dialpad</Text>
       <Text style={ui.note}>
         In Dialpad, go to Admin Settings, then My Company, then Authentication, and create an API key. Turn on message content so replies show up here. Paste it below with the Dialpad number you text from.
       </Text>
@@ -222,17 +267,21 @@ function Connect({ onDone }: { onDone: () => void }) {
       <TextInput style={ui.input} placeholder="Your Dialpad number, like (313) 555-0100" placeholderTextColor={C.muted} value={num} onChangeText={setNum} keyboardType="phone-pad" accessibilityLabel="Your Dialpad number" />
       {err && <Text style={ui.error}>{err}</Text>}
       <Pressable style={[ui.button, (busy || !key || !num) && { opacity: 0.6 }]} onPress={go} disabled={busy || !key || !num} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>CONNECT</Text>}
+        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Connect</Text>}
       </Pressable>
       <Text style={ui.note}>Your key is stored on the server only. It never shows in the app again.</Text>
     </View>
   );
 }
 
-function Inbox({ phone = false }: { phone?: boolean }) {
+function Inbox({ phone = false, onWaiting, composeTick = 0, onOpen }: { phone?: boolean; onWaiting?: (n: number) => void; composeTick?: number; onOpen?: (open: boolean) => void }) {
   const nav = useNav();
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => {
+    onOpen?.(open !== null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   const [composing, setComposing] = useState(false);
   const [tick, setTick] = useState(0);
   const load = useCallback(async () => setThreads(await listThreads().catch(() => [])), []);
@@ -240,13 +289,25 @@ function Inbox({ phone = false }: { phone?: boolean }) {
     load();
   }, [load, tick]);
   useEffect(() => listenForMessages(() => setTick((t) => t + 1)), []);
+  useEffect(() => {
+    if (threads) onWaiting?.(threads.filter((t) => t.unread > 0 && !t.opted_out).length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threads]);
+  useEffect(() => {
+    if (composeTick > 0) {
+      setComposing(true);
+      setOpen(null);
+    }
+  }, [composeTick]);
 
   const current = threads?.find((t) => t.id === open) ?? null;
   const list = (
-    <View style={{ gap: 6, flex: nav.wide ? 0.9 : undefined }}>
-      <Pressable style={ui.ghost} onPress={() => (setComposing(true), setOpen(null))} accessibilityRole="button">
-        <Text style={ui.ghostText}>NEW TEXT</Text>
-      </Pressable>
+    <View style={nav.wide ? [ui.card, { flex: 0.8, borderRadius: 28, padding: 12, gap: 4 }] : { gap: 8 }}>
+      {!nav.wide && (
+        <Pressable style={ui.button} onPress={() => (setComposing(true), setOpen(null))} accessibilityRole="button">
+          <Text style={ui.buttonText}>New text</Text>
+        </Pressable>
+      )}
       {threads === null && <ActivityIndicator color={C.gold} />}
       {threads?.length === 0 && (
         <Text style={ui.note}>
@@ -256,7 +317,9 @@ function Inbox({ phone = false }: { phone?: boolean }) {
         </Text>
       )}
       {threads?.map((t) => (
-        <Pressable key={t.id} onPress={() => setOpen(t.id)} style={[ui.card, { gap: 2, paddingVertical: 12 }, open === t.id && { borderColor: C.gold, backgroundColor: C.tint }]} accessibilityRole="button">
+        <Pressable key={t.id} onPress={() => setOpen(t.id)} style={[nav.wide ? { borderRadius: 16 } : ui.card, { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 14 }, open === t.id && (nav.wide ? { backgroundColor: C.hero } : { borderColor: C.gold, backgroundColor: C.tint })]} accessibilityRole="button">
+          <Initials name={t.name ?? "#"} dim={t.opted_out} />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={ui.between}>
             <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15, flex: 1 }} numberOfLines={1}>
               {t.name ?? nicePhone(t.phone)}
@@ -272,6 +335,7 @@ function Inbox({ phone = false }: { phone?: boolean }) {
                 <Text style={{ color: C.bg, fontSize: 11, fontWeight: "800" }}>{t.unread}</Text>
               </View>
             )}
+          </View>
           </View>
         </Pressable>
       ))}
@@ -295,7 +359,12 @@ function Inbox({ phone = false }: { phone?: boolean }) {
   return (
     <View style={{ flexDirection: "row", gap: 16, alignItems: "flex-start" }}>
       {list}
-      <View style={{ flex: 1.6 }}>{composing ? newText : current ? <Conversation phone={phone} thread={current} tick={tick} /> : <Text style={ui.note}>Pick a conversation.</Text>}</View>
+      <View style={{ flex: 1.6 }}>{composing ? newText : current ? <Conversation phone={phone} thread={current} tick={tick} /> : (
+          <View style={[ui.card, { alignItems: "center", justifyContent: "center", minHeight: 260, gap: 8, backgroundColor: C.sunk, borderStyle: "dashed" }]}>
+            <AgentTag agent="envoy" />
+            <Text style={ui.note}>{threads?.length ? "Pick a conversation." : "Your conversations show up here."}</Text>
+          </View>
+        )}</View>
     </View>
   );
 }
@@ -368,7 +437,7 @@ function NewText({
   return (
     <View style={[ui.card, { gap: 10 }]}>
       <View style={ui.between}>
-        <Text style={ui.label}>NEW TEXT</Text>
+        <Text style={ui.label}>New text</Text>
         <Pressable onPress={onClose} accessibilityRole="button">
           <Text style={[ui.note, { color: C.gold, fontWeight: "700" }]}>Close</Text>
         </Pressable>
@@ -379,7 +448,7 @@ function NewText({
           <View style={[ui.row, { flexWrap: "wrap" }]}>
             {buyers.slice(0, 12).map((b) => (
               <Pressable key={b.id} style={[ui.chip, contact?.id === b.id && ui.chipOn]} onPress={() => setContact(contact?.id === b.id ? null : b)} accessibilityRole="button">
-                <Text style={ui.chipText}>{b.name}</Text>
+                <Text style={[ui.chipText, contact?.id === b.id && ui.chipOnText]}>{b.name}</Text>
               </Pressable>
             ))}
           </View>
@@ -400,7 +469,7 @@ function NewText({
       {needsOk && <TextOkBox on={ok} onChange={setOk} />}
       {err && <Text style={ui.error}>{err}</Text>}
       <Pressable style={[ui.button, (!ready || busy) && { opacity: 0.6 }]} onPress={go} disabled={!ready || busy} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SEND</Text>}
+        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Send</Text>}
       </Pressable>
     </View>
   );
@@ -408,6 +477,9 @@ function NewText({
 
 function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread; onBack?: () => void; tick: number; phone?: boolean }) {
   const nav = useNav();
+  const small = !nav.wide;
+  // the redesign's conversation look is the same on every width; `small` only changes how the header stacks
+  const wide = true as boolean;
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [reply, setReply] = useState("");
   const [text, setText] = useState("");
@@ -540,27 +612,46 @@ function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread;
   }
 
   return (
-    <View style={[ui.card, { gap: 10 }]}>
-      <View style={ui.between}>
-        <View style={{ flex: 1 }}>
+    <View style={small ? { gap: 12 } : [ui.card, { gap: 10, borderRadius: 28, padding: 24 }]}>
+      <View style={small ? { gap: 10 } : ui.between}>
+        <View style={small ? undefined : { flex: 1 }}>
           {onBack && (
             <Pressable onPress={onBack} accessibilityRole="button">
               <Text style={[ui.note, { color: C.gold, fontWeight: "700" }]}>‹ All messages</Text>
             </Pressable>
           )}
-          <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800" }}>{thread.name ?? nicePhone(thread.phone)}</Text>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: small ? 26 : 22, fontWeight: "800", letterSpacing: -0.6 }}>{thread.name ?? nicePhone(thread.phone)}</Text>
           <Text style={ui.note}>
             {nicePhone(thread.phone)}
-            {thread.text_ok_at ? " · Agreed to texts" : ""}
+            {!wide && thread.text_ok_at ? " · Agreed to texts" : ""}
           </Text>
         </View>
+        {wide && (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+            {!!thread.text_ok_at && (
+              <View style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderColor: C.green }}>
+                <Text style={{ color: C.green, fontSize: 11, fontWeight: "700", letterSpacing: 0.6 }}>AGREED TO TEXTS</Text>
+              </View>
+            )}
+            {!!thread.deal_id && (
+              <Pressable style={[ui.ghost, { paddingVertical: 9, paddingHorizontal: 16, backgroundColor: C.card }]} onPress={() => nav.go({ tab: "deals", dealId: thread.deal_id! })} accessibilityRole="button">
+                <Text style={[ui.ghostText, { fontSize: 13 }]}>Open deal</Text>
+              </Pressable>
+            )}
+            {!thread.opted_out && (
+              <Pressable style={[ui.ghost, { paddingVertical: 9, paddingHorizontal: 16 }]} onPress={async () => { const o = await nav.compose({ channel: "call", toName: thread.name ?? nicePhone(thread.phone), toAddress: thread.phone, body: "", dealId: thread.deal_id ?? undefined }); if (o.note) nav.toast(o.note); }} accessibilityRole="button">
+                <Text style={[ui.ghostText, { fontSize: 13 }]}>Call</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
       </View>
       {msgs === null && <ActivityIndicator color={C.gold} />}
       <View style={{ gap: 8 }}>
         {shown.map((m) => (
           <View key={m.id} style={{ alignSelf: m.direction === "in" ? "flex-start" : "flex-end", maxWidth: "85%", gap: 2 }}>
-            <View style={{ backgroundColor: m.direction === "in" ? C.sunk : C.tint, borderColor: m.status === "failed" ? C.red : m.direction === "in" ? C.line : C.gold, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, gap: 4 }}>
-              {!!m.body && <Text style={ui.body}>{m.body}</Text>}
+            <View style={{ backgroundColor: m.direction === "in" ? C.sunk : wide ? C.gold : C.tint, borderColor: m.status === "failed" ? C.red : m.direction === "in" ? C.line : C.gold, borderWidth: 1, borderRadius: 18, ...(m.direction === "in" ? { borderBottomLeftRadius: 6 } : { borderBottomRightRadius: 6 }), paddingHorizontal: 12, paddingVertical: 8, gap: 4 }}>
+              {!!m.body && <Text style={[ui.body, wide && m.direction === "out" && { color: C.bg }]}>{m.body}</Text>}
               {(m.media ?? []).map((x, i) => (
                 <Pressable key={i} onPress={() => Linking.openURL(x.url).catch(() => null)} accessibilityRole="link">
                   <Text style={[ui.note, { color: C.gold, textDecorationLine: "underline" }]}>{/video/.test(x.type ?? "") ? "Open video" : "Open photo"}</Text>
@@ -585,10 +676,16 @@ function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread;
       {thread.opted_out ? (
         <Text style={[ui.note, { color: C.red }]}>They replied STOP. Don't text this number unless they text START.</Text>
       ) : (
-        <View style={{ gap: 8 }}>
+        <View style={[{ gap: 8 }, wide && { backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 20, padding: 16 }]}>
+          {wide && (
+            <View style={ui.between}>
+              <AgentTag agent="envoy" />
+              <Text style={{ color: C.muted, fontSize: 13 }}>{hasDraft ? "Envoy drafted your answer. Edit it, then send it." : "Write your reply, or have Envoy draft it."}</Text>
+            </View>
+          )}
           {phone && (
             <View style={{ gap: 6 }}>
-              <Text style={ui.label}>THEIR REPLY</Text>
+              <Text style={ui.label}>Their reply</Text>
               <TextInput
                 style={[ui.input, { minHeight: 70, textAlignVertical: "top" }]}
                 multiline
@@ -600,23 +697,24 @@ function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread;
               />
               {!!reply.trim() && (
                 <Pressable style={ui.ghost} onPress={addReply} disabled={busy !== null} accessibilityRole="button">
-                  {busy === "envoy" ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>ADD IT · ENVOY DRAFTS MY ANSWER</Text>}
+                  {busy === "envoy" ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>Add it · Envoy drafts my answer</Text>}
                 </Pressable>
               )}
             </View>
           )}
-          {hasDraft && <Text style={[ui.label, { color: C.red }]}>ENVOY'S DRAFT · EDIT, THEN SEND</Text>}
+          {hasDraft && !wide && <Text style={[ui.label, { color: C.red }]}>Envoy's draft · edit, then send</Text>}
           <TextInput style={[ui.input, { minHeight: 120, textAlignVertical: "top" }]} multiline value={text} onChangeText={setText} placeholder="Write a reply" placeholderTextColor={C.muted} accessibilityLabel="Reply" />
           {askOk && <TextOkBox on={ok} onChange={setOk} />}
           {err && <Text style={ui.error}>{err}</Text>}
           {info && <Text style={[ui.note, { color: C.green }]}>{info}</Text>}
-          <View style={ui.row}>
-            <Pressable style={[ui.button, { flex: 2 }, (!text.trim() || busy !== null || (askOk && !ok)) && { opacity: 0.6 }]} onPress={send} disabled={!text.trim() || busy !== null || (askOk && !ok)} accessibilityRole="button">
-              {busy === "send" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{phone ? "SEND FROM MY PHONE" : "SEND"}</Text>}
+          <View style={[ui.row, wide && { flexDirection: "row-reverse", alignItems: "center", flexWrap: "wrap" }]}>
+            <Pressable style={[ui.button, wide ? { paddingHorizontal: 24 } : { flex: 2 }, (!text.trim() || busy !== null || (askOk && !ok)) && { opacity: 0.6 }]} onPress={send} disabled={!text.trim() || busy !== null || (askOk && !ok)} accessibilityRole="button">
+              {busy === "send" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{phone ? "Send from my phone" : "Send"}</Text>}
             </Pressable>
-            <Pressable style={[ui.ghost, { flex: 1 }]} onPress={envoy} disabled={busy !== null} accessibilityRole="button">
-              {busy === "envoy" ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>ENVOY DRAFT</Text>}
+            <Pressable style={[ui.ghost, wide ? { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: C.card } : { flex: 1 }]} onPress={envoy} disabled={busy !== null} accessibilityRole="button">
+              {busy === "envoy" ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>{wide && hasDraft ? "Draft again" : "Envoy draft"}</Text>}
             </Pressable>
+            {wide && <Text style={{ flex: 1, minWidth: 200, color: C.muted, fontSize: 13 }}>Prices never go by text. Your offer goes by phone only.</Text>}
           </View>
           {thread.text_ok_at && (
             <Pressable onPress={() => setTextOk(thread.id, false).catch(() => null)} accessibilityRole="button">
@@ -654,12 +752,12 @@ function Blasts({ viaPhone = false, openId }: { viaPhone?: boolean; openId?: str
   return (
     <View style={{ gap: 10 }}>
       <Pressable style={ui.button} onPress={() => setEditing("new")} accessibilityRole="button">
-        <Text style={ui.buttonText}>NEW DEAL TEXT</Text>
+        <Text style={ui.buttonText}>New deal text</Text>
       </Pressable>
       {campaigns === null && <ActivityIndicator color={C.gold} />}
       {campaigns?.length === 0 && (
         <Text style={ui.note}>
-          Nothing sent to buyers yet. Open a deal under contract and tap TEXT MY BUYERS: Matchmaker writes the text and picks the buyers whose ZIPs and price fit
+          Nothing sent to buyers yet. Open a deal under contract and tap Text my buyers: Matchmaker writes the text and picks the buyers whose ZIPs and price fit
           {viaPhone ? ". You text them one by one from your phone." : ". You approve it before anything sends."}
         </Text>
       )}
@@ -667,7 +765,7 @@ function Blasts({ viaPhone = false, openId }: { viaPhone?: boolean; openId?: str
         <Pressable key={c.id} style={[ui.card, { gap: 4 }]} onPress={() => c.status === "draft" && setEditing(c)} accessibilityRole="button">
           <View style={ui.between}>
             <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15, flex: 1 }}>{c.name}</Text>
-            <Text style={[ui.label, { color: c.status === "draft" ? C.steel : c.status === "sending" ? C.gold : C.green }]}>{c.status === "draft" ? "DRAFT" : c.status === "sending" ? "SENDING" : "SENT"}</Text>
+            <Text style={[ui.label, { color: c.status === "draft" ? C.steel : c.status === "sending" ? C.gold : C.green }]}>{c.status === "draft" ? "Draft" : c.status === "sending" ? "Sending" : "Sent"}</Text>
           </View>
           <Text style={ui.note} numberOfLines={2}>
             {c.body}
@@ -800,14 +898,14 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
       }}
       accessibilityRole="button"
     >
-      <Text style={ui.ghostText}>SAVE DRAFT</Text>
+      <Text style={ui.ghostText}>Save draft</Text>
     </Pressable>
   );
 
   return (
     <View style={[ui.card, { gap: 10 }]}>
       <View style={ui.between}>
-        <Text style={ui.label}>{start ? "DEAL TEXT TO YOUR BUYERS" : "NEW DEAL TEXT"}</Text>
+        <Text style={ui.label}>{start ? "Deal text to your buyers" : "New deal text"}</Text>
         <Pressable onPress={onClose} accessibilityRole="button">
           <Text style={[ui.note, { color: C.gold, fontWeight: "700" }]}>Close</Text>
         </Pressable>
@@ -818,7 +916,7 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
           <View style={[ui.row, { flexWrap: "wrap" }]}>
             {deals.slice(0, 8).map((d) => (
               <Pressable key={d.id} style={[ui.chip, dealId === d.id && ui.chipOn]} onPress={() => writeFromDeal(d)} accessibilityRole="button">
-                <Text style={ui.chipText}>{d.address}</Text>
+                <Text style={[ui.chipText, dealId === d.id && ui.chipOnText]}>{d.address}</Text>
               </Pressable>
             ))}
           </View>
@@ -828,7 +926,7 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
       <TextInput accessibilityLabel="The text your buyers get" style={[ui.input, { minHeight: 140, textAlignVertical: "top" }]} multiline placeholder="The text your buyers get" placeholderTextColor={C.muted} value={body} onChangeText={setBody} />
       <Text style={ui.note}>"Reply STOP to opt out." is added to the end automatically. Check the price before it goes out.</Text>
 
-      <Text style={ui.label}>WHO GETS IT</Text>
+      <Text style={ui.label}>Who gets it</Text>
       {buyers === null && <ActivityIndicator color={C.gold} />}
       {buyers && eligible.length === 0 && (
         <Text style={ui.note}>No buyers have agreed to get texts yet. Under Buyers & contacts, open a buyer and turn on "Agreed to get texts from you".</Text>
@@ -879,19 +977,19 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
                     {b.name} · {nicePhone(b.phone)}
                   </Text>
                   <Pressable style={[isDone ? ui.ghost : ui.button, { paddingHorizontal: 14 }]} onPress={() => textOne(b)} accessibilityRole="button">
-                    <Text style={isDone ? ui.ghostText : ui.buttonText}>{isDone ? "TEXTED" : "TEXT"}</Text>
+                    <Text style={isDone ? ui.ghostText : ui.buttonText}>{isDone ? "Texted" : "Text"}</Text>
                   </Pressable>
                 </View>
               );
             })}
           <Pressable style={ui.ghost} onPress={finishPhoneRun} accessibilityRole="button">
-            <Text style={ui.ghostText}>{texted.size ? "DONE" : "CLOSE"}</Text>
+            <Text style={ui.ghostText}>{texted.size ? "Done" : "Close"}</Text>
           </Pressable>
         </View>
       ) : viaPhone ? (
         <View style={ui.row}>
           <Pressable style={[ui.button, { flex: 2 }, (picked.size === 0 || !body.trim()) && { opacity: 0.6 }]} disabled={picked.size === 0 || !body.trim()} onPress={startPhoneRun} accessibilityRole="button">
-            <Text style={ui.buttonText}>TEXT THEM ONE BY ONE ({picked.size})</Text>
+            <Text style={ui.buttonText}>Text them one by one ({picked.size})</Text>
           </Pressable>
           {saveDraft}
         </View>
@@ -902,17 +1000,17 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
           </Text>
           <View style={ui.row}>
             <Pressable style={[ui.button, { flex: 2 }]} onPress={approve} disabled={busy} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>YES, SEND IT</Text>}
+              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Yes, send it</Text>}
             </Pressable>
             <Pressable style={[ui.ghost, { flex: 1 }]} onPress={() => setConfirm(false)} accessibilityRole="button">
-              <Text style={ui.ghostText}>NOT YET</Text>
+              <Text style={ui.ghostText}>Not yet</Text>
             </Pressable>
           </View>
         </View>
       ) : (
         <View style={ui.row}>
           <Pressable style={[ui.button, { flex: 2 }, (picked.size === 0 || !body.trim()) && { opacity: 0.6 }]} disabled={picked.size === 0 || !body.trim()} onPress={() => setConfirm(true)} accessibilityRole="button">
-            <Text style={ui.buttonText}>REVIEW AND SEND ({picked.size})</Text>
+            <Text style={ui.buttonText}>Review and send ({picked.size})</Text>
           </Pressable>
           {saveDraft}
         </View>

@@ -71,8 +71,8 @@ export default function Buyers({ deal, mode }: { deal: DealRow; mode: Mode }) {
           <View key={b.name} style={[ui.divider, { gap: 2 }]}>
             <View style={ui.between}>
               <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700", flex: 1 }}>{hide ? "Investor buyer" : b.name}</Text>
-              <Text style={ui.agent}>
-                {n} BUY{n === 1 ? "" : "S"} WITHIN 1 MI
+              <Text style={{ color: C.muted, fontSize: 12, fontWeight: "600" }}>
+                {n} {n === 1 ? "buy" : "buys"} within 1 mi
               </Text>
             </View>
             <Text style={ui.note}>
@@ -107,7 +107,7 @@ function YourBuyers({ deal }: { deal: DealRow }) {
   const textable = fit.filter((b) => b.opted_in && b.phone).length;
   return (
     <View style={{ marginBottom: 10, gap: 4 }}>
-      <Text style={ui.label}>YOUR BUYERS WHO FIT{price ? ` AT ${money(price)}` : ""}</Text>
+      <Text style={ui.label}>Your buyers who fit{price ? ` At ${money(price)}` : ""}</Text>
       {fit.length === 0 ? (
         <Pressable onPress={() => nav.go({ tab: "buyers" })} accessibilityRole="button">
           <Text style={ui.note}>
@@ -123,7 +123,7 @@ function YourBuyers({ deal }: { deal: DealRow }) {
         ))
       )}
       {fit.length > 0 && <Text style={ui.note}>{textable} can get your deal text. Send it from the deal's next step: you check it before it goes.</Text>}
-      <Text style={[ui.label, { marginTop: 8 }]}>WHO BOUGHT CLOSEST</Text>
+      <Text style={[ui.label, { marginTop: 8 }]}>Who bought closest</Text>
     </View>
   );
 }

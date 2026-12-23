@@ -5,6 +5,8 @@ import { C, ui } from "../theme";
 import { billingStatus, openPortal, pausePlan, resumePlan, startCheckout, type BillingStatus } from "../billing";
 import { PAUSE_MAX_MONTHS, pausedLine } from "@ares/engine/src/billing";
 import { track } from "../pixel";
+import { Feather } from "@expo/vector-icons";
+import { PageHeader, Segmented } from "../PageHeader";
 
 /** Set once when the web app loads with ?billing=success|cancel (Stripe's return), then cleared from the URL. */
 let returnedFrom: "success" | "cancel" | null = null;
@@ -93,6 +95,187 @@ export default function Billing() {
   const founder = (s?.founderSeatsLeft ?? 0) > 0;
   const price = s ? s.prices[founder ? "founder_monthly" : "standard_monthly"] : 0;
 
+  if (nav.wide) {
+    // the wide layout, to the redesign's mockup: the plan in one sentence, the plan tile on the left, pause and billing facts on the right
+    const tile = [ui.card, { borderRadius: 28, padding: 24, gap: 10 }];
+    const hero = [ui.card, { borderRadius: 28, padding: 28, gap: 10, backgroundColor: C.hero, borderColor: C.heroLine }];
+    const h2 = { color: C.ink, fontSize: 20, fontWeight: "700" as const };
+    const pro = s?.plan === "desk_pro";
+    const name = s ? (s.founder ? "Acq.Desk Founder" : planName(s.plan)) : "";
+    const cents = s ? (s.founder ? s.prices.founder_monthly : pro ? s.prices.desk_pro_monthly : s.plan === "desk" || !s.plan ? s.prices.standard_monthly : undefined) : undefined;
+    const has = pro
+      ? ["All eight agents, on every deal", "5 seats, each Acquisitions or Viewer", "Bulk analyze, up to 500 addresses a list", "Buyer intros on deals under contract", "CSV export and priority agent runs"]
+      : ["All eight agents, on every deal", "Your buy box, max offers and follow-ups", "Texts and calls kept on each deal"];
+    const member = nav.profile.team?.role === "member";
+    const title = !s
+      ? "Plan and billing."
+      : s.status === "paused"
+        ? "Your plan is paused."
+        : s.subscribed
+          ? `You are on ${name}.`
+          : s.comped
+            ? "Your account is comped."
+            : s.agentsOn === false
+              ? "Your agents are off."
+              : "Start your 7-day free trial.";
+    const sub = !s
+      ? undefined
+      : s.status === "paused"
+        ? s.pausedUntil ? pausedLine(s.pausedUntil, s.founder) : "Your agents are stopped and you aren't billed."
+        : s.subscribed
+          ? `${STATUS[s.status ?? ""] ?? s.status ?? ""}.${s.agentsOn === true ? " Your agents are on." : ""}`
+          : s.comped
+            ? "Your agents stay on at no charge."
+            : "Start your 7-day free trial to turn your agents on. One free trial per account.";
+    const badge = (t: string) => (
+      <View style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: C.gold }}>
+        <Text style={{ color: C.bg, fontSize: 11, fontWeight: "800", letterSpacing: 0.6 }}>{t}</Text>
+      </View>
+    );
+    const terms = (
+      <Pressable accessibilityRole="link" onPress={() => window.open("/terms#billing", "_blank")} style={{ alignSelf: "flex-start" }}>
+        <Text style={{ color: C.gold, fontSize: 14, fontWeight: "600" }}>Full billing terms</Text>
+      </Pressable>
+    );
+    return (
+      <View style={{ gap: 24 }}>
+        <PageHeader
+          above={
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              <Pressable onPress={() => nav.go({ tab: "me" })} accessibilityRole="link" hitSlop={8}>
+                <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Settings</Text>
+              </Pressable>
+              <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>/ Plan and billing</Text>
+            </View>
+          }
+          title={title}
+          sub={sub}
+        />
+        {member && (
+          <View style={tile}>
+            <Text style={ui.body}>You're on {nav.profile.team!.owner_email ?? "the account owner"}'s desk. The owner's plan covers you, and the owner handles billing.</Text>
+          </View>
+        )}
+        {back && (
+          <View style={[tile, { borderColor: back === "success" ? C.green : C.line, backgroundColor: C.tint }]}>
+            <Text style={ui.body}>
+              {back === "success" ? "You're in. Stripe is confirming; your plan shows here within a minute. If you started a free trial, nothing is charged for 7 days." : "Checkout canceled. Nothing was charged."}
+            </Text>
+            {back === "success" && !nav.profile.agents_ran_at && (
+              <Pressable style={[ui.button, { alignSelf: "flex-start", paddingHorizontal: 24 }]} onPress={() => nav.go({ tab: "first" })} accessibilityRole="button">
+                <Text style={ui.buttonText}>Find my first deal</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+        {s === null && !err && <ActivityIndicator color={C.gold} />}
+        {err && <Text style={ui.error}>{err}</Text>}
+        {s && (
+          <View style={{ flexDirection: "row", gap: 16, alignItems: "flex-start" }}>
+            <View style={{ flex: 1.4, minWidth: 0, gap: 16 }}>
+              {s.subscribed && (
+                <View style={hero}>
+                  <View style={[ui.between, { alignItems: "center" }]}>
+                    <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>Your plan</Text>
+                    {badge(s.status === "active" ? "ACTIVE" : s.status === "trialing" ? "FREE TRIAL" : s.status === "past_due" ? "PAST DUE" : (s.status ?? "").toUpperCase())}
+                  </View>
+                  <Text style={{ color: C.ink, fontSize: 26, fontWeight: "700", letterSpacing: -0.6, marginTop: 6 }}>{name}</Text>
+                  {cents != null && (
+                    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+                      <Text style={{ color: C.ink, fontSize: 68, lineHeight: 70, fontWeight: "800", letterSpacing: -2.6 }}>{usd(cents)}</Text>
+                      <Text style={{ color: C.muted, fontSize: 16, paddingBottom: 10 }}>a month</Text>
+                    </View>
+                  )}
+                  <View style={{ gap: 6, marginVertical: 6 }}>
+                    {has.map((t) => (
+                      <View key={t} style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+                        <Feather name="check" size={16} color={C.gold} />
+                        <Text style={{ color: C.ink, fontSize: 15 }}>{t}</Text>
+                      </View>
+                    ))}
+                  </View>
+                  {s.founder && <Text style={ui.note}>Your Founder price is locked for life as long as your subscription stays active.</Text>}
+                  <Pressable style={[ui.button, { alignSelf: "flex-start", paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => go(openPortal)} disabled={busy} accessibilityRole="button">
+                    {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Manage billing</Text>}
+                  </Pressable>
+                  <Text style={ui.note}>Change your card, switch plans, see invoices or cancel in Manage billing.</Text>
+                </View>
+              )}
+              {s.status === "paused" && (
+                <View style={hero}>
+                  <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>Your plan is paused</Text>
+                  <Text style={ui.body}>{s.pausedUntil ? pausedLine(s.pausedUntil, s.founder) : "Your plan is paused. Your agents are stopped and you aren't billed."}</Text>
+                  <Pressable style={[ui.button, { alignSelf: "flex-start", paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => act(resumePlan)} disabled={busy} accessibilityRole="button">
+                    {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Resume now</Text>}
+                  </Pressable>
+                </View>
+              )}
+              {!s.subscribed && s.comped && (
+                <View style={hero}>
+                  <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>Your plan</Text>
+                  <Text style={{ color: C.ink, fontSize: 40, lineHeight: 46, fontWeight: "800", letterSpacing: -1.4 }}>Comped</Text>
+                  <Text style={ui.body}>Your account is comped: your agents stay on at no charge.</Text>
+                </View>
+              )}
+              {!s.subscribed && !s.comped && s.status !== "paused" && (
+                <View style={hero}>
+                  <Text style={h2}>Start your 7-day free trial</Text>
+                  <Text style={ui.body}>
+                    Acq.Desk is the full eight-agent desk. Acq.Desk Pro adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 30000)} a month. Both start with 7 days free: your card is charged when they end, unless you cancel first.
+                  </Text>
+                  <Text style={ui.note}>
+                    {founder
+                      ? `${s.founderSeatsLeft} of 100 Founder seats left. The first 100 monthly subscribers keep ${usd(s.prices.founder_monthly)} a month for life while the subscription stays active. After that, Acq.Desk is ${usd(s.prices.standard_monthly)} a month.`
+                      : `All 100 Founder seats are taken. Acq.Desk is ${usd(s.prices.standard_monthly)} a month.`}
+                  </Text>
+                  {!s.gate.open ? (
+                    <Text style={[ui.body, { color: C.steel }]}>
+                      {s.gate.reason === "waitlist_only"
+                        ? `Right now only waitlist members can subscribe. Everyone else can from ${when(s.gate.opensAt)}.`
+                        : s.waitlistHeadStart
+                          ? `Subscriptions open ${when(s.gate.opensAt)}. You're on the waitlist, so you get in 24 hours before everyone else.`
+                          : `Subscriptions open ${when(s.gate.opensAt)}. Waitlist members get in 24 hours early.`}
+                    </Text>
+                  ) : (
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                      <Pressable style={[ui.button, { paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk"))} disabled={busy} accessibilityRole="button">
+                        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{founder ? `Acq.Desk Founder, ${usd(s.prices.founder_monthly)} a month after 7 free days` : `Acq.Desk, ${usd(price)} a month after 7 free days`}</Text>}
+                      </Pressable>
+                      <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: C.card }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
+                        <Text style={ui.ghostText}>Acq.Desk Pro, {usd(s.prices.desk_pro_monthly ?? 30000)} a month after 7 free days</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                  <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>
+                </View>
+              )}
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 16 }}>
+              {s.subscribed && s.status === "active" && (
+                <View style={tile}>
+                  <Text style={h2}>Need a break? Pause instead of canceling.</Text>
+                  <Text style={ui.note}>Pause for 1 to {PAUSE_MAX_MONTHS} months. You keep your {s.founder ? "Founder price and seat" : "price"}, your agents stop, and you aren't billed. Resume any time.</Text>
+                  <Segmented options={[["1", "1 month"], ["2", "2 months"], ["3", "3 months"]] as const} value={String(months ?? 1)} onChange={(k) => setMonths(Number(k) as 1 | 2 | 3)} />
+                  <Pressable style={[ui.ghost, { alignSelf: "flex-start", paddingVertical: 12, paddingHorizontal: 22 }, busy && { opacity: 0.6 }]} onPress={() => act(() => pausePlan(months ?? 1))} disabled={busy} accessibilityRole="button">
+                    {busy ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>Pause my plan for {months ?? 1} month{(months ?? 1) > 1 ? "s" : ""}</Text>}
+                  </Pressable>
+                </View>
+              )}
+              <View style={tile}>
+                <Text style={h2}>Billing</Text>
+                <Text style={ui.note}>
+                  Your plan renews every month at the price shown, plus tax, until you cancel. Cancel anytime from Manage billing and keep access through the period you paid for. Past charges aren't refunded except where the law requires it or we billed you by mistake. Payments are handled by Stripe.
+                </Text>
+                {s.subscribed && <Text style={ui.note}>Your card and invoices are in Manage billing, on Stripe's page.</Text>}
+                {terms}
+              </View>
+            </View>
+          </View>
+        )}
+      </View>
+    );
+  }
+
   return (
     <View style={{ gap: 14, maxWidth: 640 }}>
       {!nav.wide && (
@@ -116,7 +299,7 @@ export default function Billing() {
           {/* a new desk that stopped at the plan step picks up where setup left off */}
           {back === "success" && !nav.profile.agents_ran_at && (
             <Pressable style={[ui.button, { marginTop: 10 }]} onPress={() => nav.go({ tab: "first" })} accessibilityRole="button">
-              <Text style={ui.buttonText}>FIND MY FIRST DEAL</Text>
+              <Text style={ui.buttonText}>Find my first deal</Text>
             </Pressable>
           )}
         </View>
@@ -127,31 +310,31 @@ export default function Billing() {
 
       {s && s.subscribed && (
         <View style={[ui.card, { gap: 8 }]}>
-          <Text style={ui.label}>YOUR PLAN</Text>
+          <Text style={ui.label}>Your plan</Text>
           <Text style={[ui.body, { fontWeight: "800", fontSize: 18 }]}>{s.founder ? "Founder" : planName(s.plan)}</Text>
           <Text style={ui.note}>{STATUS[s.status ?? ""] ?? s.status}</Text>
           {s.founder && <Text style={ui.note}>Your Founder price is locked for life as long as your subscription stays active.</Text>}
           {web ? (
             <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => go(openPortal)} disabled={busy} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>MANAGE BILLING</Text>}
+              {busy ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>Manage billing</Text>}
             </Pressable>
           ) : (
             <Text style={ui.note}>Manage your plan on the web at acqdesk.app.</Text>
           )}
           {s.status === "active" && (
             <View style={{ gap: 6, marginTop: 6 }}>
-              <Text style={ui.label}>NEED A BREAK? PAUSE INSTEAD OF CANCELING</Text>
+              <Text style={ui.label}>Need a break? Pause instead of canceling</Text>
               <Text style={ui.note}>Pause for up to {PAUSE_MAX_MONTHS} months. You aren't billed and your agents stop; your {s.founder ? "Founder price and seat are" : "price is"} kept. Resume any time.</Text>
               <View style={[ui.row, { gap: 6 }]}>
                 {([1, 2, 3] as const).map((m) => (
                   <Pressable key={m} onPress={() => setMonths(m)} style={[ui.ghost, ui.small, { flex: 1 }, months === m && { borderColor: C.green, backgroundColor: C.green }]} accessibilityRole="radio" accessibilityState={{ selected: months === m }}>
-                    <Text style={[ui.ghostText, months === m && { color: C.bg }]}>{m} MONTH{m > 1 ? "S" : ""}</Text>
+                    <Text style={[ui.ghostText, months === m && { color: C.bg }]}>{m} month{m > 1 ? "s" : ""}</Text>
                   </Pressable>
                 ))}
               </View>
               {months && (
                 <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => act(() => pausePlan(months))} disabled={busy} accessibilityRole="button">
-                  {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>PAUSE FOR {months} MONTH{months > 1 ? "S" : ""}</Text>}
+                  {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Pause for {months} month{months > 1 ? "s" : ""}</Text>}
                 </Pressable>
               )}
             </View>
@@ -161,24 +344,24 @@ export default function Billing() {
 
       {s && s.status === "paused" && (
         <View style={[ui.card, { gap: 8 }]}>
-          <Text style={ui.label}>YOUR PLAN IS PAUSED</Text>
+          <Text style={ui.label}>Your plan is paused</Text>
           <Text style={ui.body}>{s.pausedUntil ? pausedLine(s.pausedUntil, s.founder) : "Your plan is paused. Your agents are stopped and you aren't billed."}</Text>
           <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => act(resumePlan)} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>RESUME NOW</Text>}
+            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Resume now</Text>}
           </Pressable>
         </View>
       )}
 
       {s && !s.subscribed && s.comped && (
         <View style={[ui.card, { gap: 6 }]}>
-          <Text style={ui.label}>YOUR PLAN</Text>
+          <Text style={ui.label}>Your plan</Text>
           <Text style={ui.body}>Your account is comped: your agents stay on at no charge.</Text>
         </View>
       )}
 
       {s && !s.subscribed && !s.comped && s.status !== "paused" && (
         <View style={[ui.card, { gap: 10 }]}>
-          <Text style={ui.label}>START YOUR 7-DAY FREE TRIAL</Text>
+          <Text style={ui.label}>Start your 7-day free trial</Text>
           <Text style={ui.note}>
             Acq.Desk is the full eight-agent desk. Acq.Desk Pro adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 30000)}/month. Both start with 7 days free: your card is taken at checkout and charged on day 8 unless you cancel.
           </Text>
@@ -201,10 +384,10 @@ export default function Billing() {
           ) : web ? (
             <View style={{ gap: 8 }}>
               <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk"))} disabled={busy} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{founder ? `ACQ.DESK FOUNDER · ${usd(s.prices.founder_monthly)}/MO AFTER 7 FREE DAYS` : `ACQ.DESK · ${usd(price)}/MO AFTER 7 FREE DAYS`}</Text>}
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{founder ? `Acq.Desk Founder · ${usd(s.prices.founder_monthly)}/mo after 7 free days` : `Acq.Desk · ${usd(price)}/mo after 7 free days`}</Text>}
               </Pressable>
               <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
-                <Text style={ui.ghostText}>ACQ.DESK PRO · {usd(s.prices.desk_pro_monthly ?? 30000)}/MO AFTER 7 FREE DAYS</Text>
+                <Text style={ui.ghostText}>Acq.Desk Pro · {usd(s.prices.desk_pro_monthly ?? 30000)}/mo after 7 free days</Text>
               </Pressable>
               <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>
             </View>

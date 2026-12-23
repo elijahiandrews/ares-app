@@ -37,7 +37,7 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
   return (
     <View style={[ui.card, { gap: 10 }]}>
       <View style={{ gap: 2 }}>
-        <Text style={ui.label}>COUNTY RECORD</Text>
+        <Text style={ui.label}>County record</Text>
         <Text style={{ color: C.ink, fontSize: 20, fontWeight: "800" }}>{nice(r.address.split(",")[0])}</Text>
         <Text style={ui.note}>{[r.state, r.zip].filter(Boolean).join(" ")}</Text>
       </View>
@@ -54,7 +54,7 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
       </View>
       {!viewer && (
         <Pressable style={[ui.button, saved !== "no" && { opacity: 0.7 }]} disabled={saved !== "no"} onPress={save} accessibilityRole="button">
-          <Text style={ui.buttonText}>{saved === "yes" ? "SAVED TO LEADS" : "SAVE TO MY LEADS"}</Text>
+          <Text style={ui.buttonText}>{saved === "yes" ? "Saved to leads" : "Save to my leads"}</Text>
         </Pressable>
       )}
       {r.asOf && <Text style={ui.note}>From public county records dated {niceDate(r.asOf)}.</Text>}

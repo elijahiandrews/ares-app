@@ -26,7 +26,7 @@ async def main(name):
         task = asyncio.ensure_future(grab())
         await pg.wait_for_timeout(300)
         if name == "phone-analyze":
-            await pg.wait_for_timeout(1200); await pg.get_by_text("ANALYZE", exact=True).first.tap(); await pg.wait_for_timeout(1400)
+            await pg.wait_for_timeout(1200); await pg.get_by_text("Analyze", exact=True).first.tap(); await pg.wait_for_timeout(1400)
             box = pg.get_by_placeholder("Street address, e.g. 123 Main St").first; await box.tap(); await pg.wait_for_timeout(300)
             await pg.keyboard.type("1450 Sample Ave", delay=85); await pg.wait_for_timeout(450)
             await pg.keyboard.press("Enter"); await pg.wait_for_timeout(700); await mark("scan")
@@ -46,13 +46,14 @@ async def main(name):
             await box.click(); await pg.wait_for_timeout(300)
             await pg.keyboard.type("1450 Sample Ave", delay=85); await pg.wait_for_timeout(450)
             await pg.keyboard.press("Enter"); await pg.wait_for_timeout(700); await mark("scan")
-            await pg.get_by_text("PROPERTY FOUND").wait_for(timeout=20000); await mark("found")
+            await pg.get_by_text("Start this deal").wait_for(timeout=20000); await mark("found")
             await pg.mouse.move(700, 560, steps=25); await pg.wait_for_timeout(3600)
             for _ in range(40): await pg.mouse.wheel(0, 9); await pg.wait_for_timeout(28)
             await pg.wait_for_timeout(3000)
         else:
             await pg.mouse.move(700, 420, steps=10); await pg.wait_for_timeout(2500)
-            btn = pg.get_by_text("RUN AGENTS NOW").first; bb = await btn.bounding_box()
+            await pg.get_by_text("8 agents on").first.click(); await pg.wait_for_timeout(700)  # the agents panel in the top bar
+            btn = pg.get_by_text("Run agents now").first; bb = await btn.bounding_box()
             await pg.mouse.move(bb["x"] + 40, bb["y"] + 8, steps=30); await pg.wait_for_timeout(300); await btn.click()
             await pg.mouse.move(760, 430, steps=40); await pg.wait_for_timeout(15000)
         going = False; await task

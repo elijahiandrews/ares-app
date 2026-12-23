@@ -113,7 +113,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
           }
           accessibilityRole="button"
         >
-          {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
+          {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save</Text>}
         </Pressable>
         {err && <Text style={ui.error}>{err}</Text>}
       </View>
@@ -130,7 +130,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
     <View style={{ gap: 10 }}>
       {waiting.length > 0 && (
         <View style={{ gap: 8 }}>
-          <Text style={ui.label}>READY TO SEND · {waiting.length}</Text>
+          <Text style={ui.label}>Ready to send · {waiting.length}</Text>
           {gm?.connected && canWrite ? (
             <Pressable
               style={ui.button}
@@ -144,7 +144,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
               }
               accessibilityRole="button"
             >
-              <Text style={ui.buttonText}>SEND {waiting.length} FROM GMAIL</Text>
+              <Text style={ui.buttonText}>Send {waiting.length} from Gmail</Text>
             </Pressable>
           ) : null}
           <Text style={ui.note}>
@@ -169,7 +169,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
                   }
                   accessibilityRole="button"
                 >
-                  <Text style={ui.chipText}>OPEN IN MAIL</Text>
+                  <Text style={ui.chipText}>Open in mail</Text>
                 </Pressable>
               )}
             </View>
@@ -181,7 +181,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
 
       {canWrite && ranked.some((r) => !r.blocked) && (
         <View style={{ gap: 8 }}>
-          <Text style={ui.label}>BEST-FIT BUYERS ON YOUR LIST</Text>
+          <Text style={ui.label}>Best-fit buyers on your list</Text>
           {ranked
             .filter((r) => !r.blocked)
             .map((r) => {
@@ -206,13 +206,13 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
           <View style={ui.row}>
             {(["assignment", "double_close"] as const).map((t) => (
               <Pressable key={t} style={[ui.chip, closeType === t && ui.chipOn]} onPress={() => setCloseType(t)} accessibilityRole="radio" accessibilityState={{ selected: closeType === t }}>
-                <Text style={[ui.chipText, closeType === t && { color: C.gold }]}>{t === "assignment" ? "ASSIGNMENT" : "DOUBLE CLOSE"}</Text>
+                <Text style={[ui.chipText, closeType === t && ui.chipOnText, closeType === t && { color: C.gold }]}>{t === "assignment" ? "Assignment" : "Double close"}</Text>
               </Pressable>
             ))}
           </View>
           {!review ? (
             <Pressable style={[ui.button, !chosen.length && { opacity: 0.6 }]} disabled={!chosen.length} onPress={() => setReview(true)} accessibilityRole="button">
-              <Text style={ui.buttonText}>REVIEW {chosen.length} INTRO{chosen.length === 1 ? "" : "S"}</Text>
+              <Text style={ui.buttonText}>Review {chosen.length} intro{chosen.length === 1 ? "" : "S"}</Text>
             </Pressable>
           ) : (
             <View style={{ gap: 8 }}>
@@ -237,7 +237,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
                 }
                 accessibilityRole="button"
               >
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>APPROVE {drafts.length} INTRO{drafts.length === 1 ? "" : "S"}</Text>}
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Approve {drafts.length} intro{drafts.length === 1 ? "" : "S"}</Text>}
               </Pressable>
               <Pressable onPress={() => setReview(false)} accessibilityRole="button" style={{ alignSelf: "center" }}>
                 <Text style={ui.note}>Back</Text>
@@ -259,13 +259,13 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
 
       {sent.length > 0 && (
         <View style={{ gap: 8 }}>
-          <Text style={ui.label}>SENT · {sent.length}</Text>
+          <Text style={ui.label}>Sent · {sent.length}</Text>
           {sent.map((i) => (
             <View key={i.id} style={{ gap: 4 }}>
               <View style={ui.between}>
                 <Text style={[ui.body, { flex: 1 }]}>{hide ? "Buyer hidden" : i.name}</Text>
                 <Text style={[ui.chipText, { color: i.reply_kind === "interested" ? C.green : i.reply_kind === "stop" ? C.red : C.muted }]}>
-                  {i.reply_kind ? i.reply_kind.replace(/_/g, " ").toUpperCase() : "NO REPLY YET"}
+                  {i.reply_kind ? i.reply_kind.replace(/_/g, " ") : "No reply yet"}
                 </Text>
               </View>
               {i.reply_kind && <Text style={ui.note}>{replyAction(i.reply_kind)}</Text>}
@@ -286,7 +286,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
                     }
                     accessibilityRole="button"
                   >
-                    <Text style={ui.chipText}>SAVE REPLY</Text>
+                    <Text style={ui.chipText}>Save reply</Text>
                   </Pressable>
                 </View>
               ) : (

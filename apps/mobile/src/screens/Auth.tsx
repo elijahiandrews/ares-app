@@ -1,10 +1,11 @@
 import Wordmark from "../Wordmark";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from "../supabase";
 import { C, ui } from "../theme";
 import { track } from "../pixel";
+import AgentNetwork, { type NetEvent, type NetStats } from "./web/AgentNetwork";
 
 /** Public Turnstile site key (same value as apps/site/config.js). Override with EXPO_PUBLIC_TURNSTILE_SITE_KEY. */
 const TURNSTILE_SITE_KEY = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY || "0x4AAAAAAGfCsmXTlUsW8Yoi";
@@ -24,7 +25,7 @@ async function providersEnabled(): Promise<{ google: boolean; apple: boolean }> 
 
 /**
  * Sign up or sign in. A split screen on wide web screens: on the left, a welcome step (wordmark, one line,
- * Continue), then Google / Apple / email on one screen; on the right, a static sample of "Your 3 deals today".
+ * Continue), then Google / Apple / email on one screen; on the right, the command center running on sample data.
  * Phones get the left side only. The role question is asked after the account exists (onboarding).
  * Waitlist head-start rules are unchanged (signup_allowed + the database trigger).
  */
@@ -42,8 +43,8 @@ export default function Auth() {
           </View>
         </ScrollView>
         {wide && (
-          <View style={{ flex: 1, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center", padding: 40, borderLeftWidth: 1, borderLeftColor: C.line }}>
-            <SamplePreview />
+          <View style={{ flex: 1.6, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center", padding: 32, borderLeftWidth: 1, borderLeftColor: C.line }}>
+            <SampleCommand />
           </View>
         )}
       </View>
@@ -59,7 +60,7 @@ function Welcome({ onContinue, onSignIn }: { onContinue: () => void; onSignIn: (
       <Text accessibilityRole="header" style={[ui.h1, { marginTop: 28, fontSize: 32 }]}>Welcome to Acq.Desk</Text>
       <Text style={[ui.body, { color: C.muted, fontSize: 17, lineHeight: 25 }]}>Your AI acquisitions team: type an address, get the deal.</Text>
       <Pressable style={({ pressed }) => [ui.button, { marginTop: 18 }, pressed && { opacity: 0.8 }]} onPress={onContinue} accessibilityRole="button">
-        <Text style={ui.buttonText}>CONTINUE</Text>
+        <Text style={ui.buttonText}>Continue</Text>
       </Pressable>
       <Text style={[ui.note, { textAlign: "center" }]}>
         Already have an account?{" "}
@@ -199,7 +200,8 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
         <Feather name="arrow-left" size={16} color={C.muted} />
         <Wordmark size={22} />
       </Pressable>
-      <Text accessibilityRole="header" style={[ui.h1, { marginTop: 10 }]}>{mode === "signup" ? "Create your account" : "Welcome back"}</Text>
+      <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 40, lineHeight: 44, fontWeight: "800", letterSpacing: -1.4, marginTop: 10 }}>{mode === "signup" ? "Create your account." : "Welcome back."}</Text>
+      {mode === "signin" && <Text style={{ color: C.muted, fontSize: 16, lineHeight: 22, marginTop: -6 }}>Your agents kept working while you were away.</Text>}
       {mode === "signup" && (
         <Text style={ui.note}>Before January 2, 2027, use the email you put on the waitlist. Public signup opens that day. Waitlist members can subscribe January 1.</Text>
       )}
@@ -232,9 +234,10 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
           <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
         </View>
       )}
+      <Text style={[ui.note, { marginBottom: -8, fontWeight: "600" }]}>Email</Text>
       <TextInput
         style={ui.input}
-        placeholder="Email"
+        placeholder="you@example.com"
         placeholderTextColor={C.muted}
         autoCapitalize="none"
         autoComplete="email"
@@ -243,9 +246,10 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
         onChangeText={setEmail}
         accessibilityLabel="Email"
       />
+      <Text style={[ui.note, { marginBottom: -8, fontWeight: "600" }]}>Password</Text>
       <TextInput
         style={ui.input}
-        placeholder="Password (8+ characters)"
+        placeholder="At least 8 characters"
         placeholderTextColor={C.muted}
         secureTextEntry
         autoComplete={mode === "signup" ? "new-password" : "password"}
@@ -264,16 +268,27 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
         </Text>
       )}
       <Pressable style={({ pressed }) => [ui.button, pressed && { opacity: 0.8 }]} onPress={submit} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{mode === "signup" ? "CREATE ACCOUNT" : "SIGN IN"}</Text>}
+        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{mode === "signup" ? "Create account" : "Sign in"}</Text>}
       </Pressable>
-      {mode === "signin" && (
-        <Pressable onPress={forgot} disabled={busy} style={{ alignItems: "center", padding: 6 }} accessibilityRole="button">
-          <Text style={[ui.note, { color: C.gold, fontWeight: "700" }]}>Forgot password?</Text>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+        {mode === "signin" ? (
+          <Pressable onPress={forgot} disabled={busy} style={{ paddingVertical: 6 }} accessibilityRole="button">
+            <Text style={{ color: C.gold, fontSize: 14, fontWeight: "600" }}>Forgot password?</Text>
+          </Pressable>
+        ) : (
+          <View />
+        )}
+        <Pressable style={{ paddingVertical: 6 }} onPress={() => { setMode(mode === "signup" ? "signin" : "signup"); setMsg(null); }} accessibilityRole="button">
+          <Text style={{ color: C.gold, fontSize: 14, fontWeight: "600" }}>{mode === "signup" ? "I already have an account" : "Create a new account"}</Text>
         </Pressable>
+      </View>
+      {mode === "signin" && (
+        <Text style={[ui.note, { fontSize: 12, borderTopColor: C.line, borderTopWidth: 1, paddingTop: 12 }]}>
+          Before January 2, 2027, new accounts use the email on the waitlist. Public signup opens that day.{" "}
+          <Text accessibilityRole="link" style={{ color: C.gold, fontWeight: "600" }} onPress={() => openLegal("/terms")}>Terms</Text> ·{" "}
+          <Text accessibilityRole="link" style={{ color: C.gold, fontWeight: "600" }} onPress={() => openLegal("/privacy")}>Privacy Policy</Text>
+        </Text>
       )}
-      <Pressable style={ui.ghost} onPress={() => { setMode(mode === "signup" ? "signin" : "signup"); setMsg(null); }} accessibilityRole="button">
-        <Text style={ui.ghostText}>{mode === "signup" ? "I already have an account" : "Create a new account"}</Text>
-      </Pressable>
     </View>
   );
 }
@@ -308,42 +323,36 @@ function LaunchBar() {
   );
 }
 
-/** A static picture of "Your 3 deals today", on sample data (labeled), beside sign-up. */
-function SamplePreview() {
-  const rows = [
-    { address: "1450 Sample Ave", stage: "Lead", offer: "$61,500", up: "$10,000", done: true },
-    { address: "2208 Example St", stage: "Analyzing", offer: "$48,200", up: "$10,000", done: false },
-    { address: "917 Demo Blvd", stage: "Offer sent", offer: "$73,900", up: "$10,000", done: false },
-  ];
+// Sample activity for the command center beside sign-up: invented streets and ZIPs (the same ones the homepage clips
+// use), so no market, owner or deal is shown. The times are set when the screen opens so the log reads as today.
+const SAMPLE_LINES: { agent: string; kind: string; body: string; address: string | null; minsAgo: number }[] = [
+  { agent: "closer", kind: "followup", body: "Closing checklist for 3307 Sample Ct: 2 steps left", address: "3307 Sample Ct", minsAgo: 2 },
+  { agent: "auditor", kind: "alert", body: "Checked 14 deals: numbers match the county sales", address: null, minsAgo: 6 },
+  { agent: "envoy", kind: "draft", body: "Drafted a follow-up text for the seller on 2214 Sample St. Waiting for your yes", address: "2214 Sample St", minsAgo: 11 },
+  { agent: "offer", kind: "offer", body: "1450 Sample Ave fits your buy box: offer up to $61,500", address: "1450 Sample Ave", minsAgo: 17 },
+  { agent: "matchmaker", kind: "match", body: "4 cash buyers bought near 1450 Sample Ave", address: "1450 Sample Ave", minsAgo: 18 },
+  { agent: "pricer", kind: "price", body: "Valued 1450 Sample Ave: fixed-up $243k–$270k from 12 renovated county sales", address: "1450 Sample Ave", minsAgo: 19 },
+  { agent: "scout", kind: "scan", body: "Scanned 12345, 12346, 12347: 12 new leads", address: null, minsAgo: 31 },
+  { agent: "logger", kind: "brief", body: "Morning brief: 6 deals need a step today, 3 offers out", address: null, minsAgo: 190 },
+];
+const SAMPLE_STATS: NetStats = { zips: ["12345", "12346", "12347"], leads: 214, buyers: 9, activeDeals: 13, underContract: 2, asIs: 98000, fixedUp: 243000 };
+
+/** The command center, running, beside sign-up (Elijah, Dec 22: "a live version of the command visual"). Sample data, labeled. */
+function SampleCommand() {
+  const [w, setW] = useState(0);
+  const events = useMemo<NetEvent[]>(() => {
+    const now = Date.now();
+    return SAMPLE_LINES.map((l, i) => ({ id: `sample-${i}`, agent: l.agent, kind: l.kind, body: l.body, address: l.address, created_at: new Date(now - l.minsAgo * 60000).toISOString() }));
+  }, []);
   return (
-    <View style={{ width: "100%", maxWidth: 460, gap: 14 }} accessibilityLabel="Sample of the Your 3 deals today card">
-      <Text style={[ui.label, { textAlign: "center" }]}>WHAT YOU'LL SEE EACH MORNING</Text>
-      <View style={[ui.card, { gap: 12, borderColor: C.gold, borderWidth: 1 }]}>
-        <View style={ui.between}>
-          <Text style={ui.label}>YOUR 3 DEALS TODAY</Text>
-          <Text style={[ui.agent, { color: C.gold }]}>1 OF 3 WORKED</Text>
+    <View style={{ width: "100%", maxWidth: 1100, gap: 14 }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Sample of the command center: your eight agents at work">
+      <Text style={[ui.label, { textAlign: "center" }]}>Your command center</Text>
+      {w > 0 && (
+        <View style={{ borderRadius: 8, overflow: "hidden", borderWidth: 1, borderColor: C.line }}>
+          <AgentNetwork events={events} stats={SAMPLE_STATS} height={Math.round(w * 0.5625)} />
         </View>
-        <View style={{ flexDirection: "row", gap: 6 }}>
-          {rows.map((r) => <View key={r.address} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: r.done ? C.green : C.sunk }} />)}
-        </View>
-        {rows.map((r, i) => (
-          <View key={r.address} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 6, backgroundColor: r.done ? C.tint : C.bg }}>
-            <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: r.done ? C.green : C.card, borderWidth: r.done ? 0 : 1, borderColor: C.line }}>
-              {r.done ? <Feather name="check" size={15} color={C.card} /> : <Text style={{ color: C.hot, fontWeight: "800" }}>{i + 1}</Text>}
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }} numberOfLines={1}>{r.address}</Text>
-              <Text style={ui.note} numberOfLines={1}>{r.stage} · max offer {r.offer}</Text>
-            </View>
-            <View style={{ alignItems: "flex-end" }}>
-              <Text style={{ color: C.hot, fontWeight: "800", fontSize: 17 }}>{r.up}</Text>
-              <Text style={[ui.note, { fontSize: 11 }]}>projected profit</Text>
-            </View>
-          </View>
-        ))}
-        <Text style={[ui.note, { fontSize: 12 }]}>Ranked by what each deal is worth to you at your max offer.</Text>
-      </View>
-      <Text style={[ui.note, { textAlign: "center" }]}>Sample data. Your list comes from your own market and buy box.</Text>
+      )}
+      <Text style={[ui.note, { textAlign: "center" }]}>Sample data. Yours runs on your own market, buy box and deals.</Text>
     </View>
   );
 }

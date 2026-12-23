@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import AgentTag from "../AgentTag";
 import { Pressable, Text, View } from "react-native";
 import { useNav } from "../nav";
 import { supabase } from "../supabase";
@@ -60,8 +61,8 @@ export default function WeekCard() {
   return (
     <View style={[ui.card, { gap: 10 }]}>
       <View style={ui.between}>
-        <Text style={ui.label}>THIS WEEK</Text>
-        <Text style={ui.agent}>LOGGER</Text>
+        <Text style={ui.label}>This week</Text>
+        <AgentTag agent="logger" />
       </View>
       <View style={{ flexDirection: "row", gap: 12 }}>
         {[

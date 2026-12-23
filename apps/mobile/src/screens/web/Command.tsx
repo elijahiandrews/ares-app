@@ -2,19 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../../nav";
-import { C, ui } from "../../theme";
+import { C, ON_LIGHT } from "../../theme";
 import { sameCalendarMonth } from "@ares/engine";
 import { leadCounts, listDeals, modeOf, money, upside, type DealRow } from "../../data";
 import AgentNetwork from "./AgentNetwork";
-import { AgentGrid } from "../phone/PhoneCommand";
+import { AgentCards, BrainTile, DayHeader, DealCards, FunnelTile, LiningUp } from "./CommandParts";
 import { useAgentFeed } from "../useAgentFeed";
-import FocusCard from "../FocusCard";
+import { useFocus } from "../FocusCard";
 import SetupCard from "../SetupCard";
 
 /**
- * WEB HOME: the command center (the live agent network on the user's real deals, unchanged), then Your 3
- * deals today right below it (Elijah, Dec 6), then the funnel tiles and the agent grid. Talk to your agents, Today,
- * This week, Pipeline and Leads were removed (Elijah, Dec 9).
+ * WEB HOME (redesign, Dec 22): the day in one sentence, today's deals as cards, then the command center (the live
+ * agent network on the user's real deals, unchanged), the deal funnel in one tile, and the eight agents with
+ * their marks and latest work. Talk to your agents, Today, This week, Pipeline and Leads were removed (Elijah, Dec 9).
  */
 export default function Command() {
   const nav = useNav();
@@ -43,45 +43,50 @@ export default function Command() {
   const closedGain = (deals ?? []).filter((d) => d.stage === "closed" && sameCalendarMonth(d.closed_at ?? d.updated_at, now)).reduce((a, d) => a + gain(d), 0);
   const heroH = Math.round(Math.min(boxW * 0.5625, height * 0.72));
 
+  const focus = useFocus(deals);
+  const allDone = focus.ready && !focus.quiet && focus.done >= focus.picks.length;
+  const steps = [
+    { label: "Leads found", value: counts.total, sub: `in ${(nav.profile.markets ?? []).join(", ") || "your markets"}`, go: () => nav.go({ tab: "leads" }) },
+    { label: "Priced", value: counts.priced, sub: "valued from county sales", go: () => nav.go({ tab: "leads" }) },
+    { label: "Fit your box", value: counts.fits, sub: "worth an offer", go: () => nav.go({ tab: "leads" }) },
+    { label: "In pipeline", value: active.length, sub: "active deals", go: () => nav.go({ tab: "deals" }) },
+    { label: "Under contract", value: contracted.length, sub: mode === "homebuyer" ? "offers accepted" : `${money(contracted.reduce((a, d) => a + gain(d), 0))} projected profit`, go: () => nav.go({ tab: "deals" }) },
+    { label: "Closed", value: (deals ?? []).filter((d) => d.stage === "closed").length, sub: mode === "homebuyer" ? "homes bought" : `${money(closedGain)} projected, closed this month`, go: () => nav.go({ tab: "deals" }) },
+  ];
+
   return (
-    <View style={{ gap: 18 }}>
+    <View style={{ gap: 22 }}>
+      {/* the day in one sentence, then today's deals (redesign, Dec 22: the deals sit above the command center) */}
+      {focus.ready ? (
+        <>
+          <DayHeader total={focus.picks.length} done={focus.done} quiet={focus.quiet} counts={counts} />
+          {focus.picks.length > 0 && <DealCards picks={focus.picks} worked={focus.worked} />}
+          {allDone && !nav.agentsOff && <LiningUp fits={counts.fits} />}
+        </>
+      ) : (
+        <ActivityIndicator color={C.gold} />
+      )}
+      <SetupCard />
+
+      {/* the command center visual: unchanged, and light in both themes */}
       <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
         <AgentNetwork events={events ?? []} stats={stats} height={heroH} />
         <Pressable
           onPress={() => setFull(true)}
-          style={{ position: "absolute", right: 12, bottom: 12, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: C.gold, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 }}
+          style={{ position: "absolute", right: 12, bottom: 12, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: ON_LIGHT.green, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 }}
           accessibilityRole="button"
         >
-          <Feather name="maximize-2" size={13} color={C.gold} />
-          <Text style={{ color: C.gold, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }}>FULL SCREEN</Text>
+          <Feather name="maximize-2" size={13} color={ON_LIGHT.green} />
+          <Text style={{ color: ON_LIGHT.green, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 }}>FULL SCREEN</Text>
         </Pressable>
       </View>
 
-      <FocusCard deals={deals} />
-      <SetupCard />
-
-      {deals === null ? (
-        <ActivityIndicator color={C.gold} />
-      ) : (
-        <View style={{ gap: 18 }}>
-        {/* the deal funnel: every house the agents found, carried step by step toward a closing */}
-        <View style={{ flexDirection: "row", alignItems: "stretch" }}>
-          {[
-            { label: "Leads found", value: counts.total, sub: `in ${(nav.profile.markets ?? []).join(", ") || "your markets"}`, go: () => nav.go({ tab: "leads" }) },
-            { label: "Priced", value: counts.priced, sub: "valued from county sales", go: () => nav.go({ tab: "leads" }) },
-            { label: "Fit your box", value: counts.fits, sub: "worth an offer", go: () => nav.go({ tab: "leads" }) },
-            { label: "In pipeline", value: active.length, sub: "active deals", go: () => nav.go({ tab: "deals" }) },
-            { label: "Under contract", value: contracted.length, sub: mode === "homebuyer" ? "offers accepted" : `${money(contracted.reduce((a, d) => a + gain(d), 0))} projected profit`, go: () => nav.go({ tab: "deals" }) },
-            { label: "Closed", value: (deals ?? []).filter((d) => d.stage === "closed").length, sub: mode === "homebuyer" ? "homes bought" : `${money(closedGain)} projected, closed this month`, go: () => nav.go({ tab: "deals" }) },
-          ].map((f, i) => (
-            <View key={f.label} style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
-              {i > 0 && <Feather name="chevron-right" size={18} color={C.line} style={{ marginHorizontal: 2 }} />}
-              <Funnel {...f} first={i === 0} />
-            </View>
-          ))}
-        </View>
-        <AgentGrid events={events} />
-        </View>
+      {deals !== null && (
+        <>
+          <FunnelTile steps={steps} />
+          <AgentCards events={events} />
+          <BrainTile learned={focus.learned} />
+        </>
       )}
 
       {full && (
@@ -90,25 +95,15 @@ export default function Command() {
             <AgentNetwork events={events ?? []} stats={stats} height={Math.min(height, Math.round(width * 0.5625))} />
             <Pressable
               onPress={() => setFull(false)}
-              style={{ position: "absolute", top: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: C.gold, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 }}
+              style={{ position: "absolute", top: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 4, borderColor: ON_LIGHT.green, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 }}
               accessibilityRole="button"
             >
-              <Feather name="minimize-2" size={14} color={C.gold} />
-              <Text style={{ color: C.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1.5 }}>EXIT</Text>
+              <Feather name="minimize-2" size={14} color={ON_LIGHT.green} />
+              <Text style={{ color: ON_LIGHT.green, fontSize: 12, fontWeight: "800", letterSpacing: 1.5 }}>EXIT</Text>
             </Pressable>
           </View>
         </Modal>
       )}
     </View>
-  );
-}
-
-function Funnel({ label, value, sub, go, first }: { label: string; value: number; sub: string; go: () => void; first: boolean }) {
-  return (
-    <Pressable onPress={go} style={[ui.card, { flex: 1, paddingVertical: 14, paddingHorizontal: 14, gap: 2 }, first && { borderColor: C.gold }]} accessibilityRole="button">
-      <Text style={[ui.label, { fontSize: 10 }]} numberOfLines={1}>{label.toUpperCase()}</Text>
-      <Text style={{ color: value ? C.hot : C.muted, fontSize: 26, fontWeight: "800" }}>{value.toLocaleString("en-US")}</Text>
-      <Text style={[ui.note, { fontSize: 12 }]} numberOfLines={1}>{sub}</Text>
-    </Pressable>
   );
 }

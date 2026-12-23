@@ -135,7 +135,7 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
   const corner = { position: "absolute" as const, width: 28, height: 28, borderColor: locked ? "#9FE0B4" : "#F8F8FF" };
 
   return (
-    <Animated.View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} style={{ opacity: fade, height: narrow ? 400 : 520, borderColor: locked ? C.gold : C.line, borderWidth: 1, borderRadius: 8, overflow: "hidden", backgroundColor: C.sunk }}>
+    <Animated.View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} style={{ opacity: fade, height: narrow ? 400 : 520, borderColor: locked ? C.gold : C.line, borderWidth: 1, borderRadius: 22, overflow: "hidden", backgroundColor: C.sunk }}>
       <View ref={host as never} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       {/* everything over the map ignores the mouse, so the map can't be moved */}
       <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 500 }}>

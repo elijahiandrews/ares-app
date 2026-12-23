@@ -28,9 +28,29 @@ export default function SetupCard() {
   }, [member, wholesaler, nav.version]);
   const left = member ? [] : setupLeft(p, buyers);
   if (!left.length) return null;
+  if (nav.wide) {
+    // wide screens: one quiet row, a chip per thing still missing (redesign mockup)
+    const words = ["", "One thing", "Two things", "Three things", "Four things"][left.length] ?? `${left.length} things`;
+    return (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 14, backgroundColor: C.sunk, borderColor: C.line, borderWidth: 1, borderRadius: 22, paddingVertical: 16, paddingHorizontal: 24 }}>
+        <View style={{ gap: 2 }}>
+          <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>Finish setting up</Text>
+          <Text style={{ color: C.ink, fontSize: 15 }}>{words} left. Each takes about a minute.</Text>
+        </View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {left.map((x) => (
+            <Pressable key={x.key} onPress={() => nav.go({ tab: WHERE[x.key] })} accessibilityRole="button" accessibilityLabel={x.title} accessibilityHint={x.why} style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: C.card, borderColor: C.line, borderWidth: 1 }}>
+              <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: C.silver }} />
+              <Text style={{ color: C.ink, fontSize: 14, fontWeight: "600" }}>{x.title.replace(/^Add /, "").replace(/^./, (c) => c.toUpperCase())}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={[ui.card, { gap: 10 }]}>
-      <Text style={ui.label}>FINISH SETTING UP</Text>
+      <Text style={ui.label}>Finish setting up</Text>
       {left.map((x) => (
         <Pressable key={x.key} style={[ui.between, { gap: 12 }]} onPress={() => nav.go({ tab: WHERE[x.key] })} accessibilityRole="button" accessibilityLabel={x.title}>
           <View style={{ flex: 1, gap: 2 }}>

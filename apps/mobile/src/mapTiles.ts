@@ -38,8 +38,8 @@ function usgs(m: L.Map): void {
   L.tileLayer(USGS_IMAGERY, { maxNativeZoom: 16, maxZoom: 19, attribution: USGS_CREDIT }).addTo(m);
 }
 
-/** Adds the aerial picture (and, with Esri, its street and place labels) to a map. */
-export function addImagery(m: L.Map): void {
+/** Adds the aerial picture (and, with Esri, its street and place labels unless `labels` is false) to a map. */
+export function addImagery(m: L.Map, opts: { labels?: boolean } = {}): void {
   if (!usingEsri()) return usgs(m);
   const token = `?token=${encodeURIComponent(KEY)}`;
   const picture = L.tileLayer(ESRI_IMAGERY + token, { maxZoom: 19, attribution: ESRI_CREDIT });
@@ -65,5 +65,5 @@ export function addImagery(m: L.Map): void {
     if (++labelFails >= GIVE_UP_AFTER) labels.remove();
   });
   picture.addTo(m);
-  labels.addTo(m);
+  if (opts.labels !== false) labels.addTo(m);
 }

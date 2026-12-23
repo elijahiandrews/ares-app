@@ -75,7 +75,7 @@ export default function TaxesPanel({ deal, mode, onDeal }: { deal: DealRow; mode
           <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
             {STATUSES.map((s) => (
               <Pressable key={s.key} onPress={() => setStatus(s.key)} style={[ui.chip, status === s.key && { backgroundColor: C.gold }]} accessibilityRole="button">
-                <Text style={[ui.chipText, status === s.key && { color: C.bg }]}>{s.label.toUpperCase()}</Text>
+                <Text style={[ui.chipText, status === s.key && { color: C.bg }]}>{s.label}</Text>
               </Pressable>
             ))}
           </View>
@@ -84,7 +84,7 @@ export default function TaxesPanel({ deal, mode, onDeal }: { deal: DealRow; mode
           )}
           <TextInput accessibilityLabel="Where you checked" style={ui.input} placeholder="Where you checked" placeholderTextColor={C.muted} value={source} onChangeText={setSource} />
           <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={save} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
+            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save</Text>}
           </Pressable>
         </View>
       ) : (

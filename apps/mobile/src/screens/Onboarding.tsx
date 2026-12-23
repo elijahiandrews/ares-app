@@ -48,7 +48,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
   const pick = (m: SetupMode, title: string, sub: string) => (
     <Pressable
       onPress={() => { setMode(m); setError(null); setStep(3); }}
-      style={({ pressed }) => [ui.card, { gap: 4 }, pressed && { borderColor: C.gold, backgroundColor: C.tint }]}
+      style={({ pressed }) => [ui.card, { gap: 4, borderRadius: 22, padding: 20 }, pressed && { borderColor: C.gold, backgroundColor: C.tint }]}
       accessibilityRole="button"
       accessibilityLabel={title}
     >
@@ -78,15 +78,21 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
   const row = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
 
   return (
-    <View style={{ gap: 16, flex: 1 }}>
-      <Text style={ui.label}>STEP {step} OF 3</Text>
-      <View style={{ height: 3, backgroundColor: C.line }}>
-        <View style={{ height: 3, width: `${Math.round((step / 3) * 100)}%`, backgroundColor: C.gold }} />
+    <View style={{ gap: 16, flex: 1, width: "100%", maxWidth: 680, alignSelf: "center" }}>
+      {step === 1 && (
+        <View style={{ gap: 6, marginBottom: 8 }}>
+          <Text style={{ color: C.ink, fontSize: 40, lineHeight: 44, fontWeight: "800", letterSpacing: -1.4 }}>Three questions, then your agents start.</Text>
+          <Text style={{ color: C.muted, fontSize: 16, lineHeight: 23 }}>Everything else starts on the standard numbers. You can change any of it in your buy box.</Text>
+        </View>
+      )}
+      <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Question {step} of 3</Text>
+      <View style={{ height: 4, borderRadius: 2, backgroundColor: C.line, overflow: "hidden" }}>
+        <View style={{ height: 4, borderRadius: 2, width: `${Math.round((step / 3) * 100)}%`, backgroundColor: C.gold }} />
       </View>
 
       {step === 1 ? (
         <>
-          <Text accessibilityRole="header" style={ui.h1}>Where do you buy?</Text>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 28, lineHeight: 32, fontWeight: "800", letterSpacing: -0.8 }}>Where do you buy?</Text>
           <Text style={ui.note}>Type one or more ZIP codes.</Text>
           <TextInput
             style={ui.input}
@@ -100,6 +106,15 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
             returnKeyType="next"
             accessibilityLabel="ZIP codes"
           />
+          {zips.length > 0 && (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {zips.map((z) => (
+                <View key={z} style={[ui.chip, ui.chipOn]}>
+                  <Text style={[ui.chipText, ui.chipOnText]}>{z}</Text>
+                </View>
+              ))}
+            </View>
+          )}
           {/* what works there today, before they finish */}
           {coverageLines(zips).map((l) => (
             <Text key={l} style={ui.note}>{l}</Text>
@@ -107,24 +122,25 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
         </>
       ) : step === 2 ? (
         <>
-          <Text accessibilityRole="header" style={ui.h1}>Which one are you?</Text>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 28, lineHeight: 32, fontWeight: "800", letterSpacing: -0.8 }}>Which one are you?</Text>
+          <Text style={ui.note}>This sets how your max offer is worked out.</Text>
           {pick("investor", "Investor", "I buy houses to flip or rent.")}
           {pick("wholesaler", "Wholesaler", "I put houses under contract and assign them to cash buyers.")}
         </>
       ) : (
         <>
-          <Text accessibilityRole="header" style={ui.h1}>Your buy box</Text>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 28, lineHeight: 32, fontWeight: "800", letterSpacing: -0.8 }}>Your buy box</Text>
           <Text style={ui.note}>Your agents only bring you houses that fit this. It's filled in with common numbers, so change what you know and leave the rest.</Text>
-          <View style={[ui.card, { gap: 12 }]}>
-            <Text style={ui.label}>THE HOUSE</Text>
+          <View style={[ui.card, { gap: 12, borderRadius: 22, padding: 20 }]}>
+            <Text style={ui.label}>The house</Text>
             {field("Highest price you'll pay", "priceMax", { hint: "No limit", before: "$" })}
             <View style={row}>
               {field("Smallest (sq ft)", "sqftMin", { hint: "Any" })}
               {field("Largest (sq ft)", "sqftMax", { hint: "Any" })}
             </View>
           </View>
-          <View style={[ui.card, { gap: 12 }]}>
-            <Text style={ui.label}>YOUR NUMBERS</Text>
+          <View style={[ui.card, { gap: 12, borderRadius: 22, padding: 20 }]}>
+            <Text style={ui.label}>Your numbers</Text>
             <View style={row}>
               {field(mode === "wholesaler" ? "Buyers pay, % fixed up" : "The most you'll pay, % of fixed-up value", "percent", { hint: "70", after: "%" })}
               {mode === "wholesaler" && field("Your fee per deal", "fee", { hint: "10000", before: "$" })}
@@ -137,17 +153,20 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
       )}
 
       {error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
-      <View style={{ flex: 1 }} />
-      {step !== 2 && (
-        <Pressable style={({ pressed }) => [ui.button, (pressed || saving) && { opacity: 0.8 }]} onPress={step === 1 ? next : finish} disabled={saving} accessibilityRole="button">
-          {saving ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{step === 1 ? "NEXT" : bestLevel(zips) === "auto" ? "FIND MY FIRST DEAL" : "FIND OWNERS"}</Text>}
-        </Pressable>
-      )}
-      {step !== 1 && (
-        <Pressable style={ui.ghost} onPress={() => { setError(null); setStep(step === 3 ? 2 : 1); }} disabled={saving} accessibilityRole="button">
-          <Text style={ui.ghostText}>BACK</Text>
-        </Pressable>
-      )}
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 10, marginTop: 8 }}>
+        {step !== 1 ? (
+          <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24 }]} onPress={() => { setError(null); setStep(step === 3 ? 2 : 1); }} disabled={saving} accessibilityRole="button">
+            <Text style={ui.ghostText}>Back</Text>
+          </Pressable>
+        ) : (
+          <View />
+        )}
+        {step !== 2 && (
+          <Pressable style={({ pressed }) => [ui.button, { paddingHorizontal: 28 }, (pressed || saving) && { opacity: 0.8 }]} onPress={step === 1 ? next : finish} disabled={saving} accessibilityRole="button">
+            {saving ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{step === 1 ? "Next" : bestLevel(zips) === "auto" ? "Start my agents" : "Find owners"}</Text>}
+          </Pressable>
+        )}
+      </View>
     </View>
   );
 }

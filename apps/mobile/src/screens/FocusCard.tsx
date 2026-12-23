@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { isUserAction, pickFocus, quietLine } from "@ares/engine";
 import { bestLevel } from "@ares/engine/src/setup";
-import { useNav } from "../nav";
+import { useNav, type Tab } from "../nav";
 import { supabase } from "../supabase";
 import { useVisiblePoll } from "../freshness";
 import { modeOf, money, stageLabel, upside, upsideLabel, type DealRow } from "../data";
@@ -29,11 +29,22 @@ async function workedToday(): Promise<Set<string>> {
   return ids;
 }
 
+type Pick = DealRow & { upside: number | null; maxOffer: number | null; updatedAt: string };
+
+/** What a quiet day says, and the one button under it. */
+export interface QuietDay {
+  title: string;
+  body: string;
+  button: string;
+  tab: Tab;
+}
+
 /**
- * "Your 3 deals today": the few deals worth acting on, instead of a pipeline of thousands.
- * Ranked by what each deal is worth to the user (engine pickFocus); deals worked today stay on the list.
+ * Today's picks: the few deals worth acting on (engine pickFocus), which of them were worked today, how many
+ * things the desk's brain has learned, and what to say on a quiet day. One source for the phone card and the
+ * web command center, so both always agree.
  */
-export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
+export function useFocus(deals: DealRow[] | null): { ready: boolean; picks: Pick[]; done: number; worked: Set<string>; learned: number; quiet: QuietDay | null } {
   const nav = useNav();
   const [worked, setWorked] = useState<Set<string> | null>(null);
   const mode = modeOf(nav.profile);
@@ -52,14 +63,15 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
   useVisiblePoll(load, 2 * 60000, [load]);
 
   const { picks, done } = useMemo(() => {
-    if (!deals || !worked) return { picks: [], done: 0 };
+    if (!deals || !worked) return { picks: [] as Pick[], done: 0 };
     const cands = deals.map((d) => ({ ...d, upside: upside(d, mode, pct)?.amount ?? null, maxOffer: d.max_offer, updatedAt: d.updated_at }));
     const r = pickFocus(cands, worked, N);
     return { picks: r.picks, done: r.worked };
   }, [deals, worked, mode, pct]);
 
-  if (!deals || !worked) return null;
+  if (!deals || !worked) return { ready: false, picks: [], done: 0, worked: new Set(), learned, quiet: null };
   // a quiet day says so, instead of disappearing or inventing busywork (simplification, Dec 18)
+  let quiet: QuietDay | null = null;
   if (picks.length === 0) {
     const open = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead").length;
     const off = nav.agentsOff;
@@ -68,16 +80,33 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
     const setBox = noZips && nav.profile.team?.role !== "member";
     // outside the automatic markets the next move is a lead, not a blank search
     const toLeads = !noZips && open === 0 && bestLevel(nav.profile.markets ?? []) !== "auto";
+    quiet = {
+      title: q.title,
+      body: q.body,
+      button: off ? off.button : setBox ? "SET YOUR BUY BOX" : toLeads ? "SEE MY LEADS" : "CHECK AN ADDRESS",
+      tab: off ? "billing" : setBox ? "buybox" : toLeads ? "leads" : "search",
+    };
+  }
+  return { ready: true, picks, done, worked, learned, quiet };
+}
+
+/**
+ * "Your 3 deals today": the few deals worth acting on, instead of a pipeline of thousands.
+ * Ranked by what each deal is worth to the user (engine pickFocus); deals worked today stay on the list.
+ */
+export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
+  const nav = useNav();
+  const mode = modeOf(nav.profile);
+  const { ready, picks, done, worked, learned, quiet } = useFocus(deals);
+
+  if (!ready) return null;
+  if (quiet) {
     return (
       <View style={[ui.card, { gap: 10, borderColor: C.gold, borderWidth: 1 }]}>
-        <Text style={ui.label}>{q.title.toUpperCase()}</Text>
-        <Text style={ui.body}>{q.body}</Text>
-        <Pressable
-          style={[ui.ghost, ui.small, { alignSelf: "flex-start" }]}
-          onPress={() => nav.go({ tab: off ? "billing" : setBox ? "buybox" : toLeads ? "leads" : "search" })}
-          accessibilityRole="button"
-        >
-          <Text style={ui.ghostText}>{off ? off.button : setBox ? "SET YOUR BUY BOX" : toLeads ? "SEE MY LEADS" : "CHECK AN ADDRESS"}</Text>
+        <Text style={ui.label}>{quiet.title}</Text>
+        <Text style={ui.body}>{quiet.body}</Text>
+        <Pressable style={[ui.ghost, ui.small, { alignSelf: "flex-start" }]} onPress={() => nav.go({ tab: quiet.tab })} accessibilityRole="button">
+          <Text style={ui.ghostText}>{quiet.button.charAt(0) + quiet.button.slice(1).toLowerCase()}</Text>
         </Pressable>
         {learned > 0 && <BrainLine n={learned} />}
       </View>
@@ -89,7 +118,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
   return (
     <View style={[ui.card, { gap: 12, borderColor: C.gold, borderWidth: 1 }]}>
       <View style={ui.between}>
-        <Text style={ui.label}>YOUR {total === 1 ? "DEAL" : `${total} DEALS`} TODAY</Text>
+        <Text style={ui.label}>Your {total === 1 ? "deal" : `${total} deals`} today</Text>
         <Text style={[ui.agent, { color: all ? C.green : C.gold }]}>{all ? "ALL WORKED" : `${done} OF ${total} WORKED`}</Text>
       </View>
 
@@ -120,7 +149,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
               <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }} numberOfLines={1}>
                 {p.address}
               </Text>
-              <Text style={ui.note} numberOfLines={1}>
+              <Text style={ui.note} numberOfLines={2}>
                 {stageLabel(p.stage, mode)} · max offer {money(p.max_offer)}
               </Text>
             </View>
@@ -144,7 +173,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
 }
 
 /** One line to the brain screen: what Acq.Desk has learned from this desk's own decisions. */
-function BrainLine({ n }: { n: number }) {
+export function BrainLine({ n }: { n: number }) {
   const nav = useNav();
   return (
     <Pressable onPress={() => nav.go({ tab: "brain" })} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>

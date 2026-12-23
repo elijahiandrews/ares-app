@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import AgentTag from "../AgentTag";
 import { Text, View } from "react-native";
 import { money } from "../data";
 import { marketRead, type MarketRead } from "../market";
@@ -24,8 +25,8 @@ export default function MarketPanel({ dealId, zip }: { dealId: string; zip: stri
   return (
     <View style={ui.card}>
       <View style={ui.between}>
-        <Text style={ui.label}>THE MARKET</Text>
-        <Text style={ui.agent}>MATCHMAKER</Text>
+        <Text style={ui.label}>The market</Text>
+        <AgentTag agent="matchmaker" />
       </View>
       {bid && (
         <View style={{ gap: 4 }}>

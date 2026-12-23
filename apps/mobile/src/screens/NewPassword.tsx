@@ -34,7 +34,7 @@ export default function NewPassword({ onDone }: { onDone: () => void }) {
     <Modal transparent animationType="fade" visible onRequestClose={() => {}}>
       <View style={{ flex: 1, backgroundColor: "rgba(27,31,29,0.45)", justifyContent: "center", padding: 16 }}>
         <View style={[ui.card, { maxWidth: 440, width: "100%", alignSelf: "center", gap: 12 }]}>
-          <Text style={ui.label}>SET A NEW PASSWORD</Text>
+          <Text style={ui.label}>Set a new password</Text>
           <Text style={ui.body}>You opened a password reset link. Choose a new password to keep going.</Text>
           <TextInput
             style={ui.input}
@@ -60,7 +60,7 @@ export default function NewPassword({ onDone }: { onDone: () => void }) {
           />
           {err && <Text style={ui.error}>{err}</Text>}
           <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={save} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE PASSWORD</Text>}
+            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save password</Text>}
           </Pressable>
         </View>
       </View>

@@ -23,9 +23,9 @@ export function approvedCeiling(events: DealEvent[]): number | null {
  * REACH THE OWNER (from the retired desk's Envoy): the call script for this house and the 4-touch seller email
  * sequence. Every email opens in the user's own mail app; nothing is sent by Acq.Desk. No number in writing, ever.
  */
-export default function OwnerPanel({ deal, parties, events, mode, reload }: { deal: DealRow; parties: Party[]; events: DealEvent[]; mode: Mode; reload: () => void }) {
+export default function OwnerPanel({ deal, parties, events, mode, reload, start = "call" }: { deal: DealRow; parties: Party[]; events: DealEvent[]; mode: Mode; reload: () => void; start?: "call" | "email" | "find" }) {
   const nav = useNav();
-  const [tab, setTab] = useState<"call" | "email" | "find">("call");
+  const [tab, setTab] = useState<"call" | "email" | "find">(start);
   const [lead, setLead] = useState<(OutreachLead & { mailing?: string | null }) | null>(null);
   const [found, setFound] = useState({ phone: "", source: "" });
   const [busy, setBusy] = useState(false);
@@ -82,10 +82,10 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
 
   return (
     <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", gap: 6 }}>
-        <Tab k="call" label="CALL SCRIPT" />
-        <Tab k="email" label={`EMAILS${state.sent ? ` · ${state.sent}/4` : ""}`} />
-        <Tab k="find" label="FIND THE OWNER" />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        <Tab k="call" label="Call script" />
+        <Tab k="email" label={`Emails${state.sent ? ` · ${state.sent}/4` : ""}`} />
+        <Tab k="find" label="Find the owner" />
       </View>
 
       {tab === "find" ? (
@@ -103,11 +103,11 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
               <Text style={ui.note}>{r.why}</Text>
             </View>
           ))}
-          <Text style={ui.label}>FOUND A NUMBER?</Text>
+          <Text style={ui.label}>Found a number?</Text>
           <TextInput accessibilityLabel="Phone" style={ui.input} placeholder="Phone" placeholderTextColor={C.muted} keyboardType="phone-pad" value={found.phone} onChangeText={(t) => setFound({ ...found, phone: t })} />
           <TextInput accessibilityLabel="Where you found it" style={ui.input} placeholder="Where you found it (e.g. company website)" placeholderTextColor={C.muted} value={found.source} onChangeText={(t) => setFound({ ...found, source: t })} />
           <Btn
-            text="SAVE THE NUMBER"
+            text="Save the number"
             onPress={() =>
               run(async () => {
                 if (!normalizePhone(found.phone)) throw new Error("Type a 10-digit U.S. phone number.");
@@ -141,13 +141,13 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
           <CallerCard />
           <Text style={[ui.body, { fontWeight: "700" }]}>Goal: {script.goal}</Text>
           <Text style={ui.note}>{script.numberRule}</Text>
-          <Text style={ui.label}>SAY THIS</Text>
+          <Text style={ui.label}>Say this</Text>
           <Text style={ui.body}>{script.opener}</Text>
-          <Text style={ui.label}>ASK</Text>
+          <Text style={ui.label}>Ask</Text>
           {script.questions.map((q, i) => (
             <Text key={q} style={ui.body}>{i + 1}. {q}</Text>
           ))}
-          <Text style={ui.label}>IF THEY SAY</Text>
+          <Text style={ui.label}>If they say</Text>
           {script.answers.map((a) => (
             <View key={a.q} style={{ gap: 2 }}>
               <Text style={[ui.body, { fontWeight: "700" }]}>"{a.q}"</Text>
@@ -164,7 +164,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
           <TextInput accessibilityLabel="Your name" style={ui.input} placeholder="Your name" placeholderTextColor={C.muted} value={senderName} onChangeText={setSenderName} />
           <TextInput accessibilityLabel="Mailing address (street, city, state, ZIP)" style={ui.input} placeholder="Mailing address (street, city, state, ZIP)" placeholderTextColor={C.muted} value={senderAddress} onChangeText={setSenderAddress} />
           <Btn
-            text="SAVE"
+            text="Save"
             onPress={() =>
               run(async () => {
                 if (!senderName.trim() || !senderAddress.trim()) throw new Error("Add both your name and your mailing address.");
@@ -179,17 +179,17 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
       ) : next ? (
         <View style={{ gap: 8 }}>
           <Text style={ui.label}>
-            EMAIL {next.touch} OF 4 · {state.dueAt && state.dueAt.getTime() > Date.now() ? `due ${state.dueAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "due now"}
+            Email {next.touch} of 4 · {state.dueAt && state.dueAt.getTime() > Date.now() ? `due ${state.dueAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "due now"}
           </Text>
           <Text style={[ui.body, { fontWeight: "700" }]}>Subject: {next.subject}</Text>
           <Text style={ui.body}>{next.body}</Text>
           {!seller?.email ? (
             <Text style={ui.note}>Add the seller with their email under People on this deal, then open it in your mail app.</Text>
           ) : (
-            <Btn text={`OPEN IN MY MAIL APP (${seller.email})`} onPress={() => Linking.openURL(mailtoLink(seller.email!, next.subject, next.body)).catch(() => setErr("Couldn't open your mail app."))} />
+            <Btn text={`Open in my mail app (${seller.email})`} onPress={() => Linking.openURL(mailtoLink(seller.email!, next.subject, next.body)).catch(() => setErr("Couldn't open your mail app."))} />
           )}
           <Btn
-            text="I SENT IT"
+            text="I sent it"
             quiet
             onPress={() =>
               run(async () => {

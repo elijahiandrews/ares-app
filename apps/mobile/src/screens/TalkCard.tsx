@@ -56,7 +56,7 @@ export default function TalkCard() {
   return (
     <View style={[ui.card, { gap: 10 }]}>
       <View style={ui.between}>
-        <Text style={ui.label}>TALK TO YOUR AGENTS</Text>
+        <Text style={ui.label}>Talk to your agents</Text>
         <Feather name="mic" size={15} color={C.gold} />
       </View>
       <Text style={ui.note}>
@@ -85,10 +85,10 @@ export default function TalkCard() {
       {waiting && (
         <View style={[ui.row, { flexWrap: "wrap" }]}>
           <Pressable style={[ui.button, ui.small, { flexGrow: 1 }]} onPress={() => send("yes")} disabled={busy} accessibilityRole="button">
-            <Text style={ui.buttonText}>YES, APPROVE</Text>
+            <Text style={ui.buttonText}>Yes, approve</Text>
           </Pressable>
           <Pressable style={[ui.ghost, ui.small, { flexGrow: 1 }]} onPress={() => send("no")} disabled={busy} accessibilityRole="button">
-            <Text style={ui.ghostText}>NO</Text>
+            <Text style={ui.ghostText}>No</Text>
           </Pressable>
         </View>
       )}

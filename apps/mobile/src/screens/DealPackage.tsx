@@ -55,7 +55,7 @@ export default function DealPackage({ deal, onDeal }: { deal: DealRow; onDeal: (
           )}
         </View>
         <Pressable style={[deal.contract_path ? ui.ghost : ui.button, ui.small, { minWidth: 96 }]} onPress={pickContract} disabled={!!busy} accessibilityRole="button">
-          {busy === "contract" ? <ActivityIndicator color={C.gold} /> : <Text style={deal.contract_path ? ui.ghostText : ui.buttonText}>{deal.contract_path ? "REPLACE" : "ATTACH"}</Text>}
+          {busy === "contract" ? <ActivityIndicator color={C.gold} /> : <Text style={deal.contract_path ? ui.ghostText : ui.buttonText}>{deal.contract_path ? "Replace" : "Attach"}</Text>}
         </Pressable>
       </View>
 
@@ -65,7 +65,7 @@ export default function DealPackage({ deal, onDeal }: { deal: DealRow; onDeal: (
           <Text style={ui.note}>From your camera roll, up to 10 at a time.</Text>
         </View>
         <Pressable style={[photos ? ui.ghost : ui.button, ui.small, { minWidth: 96 }]} onPress={pickPhotos} disabled={!!busy} accessibilityRole="button">
-          {busy === "photos" ? <ActivityIndicator color={C.gold} /> : <Text style={photos ? ui.ghostText : ui.buttonText}>ADD</Text>}
+          {busy === "photos" ? <ActivityIndicator color={C.gold} /> : <Text style={photos ? ui.ghostText : ui.buttonText}>Add</Text>}
         </Pressable>
       </View>
 

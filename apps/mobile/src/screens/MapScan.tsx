@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 import MapView, { Marker } from "react-native-maps";
-import { C } from "../theme";
+import { C, ON_LIGHT, themed } from "../theme";
 
 type LatLng = { lat: number; lng: number };
 
@@ -20,6 +20,7 @@ const LINES = ["PULLING COUNTY PARCELS", "MATCHING THE ADDRESS", "READING 12 MON
  * then hands off to the PROPERTY FOUND card.
  */
 export default function MapScan({ target, address, onLocked }: { target: LatLng | null | undefined; address?: string; onLocked: () => void }) {
+  const s = styles();
   const map = useRef<MapView>(null);
   const [line, setLine] = useState(0);
   const [locked, setLocked] = useState(false);
@@ -105,13 +106,13 @@ export default function MapScan({ target, address, onLocked }: { target: LatLng 
   );
 }
 
-const s = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: { height: 260, overflow: "hidden", borderColor: C.line, borderWidth: 1, borderRadius: 8, backgroundColor: C.sunk },
   tint: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(20,30,25,0.15)" },
   scan: { position: "absolute", left: 0, right: 0, height: 2, backgroundColor: "#F8F8FF", opacity: 0.9, shadowColor: C.gold, shadowOpacity: 1, shadowRadius: 8 },
   reticle: { position: "absolute", width: 90, height: 90, left: "50%", top: "50%", marginLeft: -45, marginTop: -45 },
   corner: { position: "absolute", width: 18, height: 18, borderColor: "#F8F8FF" },
   hud: { position: "absolute", left: 12, right: 12, bottom: 10, gap: 2, backgroundColor: "rgba(245,243,236,0.92)", borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6 },
-  hudTop: { color: C.red, fontSize: 11, letterSpacing: 3, fontWeight: "800" },
-  hudLine: { color: C.ink, fontSize: 13, letterSpacing: 2, fontWeight: "600" },
-});
+  hudTop: { color: ON_LIGHT.red, fontSize: 11, letterSpacing: 3, fontWeight: "800" },
+  hudLine: { color: ON_LIGHT.ink, fontSize: 13, letterSpacing: 2, fontWeight: "600" },
+}));
