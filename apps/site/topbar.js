@@ -86,6 +86,8 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (n) {
         if (typeof n !== "number") return;
+        // the same real count on the Pricing page's Founder badge
+        [].forEach.call(document.querySelectorAll("[data-founder-left]"), function (el) { el.textContent = " · " + n + " seats left"; el.hidden = false; });
         bar.querySelector("[data-tb-n]").textContent = String(n);
         bar.querySelector("[data-tb-seats]").hidden = false;
         bar.querySelector("[data-tb-sep]").hidden = false;

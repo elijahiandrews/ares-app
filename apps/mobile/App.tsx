@@ -9,10 +9,11 @@ import Reauth from "./src/screens/Reauth";
 import NewPassword from "./src/screens/NewPassword";
 import Guard from "./src/screens/Guard";
 import { C, loadSavedTheme, setTheme, ui, useTheme } from "./src/theme";
-import { NavContext, type Nav, type Route, type Tab } from "./src/nav";
+import { isSiteTab, NavContext, type Nav, type Route, type SiteTab, type Tab } from "./src/nav";
+import { Segmented } from "./src/PageHeader";
 import Auth from "./src/screens/Auth";
 import { useNav } from "./src/nav";
-import HomeFrame from "./src/screens/HomeFrame";
+import SiteFrame from "./src/screens/SiteFrame";
 import { SAMPLE_NOTE, isSampleUser, onSampleBlocked, sampleOn, sampleSession, setSample } from "./src/sample/backend";
 import Onboarding from "./src/screens/Onboarding";
 import FirstDeal from "./src/screens/FirstDeal";
@@ -62,6 +63,9 @@ const WEB_TABS: TopTab[] = [
   // use them (simplification, Dec 18: engine extraTabs); everyone reaches both from Settings, phones too
   { key: "bulk", label: "Bulk analyze" },
   { key: "rentals", label: "My rentals" },
+  // pages of the site, shown inside the app like Home (Elijah, Dec 22: "two more tabs to the top bar")
+  { key: "pricing", label: "Pricing" },
+  { key: "learn", label: "Learn" },
 ];
 // phone: the bottom bar (Elijah, Dec 6). Analyze is the search button in
 // the phone header, so a new address is still one tap away.
@@ -351,7 +355,9 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
     // sign-in screen, or followed a link that asks for the desk (?desk), goes straight to Command.
     if (Platform.OS === "web" && !cameForDesk) return { tab: "site" };
     return { tab: "home" };
-  });
+  });  const siteVisit = useRef(0);
+  const lastRoute = useRef(route);
+
   const extras = useExtraTabs(profile.id, route.tab);
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -407,7 +413,7 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
 
   let screen;
   if (route.dealId) screen = <DealScreen key={route.dealId} id={route.dealId} />;
-  else if (route.tab === "site") screen = null;
+  else if (isSiteTab(route.tab)) screen = null;
   else if (route.tab === "home") screen = wide ? <Command /> : <Today />;
   else if (route.tab === "leads") screen = <Leads />;
   else if (route.tab === "first") screen = <FirstDeal />;
@@ -422,8 +428,14 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
   else if (route.tab === "brain") screen = <Brain />;
   else screen = <Me />;
 
-  const content = route.tab === "site" && !route.dealId ? (
-    <HomeFrame hash={route.hash} />
+  const onSite = isSiteTab(route.tab) && !route.dealId;
+  if (lastRoute.current !== route) {
+    lastRoute.current = route;
+    siteVisit.current += 1;
+  }
+  const content = isSiteTab(route.tab) && !route.dealId ? (
+    // a new route is a new frame, so tapping a tab again goes back to its first page
+    <SiteFrame key={siteVisit.current} tab={route.tab} path={route.path} hash={route.hash} />
   ) : (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
       <ScrollView
@@ -437,7 +449,7 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
 
   // phone: 7 tabs share the width, so labels are title case, one line, and shrink to fit on small phones
   const tabButton = (t: TabDef) => {
-    const on = route.tab === t.key;
+    const on = t.key === "site" ? isSiteTab(route.tab) : route.tab === t.key;
     const label = t.key === "buyers" && profile.mode === "wholesaler" ? "Buyers" : t.label;
     return (
       <Pressable
@@ -456,7 +468,7 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
   const phoneRound = { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center" } as const;
   const phoneInitials = (profile.full_name ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]!.toUpperCase()).join("");
   // the sample desk keeps to the six everyday tabs, so its Log in and waitlist buttons fit beside them
-  const webTabs = WEB_TABS.filter((t) => (t.key !== "site" || Platform.OS === "web") && ((t.key !== "bulk" && t.key !== "rentals") || (!sample && extras[t.key]) || route.tab === t.key)).map((t) =>
+  const webTabs = WEB_TABS.filter((t) => (!isSiteTab(t.key) || Platform.OS === "web") && ((t.key !== "bulk" && t.key !== "rentals") || (!sample && extras[t.key]) || route.tab === t.key)).map((t) =>
     t.key === "buyers" && profile.mode === "wholesaler" ? { ...t, label: "Buyers" } : t,
   );
 
@@ -468,7 +480,7 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
           <ViewOnlyBanner profile={profile} />
           <AgentsOffBanner />
           <TopBar tabs={webTabs} />
-          {sample && route.tab !== "site" && <SampleBanner />}
+          {sample && !onSite && <SampleBanner />}
           {content}
           {overlays}
         </View>
@@ -502,7 +514,13 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
               )}
             </View>
           </View>
-          {sample && route.tab !== "site" && <SampleBanner />}
+          {sample && !onSite && <SampleBanner />}
+          {/* the bottom bar is full, so the site's three pages share its Home button and switch here */}
+          {onSite && Platform.OS === "web" && (
+            <View style={{ paddingHorizontal: 16, paddingVertical: 8, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
+              <Segmented options={[["site", "Home"], ["pricing", "Pricing"], ["learn", "Learn"]] as const} value={route.tab as SiteTab} onChange={(k) => setRoute({ tab: k })} />
+            </View>
+          )}
           {content}
           <View onLayout={(e) => liftCookieChoice(e.nativeEvent.layout.height)} style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{(Platform.OS === "web" ? [PHONE_HOME, ...PHONE_TABS] : PHONE_TABS).map((t) => tabButton(t))}</View>
           {overlays}

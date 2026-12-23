@@ -27,6 +27,9 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
   // the agents panel opens under its button; `at` is where that is on the page
   const [at, setAt] = useState<{ top: number; right: number } | null>(null);
   const agentsButton = useRef<ComponentRef<typeof View>>(null);
+  // tabs that don't fit wait under More, at the end of the row
+  const [moreAt, setMoreAt] = useState<{ top: number; left: number } | null>(null);
+  const moreButton = useRef<ComponentRef<typeof View>>(null);
 
   // the newest thing an agent did, live: updates the moment an agent acts
   const loadLatest = async () => {
@@ -53,7 +56,10 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
   useVisiblePoll(checkPhone, 60000);
 
   // a tab change or a resize closes the agents panel (it is placed from the button's position)
-  useEffect(() => setAt(null), [nav.route, width]);
+  useEffect(() => {
+    setAt(null);
+    setMoreAt(null);
+  }, [nav.route, width]);
 
   const live = phone && Date.now() - new Date(phone.last_seen).getTime() < 10 * 60000;
   const off = nav.agentsOff;
@@ -81,6 +87,16 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
   };
   const step = width >= need(0) ? 0 : width >= need(1) ? 1 : width >= need(2) ? 2 : 3;
   const shortAgents = step >= 2 || (step === 1 && width < need(1) + 74); // "8" in place of "8 agents on"
+  // the narrowest step still short of room: the last tabs move under More until the rest fit
+  let shown = tabs.length;
+  if (step === 3) {
+    const room = width - (40 + 24 + 44 * 3 + (nav.sample ? 222 : 44) + 48);
+    const wide = (n: number) => tabs.slice(0, n).reduce((w, t) => w + t.label.length * 7.3 + 14, 0);
+    if (wide(shown) > room) while (shown > 1 && wide(shown) + 66 > room) shown--;
+  }
+  const hidden = tabs.slice(shown);
+  const isOn = (t: TopTab) => nav.route.tab === t.key || (t.key === "deals" && !!nav.route.dealId);
+  const moreOn = hidden.some(isOn);
   const tabPad = step === 0 ? 13 : step < 3 ? 9 : 7;
 
   const pill = { height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 } as const;
@@ -97,8 +113,8 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
           <Wordmark size={19} markOnly={step === 3} />
         </Pressable>
         <View accessibilityRole="tablist" style={{ flexDirection: "row", flexShrink: 0, gap: step === 3 ? 0 : 2 }}>
-          {tabs.map((t) => {
-            const on = nav.route.tab === t.key || (t.key === "deals" && !!nav.route.dealId);
+          {tabs.slice(0, shown).map((t) => {
+            const on = isOn(t);
             return (
               <Pressable
                 key={t.key}
@@ -112,6 +128,19 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
               </Pressable>
             );
           })}
+          {hidden.length > 0 && (
+            <Pressable
+              ref={moreButton}
+              onPress={() => (moreAt ? setMoreAt(null) : moreButton.current?.measureInWindow((x: number, y: number, _w: number, h: number) => setMoreAt({ top: y + h + 6, left: Math.min(x, width - 200) })))}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: !!moreAt }}
+              accessibilityLabel={`More: ${hidden.map((t) => t.label).join(", ")}`}
+              style={{ height: 40, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: tabPad, borderRadius: 20, backgroundColor: moreOn || moreAt ? C.sunk : "transparent" }}
+            >
+              <Text style={{ color: moreOn ? C.ink : C.muted, fontSize: 13, fontWeight: moreOn ? "700" : "500" }}>More</Text>
+              <Feather name="chevron-down" size={14} color={moreOn ? C.ink : C.muted} />
+            </Pressable>
+          )}
         </View>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: step === 3 ? 6 : 10, zIndex: 60 }}>
           {step >= 2 ? (
@@ -170,6 +199,18 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
           )}
         </View>
       </View>
+      <Modal visible={!!moreAt} transparent animationType="fade" onRequestClose={() => setMoreAt(null)}>
+        <Pressable onPress={() => setMoreAt(null)} accessibilityRole="button" accessibilityLabel="Close the menu" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+        {moreAt && (
+          <View style={{ position: "absolute", top: moreAt.top, left: moreAt.left, width: 180, borderRadius: 16, padding: 6, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10 }}>
+            {hidden.map((t) => (
+              <Pressable key={t.key} onPress={() => nav.go({ tab: t.key })} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 10, backgroundColor: isOn(t) ? C.sunk : "transparent" }}>
+                <Text style={{ color: C.ink, fontSize: 14, fontWeight: isOn(t) ? "700" : "500" }}>{t.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </Modal>
       <Modal visible={!!at} transparent animationType="fade" onRequestClose={() => setAt(null)}>
         {/* anywhere outside the panel closes it */}
         <Pressable onPress={() => setAt(null)} accessibilityRole="button" accessibilityLabel="Close the agents panel" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
