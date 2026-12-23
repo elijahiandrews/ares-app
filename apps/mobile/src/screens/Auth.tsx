@@ -200,7 +200,8 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
         <Feather name="arrow-left" size={16} color={C.muted} />
         <Wordmark size={22} />
       </Pressable>
-      <Text accessibilityRole="header" style={[ui.h1, { marginTop: 10 }]}>{mode === "signup" ? "Create your account" : "Welcome back"}</Text>
+      <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 40, lineHeight: 44, fontWeight: "800", letterSpacing: -1.4, marginTop: 10 }}>{mode === "signup" ? "Create your account." : "Welcome back."}</Text>
+      {mode === "signin" && <Text style={{ color: C.muted, fontSize: 16, lineHeight: 22, marginTop: -6 }}>Your agents kept working while you were away.</Text>}
       {mode === "signup" && (
         <Text style={ui.note}>Before January 2, 2027, use the email you put on the waitlist. Public signup opens that day. Waitlist members can subscribe January 1.</Text>
       )}
@@ -233,9 +234,10 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
           <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
         </View>
       )}
+      <Text style={[ui.note, { marginBottom: -8, fontWeight: "600" }]}>Email</Text>
       <TextInput
         style={ui.input}
-        placeholder="Email"
+        placeholder="you@example.com"
         placeholderTextColor={C.muted}
         autoCapitalize="none"
         autoComplete="email"
@@ -244,9 +246,10 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
         onChangeText={setEmail}
         accessibilityLabel="Email"
       />
+      <Text style={[ui.note, { marginBottom: -8, fontWeight: "600" }]}>Password</Text>
       <TextInput
         style={ui.input}
-        placeholder="Password (8+ characters)"
+        placeholder="At least 8 characters"
         placeholderTextColor={C.muted}
         secureTextEntry
         autoComplete={mode === "signup" ? "new-password" : "password"}
@@ -267,14 +270,25 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
       <Pressable style={({ pressed }) => [ui.button, pressed && { opacity: 0.8 }]} onPress={submit} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{mode === "signup" ? "Create account" : "Sign in"}</Text>}
       </Pressable>
-      {mode === "signin" && (
-        <Pressable onPress={forgot} disabled={busy} style={{ alignItems: "center", padding: 6 }} accessibilityRole="button">
-          <Text style={[ui.note, { color: C.gold, fontWeight: "700" }]}>Forgot password?</Text>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+        {mode === "signin" ? (
+          <Pressable onPress={forgot} disabled={busy} style={{ paddingVertical: 6 }} accessibilityRole="button">
+            <Text style={{ color: C.gold, fontSize: 14, fontWeight: "600" }}>Forgot password?</Text>
+          </Pressable>
+        ) : (
+          <View />
+        )}
+        <Pressable style={{ paddingVertical: 6 }} onPress={() => { setMode(mode === "signup" ? "signin" : "signup"); setMsg(null); }} accessibilityRole="button">
+          <Text style={{ color: C.gold, fontSize: 14, fontWeight: "600" }}>{mode === "signup" ? "I already have an account" : "Create a new account"}</Text>
         </Pressable>
+      </View>
+      {mode === "signin" && (
+        <Text style={[ui.note, { fontSize: 12, borderTopColor: C.line, borderTopWidth: 1, paddingTop: 12 }]}>
+          Before January 2, 2027, new accounts use the email on the waitlist. Public signup opens that day.{" "}
+          <Text accessibilityRole="link" style={{ color: C.gold, fontWeight: "600" }} onPress={() => openLegal("/terms")}>Terms</Text> ·{" "}
+          <Text accessibilityRole="link" style={{ color: C.gold, fontWeight: "600" }} onPress={() => openLegal("/privacy")}>Privacy Policy</Text>
+        </Text>
       )}
-      <Pressable style={ui.ghost} onPress={() => { setMode(mode === "signup" ? "signin" : "signup"); setMsg(null); }} accessibilityRole="button">
-        <Text style={ui.ghostText}>{mode === "signup" ? "I already have an account" : "Create a new account"}</Text>
-      </Pressable>
     </View>
   );
 }
