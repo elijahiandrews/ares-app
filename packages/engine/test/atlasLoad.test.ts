@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { zipFitsState } from "../src/coverage";
+import { LIVE_MARKETS } from "../src/markets";
 import { ARC_SALES, ATLAS_LOADS, MYDEC_COUNTIES, advance, dueSources, failed, sinceFor } from "../src/atlasLoad";
 
 const src = (id: string) => ATLAS_LOADS.find((s) => s.id === id)!;
@@ -52,6 +53,40 @@ describe("Atlas loaders", () => {
     expect(JSON.stringify(out.rows[0])).not.toMatch(/owner|buyer":/i);
     expect(md.next(0, 8, false, 8)).toBe(8);
     expect(md.next(8, 0, false, 0)).toBeNull();
+  });
+  it("reads Florida home sales: qualified codes only as arm's length, bundled deeds once, land and $2M+ left out", () => {
+    const fl = src("fl-statewide-sales");
+    const u = new URL(fl.pageUrl(50, "2024-12-01"));
+    expect(u.searchParams.get("where")).toContain("SALE_YR1>=2024");
+    expect(u.searchParams.get("where")).toContain("OBJECTID > 50");
+    expect(u.searchParams.get("outFields")).not.toMatch(/OWN_/);
+    const f = (n: number, o: Record<string, unknown> = {}) => ({ attributes: { OBJECTID: n, CO_NO: 58, STATE_PAR_: `P${n}`, DOR_UC: "001", PHY_ADDR1: `${n} TEST ST`, PHY_ZIPCD: 32801, ACT_YR_BLT: 1990, TOT_LVG_AR: 1500, M_PAR_SAL1: null, QUAL_CD1: "01", VI_CD1: "I", SALE_PRC1: 300000 + n, SALE_YR1: 2025, SALE_MO1: "06", OR_BOOK1: "", OR_PAGE1: "", CLERK_NO1: `R${n}`, S_CHNG_CD1: null, SALE_PRC2: 0, SALE_YR2: 0, SALE_MO2: "", ...o } });
+    const page = (features: unknown[]) => fl.read({ features }, "2026-12-23");
+    const out = page([
+      f(1, { SALE_PRC2: 150000, SALE_YR2: 2024, SALE_MO2: "12", QUAL_CD2: "1", VI_CD2: "I", TOT_LVG_AR: 1500 }), // resold: both sales
+      f(2, { QUAL_CD1: "30" }), f(3, { QUAL_CD1: "" }), // family transfer, no code
+      f(4, { VI_CD1: "V" }), f(5, { SALE_PRC1: 2000000 }), f(6, { SALE_PRC1: 9900 }), f(7, { SALE_YR1: 2024, SALE_MO1: "11" }), // land, held elsewhere, nominal, too old
+      f(8, { SALE_MO1: "13" }), f(9, { SALE_YR1: 2027 }), f(10, { DOR_UC: "000" }), f(11, { PHY_ZIPCD: 30301 }), // bad month, future, vacant lot, Georgia ZIP
+      f(12, { PHY_ZIPCD: null }), f(13, { S_CHNG_CD1: 3 }), f(14, { S_CHNG_CD1: 7 }), f(15, { DOR_UC: "004" }),
+    ]);
+    expect(out).toMatchObject({ returned: 15, last: 15 });
+    expect(out.rows.map((r) => [r.sale_key, r.arms_length, r.sqft, r.zip])).toEqual([
+      ["P1|2025-06-01|300001", true, 1500, "32801"], ["P1|2024-12-01|150000", true, 1500, "32801"],
+      ["P2|2025-06-01|300002", false, 1500, "32801"], ["P3|2025-06-01|300003", false, 1500, "32801"],
+      ["P12|2025-06-01|300012", true, 1500, ""], ["P13|2025-06-01|300013", true, null, "32801"], ["P14|2025-06-01|300014", true, 1500, "32801"],
+      ["P15|2025-06-01|300015", true, 1500, "32801"],
+    ]);
+    expect(out.rows.at(-1)).toMatchObject({ market: "fl-statewide", facts: { yearBuilt: 1990, style: "CONDOMINIUM" }, buyer_business: false });
+    // one deed over several parcels: one row on a page, and the same key on the next page
+    const deed = { SALE_PRC1: 900000, CLERK_NO1: "", OR_BOOK1: "12", OR_PAGE1: "34" };
+    const a = page([f(20, { ...deed, M_PAR_SAL1: "D" }), f(21, { ...deed, QUAL_CD1: "05" })]);
+    const b = page([f(30, { ...deed, M_PAR_SAL1: "D" })]);
+    expect(a.rows).toHaveLength(1);
+    expect(a.rows[0]).toMatchObject({ sale_key: "deed:58:12-34|2025-06-01|900000", arms_length: false, sqft: null });
+    expect(b.rows[0].sale_key).toBe(a.rows[0].sale_key);
+    expect(fl.next(0, 15, false, 15)).toBe(15);
+    expect(fl.next(15, 0, false, 0)).toBeNull();
+    expect(LIVE_MARKETS).not.toContain("fl-statewide");
   });
   it("maps a county's settings to market_parcels rows, leads only", () => {
     const f = (o: Record<string, unknown>) => ({ attributes: { OBJECTID: 7, parcelpin: "1", par_addr_all: "1 TEST ST, CLEVELAND, OH, 44108", par_zip: 44108, parcel_owner: "TEST OWNER", mail_addr_street: "9 PALM AVE", mail_city: "TAMPA", mail_state: "FL", mail_zip: "33601", ...o } });

@@ -11,6 +11,7 @@ import { michiganParcels, oaklandPageUrl, ottawaPageUrl, MICHIGAN_PAGE } from ".
 import { mydecHomeSales, mydecPageUrl, nextSodaOffset, ILLINOIS_PAGE, type MyDecSale } from "./sources/illinois";
 import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSalesPageUrl, OHIO_PAGE } from "./sources/ohio";
 import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountySales, type ArcCounty } from "./sources/arcCounties";
+import { floridaHomeSales, floridaSalesPageUrl } from "./sources/florida";
 import { toMarketRows } from "./markets";
 import { montgomeryPageUrl, montgomeryParcels, nextCartoOffset, phillyOpaPageUrl, phillyParcels, PA_PAGE } from "./sources/pennsylvania";
 
@@ -154,6 +155,23 @@ const arcSalesSource = (c: ArcCounty): AtlasLoadSource => ({
   },
 });
 
+/** Florida home sales under $2M (`sources/florida.ts`); $2M and up stays in `florida:*`. */
+const floridaSales: AtlasLoadSource = {
+  id: "fl-statewide-sales", state: "FL", table: "market_sales", label: "Florida Department of Revenue tax roll, statewide parcel layer: home sales under $2M", restDays: 30, months: 24,
+  pageUrl: (o, since) => floridaSalesPageUrl(o, since),
+  read(page, asOf) {
+    const p = page as ArcPage;
+    const feats = p.features ?? [];
+    const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes.OBJECTID) || 0), 0);
+    const at = new Date(`${asOf}T12:00:00Z`);
+    const sales = floridaHomeSales(feats.map((f) => f.attributes), sinceFor(24, at), at);
+    // a deed over several parcels is keyed by the deed, so its parcels on later pages land on the same row
+    const rows = sales.flatMap((s) => toMarketRows("fl-statewide", [s]).map((r) => ({ ...r, ...(s.deedKey ? { sale_key: `${s.deedKey}|${s.saleDate}|${Math.round(s.price)}` } : {}), loaded_at: now() })));
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows };
+  },
+  next: (o, returned, _exceeded, last) => (returned > 0 && last != null && last > o ? last : null),
+};
+
 const LOADS: AtlasLoadSource[] = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
@@ -165,6 +183,7 @@ const LOADS: AtlasLoadSource[] = [
   ...MYDEC_COUNTIES.map(mydecSource),
   stark,
   ...ARC_COUNTIES.map(arcCountySource),
+  floridaSales, // the biggest sale source goes first
   ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id)!)),
 ];
 
