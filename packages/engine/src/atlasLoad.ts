@@ -10,14 +10,14 @@ import { nextOffset } from "./sources/georgia";
 import { michiganParcels, oaklandPageUrl, ottawaPageUrl, MICHIGAN_PAGE } from "./sources/michigan";
 import { mydecHomeSales, mydecPageUrl, nextSodaOffset, ILLINOIS_PAGE, type MyDecSale } from "./sources/illinois";
 import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSalesPageUrl, OHIO_PAGE } from "./sources/ohio";
-import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountySales, type ArcCounty } from "./sources/arcCounties";
+import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountySales, arcPoint, type ArcCounty } from "./sources/arcCounties";
 import { floridaHomeSales, floridaSalesPageUrl } from "./sources/florida";
 import { toMarketRows } from "./markets";
 import { montgomeryPageUrl, montgomeryParcels, nextCartoOffset, phillyOpaPageUrl, phillyParcels, PA_PAGE } from "./sources/pennsylvania";
 
 import { zipFitsState } from "./coverage";
 
-type ArcPage = { features?: { attributes: Record<string, any> }[]; exceededTransferLimit?: boolean };
+type ArcPage = { features?: { attributes: Record<string, any>; geometry?: { x?: number; y?: number } | null; centroid?: { x?: number; y?: number } | null }[]; exceededTransferLimit?: boolean };
 
 export interface AtlasLoadSource {
   /** Market key in the shared tables, e.g. "mi-oakland" or "il-mydec-boone". */
@@ -145,12 +145,13 @@ export const ARC_SALES = [
 const arcSalesSource = (c: ArcCounty): AtlasLoadSource => ({
   ...arcCountySource(c),
   id: `${c.id}-sales`, table: "market_sales", label: `${c.label}: recorded sales`, months: 24,
+  pageUrl: (o) => arcCountyPageUrl(c, o, true),
   read(page, asOf) {
     const p = page as ArcPage;
     const feats = p.features ?? [];
     const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes[c.order]) || 0), 0);
     const at = new Date(`${asOf}T12:00:00Z`);
-    const sales = arcCountySales(c, feats.map((f) => f.attributes), sinceFor(24, at), at);
+    const sales = arcCountySales(c, feats.map((f) => f.attributes), sinceFor(24, at), at, feats.map(arcPoint));
     return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows: toMarketRows(c.id, sales).map((r) => ({ ...r, loaded_at: now() })) };
   },
 });
@@ -164,7 +165,7 @@ const floridaSales: AtlasLoadSource = {
     const feats = p.features ?? [];
     const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes.OBJECTID) || 0), 0);
     const at = new Date(`${asOf}T12:00:00Z`);
-    const sales = floridaHomeSales(feats.map((f) => f.attributes), sinceFor(24, at), at);
+    const sales = floridaHomeSales(feats.map((f) => f.attributes), sinceFor(24, at), at, feats.map(arcPoint));
     // a deed over several parcels is keyed by the deed, so its parcels on later pages land on the same row
     const rows = sales.flatMap((s) => toMarketRows("fl-statewide", [s]).map((r) => ({ ...r, ...(s.deedKey ? { sale_key: `${s.deedKey}|${s.saleDate}|${Math.round(s.price)}` } : {}), loaded_at: now() })));
     return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows };

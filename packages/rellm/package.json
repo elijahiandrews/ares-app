@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "bench": "tsx bench/run.ts",
     "bench:live": "tsx bench/snapshot.ts bench/out && BENCH_OUT=bench/out tsx bench/run.ts detroit=bench/out/detroit.json cook=bench/out/cook.json philadelphia=bench/out/philadelphia.json cuyahoga=bench/out/cuyahoga.json franklin=bench/out/franklin.json allegheny=bench/out/allegheny.json",
+    "bench:states": "BENCH_PARALLEL=1 BENCH_MARKETS=${BENCH_STATES:-fl-statewide,ct-statewide} tsx bench/snapshot.ts bench/out && BENCH_OUT=bench/out tsx bench/run.ts fl-statewide=bench/out/fl-statewide.json ct-statewide=bench/out/ct-statewide.json md-statewide=bench/out/md-statewide.json ma-statewide=bench/out/ma-statewide.json",
     "bench:model": "tsx bench/model.ts"
   },
   "devDependencies": {

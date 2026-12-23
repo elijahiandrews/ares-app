@@ -1,0 +1,50 @@
+name: States bench
+# RE-Bench's ARV backtest on the statewide parcel layers whose sales `atlas_refresh` loads into market_sales
+# (project doc "Hestia Spec" §8-9). A state's sales may only be used to value houses after its own row here.
+# Reads the public layers directly (the same pages the loader reads, with each house's location), grades the
+# fixed-up value against real flips with no look-ahead, and posts the table. Only states whose layer carries two
+# sales a house can be graded this way: Florida and Connecticut by default.
+on:
+  pull_request:
+    paths: ["packages/rellm/bench/snapshot.ts", "packages/engine/src/sources/arcCounties.ts", "packages/engine/src/sources/arcCountyList.ts", "packages/engine/src/sources/florida.ts", ".github/workflows/states-bench.yml"]
+  workflow_dispatch:
+    inputs:
+      states:
+        description: "Markets, comma separated (fl-statewide, ct-statewide, md-statewide, ma-statewide)"
+        default: "fl-statewide,ct-statewide"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: states-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: ARV backtest on statewide sales
+        env:
+          BENCH_STATES: ${{ inputs.states || 'fl-statewide,ct-statewide' }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npm run bench:states -w @ares/rellm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: states-bench
+          path: packages/rellm/bench/out/report.*
+          if-no-files-found: ignore
+      - name: Post the table on the PR
+        if: always() && github.event_name == 'pull_request' && hashFiles('packages/rellm/bench/out/report.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file packages/rellm/bench/out/report.md
