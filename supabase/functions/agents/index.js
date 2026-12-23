@@ -765,6 +765,37 @@ function marketLeads(parcels, today = /* @__PURE__ */ new Date()) {
 }
 var MARKET_LEAD_COLUMNS = "parcelId:parcel_id,zip,owner,propertyClass:use_kind,address:data->>address,mailing:data->>mailing,ownerState:data->>ownerState,marketState:data->>marketState,lastSaleDate:data->>lastSaleDate,lat:data->lat,lng:data->lng,improved:data->improved";
 
+// packages/engine/src/rehabCondition.ts
+function currentApproval(events) {
+  const sorted = [...events].sort((x, y) => y.created_at.localeCompare(x.created_at));
+  for (const e of sorted) {
+    const b = e.body ?? "";
+    if (b.startsWith("Repairs set to")) return null;
+    if (e.kind === "offer" && (b.startsWith("Max offer approved") || b.startsWith("Offer range approved"))) return e;
+  }
+  return null;
+}
+
+// packages/engine/src/repriceSaved.ts
+var REPRICE_STAGES = ["lead", "analyzing", "offer_sent"];
+function savedOffer(d, p) {
+  if (d.arv_low == null) return null;
+  const { maxOffer: m, fee, math } = maxOffer(d.arv_low, d.rehab ?? 0, boxFromProfile(p));
+  return { maxOffer: m, fee, math };
+}
+function repriceSaved(deals, events, p) {
+  const byDeal = /* @__PURE__ */ new Map();
+  for (const e of events) if (e.deal_id) byDeal.set(e.deal_id, [...byDeal.get(e.deal_id) ?? [], e]);
+  const out = [];
+  for (const d of deals) {
+    const o = savedOffer(d, p);
+    if (!o || o.maxOffer === d.max_offer || currentApproval(byDeal.get(d.id) ?? [])) continue;
+    out.push({ id: d.id, max_offer: o.maxOffer, buyer_price: o.maxOffer + o.fee });
+  }
+  return out;
+}
+var APPROVAL_EVENTS = "or=(body.like.Max offer approved*,body.like.Offer range approved*,body.like.Repairs set to*)&select=deal_id,kind,body,created_at";
+
 // packages/engine/src/addressSearch.ts
 var SUFFIX = {
   STREET: "ST",
@@ -2048,7 +2079,7 @@ async function runUser(p, deadline) {
     let repriced = 0;
     const hourAgo = new Date(Date.now() - HOUR2).toISOString();
     const due = await select(
-      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${hourAgo}))&select=id,address,zip,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`
+      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${hourAgo}))&select=id,address,zip,stage,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`
     );
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15e3) break;
@@ -2073,6 +2104,15 @@ async function runUser(p, deadline) {
           repriced++;
         } else {
           await update("deals", `id=${eq(d.id)}`, d.has_comps != null ? { priced_at: now } : { answer: a, priced_at: now });
+          if (REPRICE_STAGES.includes(d.stage) && savedOffer(d, p)?.maxOffer !== d.max_offer) {
+            const evs = await select(`deal_events?deal_id=${eq(d.id)}&${encodeURI(APPROVAL_EVENTS)}`);
+            const [fix] = repriceSaved([d], evs, p);
+            if (fix) {
+              await update("deals", `id=${eq(d.id)}`, { max_offer: fix.max_offer, buyer_price: fix.buyer_price });
+              await log(p.id, "pricer", "note", `Max offer on ${d.address} brought in line with your buy box: ${money4(fix.max_offer)} (was ${money4(d.max_offer ?? 0)})`, { deal_id: d.id });
+              repriced++;
+            }
+          }
         }
       } catch (e) {
         s.repriceError = String(e).slice(0, 200);

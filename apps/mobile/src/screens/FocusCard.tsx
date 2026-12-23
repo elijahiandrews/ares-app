@@ -150,12 +150,12 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
                 {p.address}
               </Text>
               <Text style={ui.note} numberOfLines={2}>
-                {stageLabel(p.stage, mode)} · max offer {money(p.max_offer)}
+                {stageLabel(p.stage, mode)}{p.upside ? ` · max offer ${money(p.max_offer)}` : ""}
               </Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
-              <Text style={{ color: C.hot, fontWeight: "800", fontSize: 17 }}>{money(p.upside)}</Text>
-              <Text style={[ui.note, { fontSize: 11 }]}>{upsideLabel(mode).toLowerCase()}</Text>
+              <Text style={{ color: C.hot, fontWeight: "800", fontSize: 17 }}>{money(p.upside || p.max_offer)}</Text>
+              <Text style={[ui.note, { fontSize: 11 }]}>{p.upside ? upsideLabel(mode).toLowerCase() : "max offer"}</Text>
             </View>
             <Feather name="chevron-right" size={18} color={C.silver} />
           </Pressable>
