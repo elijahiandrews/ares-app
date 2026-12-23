@@ -30,7 +30,7 @@ async function readFile(): Promise<string | null> {
 }
 
 /**
- * BULK ANALYZE (Acq.Desk Pro, Dec 16; migration 0047). Paste or upload a list of addresses; every house gets the same
+ * BULK ANALYZE (AcqDesk Pro, Dec 16; migration 0047). Paste or upload a list of addresses; every house gets the same
  * answer as a single analysis (value from dated county sales, repairs, max offer from your buy box, the Analyst's
  * verdict), worked in the background so a long list never times out. GO first, then the highest max offer. Add any
  * row to the pipeline as a normal deal, or download the list as CSV.
@@ -107,7 +107,7 @@ export default function Bulk() {
             </View>
           }
           title="Value a whole list at once."
-          sub={cap > 0 ? `Up to ${cap.toLocaleString("en-US")} addresses a list. Max offers use your buy box. Nothing is sent to anyone.` : "Bulk analyze comes with Acq.Desk Pro: up to 500 addresses a list."}
+          sub={cap > 0 ? `Up to ${cap.toLocaleString("en-US")} addresses a list. Max offers use your buy box. Nothing is sent to anyone.` : "Bulk analyze comes with AcqDesk Pro: up to 500 addresses a list."}
         />
         {err && <Text style={ui.error}>{err}</Text>}
         <View style={{ flexDirection: "row", gap: 16, alignItems: "flex-start" }}>
@@ -155,7 +155,7 @@ export default function Bulk() {
               </View>
             ) : (
               <View style={tile}>
-                <Text style={ui.body}>{cap <= 0 ? "Bulk analyze comes with Acq.Desk Pro: up to 500 addresses a list." : "You have view-only access, so you can open the desk's lists but not start one."}</Text>
+                <Text style={ui.body}>{cap <= 0 ? "Bulk analyze comes with AcqDesk Pro: up to 500 addresses a list." : "You have view-only access, so you can open the desk's lists but not start one."}</Text>
                 {cap <= 0 && plan?.role === "owner" && (
                   <Pressable onPress={() => nav.go({ tab: "billing" })} accessibilityRole="link">
                     <Text style={[ui.note, { color: C.gold }]}>See plans →</Text>
@@ -203,7 +203,7 @@ export default function Bulk() {
 
       {cap <= 0 ? (
         <View style={ui.card}>
-          <Text style={ui.body}>Bulk analyze comes with Acq.Desk Pro: up to 500 addresses a list.</Text>
+          <Text style={ui.body}>Bulk analyze comes with AcqDesk Pro: up to 500 addresses a list.</Text>
           {plan?.role === "owner" && (
             <Pressable onPress={() => nav.go({ tab: "billing" })} accessibilityRole="link">
               <Text style={[ui.note, { color: C.gold }]}>See plans →</Text>

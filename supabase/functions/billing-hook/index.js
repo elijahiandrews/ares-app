@@ -36,13 +36,13 @@ function dunningEmail(p) {
   const amount = `$${(p.amountCents / 100).toFixed(2)}`;
   const fix = "Update your card: open acqdesk.app/app, then Settings \u2192 Plan & billing \u2192 MANAGE BILLING.";
   const keep = p.founder ? " Your Founder price stays yours while your subscription stays active." : "";
-  const subject = p.next ? "Your Acq.Desk payment didn't go through" : "Last notice: your Acq.Desk payment didn't go through";
+  const subject = p.next ? "Your AcqDesk payment didn't go through" : "Last notice: your AcqDesk payment didn't go through";
   const when = p.next ? `We'll try again on ${day(p.next)}.` : "We won't try again, so your subscription will end unless the card is updated.";
   const text = [
-    `Your payment of ${amount} for Acq.Desk didn't go through${p.attempt > 1 ? ` (try ${p.attempt})` : ""}. ${when}`,
+    `Your payment of ${amount} for AcqDesk didn't go through${p.attempt > 1 ? ` (try ${p.attempt})` : ""}. ${when}`,
     `${fix}${keep}`,
     "Questions? Reply to this email.",
-    "Acq.Desk \xB7 hello@acqdesk.app \xB7 This is a billing notice about your account."
+    "AcqDesk \xB7 hello@acqdesk.app \xB7 This is a billing notice about your account."
   ].join("\n\n");
   return { subject, text };
 }
@@ -206,7 +206,7 @@ async function dunning(inv) {
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `dunning-${inv.id}-${inv.attempt_count || 1}` },
-    body: JSON.stringify({ from: "Acq.Desk <hello@acqdesk.app>", to: [inv.customer_email], reply_to: "hello@acqdesk.app", subject: msg.subject, text: msg.text }),
+    body: JSON.stringify({ from: "AcqDesk <hello@acqdesk.app>", to: [inv.customer_email], reply_to: "hello@acqdesk.app", subject: msg.subject, text: msg.text }),
     signal: AbortSignal.timeout(8e3)
   });
   if (!r.ok) {

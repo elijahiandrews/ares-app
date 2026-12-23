@@ -2292,11 +2292,11 @@ async function analyze(address, county, boxFor) {
   if (id !== "detroit") {
     if (!id || !(await liveMarkets()).has(id)) {
       const where = byZip?.coverage.market?.name ?? byZip?.coverage.state ?? (id && MARKET_CITY[id]) ?? typed.state ?? "That area";
-      return fail(404, `${where} isn't open on Acq.Desk yet. Acq.Desk values houses in ${await openPlaces()} today, with more markets coming.`, { code: "market_closed" });
+      return fail(404, `${where} isn't open on AcqDesk yet. AcqDesk values houses in ${await openPlaces()} today, with more markets coming.`, { code: "market_closed" });
     }
     try {
       const parcel = await findMarketParcel(id, address, typed.zip);
-      if (!parcel) return missing("We couldn't find a house at that address in the county's records (Acq.Desk values single-family houses). Check the house number, street and ZIP.");
+      if (!parcel) return missing("We couldn't find a house at that address in the county's records (AcqDesk values single-family houses). Check the house number, street and ZIP.");
       if (!parcel.sqft) return fail(422, `The county has no size on file for ${parcel.address}, so it can't be priced yet.`, { code: "no_size" });
       const [{ box, network }, sales] = await Promise.all([boxFor(), marketSalesNear(id, parcel.location, parcel.zip)]);
       const result = answer(
@@ -2323,7 +2323,7 @@ async function analyze(address, county, boxFor) {
       parcel = await parcelFromPastSearches(address);
       if (!parcel) throw e;
     }
-    if (!parcel) return missing(`No house at that address in Detroit's records. Check the house number and street, and add the ZIP for a house outside Detroit. Acq.Desk values houses in ${await openPlaces()} today.`);
+    if (!parcel) return missing(`No house at that address in Detroit's records. Check the house number and street, and add the ZIP for a house outside Detroit. AcqDesk values houses in ${await openPlaces()} today.`);
     if (!parcel.sqft) return fail(422, `The county has no size on file for ${parcel.address}, so it can't be priced yet.`, { code: "no_size" });
     const [{ box, network }, sales] = await Promise.all([boxFor(), fetchDetroitSales(parcel.zip, /* @__PURE__ */ new Date(), county, parcel.location)]);
     const result = answer(

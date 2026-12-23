@@ -203,9 +203,9 @@ export default function Me() {
             {!member && (
               <View style={[group, at === "Tools" && { borderColor: C.heroLine }]}>
                 <Text accessibilityRole="header" style={h2}>Tools</Text>
-                {nav.app.tools.bulk && <Row title="Bulk analyze" about="Value a whole list of addresses at once. Up to 500 on Acq.Desk Pro." right={<Act text="Open" onPress={() => nav.go({ tab: "bulk" })} />} />}
+                {nav.app.tools.bulk && <Row title="Bulk analyze" about="Value a whole list of addresses at once. Up to 500 on AcqDesk Pro." right={<Act text="Open" onPress={() => nav.go({ tab: "bulk" })} />} />}
                 {nav.app.tools.rentals && <Row title="My rentals" about="What your rentals are worth today, from county sales." right={<Act text="Open" onPress={() => nav.go({ tab: "rentals" })} />} />}
-                <Row title="What Acq.Desk has learned" about="Your rules, decisions and real numbers. Edit or delete any of it." right={<Act text="See or edit" onPress={() => nav.go({ tab: "brain" })} />} />
+                <Row title="What AcqDesk has learned" about="Your rules, decisions and real numbers. Edit or delete any of it." right={<Act text="See or edit" onPress={() => nav.go({ tab: "brain" })} />} />
               </View>
             )}
 
@@ -214,7 +214,7 @@ export default function Me() {
               {nav.app.tools.messages && <Row title="Calls and texts" about="Your texting and calling setup lives under Messages." right={<Act text="Open Messages" onPress={() => nav.go({ tab: "messages" })} />} />}
               <Row
                 title="Phone link"
-                about={phone ? "Messages you approve on the computer go to this phone to send, from your own number and email." : "Sign in to Acq.Desk on your phone and it links to this account automatically."}
+                about={phone ? "Messages you approve on the computer go to this phone to send, from your own number and email." : "Sign in to AcqDesk on your phone and it links to this account automatically."}
                 right={
                   <View style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderColor: phone ? C.green : C.line }}>
                     <Text style={{ color: phone ? C.green : C.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.6 }}>{phone === undefined ? "CHECKING" : phone ? "LINKED" : "NOT LINKED"}</Text>

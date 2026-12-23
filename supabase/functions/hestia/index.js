@@ -148,7 +148,7 @@ function cleanBox(input) {
   return { zips, priceMin, priceMax, asIs: input.asIs !== false, funds };
 }
 var SELLER_CONSENT_VERSION = "2026-12-18";
-var SELLER_CONSENT = "I own this house or have authority to sell it. I'm asking to be contacted about it by up to 3 local investors who use Acq.Desk, by the phone or email I gave, including by call or text. This is not a listing, an appraisal or an offer, and I'm not agreeing to sell. I can stop at any time by replying STOP or asking them to stop.";
+var SELLER_CONSENT = "I own this house or have authority to sell it. I'm asking to be contacted about it by up to 3 local investors who use AcqDesk, by the phone or email I gave, including by call or text. This is not a listing, an appraisal or an offer, and I'm not agreeing to sell. I can stop at any time by replying STOP or asking them to stop.";
 function isEmail(e) {
   if (e.length > 160 || e.includes(" ") || e.includes("	") || e.includes("\n") || e.includes("\r")) return false;
   const at = e.indexOf("@");
@@ -337,8 +337,8 @@ function deskRecord(closed, today = /* @__PURE__ */ new Date()) {
   return {
     closed: n,
     closed12m,
-    line: n ? `${n} deal${n === 1 ? "" : "s"} marked closed on Acq.Desk; ${closed12m} in the last 12 months.` : "No deals marked closed on Acq.Desk yet.",
-    source: "recorded by the user on Acq.Desk"
+    line: n ? `${n} deal${n === 1 ? "" : "s"} marked closed on AcqDesk; ${closed12m} in the last 12 months.` : "No deals marked closed on AcqDesk yet.",
+    source: "recorded by the user on AcqDesk"
   };
 }
 function cleanEmail(v) {
@@ -347,10 +347,10 @@ function cleanEmail(v) {
 }
 function confirmEmail(kind, link) {
   const what = kind === "buyer" ? "your buy box" : "your listing as a lender or title company";
-  const then = kind === "buyer" ? "Once you confirm, you count as a cash buyer in the ZIPs you chose. You're counted, never listed, and nobody is given your name or email." : "Once you confirm, your listing waits for a person at Acq.Desk to check it. After that you can see the deals investors have opened to lenders in your states.";
+  const then = kind === "buyer" ? "Once you confirm, you count as a cash buyer in the ZIPs you chose. You're counted, never listed, and nobody is given your name or email." : "Once you confirm, your listing waits for a person at AcqDesk to check it. After that you can see the deals investors have opened to lenders in your states.";
   return {
     subject: kind === "buyer" ? "Confirm your buy box on Hestia" : "Confirm your Hestia listing",
-    text: `Someone, hopefully you, asked to save ${what} on Hestia, the market behind Acq.Desk.
+    text: `Someone, hopefully you, asked to save ${what} on Hestia, the market behind AcqDesk.
 
 Confirm it here:
 ${link}
@@ -359,7 +359,7 @@ ${then}
 
 Keep this email: the link is also how you change or remove it later. If you didn't ask for this, ignore it and nothing is saved.
 
-Acq.Desk \xB7 hello@acqdesk.app`
+AcqDesk \xB7 hello@acqdesk.app`
   };
 }
 var STATES = " AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY ";
@@ -391,7 +391,7 @@ function funderSees(f, file) {
   }
   return true;
 }
-var OPEN_TO_LENDERS_NOTE = "Opening this file lets lenders and title companies that Acq.Desk has checked, in this house's state, see the whole file: the address, the accepted price and every number in it. They can send terms. Nothing is agreed until you choose one and sign with them. You can close it again at any time.";
+var OPEN_TO_LENDERS_NOTE = "Opening this file lets lenders and title companies that AcqDesk has checked, in this house's state, see the whole file: the address, the accepted price and every number in it. They can send terms. Nothing is agreed until you choose one and sign with them. You can close it again at any time.";
 function mergeConfirmed(deed, confirmed) {
   const out = deed.map((b) => ({ ...b }));
   for (const c of confirmed) {
@@ -1433,7 +1433,7 @@ async function rpc(fn, args) {
   return text ? JSON.parse(text) : null;
 }
 var seesBuyers = (deskId) => rpc("desk_sees_buyers", { p_desk: deskId });
-var NO_BUYERS = "The cash buyer list comes with Acq.Desk. Start a plan in Settings, Plan & billing.";
+var NO_BUYERS = "The cash buyer list comes with AcqDesk. Start a plan in Settings, Plan & billing.";
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
 // supabase/functions/_shared/markets.ts
@@ -1660,7 +1660,7 @@ async function sendMail(to, msg) {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: "Acq.Desk <hello@acqdesk.app>", to: [to], reply_to: "hello@acqdesk.app", subject: msg.subject, text: msg.text }),
+      body: JSON.stringify({ from: "AcqDesk <hello@acqdesk.app>", to: [to], reply_to: "hello@acqdesk.app", subject: msg.subject, text: msg.text }),
       signal: AbortSignal.timeout(8e3)
     });
     return r.ok;
@@ -1947,7 +1947,7 @@ async function files(userId) {
       ready: r.file.ready,
       total: r.file.total,
       missing: r.file.missing,
-      // `listed` marks terms from a funder Acq.Desk has checked
+      // `listed` marks terms from a funder AcqDesk has checked
       quotes: sortQuotes(quotes.filter((q) => q.file_id === r.id)).map(({ funder_id, ...q }) => ({ ...q, listed: !!funder_id }))
     }))
   });
@@ -2012,7 +2012,7 @@ async function handle(req) {
     if (action === "funder_confirm") return await funderConfirm(b);
     if (action === "funder_inbox") return gate("lenders") ?? await funderInbox(b, ip);
     const userId = await signedIn(req);
-    if (!userId) return json({ error: "Sign in to Acq.Desk first." }, 401);
+    if (!userId) return json({ error: "Sign in to AcqDesk first." }, 401);
     if (action === "bid") return await houseBid(userId, b);
     if (action === "house") return await house(userId, b);
     if (action === "file_open") return b.open === true ? gate("lenders") ?? await fileOpen(userId, b) : await fileOpen(userId, b);

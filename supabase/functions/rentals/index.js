@@ -1119,7 +1119,7 @@ async function list(userId) {
   const rentals = rows.map((r) => {
     const z = perZip.get(r.zip);
     const trend = z.sales ? zipTrend(z.sales, r.zip) : null;
-    const value = !LOADED.test(r.zip) ? { note: "Values come when this county is loaded. Acq.Desk is adding counties state by state." } : z.down || !z.sales ? { note: "Detroit's county records aren't answering right now. The value will show on your next visit." } : !r.parcel_id ? { note: "This house wasn't found in the county records, so it can't be valued yet." } : rentalValue({ address: r.address, zip: r.zip, sqft: r.sqft ?? 0, yearBuilt: r.year_built ?? void 0, lat: r.lat, lng: r.lng }, z.sales);
+    const value = !LOADED.test(r.zip) ? { note: "Values come when this county is loaded. AcqDesk is adding counties state by state." } : z.down || !z.sales ? { note: "Detroit's county records aren't answering right now. The value will show on your next visit." } : !r.parcel_id ? { note: "This house wasn't found in the county records, so it can't be valued yet." } : rentalValue({ address: r.address, zip: r.zip, sqft: r.sqft ?? 0, yearBuilt: r.year_built ?? void 0, lat: r.lat, lng: r.lng }, z.sales);
     return {
       id: r.id,
       address: r.address,

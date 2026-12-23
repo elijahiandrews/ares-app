@@ -12,9 +12,9 @@ const RETURN_NOTE: Record<string, { ok: boolean; text: string }> = {
 };
 
 /**
- * GMAIL FOR BUYER INTROS (Acq.Desk Pro, Phase 2b). Each person connects their own Gmail once; approved intros then send
+ * GMAIL FOR BUYER INTROS (AcqDesk Pro, Phase 2b). Each person connects their own Gmail once; approved intros then send
  * from their address, one every 10 seconds, at most 100 a day, and buyers' replies come back into the deal.
- * Acq.Desk opens only the threads of intros it sent.
+ * AcqDesk opens only the threads of intros it sent.
  */
 export default function GmailCard() {
   const [plan, setPlan] = useState<boolean | null>(null);
@@ -51,7 +51,7 @@ export default function GmailCard() {
         <>
           <Text style={ui.body}>Connected as {g.email}.</Text>
           {g.problem ? <Text style={[ui.note, { color: C.red }]}>{g.problem}</Text> : null}
-          <Text style={ui.note}>Approved intros send from this address, one every 10 seconds, up to 100 a day. Replies come back into the deal. Acq.Desk opens only the threads of intros it sent.</Text>
+          <Text style={ui.note}>Approved intros send from this address, one every 10 seconds, up to 100 a day. Replies come back into the deal. AcqDesk opens only the threads of intros it sent.</Text>
           <Pressable style={ui.ghost} disabled={busy} onPress={() => go(async () => { await disconnectGmail(); setG({ connected: false }); })} accessibilityRole="button">
             {busy ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>Disconnect</Text>}
           </Pressable>

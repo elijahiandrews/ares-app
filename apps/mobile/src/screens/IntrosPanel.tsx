@@ -14,9 +14,9 @@ import { useVisiblePoll } from "../freshness";
 type Contact = IntroContact & { unsubToken: string };
 
 /**
- * BUYER INTROS (Buyer Engine Spec §5-6, Phase 2a; Acq.Desk Pro, Wholesaler mode). Once the deal is under contract:
+ * BUYER INTROS (Buyer Engine Spec §5-6, Phase 2a; AcqDesk Pro, Wholesaler mode). Once the deal is under contract:
  * the best-fit buyers on your list, one personal email each built on what they really bought, one approval for the
- * batch, then each email opens in your own mail app. Paste a reply and Acq.Desk sorts it (STOP stops every channel).
+ * batch, then each email opens in your own mail app. Paste a reply and AcqDesk sorts it (STOP stops every channel).
  */
 export default function IntrosPanel({ deal }: { deal: DealRow }) {
   const nav = useNav();
@@ -91,7 +91,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
   }
 
   if (plan === undefined) return <ActivityIndicator color={C.gold} />;
-  if (!plan?.buyer_intros) return <Text style={ui.note}>Buyer intros come with Acq.Desk Pro: personal emails to the best-fit buyers on your list, built on what they really bought.</Text>;
+  if (!plan?.buyer_intros) return <Text style={ui.note}>Buyer intros come with AcqDesk Pro: personal emails to the best-fit buyers on your list, built on what they really bought.</Text>;
   if (!introStageOk(deal.stage)) return <Text style={ui.note}>Buyer intros open once this deal is under contract.</Text>;
   if (!price) return <Text style={ui.note}>Enter the contract price first (THE NUMBERS → Edit), so the intros can say what your buyer pays.</Text>;
 

@@ -1,5 +1,5 @@
 /**
- * Connected Gmail for buyer intros (Buyer Engine Spec §5 Phase 2b; Acq.Desk Pro; 2026-12-16, migration 0049, function
+ * Connected Gmail for buyer intros (Buyer Engine Spec §5 Phase 2b; AcqDesk Pro; 2026-12-16, migration 0049, function
  * `gmail`). Pure helpers: the RFC 2822 message Gmail's API takes, the pace that protects the user's sender reputation,
  * and finding a buyer's reply in a Gmail thread. Nothing here talks to Google.
  */
@@ -7,7 +7,7 @@
 /** At most one send every 10 seconds per mailbox (spec §5). */
 export const GMAIL_SEND_GAP_MS = 10_000;
 /**
- * Send, plus read so replies to Acq.Desk intros come back. Google has no scope for one thread, so read access covers the
+ * Send, plus read so replies to AcqDesk intros come back. Google has no scope for one thread, so read access covers the
  * mailbox; the code only ever opens the threads of intros it sent (by thread id). Both are restricted scopes: Google must
  * verify the app before anyone outside its test users can connect.
  */

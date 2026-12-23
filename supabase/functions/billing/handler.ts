@@ -259,13 +259,13 @@ type LiveSub = {
 type UpgradeQuote = { at?: unknown; key?: unknown };
 
 /**
- * A Homebuyer moves up to Acq.Desk or Acq.Desk Pro (Elijah, Dec 23). Two steps: without a quote it only says what it
+ * A Homebuyer moves up to AcqDesk or AcqDesk Pro (Elijah, Dec 23). Two steps: without a quote it only says what it
  * costs; with that quote it changes the price on the subscription they already have. There is never a second
  * subscription, so nobody is billed twice. Stripe charges the difference for the rest of the month now, and if the
  * card is declined nothing changes (`error_if_incomplete`). A free trial keeps its days. Founder works as at checkout.
  */
 async function upgrade(userId: string, plan: unknown, quote: UpgradeQuote | undefined) {
-  if (!isUpgradePlan(plan)) return json({ error: "Pick Acq.Desk or Acq.Desk Pro." }, 400);
+  if (!isUpgradePlan(plan)) return json({ error: "Pick AcqDesk or AcqDesk Pro." }, 400);
   const row = (await select<{ stripe_subscription_id: string; status: string; price_lookup_key: string | null; paused_until: string | null }>(
     `subscriptions?user_id=${eq(userId)}&status=in.(active,trialing,past_due)&select=stripe_subscription_id,status,price_lookup_key,paused_until&order=updated_at.desc&limit=1`,
   ))[0];
@@ -282,7 +282,7 @@ async function upgrade(userId: string, plan: unknown, quote: UpgradeQuote | unde
   const confirm = quote !== undefined;
   if (confirm && (!quoteFresh(Number(quote.at), now) || typeof quote.key !== "string")) return json({ error: `That price was shown over ${UPGRADE_QUOTE_MINUTES} minutes ago. Check it again.`, stale: true }, 409);
 
-  // the same Founder rule as checkout: the first 100 monthly Acq.Desk subscribers, never someone who let a seat lapse
+  // the same Founder rule as checkout: the first 100 monthly AcqDesk subscribers, never someone who let a seat lapse
   const seat = plan === "desk_pro" || (await lapsedFounder(userId)) ? null : await rpc<number | null>("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
   const key = plan === "desk_pro" ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(seat ? "founder" : "standard");
   const hold = `upgrade_${sub.id}`;

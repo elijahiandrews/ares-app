@@ -13,7 +13,7 @@ const pretty = (p: string) => p.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$
 const via: Record<Cmd["channel"], string> = { app: "typed", voice: "by voice", sms: "by text" };
 
 /**
- * TALK TO YOUR AGENTS: one line to give the agents an order, by typing here, calling your Acq.Desk number from
+ * TALK TO YOUR AGENTS: one line to give the agents an order, by typing here, calling your AcqDesk number from
  * your own phone, or texting it. Replies land here. Approving a max offer waits for YES (a tap here, or YES from
  * your phone within 10 minutes); nothing is sent, signed or spent from here.
  */
@@ -62,7 +62,7 @@ export default function TalkCard() {
       <Text style={ui.note}>
         {line
           ? `Type below, or call or text ${pretty(line)} from your phone. Approvals wait for your YES.`
-          : "Type an order below. Approvals wait for your YES. Get your Acq.Desk number in Messages → Calls to talk to your agents by phone."}
+          : "Type an order below. Approvals wait for your YES. Get your AcqDesk number in Messages → Calls to talk to your agents by phone."}
       </Text>
 
       {rows === null ? (

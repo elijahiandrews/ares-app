@@ -16,11 +16,11 @@ export const switchNote = (from: AppMode, to: AppMode) =>
 
 /**
  * The $50 Homebuyer plan covers the Homebuyer version only, for as long as it runs. The database holds the account there
- * (lock_homebuyer_mode), so say so before trying: switching is never a way to get Acq.Desk at the Homebuyer price.
+ * (lock_homebuyer_mode), so say so before trying: switching is never a way to get AcqDesk at the Homebuyer price.
  * The way up is Plan & billing (UpgradeCard). `held` comes from useHeld.
  */
 export const heldNote = (held: boolean, to: AppMode): string | null =>
-  held && to !== "homebuyer" ? `Your Homebuyer plan covers the Homebuyer version only. ${VERSIONS[to].name} comes with Acq.Desk, and you can move your plan up any time.` : null;
+  held && to !== "homebuyer" ? `Your Homebuyer plan covers the Homebuyer version only. ${VERSIONS[to].name} comes with AcqDesk, and you can move your plan up any time.` : null;
 
 /** Whether a running Homebuyer plan holds this account. Checked when `ask` turns true. False until known: the database still decides. */
 export function useHeld(ask: boolean): boolean {

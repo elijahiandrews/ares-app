@@ -11,7 +11,7 @@ import { C } from "../../theme";
 import type { QuietDay } from "../FocusCard";
 import type { NetEvent } from "./AgentNetwork";
 
-// The command center's pieces (redesign, Dec 22; mockups: the "Acq.Desk app redesign" canvas, Command).
+// The command center's pieces (redesign, Dec 22; mockups: the "AcqDesk app redesign" canvas, Command).
 // Every number and line here comes from the desk's own deals, leads and agent activity. Nothing is invented:
 // what the lists don't carry (a verdict needs the saved comps) is left off the card and shown on the deal.
 
@@ -301,7 +301,7 @@ export function BrainTile({ learned }: { learned: number }) {
   return (
     <Rise style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 18, paddingHorizontal: 24, borderRadius: 22, backgroundColor: C.card, borderColor: C.line, borderWidth: 1 }}>
       <Text style={{ color: C.ink, fontSize: 15, flexShrink: 1 }}>
-        Hestia, the brain behind Acq.Desk, has learned {learned === 1 ? "1 thing" : `${learned} things`} from how you buy.
+        Hestia, the brain behind AcqDesk, has learned {learned === 1 ? "1 thing" : `${learned} things`} from how you buy.
       </Text>
       <Pressable onPress={() => nav.go({ tab: "brain" })} accessibilityRole="button" style={{ height: 44, paddingHorizontal: 18, borderRadius: 22, borderColor: C.heroLine, borderWidth: 1, justifyContent: "center" }}>
         <Text style={{ color: C.gold, fontSize: 14, fontWeight: "600" }}>See or edit them</Text>

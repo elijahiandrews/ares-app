@@ -172,14 +172,14 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
   );
 }
 
-/** One line to the brain screen: what Acq.Desk has learned from this desk's own decisions. */
+/** One line to the brain screen: what AcqDesk has learned from this desk's own decisions. */
 export function BrainLine({ n }: { n: number }) {
   const nav = useNav();
   return (
     <Pressable onPress={() => nav.go({ tab: "brain" })} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Feather name="cpu" size={13} color={C.gold} />
       <Text style={[ui.note, { color: C.gold, fontSize: 12 }]}>
-        Acq.Desk has learned {n === 1 ? "1 thing" : `${n} things`} from how you buy. See or edit them →
+        AcqDesk has learned {n === 1 ? "1 thing" : `${n} things`} from how you buy. See or edit them →
       </Text>
     </Pressable>
   );

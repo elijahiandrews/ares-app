@@ -164,7 +164,7 @@
         store.set(SEEN, "joined");
         form.classList.add("wl-done");
         msg.className = "wl-msg ok";
-        msg.innerHTML = (spot ? "You're #" + spot + " on the waitlist. " : "You're in. ") + "Create your account with this email and use Acq.Desk free until launch on January 1. "
+        msg.innerHTML = (spot ? "You're #" + spot + " on the waitlist. " : "You're in. ") + "Create your account with this email and use AcqDesk free until launch on January 1. "
           + '<a class="wl-open" href="/?signup">Open my desk &rarr;</a>';
         var open = msg.querySelector(".wl-open");
         if (open) open.addEventListener("click", function () { if (pageKind) window.acqStep(pageKind + "_open_desk"); });
@@ -274,10 +274,10 @@
       + '<div class="wlm-card">'
       + '<button class="wlm-x" type="button" aria-label="Close">&times;</button>'
       + '<img src="/logo-512.png" alt="" />'
-      + '<div class="wlm-brand">Acq.<b>Desk</b></div>'
+      + '<div class="wlm-brand">Acq<b>Desk</b></div>'
       + '<div class="wlm-eyebrow">Free until January 1</div>'
       + '<h2 id="wlm-title">Lock in $75 a month for life</h2>'
-      + '<p class="sub">Join today and use Acq.Desk free until launch on January 1. Then the first 100 subscribers keep Founder pricing for as long as they stay subscribed, and every plan starts with 7 days free.</p>'
+      + '<p class="sub">Join today and use AcqDesk free until launch on January 1. Then the first 100 subscribers keep Founder pricing for as long as they stay subscribed, and every plan starts with 7 days free.</p>'
       + '<div class="wlm-seats"><i></i><span><b data-seats>—</b> of 100 Founder seats left</span></div>'
       + '<form class="wl-form" novalidate>'
       + '<input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />'

@@ -112,11 +112,11 @@ export default function Brain() {
               <Pressable onPress={() => nav.go({ tab: "me" })} accessibilityRole="link" hitSlop={8}>
                 <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Settings</Text>
               </Pressable>
-              <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>/ What Acq.Desk has learned</Text>
+              <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>/ What AcqDesk has learned</Text>
             </View>
           }
-          title={rows === null ? "What Acq.Desk has learned." : n === 0 ? "Hestia hasn't learned anything yet." : `Hestia keeps ${n} ${n === 1 ? "thing" : "things"} from how you buy.`}
-          sub="Hestia is the brain behind Acq.Desk. Your rules, your decisions and your real numbers: only your desk can see them. Edit or delete any of it. Your max offer formula never changes."
+          title={rows === null ? "What AcqDesk has learned." : n === 0 ? "Hestia hasn't learned anything yet." : `Hestia keeps ${n} ${n === 1 ? "thing" : "things"} from how you buy.`}
+          sub="Hestia is the brain behind AcqDesk. Your rules, your decisions and your real numbers: only your desk can see them. Edit or delete any of it. Your max offer formula never changes."
           right={
             rows !== null && (n > 0 || cal.length > 0) && !confirmReset ? (
               <Pressable style={[ui.ghost, { paddingVertical: 12, paddingHorizontal: 22 }]} onPress={() => setConfirmReset(true)} accessibilityRole="button">
@@ -152,7 +152,7 @@ export default function Brain() {
                       <View key={r.id} style={{ borderTopColor: C.line, borderTopWidth: 1, paddingVertical: 14 }}>
                         {editing?.id === r.id ? (
                           <View style={{ gap: 8 }}>
-                            <TextInput accessibilityLabel="Edit what Acq.Desk learned" style={ui.input} value={editing.text} onChangeText={(t) => setEditing({ id: r.id, text: t })} multiline placeholderTextColor={C.muted} />
+                            <TextInput accessibilityLabel="Edit what AcqDesk learned" style={ui.input} value={editing.text} onChangeText={(t) => setEditing({ id: r.id, text: t })} multiline placeholderTextColor={C.muted} />
                             <View style={{ flexDirection: "row", gap: 8 }}>
                               <Pressable style={[ui.button, small]} onPress={saveEdit} disabled={busy} accessibilityRole="button">
                                 <Text style={[ui.buttonText, { fontSize: 13 }]}>Save</Text>
@@ -169,7 +169,7 @@ export default function Brain() {
                               <Text style={{ color: C.muted, fontSize: 13 }}>
                                 {shortDate(r.created_at)}
                                 {r.edited_at ? " · edited" : ""}
-                                {inactive.has(r.id) ? " · not followed (breaks an Acq.Desk rule)" : ""}
+                                {inactive.has(r.id) ? " · not followed (breaks an AcqDesk rule)" : ""}
                               </Text>
                             </View>
                             <Pressable style={[ui.ghost, small]} onPress={() => setEditing({ id: r.id, text: r.content })} accessibilityRole="button">
@@ -234,7 +234,7 @@ export default function Brain() {
       <Pressable accessibilityRole="button" onPress={() => nav.go({ tab: "me" })} hitSlop={10}>
         <Text style={{ color: C.gold, fontWeight: "700" }}>‹ Settings</Text>
       </Pressable>
-      <Text accessibilityRole="header" style={ui.h1}>What Acq.Desk has learned</Text>
+      <Text accessibilityRole="header" style={ui.h1}>What AcqDesk has learned</Text>
       <Text style={ui.note}>
         Your agents learn how you work from what you approve, pass on and tell them. Only your desk can see this. Edit or delete anything here; nothing on this page changes a max offer on its own.
       </Text>
@@ -288,7 +288,7 @@ export default function Brain() {
                   <View key={r.id} style={[ui.divider, { gap: 6 }]}>
                     {editing?.id === r.id ? (
                       <>
-                        <TextInput accessibilityLabel="Edit what Acq.Desk learned" style={ui.input} value={editing.text} onChangeText={(t) => setEditing({ id: r.id, text: t })} multiline placeholderTextColor={C.muted} />
+                        <TextInput accessibilityLabel="Edit what AcqDesk learned" style={ui.input} value={editing.text} onChangeText={(t) => setEditing({ id: r.id, text: t })} multiline placeholderTextColor={C.muted} />
                         <View style={ui.row}>
                           <Pressable style={[ui.chip, ui.chipOn]} onPress={saveEdit} disabled={busy} accessibilityRole="button">
                             <Text style={ui.chipText}>Save</Text>
@@ -304,7 +304,7 @@ export default function Brain() {
                         <Text style={ui.note}>
                           {shortDate(r.created_at)}
                           {r.edited_at ? " · edited" : ""}
-                          {inactive.has(r.id) ? " · not followed (breaks an Acq.Desk rule)" : ""}
+                          {inactive.has(r.id) ? " · not followed (breaks an AcqDesk rule)" : ""}
                         </Text>
                         <View style={ui.row}>
                           <Pressable style={ui.chip} onPress={() => setEditing({ id: r.id, text: r.content })} accessibilityRole="button">

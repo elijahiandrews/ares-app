@@ -1,4 +1,4 @@
-// Messages: give the user an Acq.Desk texting number (Telnyx) or connect their Dialpad, approve blasts,
+// Messages: give the user an AcqDesk texting number (Telnyx) or connect their Dialpad, approve blasts,
 // send approved texts, and ask Envoy for a draft.
 // Signed-in users only (the gateway verifies the JWT). The send worker also runs here every minute.
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
@@ -39,7 +39,7 @@ async function account(userId: string): Promise<Account | null> {
 
 /**
  * How texts go out (Elijah's decision, Nov 29): "phone" = from the user's own phone (person-to-person, no carrier
- * registration needed); "line" = from the user's Acq.Desk number (needs 10DLC). Set by app_config.texting_mode;
+ * registration needed); "line" = from the user's AcqDesk number (needs 10DLC). Set by app_config.texting_mode;
  * missing means "phone". A connected Dialpad always texts from Dialpad (Dialpad handles its own registration).
  */
 async function textingMode(l: Line | null): Promise<"phone" | "line"> {
@@ -57,7 +57,7 @@ async function readiness(l: Line) {
   const a = (await campaignAssignment(l.from_number).catch(() => null)) as { status?: unknown; error?: string } | null;
   const st = String(a?.status ?? "").toUpperCase();
   if (!a || a.error) return { canSend: false, note: "Your number isn't attached to the approved texting campaign yet. Carriers may block texts until it is." };
-  if (/FAIL|REJECT/.test(st)) return { canSend: false, note: "Carrier approval for your number failed. Acq.Desk support has to fix it before texts can go out." };
+  if (/FAIL|REJECT/.test(st)) return { canSend: false, note: "Carrier approval for your number failed. AcqDesk support has to fix it before texts can go out." };
   if (st && !/ASSIGNED|ACTIVE|SUCCESS|COMPLETE/.test(st)) return { canSend: false, note: "Your number is being approved by the carriers (usually a few hours). Texts may be blocked until then." };
   return { canSend: true, note: null };
 }
@@ -171,7 +171,7 @@ export async function handle(req: Request): Promise<Response> {
       return json({ line: { provider: l.provider, from_number: l.from_number }, mode, ...r, failedRecently: stuck });
     }
 
-    // The user tapped "Get my number": Acq.Desk buys a local number for them (about $1/month).
+    // The user tapped "Get my number": AcqDesk buys a local number for them (about $1/month).
     if (action === "get_number") {
       if (!(await hasAccess(userId))) return json({ error: NO_ACCESS }, 402);
       const existing = await line(userId);
@@ -186,7 +186,7 @@ export async function handle(req: Request): Promise<Response> {
       return json({ ok: true, provider: "telnyx", fromNumber: phone });
     }
 
-    // Use a number already bought in Acq.Desk's Telnyx account (set up by hand in the Telnyx portal).
+    // Use a number already bought in AcqDesk's Telnyx account (set up by hand in the Telnyx portal).
     if (action === "claim_number") {
       if (!(await hasAccess(userId))) return json({ error: NO_ACCESS }, 402);
       const phone = e164(String(b.phone ?? ""));
@@ -195,7 +195,7 @@ export async function handle(req: Request): Promise<Response> {
       const taken = await select<{ user_id: string }>(`sms_lines?from_number=${eq(phone)}&select=user_id`);
       if (taken.length && taken[0].user_id !== userId) return json({ error: "That number is already in use." }, 409);
       const n = await ownedNumber(phone);
-      if (!n) return json({ error: "That number isn't in Acq.Desk's Telnyx account." }, 404);
+      if (!n) return json({ error: "That number isn't in AcqDesk's Telnyx account." }, 404);
       await remove("sms_lines", `user_id=${eq(userId)}`);
       await insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: phone, provider_number_id: n.id }, { returning: false });
       if (env("TELNYX_CAMPAIGN_ID")) await assignCampaign(phone).catch(() => null); // already attached is fine

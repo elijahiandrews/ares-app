@@ -1,5 +1,5 @@
 /**
- * Buyer intros (Buyer Engine Spec §5-6, Phase 2a; Acq.Desk Pro, Wholesaler mode; 2026-12-16, migration 0048).
+ * Buyer intros (Buyer Engine Spec §5-6, Phase 2a; AcqDesk Pro, Wholesaler mode; 2026-12-16, migration 0048).
  * When a deal is under contract, rank the buyers on the user's own list who have an email, draft one short personal
  * email per buyer built on what that buyer really bought (county deeds), and sort the replies. Pure: nothing here sends.
  * The user approves the batch, then sends each one (mail app now; connected Gmail in Phase 2b).
@@ -189,7 +189,7 @@ export function buyerReplyKind(text: string): BuyerReplyKind {
   return "unclear";
 }
 
-/** One line for each kind, saying what Acq.Desk will do with it. */
+/** One line for each kind, saying what AcqDesk will do with it. */
 export function replyAction(kind: BuyerReplyKind): string {
   switch (kind) {
     case "stop":

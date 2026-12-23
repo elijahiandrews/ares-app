@@ -59,7 +59,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
     onDone(o);
   }
 
-  /** Send from the user's Acq.Desk texting number, so replies land in Messages with Envoy's draft. */
+  /** Send from the user's AcqDesk texting number, so replies land in Messages with Envoy's draft. */
   async function viaLine() {
     setBusy(true);
     setErr(null);
@@ -97,7 +97,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
   }
 
   const phoneLine =
-    phone === undefined ? "Checking your phone…" : phone ? `${phone.label ?? "Phone"} linked · ${ago(phone.last_seen)}` : "No phone linked yet. Open Acq.Desk on your phone and sign in; it links automatically.";
+    phone === undefined ? "Checking your phone…" : phone ? `${phone.label ?? "Phone"} linked · ${ago(phone.last_seen)}` : "No phone linked yet. Open AcqDesk on your phone and sign in; it links automatically.";
 
   return (
     <Modal transparent animationType="fade" visible onRequestClose={() => onDone({ ok: false, status: "cancelled" })}>

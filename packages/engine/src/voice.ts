@@ -1,12 +1,12 @@
 /**
- * Calls through the user's Acq.Desk number (Telnyx Voice API). Pure rules, tested; the edge functions
+ * Calls through the user's AcqDesk number (Telnyx Voice API). Pure rules, tested; the edge functions
  * `voice` and `telnyx-voice` do the talking to Telnyx.
  *
  * Three kinds of call:
- * - "bridge": the user taps Call. Acq.Desk rings the user's own phone first ("Press 1 to call Sam"),
- *   then dials the other person from the user's Acq.Desk number and joins them. Recorded with a notice,
+ * - "bridge": the user taps Call. AcqDesk rings the user's own phone first ("Press 1 to call Sam"),
+ *   then dials the other person from the user's AcqDesk number and joins them. Recorded with a notice,
  *   transcribed, summarized into the deal.
- * - "inbound": someone calls the user's Acq.Desk number. It rings the user's phone ("Press 1 to answer");
+ * - "inbound": someone calls the user's AcqDesk number. It rings the user's phone ("Press 1 to answer");
  *   if they don't pick up, the assistant answers, takes the details (name, address, why they called,
  *   condition, timing, best time to call back) and never discusses price.
  * - "ai": the assistant calls someone back for the user. Only after the user taps yes for that call, only
@@ -63,8 +63,8 @@ export const sayNumber = (p: string) => {
 };
 
 /** What the user hears when their phone rings for a call they started. */
-export const bridgePrompt = (name?: string | null) => `Acq. Desk. Press 1 to call ${firstName(name) || "your contact"} now. ${RECORDED}`; // spoken aloud: the period is a pause, so the written name Acq.Desk is said the same way
-/** What the user hears when someone calls their Acq.Desk number. */
+export const bridgePrompt = (name?: string | null) => `Acq. Desk. Press 1 to call ${firstName(name) || "your contact"} now. ${RECORDED}`; // spoken aloud: the period is a pause, so the written name AcqDesk is said the same way
+/** What the user hears when someone calls their AcqDesk number. */
 export const inboundPrompt = (callerName: string | null, callerPhone: string, about?: string | null) =>
   `Call for you from ${callerName || sayNumber(callerPhone)}${about ? `, about ${about}` : ""}. Press 1 to answer. ${RECORDED}`;
 /** What a caller hears while the user's phone rings. */
@@ -183,7 +183,7 @@ export function userCallBlock(f: Pick<CallFacts, "doNotCall">): string | null {
   return f.doNotCall ? "They asked not to be called. Call only if they've asked you to since." : null;
 }
 
-export const CALL_DNC_WARNING = "Check your Do Not Call list before you call. Acq.Desk does not scrub numbers against it.";
+export const CALL_DNC_WARNING = "Check your Do Not Call list before you call. AcqDesk does not scrub numbers against it.";
 
 // ---------- what the assistant says and gathers ----------
 
@@ -397,7 +397,7 @@ export function gatheredFrom(result: unknown): Record<string, unknown> | null {
   return null;
 }
 
-/** The user called their own Acq.Desk number from their own phone: they're talking to their agents. */
+/** The user called their own AcqDesk number from their own phone: they're talking to their agents. */
 export const deskGreeting = (name?: string | null) =>
   `Hi${firstName(name) ? " " + firstName(name) : ""}, your agents are listening. Your words are transcribed. Say what you need, like: what are my deals today, run my agents, or approve 1185 Seward. Say goodbye when you're done.`;
 

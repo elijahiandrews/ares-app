@@ -1,16 +1,16 @@
-# Acq.Desk
+# AcqDesk
 
 **Grow your business with just a zip code.**
 
 **Built in public.** This repository is open source under the [Apache License 2.0](LICENSE) (see [NOTICE](NOTICE)). Credentials, customer data and account brains never live here, and a secret scan runs on every push and pull request.
 
-Acq.Desk is eight AI agents that run the acquisitions side of a real estate business, built for wholesalers and investors. The user sets a buy box once (markets, price range, MAO %, repairs). The agents find off-market owners in free public county records, value every house from dated county sales, work out a max offer for the user to approve, and keep the pipeline moving. Nothing is sent, signed or spent until the user taps yes.
+AcqDesk is eight AI agents that run the acquisitions side of a real estate business, built for wholesalers and investors. The user sets a buy box once (markets, price range, MAO %, repairs). The agents find off-market owners in free public county records, value every house from dated county sales, work out a max offer for the user to approve, and keep the pipeline moving. Nothing is sent, signed or spent until the user taps yes.
 
-**Hestia** is the brain behind Acq.Desk: one reasoning service every agent calls, with a brain for each account that learns how that user works. Hestia is the Greek goddess of the hearth.
+**Hestia** is the brain behind AcqDesk: one reasoning service every agent calls, with a brain for each account that learns how that user works. Hestia is the Greek goddess of the hearth.
 
 - Live at [acqdesk.app](https://acqdesk.app) (site at `/`, web app at `/app`). Public launch: **January 1, 2027** (waitlist first, everyone on Jan 2).
 - iPhone, Android and web from one Expo app. Phone builds ship by EAS update; no store build yet.
-- Plans: Acq.Desk and Acq.Desk Pro, with a 7-day free trial. Founder pricing for the first 100 subscribers.
+- Plans: AcqDesk and AcqDesk Pro, with a 7-day free trial. Founder pricing for the first 100 subscribers.
 
 > Internal names: this repo, the Supabase project, the Expo slug and the bundle id `com.ares.app` keep the old "ares" name on purpose (store ids can't change after the first release). The package `packages/rellm` is Hestia's code under its earlier name (the identifier stays; its bench workflow is "Hestia bench"). "A.R.E.S." and "RELLM" are retired and never appear in anything users see.
 
@@ -112,7 +112,7 @@ How the value method works: the 8 nearest, most recent, most similar renovated s
 ## What's built
 
 - **Deals and pipeline:** Buy box, Command center, Your 3 deals today, Deals, Leads, Analyze (type an address, get the deal), CSV export and priority runs on Pro.
-- **Calls and texts:** calls through the user's Acq.Desk number (recorded with a notice, transcribed, summarized onto the deal); texts from the user's own phone with replies pasted back in; STOP honored; texts only to contacts marked Text OK.
+- **Calls and texts:** calls through the user's AcqDesk number (recorded with a notice, transcribed, summarized onto the deal); texts from the user's own phone with replies pasted back in; STOP honored; texts only to contacts marked Text OK.
 - **Buyer Engine (phase 1):** finds active cash buyers in county sales, infers each one's buy box and ranks them against the user's. Contacts → FIND BUYERS. Investors see it as evidence; wholesalers can add buyers to their list. Nothing contacts anyone.
 - **Markets:** Detroit live. Chicago, Philadelphia and Cleveland built and graded, switched on one market at a time (`app_config.markets_live`). Cook County $2M+ parcels and $1M+ deals loaded. Every U.S. ZIP is mapped to its state and data tier, so Hestia can say *why* a house can't be valued yet. Free public county data only.
 - **My rentals:** landlords track rentals with values, the sales behind them and nearby cash-buyer counts.

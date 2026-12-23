@@ -1,5 +1,5 @@
 /**
- * Acq.Desk Pro seats (2026-12-07; 5 seats and roles since 2026-12-16, migration 0046). The owner holds one seat;
+ * AcqDesk Pro seats (2026-12-07; 5 seats and roles since 2026-12-16, migration 0046). The owner holds one seat;
  * each teammate, invited or joined, holds another. The database enforces the same rules (invite_teammate,
  * set_teammate_role, desk_can_write); this is for the screen.
  */
@@ -12,7 +12,7 @@ export interface SeatMember {
 export type TeamRole = "acquisitions" | "viewer";
 export const TEAM_ROLES: TeamRole[] = ["acquisitions", "viewer"];
 
-/** Seats on Acq.Desk Pro (the owner plus four teammates). */
+/** Seats on AcqDesk Pro (the owner plus four teammates). */
 export const PRO_SEATS = 5;
 
 /** What each role can do, in one line for the Team card. */
@@ -35,7 +35,7 @@ export function seatsLeft(seats: number, members: SeatMember[]): number {
 /** One line for the Team card. */
 export function seatLine(seats: number, members: SeatMember[]): string {
   const total = Math.max(1, Math.floor(seats || 1));
-  if (total <= 1) return `Your plan has one seat. Acq.Desk Pro adds ${PRO_SEATS - 1} teammates (${PRO_SEATS} seats).`;
+  if (total <= 1) return `Your plan has one seat. AcqDesk Pro adds ${PRO_SEATS - 1} teammates (${PRO_SEATS} seats).`;
   const used = Math.min(total, 1 + members.length);
   const left = seatsLeft(total, members);
   return `${used} of ${total} seats used${left ? ` · ${left} free` : ""}`;

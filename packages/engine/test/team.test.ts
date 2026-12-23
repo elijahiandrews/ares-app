@@ -23,7 +23,7 @@ describe("Desk Pro seats", () => {
     expect(inviteEmail("pat@example")).toBeNull();
     expect(inviteEmail("")).toBeNull();
   });
-  it("Acq.Desk Pro has 5 seats: the owner plus 4 teammates", () => {
+  it("AcqDesk Pro has 5 seats: the owner plus 4 teammates", () => {
     expect(PRO_SEATS).toBe(5);
     expect(ENTITLEMENTS.desk_pro.seats).toBe(PRO_SEATS);
     expect(seatsLeft(PRO_SEATS, [])).toBe(4);

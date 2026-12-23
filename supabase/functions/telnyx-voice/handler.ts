@@ -1,12 +1,12 @@
-// Telnyx calls this for every event on every call leg (the "Acq.Desk Voice" Call Control application).
+// Telnyx calls this for every event on every call leg (the "AcqDesk Voice" Call Control application).
 // Accepted on a valid Ed25519 signature, or the ?k= token when the public key isn't set (same rule as telnyx-hook).
 // Each leg carries client_state {c: calls.id, l: leg}:
 //   u  the user's own phone, for a call they started ("Press 1 to call Sam")
 //   p  the other person on that call (dialed after the 1, bridged on answer, recorded + transcribed)
-//   i  someone calling the user's Acq.Desk number
+//   i  someone calling the user's AcqDesk number
 //   f  the user's own phone, rung for that inbound call ("Press 1 to answer")
 //   a  an assistant call the user approved
-//   d  the user calling their own Acq.Desk number from their own phone: they talk to their agents (desk mode)
+//   d  the user calling their own AcqDesk number from their own phone: they talk to their agents (desk mode)
 // Answers 200 quickly; a failure to save answers 500 so Telnyx retries.
 import { constantTimeEqual } from "../../../packages/engine/src/sms";
 import {
@@ -62,7 +62,7 @@ const now = () => new Date().toISOString();
 const secondsSince = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000)) : null);
 const FINAL = new Set(["completed", "no_answer", "busy", "voicemail", "canceled", "failed"]);
 
-/** Someone called an Acq.Desk number: record it, answer, then ring the user (or hand straight to the assistant). */
+/** Someone called an AcqDesk number: record it, answer, then ring the user (or hand straight to the assistant). */
 async function incoming(p: P) {
   const ccid = p.call_control_id!;
   const to = e164(p.to ?? ""), from = e164(p.from ?? "") ?? (p.from ?? "unknown");

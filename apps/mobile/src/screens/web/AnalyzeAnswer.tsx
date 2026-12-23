@@ -165,7 +165,7 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
           />
           )
         )}
-        <Text style={{ color: C.muted, fontSize: 13 }}>From county deed records, last 12 months. Market evidence only: Acq.Desk never contacts buyers for you.</Text>
+        <Text style={{ color: C.muted, fontSize: 13 }}>From county deed records, last 12 months. Market evidence only: AcqDesk never contacts buyers for you.</Text>
       </View>
     </View>
   );

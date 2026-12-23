@@ -552,11 +552,11 @@ function e164(raw) {
 
 // supabase/functions/_shared/envoy.ts
 var money3 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
-var SYSTEM = `You are Envoy, the messaging agent inside Acq.Desk, an AI acquisitions team for real estate investors and first-time homebuyers.
+var SYSTEM = `You are Envoy, the messaging agent inside AcqDesk, an AI acquisitions team for real estate investors and first-time homebuyers.
 You draft ONE text message reply for the user to review, edit and send from their own texting number.
 Rules:
 - Plain, friendly, short: under 300 characters, no emoji, no hashtags, no links unless a deal link is given.
-- Write as the user, in first person. Never say you are an AI or mention Acq.Desk.
+- Write as the user, in first person. Never say you are an AI or mention AcqDesk.
 - Only use the facts given. Never invent prices, dates, addresses, square footage, condition or promises.
 - No pressure tactics, no guarantees, no legal, tax or financial advice.
 - If they ask something the facts don't answer, say you'll check and get back to them.
@@ -723,7 +723,7 @@ var RULES = [
   {
     rule: "fair_housing",
     test: (t) => /\b(race|racial|black|white|hispanic|latino|latina|asian|arab|ethnic\w*|religio\w*|muslim|jewish|christian|church.?goers|immigrant\w*|families with (kids|children)|no kids|disab\w*|wheelchair|national origin|gender|single moms?)\b/.test(t) || /\b(good|bad|safe|unsafe|nice|rough|sketchy|ghetto|better|worse)\s+(neighbou?rhoods?|areas?|blocks?|parts of town)\b/.test(t) || /\b(crime|school (rating|score)s?|good schools|bad schools)\b/.test(t),
-    why: "Fair housing: Acq.Desk only uses property and price data. It never sorts or rates places by who lives there, crime or schools."
+    why: "Fair housing: AcqDesk only uses property and price data. It never sorts or rates places by who lives there, crime or schools."
   },
   {
     rule: "price_to_seller_in_writing",
@@ -753,7 +753,7 @@ var RULES = [
   {
     rule: "wholesalers_are_customers",
     test: (t) => /\b(fire|cut out|skip|ditch|avoid|bash)\b[^.]*\bwholesalers?\b/.test(t) || /\bwholesalers? (are|is) (scam|scammers|shady|crooks|parasites)\b/.test(t),
-    why: "Wholesalers are Acq.Desk customers; nothing the agents write knocks them."
+    why: "Wholesalers are AcqDesk customers; nothing the agents write knocks them."
   }
 ];
 function checkText(text) {
@@ -1132,7 +1132,7 @@ var replyIntentTool = {
 };
 var checkRules = {
   name: "check_rules",
-  description: "Whether a request or standing order breaks an Acq.Desk rule (fair housing, no prices to sellers in writing, no contracts, user approves, buyers contacted only by the user).",
+  description: "Whether a request or standing order breaks an AcqDesk rule (fair housing, no prices to sellers in writing, no contracts, user approves, buyers contacted only by the user).",
   input: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
   async run(i) {
     const r = checkText(i.text);
@@ -1228,7 +1228,7 @@ async function rulesAnswer(req, ctx) {
       };
   }
 }
-var SYSTEM2 = `You are the reasoning engine behind Acq.Desk, an acquisitions app for real estate investors and wholesalers.
+var SYSTEM2 = `You are the reasoning engine behind AcqDesk, an acquisitions app for real estate investors and wholesalers.
 Rules you never break:
 - Every number you state comes from a tool result. Never estimate, round up or invent a number.
 - No county data means VERIFY. Say so plainly.

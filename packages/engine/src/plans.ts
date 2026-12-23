@@ -90,14 +90,14 @@ export function effectivePlan(input: { plan: Plan; comped?: boolean; subscribed?
 export const planHasTrial = (plan: string | null | undefined): boolean => plan !== "custom";
 
 /** What customers call each plan. */
-export const PLAN_PUBLIC_NAME: Record<Plan, string> = { explore: "Explore", home: "Homebuyer", starter: "Starter", desk: "Acq.Desk", desk_pro: "Acq.Desk Pro", custom: "Custom" };
+export const PLAN_PUBLIC_NAME: Record<Plan, string> = { explore: "Explore", home: "Homebuyer", starter: "Starter", desk: "AcqDesk", desk_pro: "AcqDesk Pro", custom: "Custom" };
 
 /** The plan a mode may subscribe to at checkout: homebuyers get Homebuyer and nothing else; nobody else gets it. */
 export const checkoutPlanProblem = (plan: string | undefined, mode: string | null | undefined): string | null => {
   const home = mode === "homebuyer";
   if (plan === "custom" || plan === "starter") return "That plan isn't offered.";
   if (plan === "home" && !home) return "The Homebuyer plan is for accounts in Homebuyer mode. Switch your version in the top bar first.";
-  if (plan !== "home" && home) return "The Homebuyer version comes with the Homebuyer plan. Switch to Investor or Wholesaler in the top bar for Acq.Desk.";
+  if (plan !== "home" && home) return "The Homebuyer version comes with the Homebuyer plan. Switch to Investor or Wholesaler in the top bar for AcqDesk.";
   return null;
 };
 

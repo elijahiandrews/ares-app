@@ -7,7 +7,7 @@ import type { Outcome } from "../compose";
 import { VoiceError, assistantCall, callStatusText, getCall, hangupCall, isLive, placeCall, setCallOk, voiceStatus, type Call, type VoiceStatus } from "../voice";
 
 /**
- * Calling through the user's Acq.Desk number, inside the Composer's call sheet:
+ * Calling through the user's AcqDesk number, inside the Composer's call sheet:
  * CALL THROUGH ACQ. DESK rings their phone, then the other person (recorded, transcribed, summarized on the deal);
  * HAVE MY ASSISTANT CALL is for people who agreed to calls. Renders nothing until calling is switched on.
  */
@@ -120,7 +120,7 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
         {busy === "call" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Call from {nicePhone(s.line!.from_number)}</Text>}
       </Pressable>
       <Text style={ui.note}>
-        We ring {s.line?.my_phone ? nicePhone(s.line.my_phone) : "your phone"} first. Answer and press 1, and we connect you. They see your Acq.Desk number. The call is recorded (both sides hear a notice), and the summary goes on the deal.
+        We ring {s.line?.my_phone ? nicePhone(s.line.my_phone) : "your phone"} first. Answer and press 1, and we connect you. They see your AcqDesk number. The call is recorded (both sides hear a notice), and the summary goes on the deal.
       </Text>
       {canOverride && box(override, setOverride, "They've asked me to call them since they said not to.")}
       <Pressable style={[ui.ghost, (busy !== null || (needConsent && !consentReady)) && { opacity: 0.5 }]} disabled={busy !== null || (needConsent && !consentReady)} onPress={assistant} accessibilityRole="button">

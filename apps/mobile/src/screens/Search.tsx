@@ -192,7 +192,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
         <View style={[ui.card, { gap: 8, borderColor: C.silver }]}>
           <Text style={ui.label}>County records are offline</Text>
           <Text style={ui.body}>
-            The county's records aren't answering right now, and Acq.Desk hasn't priced this address before, so there are no saved numbers to show yet. This is on the county's side; your deals, leads and buyers are all here.
+            The county's records aren't answering right now, and AcqDesk hasn't priced this address before, so there are no saved numbers to show yet. This is on the county's side; your deals, leads and buyers are all here.
           </Text>
           <Pressable style={ui.button} onPress={() => run()} accessibilityRole="button">
             <Text style={ui.buttonText}>Try again</Text>
@@ -207,7 +207,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
         <Text style={[ui.note, { textAlign: "center" }]}>
           {slow === 1
             ? "The county's records are slow right now. Still working…"
-            : "Still waiting on the county. If it doesn't answer, Acq.Desk shows the last numbers it saved for this address."}
+            : "Still waiting on the county. If it doesn't answer, AcqDesk shows the last numbers it saved for this address."}
         </Text>
       )}
 
@@ -223,7 +223,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
             <View style={[ui.card, { borderColor: C.silver, gap: 4, paddingVertical: 10 }]}>
               <Text style={[ui.label, { color: C.steel }]}>Saved county data</Text>
               <Text style={ui.note}>
-                The county's records didn't answer, so these numbers use county data Acq.Desk saved{" "}
+                The county's records didn't answer, so these numbers use county data AcqDesk saved{" "}
                 {new Date(result.countyAsOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Search it again later for a fresh pull.
               </Text>
             </View>
@@ -286,7 +286,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
             {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{home ? (existing ? "Open this home (numbers refreshed)" : "Save this home") : existing ? "Open this deal (numbers refreshed)" : "Start this deal"}</Text>}
           </Pressable>
           <Text style={[ui.note, { textAlign: "center" }]}>
-            {home ? "Acq.Desk" : "The deal"} keeps these numbers and the county sales behind them. Next you'll log your offer. When the seller accepts, Closer lays out your closing checklist.
+            {home ? "AcqDesk" : "The deal"} keeps these numbers and the county sales behind them. Next you'll log your offer. When the seller accepts, Closer lays out your closing checklist.
           </Text>
         </View>
       )}

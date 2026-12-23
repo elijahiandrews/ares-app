@@ -1,6 +1,6 @@
-// Hestia, the brain behind Acq.Desk (project doc "Hestia Spec"), as one call the server functions share:
+// Hestia, the brain behind AcqDesk (project doc "Hestia Spec"), as one call the server functions share:
 // the `brain` function (the app) and Talk to your agents (`_shared/commands.ts`: the Talk panel, calls and texts to
-// the user's own Acq.Desk number). Read-only: it never sends, signs or spends.
+// the user's own AcqDesk number). Read-only: it never sends, signs or spends.
 // The model runs only for open questions, and only when app_config.brain_model_enabled = 'true', brain_model names a
 // model, brain_model_price has its price, brain_model_budget_usd is above $0 and the ANTHROPIC_API_KEY secret is set.
 // Every model call first reserves its worst-case cost under the monthly budget (brain_reserve, migration 0050) and is

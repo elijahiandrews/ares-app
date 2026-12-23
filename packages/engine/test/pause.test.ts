@@ -28,7 +28,7 @@ describe("pause instead of cancel", () => {
 describe("dunning notices", () => {
   it("says what failed, when the next try is and how to fix it, with no marketing", () => {
     const e = dunningEmail({ amountCents: 10000, attempt: 1, next: new Date("2027-02-05T18:00:00Z"), founder: true });
-    expect(e.subject).toBe("Your Acq.Desk payment didn't go through");
+    expect(e.subject).toBe("Your AcqDesk payment didn't go through");
     expect(e.text).toContain("$100.00");
     expect(e.text).toContain("February 5, 2027");
     expect(e.text).toContain("MANAGE BILLING");

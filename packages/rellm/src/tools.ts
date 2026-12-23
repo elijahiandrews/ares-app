@@ -195,7 +195,7 @@ export const replyIntentTool: Tool<{ text: string }> = {
 
 export const checkRules: Tool<{ text: string }> = {
   name: "check_rules",
-  description: "Whether a request or standing order breaks an Acq.Desk rule (fair housing, no prices to sellers in writing, no contracts, user approves, buyers contacted only by the user).",
+  description: "Whether a request or standing order breaks an AcqDesk rule (fair housing, no prices to sellers in writing, no contracts, user approves, buyers contacted only by the user).",
   input: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
   async run(i) {
     const r = checkText(i.text);

@@ -25,7 +25,7 @@ export default function NewBuildBanner() {
       style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 12, paddingVertical: 8, paddingHorizontal: 16, backgroundColor: C.green }}
     >
       <Text style={{ color: C.bg, fontSize: 13, fontWeight: "600", flexShrink: 1 }}>
-        {manual ? "To update, close Acq.Desk completely and open it again." : "A new version of Acq.Desk is ready."}
+        {manual ? "To update, close AcqDesk completely and open it again." : "A new version of AcqDesk is ready."}
       </Text>
       {!manual && (
         <Pressable onPress={reload} disabled={busy} accessibilityRole="button" hitSlop={8} style={{ borderColor: C.bg, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 4, minWidth: 80, alignItems: "center" }}>

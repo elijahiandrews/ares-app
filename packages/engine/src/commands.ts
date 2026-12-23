@@ -1,5 +1,5 @@
 /**
- * Talk to your agents: plain-language orders the user gives by voice (calling their Acq.Desk number from their own
+ * Talk to your agents: plain-language orders the user gives by voice (calling their AcqDesk number from their own
  * phone), by text, or in the command center's Talk panel. Pure rules here (tested); the server runs them in
  * `supabase/functions/_shared/commands.ts`.
  *

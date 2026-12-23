@@ -29,7 +29,7 @@ export default function ChooseVersion({ onPick, onSignIn }: { onPick: (m: AppMod
           <Text accessibilityRole="header" aria-level={1} style={wide ? { color: C.ink, fontSize: 60, lineHeight: 62, fontWeight: "800", letterSpacing: -2.6 } : { color: C.ink, fontSize: 38, lineHeight: 41, fontWeight: "800", letterSpacing: -1.3 }}>
             Which one are you?
           </Text>
-          <Text style={{ color: C.muted, fontSize: wide ? 20 : 16, lineHeight: wide ? 28 : 23, maxWidth: 640 }}>Acq.Desk opens as the version you pick. You can switch later.</Text>
+          <Text style={{ color: C.muted, fontSize: wide ? 20 : 16, lineHeight: wide ? 28 : 23, maxWidth: 640 }}>AcqDesk opens as the version you pick. You can switch later.</Text>
         </View>
 
         <View style={{ flexDirection: wide ? "row" : "column", alignItems: "stretch", gap: wide ? 16 : 12 }}>

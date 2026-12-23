@@ -6,7 +6,7 @@
 set -euo pipefail
 OUT="${1:-dist}"
 ( cd ../site && tar --exclude=./src --exclude=./build.sh -cf - . ) | ( cd "$OUT" && tar -xf - )
-# Hestia, the market behind Acq.Desk (apps/hestia): its own small app, served at /hestia/.
+# Hestia, the market behind AcqDesk (apps/hestia): its own small app, served at /hestia/.
 mkdir -p "$OUT/hestia" && cp ../hestia/*.html ../hestia/*.css ../hestia/*.js "$OUT/hestia/"
 # /app was the app's address until Dec 22, 2026: emails, Stripe's and Google's return links and saved bookmarks
 # still point there, so it keeps serving the app (which then puts / in the address bar).

@@ -1,4 +1,4 @@
-// Telnyx calls this for every text to or from an Acq.Desk number (one webhook on the messaging profile).
+// Telnyx calls this for every text to or from an AcqDesk number (one webhook on the messaging profile).
 // Accepted if Telnyx's Ed25519 signature checks out, or the secret ?k= token in the URL matches (backup).
 // Answers fast: Envoy's draft is written after the response. If a text can't be saved it answers 500,
 // so Telnyx retries (retries are de-duplicated by the Telnyx message id).
@@ -61,7 +61,7 @@ export async function handle(req: Request): Promise<Response> {
         console.warn("telnyx-hook: text to a number no account owns", ours.map((n) => `…${n.slice(-4)}`).join(","));
         return ok();
       }
-      // The account owner texting their own Acq.Desk number from their own phone is giving their agents an order
+      // The account owner texting their own AcqDesk number from their own phone is giving their agents an order
       // (the reply is in the command center's Talk panel). STOP, START and HELP keep their usual meaning.
       const text = String(p.text ?? "");
       const l = await voiceLine(owner.user_id).catch(() => null);

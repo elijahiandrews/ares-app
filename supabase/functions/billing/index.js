@@ -12,13 +12,13 @@ var checkoutPlanProblem = (plan, mode) => {
   const home = mode === "homebuyer";
   if (plan === "custom" || plan === "starter") return "That plan isn't offered.";
   if (plan === "home" && !home) return "The Homebuyer plan is for accounts in Homebuyer mode. Switch your version in the top bar first.";
-  if (plan !== "home" && home) return "The Homebuyer version comes with the Homebuyer plan. Switch to Investor or Wholesaler in the top bar for Acq.Desk.";
+  if (plan !== "home" && home) return "The Homebuyer version comes with the Homebuyer plan. Switch to Investor or Wholesaler in the top bar for AcqDesk.";
   return null;
 };
 
 // packages/engine/src/billing.ts
 var PRICES = {
-  // Dec 23 (Elijah): Homebuyer $50 with a 3-month minimum, Acq.Desk $100, Founder $75 for the first 100, Pro $150.
+  // Dec 23 (Elijah): Homebuyer $50 with a 3-month minimum, AcqDesk $100, Founder $75 for the first 100, Pro $150.
   founder_monthly: 7500,
   standard_monthly: 1e4,
   home_monthly: 5e3,
@@ -387,7 +387,7 @@ async function resume(userId) {
   return json({ ok: true });
 }
 async function upgrade(userId, plan, quote) {
-  if (!isUpgradePlan(plan)) return json({ error: "Pick Acq.Desk or Acq.Desk Pro." }, 400);
+  if (!isUpgradePlan(plan)) return json({ error: "Pick AcqDesk or AcqDesk Pro." }, 400);
   const row = (await select(
     `subscriptions?user_id=${eq(userId)}&status=in.(active,trialing,past_due)&select=stripe_subscription_id,status,price_lookup_key,paused_until&order=updated_at.desc&limit=1`
   ))[0];

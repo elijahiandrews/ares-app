@@ -16,7 +16,7 @@
 //                                              the address typed (part: buyers). buyer_confirm / buyer_box / buyer_save /
 //                                              buyer_pause / buyer_remove work from the links in that email.
 //   {"action":"funder_join", ...listing}    -> a lender or title company lists itself; one confirmation email (part: lenders).
-//                                              funder_confirm, then funder_inbox {token}: nothing until a person at Acq.Desk
+//                                              funder_confirm, then funder_inbox {token}: nothing until a person at AcqDesk
 //                                              approves the listing; then the deal files desks opened in their states.
 // Signed in:
 //   {"action":"bid", zip, sqft?}            -> the standing bid on one house, for the desk
@@ -146,7 +146,7 @@ async function sendMail(to: string, msg: { subject: string; text: string }): Pro
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: "Acq.Desk <hello@acqdesk.app>", to: [to], reply_to: "hello@acqdesk.app", subject: msg.subject, text: msg.text }),
+      body: JSON.stringify({ from: "AcqDesk <hello@acqdesk.app>", to: [to], reply_to: "hello@acqdesk.app", subject: msg.subject, text: msg.text }),
       signal: AbortSignal.timeout(8000),
     });
     return r.ok;
@@ -266,7 +266,7 @@ async function twinsFor(deal: DealRow): Promise<DealTwin[]> {
   return dealTwins({ address: deal.address, zip, sqft: deal.sqft, lat: deal.lat, lng: deal.lng }, await salesAround(zip, at));
 }
 
-/** The market's read on one deal, for the Acq.Desk deal screen: the standing bid and the finished flips nearby. */
+/** The market's read on one deal, for the AcqDesk deal screen: the standing bid and the finished flips nearby. */
 async function house(userId: string, b: { deal_id?: unknown }): Promise<Response> {
   const { deskId } = await deskOf(userId);
   const dealId = String(b.deal_id ?? "");
@@ -468,7 +468,7 @@ async function files(userId: string): Promise<Response> {
     files: rows.map((r) => ({
       id: r.id, dealId: r.deal_id, token: r.token, madeAt: r.created_at, expiresAt: r.expires_at, open: !!r.market_open_at, state: r.market_state,
       address: r.file.sections.find((s) => s.key === "house")?.lines[0]?.text ?? "", ready: r.file.ready, total: r.file.total, missing: r.file.missing,
-      // `listed` marks terms from a funder Acq.Desk has checked
+      // `listed` marks terms from a funder AcqDesk has checked
       quotes: sortQuotes(quotes.filter((q) => q.file_id === r.id)).map(({ funder_id, ...q }) => ({ ...q, listed: !!funder_id })),
     })),
   });
@@ -541,7 +541,7 @@ export async function handle(req: Request): Promise<Response> {
     if (action === "funder_inbox") return gate("lenders") ?? (await funderInbox(b, ip));
 
     const userId = await signedIn(req);
-    if (!userId) return json({ error: "Sign in to Acq.Desk first." }, 401);
+    if (!userId) return json({ error: "Sign in to AcqDesk first." }, 401);
     if (action === "bid") return await houseBid(userId, b);
     if (action === "house") return await house(userId, b);
     if (action === "file_open") return b.open === true ? (gate("lenders") ?? (await fileOpen(userId, b))) : await fileOpen(userId, b);

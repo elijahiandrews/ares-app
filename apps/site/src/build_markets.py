@@ -73,7 +73,7 @@ def source_line(z, snap):
 
 CTA_INVESTOR = """<div class="cta-box">
   <h2 style="margin:0;color:#fff">See the deals in this ZIP</h2>
-  <p>Acq.Desk's agents find off-market houses here every day, value each one from these county sales and set your max offer for you to approve. Waitlist members can subscribe January 1, 2027.</p>
+  <p>AcqDesk's agents find off-market houses here every day, value each one from these county sales and set your max offer for you to approve. Waitlist members can subscribe January 1, 2027.</p>
   <a class="btn" href="/home#waitlist">Join the waitlist</a>
 </div>"""
 
@@ -116,8 +116,8 @@ def investor_page(z, snap):
 </main>"""
     ld = {"@context": "https://schema.org", "@type": "Dataset", "name": title, "description": desc, "url": f"{BASE}/markets/detroit/{zip_}",
           "temporalCoverage": f"{z['from']}/{z['to']}", "spatialCoverage": f"{city}, MI {zip_}", "isAccessibleForFree": True,
-          "creator": {"@type": "Organization", "name": "Acq.Desk", "url": BASE}}
-    return page(f"/markets/detroit/{zip_}", f"{title} · Acq.Desk", desc, body, ld)
+          "creator": {"@type": "Organization", "name": "AcqDesk", "url": BASE}}
+    return page(f"/markets/detroit/{zip_}", f"{title} · AcqDesk", desc, body, ld)
 
 
 MI_RIGHTS = """<h2>Your rights as a seller in Michigan</h2>
@@ -163,7 +163,7 @@ def seller_page(z, snap):
     <p class="date">{source_line(z, snap)}</p>
   </article>
 </main>"""
-    return page(f"/sell/detroit/{zip_}", f"{title} · Acq.Desk", desc, body)
+    return page(f"/sell/detroit/{zip_}", f"{title} · AcqDesk", desc, body)
 
 
 def zip_table(snap, base, cols):
@@ -187,7 +187,7 @@ def market_index(snap):
   </article>
   {CTA_INVESTOR}
 </main>"""
-    return page("/markets/detroit", f"{title} · Acq.Desk", desc, body)
+    return page("/markets/detroit", f"{title} · AcqDesk", desc, body)
 
 
 def seller_index(snap):
@@ -201,7 +201,7 @@ def seller_index(snap):
     <p class="date">Source: {ESC(snap['source'])}. Updated {date_long(snap['builtAt'])}. Prices for houses in every condition; not a price for any one house.</p>
   </article>
 </main>"""
-    return page("/sell/detroit", f"{title} · Acq.Desk", desc, body)
+    return page("/sell/detroit", f"{title} · AcqDesk", desc, body)
 
 
 TOOL_CSS = """<style>
@@ -242,7 +242,7 @@ def max_offer_tool():
   <div class="crumbs"><a href="/learn">‹ Learn</a></div>
   <article class="doc">
     <h1>Max offer calculator</h1>
-    <p class="lede">Max offer = fixed-up value × your MAO % − repairs. Wholesaling? Subtract your assignment fee too. Type your own numbers, or fill the value from an address: it uses the same value method as the Acq.Desk app, from renovated county sales near the house.</p>
+    <p class="lede">Max offer = fixed-up value × your MAO % − repairs. Wholesaling? Subtract your assignment fee too. Type your own numbers, or fill the value from an address: it uses the same value method as the AcqDesk app, from renovated county sales near the house.</p>
     <form class="ck-fill" id="fill" novalidate>
       <label for="fill-addr">Fill the value from an address</label>
       <div class="ck-row"><input id="fill-addr" name="address" autocomplete="street-address" placeholder="1234 Example St" /><button class="ck-btn" type="submit">Fill from county sales</button></div>
@@ -273,7 +273,7 @@ document.getElementById('how').textContent=arv&&!locked?('$'+arv.toLocaleString(
 var lk=document.getElementById('lock');if(!locked){{lk.innerHTML='';return;}}
 if(lk.querySelector('form'))return;
 window.AcqCheck.step('calc_email_ask');
-lk.innerHTML='<form class="ck-email" novalidate><p class="date">Enter your email to see the max offer on '+window.AcqCheck.esc(filled.address)+'. You also get the full Acq.Desk app free until launch on January 1.</p><div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div><p class="ck-note">This joins the waitlist: we send launch emails, and you can unsubscribe anytime. <a href="/privacy">Privacy Policy</a></p><div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
+lk.innerHTML='<form class="ck-email" novalidate><p class="date">Enter your email to see the max offer on '+window.AcqCheck.esc(filled.address)+'. You also get the full AcqDesk app free until launch on January 1.</p><div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div><p class="ck-note">This joins the waitlist: we send launch emails, and you can unsubscribe anytime. <a href="/privacy">Privacy Policy</a></p><div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
 var f=lk.querySelector('form'),msg=f.querySelector('.ck-msg'),w=window.AcqCheck.widget(f.querySelector('.ck-ts'),'waitlist');
 f.addEventListener('submit',function(ev){{ev.preventDefault();var e=f.email.value.trim();
 if(!/^\\S+@\\S+\\.\\S+$/.test(e)){{msg.className='ck-msg err';msg.textContent='Enter a valid email.';return;}}
@@ -296,7 +296,7 @@ calc();}}).catch(function(e){{msg.className='ck-msg err';msg.textContent=e.messa
 window.AcqCheck.step('calc_view');
 calc();}});
 </script>"""
-    return page("/tools/max-offer", f"{title} · Acq.Desk", desc, body)
+    return page("/tools/max-offer", f"{title} · AcqDesk", desc, body)
 
 
 def check_page():
@@ -310,12 +310,12 @@ def check_page():
     <p class="lede">Type an address. You get what it's worth fixed up, the renovated county sales behind that number, and how many cash buyers bought nearby. Free, no account.</p>
     <div id="check"></div>
     <h2>How the value works</h2>
-    <p>Acq.Desk prices each house from the nearest, most recent renovated sales in the county records, adjusted for size and date, and shows you every sale it used. When the sales nearby disagree, the verdict says so instead of guessing.</p>
+    <p>AcqDesk prices each house from the nearest, most recent renovated sales in the county records, adjusted for size and date, and shows you every sale it used. When the sales nearby disagree, the verdict says so instead of guessing.</p>
     <p>Want to try your own numbers? Use the <a href="/tools/max-offer">max offer calculator</a> or the <a href="/tools/rehab-estimator">rehab estimator</a>.</p>
   </article>
 </main>
 <script src="/check.js" defer></script>"""
-    return page("/check", f"{title} · Acq.Desk", desc, body)
+    return page("/check", f"{title} · AcqDesk", desc, body)
 
 
 def rehab_tool():
@@ -350,7 +350,7 @@ function calc(){{var s=v('sqft'),r=v('own')||Number(document.getElementById('lvl
 document.getElementById('est').textContent='$'+(Math.round(e/100)*100).toLocaleString('en-US');}}
 calc();
 </script>"""
-    return page("/tools/rehab-estimator", f"{title} · Acq.Desk", desc, body)
+    return page("/tools/rehab-estimator", f"{title} · AcqDesk", desc, body)
 
 
 def write(out, rel, text):

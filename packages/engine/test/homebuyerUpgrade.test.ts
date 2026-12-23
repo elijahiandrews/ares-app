@@ -1,4 +1,4 @@
-// A Homebuyer moving up to Acq.Desk: the real `billing` and `billing-hook` functions against a stand-in Stripe and
+// A Homebuyer moving up to AcqDesk: the real `billing` and `billing-hook` functions against a stand-in Stripe and
 // database. What matters most: one subscription, one charge, and nothing half-done when a card is declined or Stripe goes quiet.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { handle as billing } from "../../../supabase/functions/billing/handler";
@@ -224,10 +224,10 @@ describe("the rules", () => {
 });
 
 describe("the cash buyer list", () => {
-  it("answers a desk without Acq.Desk with what it comes with, and no buyers", async () => {
+  it("answers a desk without AcqDesk with what it comes with, and no buyers", async () => {
     world({ sees: false });
     const r = await post(buyers, { action: "list" });
     expect(r.body).toMatchObject({ buyers: [], needsPlan: true });
-    expect(r.body.note).toMatch(/comes with Acq\.Desk/);
+    expect(r.body.note).toMatch(/comes with AcqDesk/);
   });
 });

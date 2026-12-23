@@ -1,4 +1,4 @@
-// Hestia, the market behind Acq.Desk: one small script for every page in apps/hestia (served at /hestia/).
+// Hestia, the market behind AcqDesk: one small script for every page in apps/hestia (served at /hestia/).
 // Server: supabase/functions/hestia. Rules and wording: packages/engine/src/marketLoop.ts.
 // Each public part answers only once it is switched on (app_config.hestia_live); until then the page says so.
 // Add ?sample=1 to any page to see it filled with sample data (labeled, never real addresses or names).
@@ -16,7 +16,7 @@
   var day = function (iso) { var d = new Date(String(iso).slice(0, 10) + "T12:00:00"); return isNaN(d) ? "" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
   var sampleTag = '<span class="sample">Sample data</span>';
 
-  // The signed-in Acq.Desk session, if this browser has one (the web app at /app keeps it in localStorage).
+  // The signed-in AcqDesk session, if this browser has one (the web app at /app keeps it in localStorage).
   function session() {
     try {
       var s = JSON.parse(localStorage.getItem("sb-" + REF + "-auth-token") || "null");
@@ -27,7 +27,7 @@
 
   function call(body, needsUser) {
     var s = needsUser ? session() : null;
-    if (needsUser && !s) return Promise.reject(Object.assign(new Error("Sign in to Acq.Desk first."), { signIn: true }));
+    if (needsUser && !s) return Promise.reject(Object.assign(new Error("Sign in to AcqDesk first."), { signIn: true }));
     return fetch(BASE + "/functions/v1/hestia", {
       method: "POST",
       headers: { apikey: KEY, Authorization: "Bearer " + (s ? s.access_token : KEY), "Content-Type": "application/json" },
@@ -43,7 +43,7 @@
   function say(el, text, kind) { if (el) { el.className = "msg " + (kind || ""); el.textContent = text || ""; } }
   function fail(el, e) {
     if (!el) return;
-    if (e && e.signIn) { el.className = "msg bad"; el.innerHTML = 'Sign in to Acq.Desk first. <a href="/app">Open Acq.Desk</a>, then come back to this page.'; return; }
+    if (e && e.signIn) { el.className = "msg bad"; el.innerHTML = 'Sign in to AcqDesk first. <a href="/app">Open AcqDesk</a>, then come back to this page.'; return; }
     say(el, e && e.message ? e.message : "That didn't finish. Please try again.", e && e.notOpen ? "" : "bad");
   }
   function busy(btn, on) { if (btn) { btn.disabled = !!on; if (on) { btn.dataset.t = btn.textContent; btn.textContent = "Working…"; } else if (btn.dataset.t) btn.textContent = btn.dataset.t; } }
@@ -127,7 +127,7 @@
       consent.textContent = st.consent;
       if (st.live.indexOf("sellers") < 0 && !SAMPLE) { $("sell-closed").hidden = false; form.hidden = true; }
     }).catch(function () { if (!SAMPLE) { $("sell-closed").hidden = false; form.hidden = true; } });
-    if (SAMPLE) consent.textContent = "I own this house or have authority to sell it. I'm asking to be contacted about it by up to 3 local investors who use Acq.Desk… (the full wording shows here)";
+    if (SAMPLE) consent.textContent = "I own this house or have authority to sell it. I'm asking to be contacted about it by up to 3 local investors who use AcqDesk… (the full wording shows here)";
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       if (SAMPLE) { form.hidden = true; done.hidden = false; done.innerHTML = sampleTag + "<h2>Request received</h2><p>Up to 3 local investors can now contact you. Nothing was sent: this is a sample.</p>"; return; }
@@ -138,7 +138,7 @@
         form.hidden = true;
         done.hidden = false;
         var stopUrl = location.origin + "/hestia/stop.html?t=" + encodeURIComponent(r.stop);
-        done.innerHTML = "<h2>Request received</h2><p>" + (r.investors ? "It went to " + r.investors + " local investor" + (r.investors === 1 ? "" : "s") + ". They may call, text or email you." : "No investor on Acq.Desk covers your ZIP yet. Your request is saved and nobody will contact you unless one starts buying there.") + '</p><p class="note">Changed your mind? Open this link any time to stop it: <a href="' + esc(stopUrl) + '">' + esc(stopUrl) + "</a>. Save it now; it isn't emailed to you.</p>";
+        done.innerHTML = "<h2>Request received</h2><p>" + (r.investors ? "It went to " + r.investors + " local investor" + (r.investors === 1 ? "" : "s") + ". They may call, text or email you." : "No investor on AcqDesk covers your ZIP yet. Your request is saved and nobody will contact you unless one starts buying there.") + '</p><p class="note">Changed your mind? Open this link any time to stop it: <a href="' + esc(stopUrl) + '">' + esc(stopUrl) + "</a>. Save it now; it isn't emailed to you.</p>";
       }).catch(function (e2) { widget.reset(); fail(msg, e2); }).then(function () { busy(form.querySelector("button"), false); });
     });
   }
@@ -156,7 +156,7 @@
 
   // ---- buy: a cash buyer confirms their own buy box, with no account ----
   // Three ways in: the form (one confirmation email), ?c=<token> from that email, ?m=<token> to change it later.
-  // Someone signed in to Acq.Desk can also save a box on their account.
+  // Someone signed in to AcqDesk can also save a box on their account.
   function buy() {
     var form = $("box-form"), msg = $("box-msg"), sent = $("box-sent"), widget = turnstile($("ts"));
     var manage = q.get("m") || "", signed = !SAMPLE && !manage && !q.get("c") && session();
@@ -186,7 +186,7 @@
         fill(r.box, "Confirmed. Bookmark this page: it's how you change or remove your buy box.");
       }).catch(function (e) { fail(msg, e); });
     } else if (manage) call({ action: "buyer_box", manage: manage }).then(function (r) { fill(r.box); }).catch(function (e) { fail(msg, e); });
-    else if (signed) call({ action: "box" }, true).then(function (r) { if (r.box) fill(r.box); else { $("email-row").hidden = true; $("box-state").textContent = "You're signed in to Acq.Desk, so this saves to your account. No email needed."; } }).catch(function (e) { fail(msg, e); });
+    else if (signed) call({ action: "box" }, true).then(function (r) { if (r.box) fill(r.box); else { $("email-row").hidden = true; $("box-state").textContent = "You're signed in to AcqDesk, so this saves to your account. No email needed."; } }).catch(function (e) { fail(msg, e); });
     else call({ action: "state" }).then(function (st) { if (st.live.indexOf("buyers") < 0) { $("box-closed").hidden = false; form.hidden = true; } }).catch(function () { $("box-closed").hidden = false; form.hidden = true; });
 
     form.addEventListener("submit", function (e) {
@@ -225,7 +225,7 @@
       form.hidden = true;
       $("inbox").hidden = false;
       $("inbox-me").textContent = r.me.company;
-      $("inbox-state").textContent = r.status === "waiting" ? "Your email is confirmed. A person at Acq.Desk checks every listing before it sees a deal; this page fills in once yours is approved." : r.status === "paused" ? "Your listing is paused." : (r.me.kind === "lender" ? "Lender" : "Title company") + " in " + r.me.states.join(", ") + ".";
+      $("inbox-state").textContent = r.status === "waiting" ? "Your email is confirmed. A person at AcqDesk checks every listing before it sees a deal; this page fills in once yours is approved." : r.status === "paused" ? "Your listing is paused." : (r.me.kind === "lender" ? "Lender" : "Title company") + " in " + r.me.states.join(", ") + ".";
       $("inbox-out").innerHTML = (sample ? sampleTag : "") + (r.files.length ? '<ul class="plain">' + r.files.map(function (f) {
         var url = "/hestia/file.html?t=" + encodeURIComponent(f.token) + "&f=" + encodeURIComponent(token) + (sample ? "&sample=1" : "");
         return "<li><div class=\"sec-head\"><b>" + esc(f.house) + '</b><span class="pill">' + f.ready + " of " + f.total + ' ready</span></div><span class="src">Opened ' + day(f.openedAt) + (f.contractPrice ? " · seller accepted " + money(f.contractPrice) : "") + '</span><div class="actions"><a class="btn ghost" href="' + esc(url) + '">Read the file and send terms</a></div></li>';
@@ -248,7 +248,7 @@
     });
   }
 
-  // ---- desk: what the loop gives an Acq.Desk user ----
+  // ---- desk: what the loop gives an AcqDesk user ----
   function desk() {
     var bidForm = $("bid-form"), bidOut = $("bid-out"), bidMsg = $("bid-msg");
     function showBid(r, sample) { bidOut.hidden = false; bidOut.innerHTML = (sample ? sampleTag : "") + bidCard(r.bid) + '<p class="note">' + esc(r.note || S.zip.note) + "</p>"; }
@@ -282,7 +282,7 @@
       $("files-out").innerHTML = (sample ? sampleTag : "") + (list.length ? '<ul class="plain">' + list.map(function (f) {
         var url = location.origin + "/hestia/file.html?t=" + encodeURIComponent(f.token) + (sample ? "&sample=1" : "");
         var quotes = (f.quotes || []).map(function (x) {
-          return '<span class="src">' + (x.listed ? '<span class="pill">Checked by Acq.Desk</span> ' : "") + esc(x.company) + " (" + esc(x.name) + ", " + esc(x.email) + "): " + (x.kind === "lender" ? money(x.amount) + " at " + x.rate + "%" + (x.points != null ? ", " + x.points + (Number(x.points) === 1 ? " point" : " points") : "") + (x.months ? ", " + x.months + " months" : "") : "closing fee " + money(x.fee)) + "</span>";
+          return '<span class="src">' + (x.listed ? '<span class="pill">Checked by AcqDesk</span> ' : "") + esc(x.company) + " (" + esc(x.name) + ", " + esc(x.email) + "): " + (x.kind === "lender" ? money(x.amount) + " at " + x.rate + "%" + (x.points != null ? ", " + x.points + (Number(x.points) === 1 ? " point" : " points") : "") + (x.months ? ", " + x.months + " months" : "") : "closing fee " + money(x.fee)) + "</span>";
         }).join("");
         return "<li><div class=\"sec-head\"><b>" + esc(f.address) + '</b><span class="pill' + (f.ready === f.total ? "" : " no") + '">' + f.ready + " of " + f.total + ' ready</span></div><span class="src">Made ' + day(f.madeAt) + (f.missing && f.missing.length ? ". Still missing: " + esc(f.missing.join(" ")) : "") + '</span><div class="actions"><a class="btn ghost" href="' + esc(url) + '">Open the file</a><button class="ghost" data-copy="' + esc(url) + '">Copy the link</button>' + (f.id ? '<button class="ghost" data-open="' + esc(f.id) + '" data-on="' + (f.open ? "0" : "1") + '">' + (f.open ? "Close to lenders" : "Open to lenders") + "</button>" : "") + "</div>" + (f.open ? '<span class="src">Open to checked lenders and title companies in ' + esc(f.state || "this state") + ".</span>" : "") + (quotes ? '<p class="kicker" style="margin-top:12px">Terms sent back, cheapest first</p>' + quotes : "") + "</li>";
       }).join("") + "</ul>" : '<p class="muted">No deal files yet. Make one from a deal that is under contract.</p>');
@@ -303,7 +303,7 @@
 
     if (SAMPLE) {
       showBid({ bid: S.bid }, true); showRecords(S.records, "", true); showRequests(S.requests, true); showFiles(S.files, true);
-      $("me-out").innerHTML = sampleTag + "<p>3 deals marked closed on Acq.Desk; 2 in the last 12 months.</p><span class=\"src\">Source: recorded by the user on Acq.Desk</span>";
+      $("me-out").innerHTML = sampleTag + "<p>3 deals marked closed on AcqDesk; 2 in the last 12 months.</p><span class=\"src\">Source: recorded by the user on AcqDesk</span>";
       $("deal-pick").innerHTML = '<option value="">500 Sample Ave (under contract)</option>';
       return;
     }

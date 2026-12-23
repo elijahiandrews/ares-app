@@ -240,9 +240,9 @@ describe("track records", () => {
     expect(trackRecord({ name: "X LLC", kind: "llc", buys12m: 7, purchases: [p("2026-01-01")] }, TODAY)?.standing).toBe("closes_often");
   });
   it("labels a desk's own closings as recorded by the user", () => {
-    expect(deskRecord([], TODAY).line).toBe("No deals marked closed on Acq.Desk yet.");
+    expect(deskRecord([], TODAY).line).toBe("No deals marked closed on AcqDesk yet.");
     const d = deskRecord([{ closedAt: "2026-11-01T00:00:00Z" }, { closedAt: "2024-01-01T00:00:00Z" }, { closedAt: null }], TODAY);
-    expect(d).toMatchObject({ closed: 2, closed12m: 1, source: "recorded by the user on Acq.Desk" });
+    expect(d).toMatchObject({ closed: 2, closed12m: 1, source: "recorded by the user on AcqDesk" });
   });
 });
 
@@ -257,7 +257,7 @@ describe("buyers and lenders without an account", () => {
     expect(b.text).toContain("https://acqdesk.app/hestia/buy.html?c=x");
     expect(b.text).toMatch(/counted, never listed/);
     expect(b.text).toMatch(/If you didn't ask for this, ignore it/);
-    expect(confirmEmail("lender", "L").text).toMatch(/waits for a person at Acq.Desk to check it/);
+    expect(confirmEmail("lender", "L").text).toMatch(/waits for a person at AcqDesk to check it/);
   });
   it("checks a lender's listing", () => {
     const base = { kind: "lender", company: "Example Lending", name: "Lee Sample", email: "lee@example.com", states: "mi, oh zz" };

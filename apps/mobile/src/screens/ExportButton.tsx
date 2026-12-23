@@ -12,7 +12,7 @@ export default function ExportButton({ what, run }: { what: string; run: () => P
     canExportCsv().then(setAllowed).catch(() => setAllowed(false));
   }, []);
   if (Platform.OS !== "web" || allowed === null) return null;
-  if (!allowed) return <Text style={ui.note}>CSV export of your {what} is on Acq.Desk Pro.</Text>;
+  if (!allowed) return <Text style={ui.note}>CSV export of your {what} is on AcqDesk Pro.</Text>;
   async function go() {
     setBusy(true);
     setMsg(null);

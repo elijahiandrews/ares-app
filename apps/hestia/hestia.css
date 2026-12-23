@@ -1,4 +1,4 @@
-/* Hestia: the market behind Acq.Desk. App palette (claude/Brand and Marketing.md): ghost white page, logo green, ink. */
+/* Hestia: the market behind AcqDesk. App palette (claude/Brand and Marketing.md): ghost white page, logo green, ink. */
 :root { --bg: #F8F8FF; --card: #fff; --ink: #1B1F1D; --muted: #5F666D; --line: #CACDD2; --green: #366948; --deep: #24503A; --ok: #2F7D4E; --alert: #8B1A1F; --soft: #EEF3EF; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { -webkit-text-size-adjust: 100%; }

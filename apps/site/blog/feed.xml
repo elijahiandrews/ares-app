@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <title>The Acq.Desk Blog</title>
+  <title>The AcqDesk Blog</title>
   <subtitle>Research and guides on AI and real estate, built on public county records.</subtitle>
   <link href="https://acqdesk.app/blog/feed.xml" rel="self" />
   <link href="https://acqdesk.app/blog" />
   <id>https://acqdesk.app/blog</id>
   <updated>2026-11-28T00:00:00Z</updated>
-  <author><name>Acq.Desk</name></author>
+  <author><name>AcqDesk</name></author>
   <entry>
     <title>How to Calculate Your Maximum Allowable Offer (MAO) With the 70% Rule</title>
     <link href="https://acqdesk.app/blog/how-to-calculate-max-allowable-offer" />
     <id>https://acqdesk.app/blog/how-to-calculate-max-allowable-offer</id>
     <published>2026-11-28T00:00:00Z</published>
     <updated>2026-11-28T00:00:00Z</updated>
-    <author><name>Acq.Desk Team</name></author>
+    <author><name>AcqDesk Team</name></author>
     <summary>The maximum allowable offer formula for wholesalers and flippers, step by step, with a worked example and the mistakes that kill deals.</summary>
     <category term="Offers" />
   </entry>
@@ -23,7 +23,7 @@
     <id>https://acqdesk.app/blog/how-to-calculate-arv-from-county-records</id>
     <published>2026-11-28T00:00:00Z</published>
     <updated>2026-11-28T00:00:00Z</updated>
-    <author><name>Acq.Desk Team</name></author>
+    <author><name>AcqDesk Team</name></author>
     <summary>A step-by-step way to find after-repair value using public sales data: picking renovated comps, using price per square foot, and avoiding bad comps.</summary>
     <category term="Valuation" />
   </entry>
@@ -33,7 +33,7 @@
     <id>https://acqdesk.app/blog/find-cash-buyers-with-public-deed-records</id>
     <published>2026-11-28T00:00:00Z</published>
     <updated>2026-11-28T00:00:00Z</updated>
-    <author><name>Acq.Desk Team</name></author>
+    <author><name>AcqDesk Team</name></author>
     <summary>Stop blasting your whole buyer list. Here&#x27;s how to use public deeds to find the investors who are actually buying near your property.</summary>
     <category term="Buyers" />
   </entry>
@@ -43,7 +43,7 @@
     <id>https://acqdesk.app/blog/what-is-an-ai-deal-desk</id>
     <published>2026-11-28T00:00:00Z</published>
     <updated>2026-11-28T00:00:00Z</updated>
-    <author><name>Acq.Desk Team</name></author>
+    <author><name>AcqDesk Team</name></author>
     <summary>An AI deal desk turns one address into a value, an offer and a list of buyers. Here&#x27;s what it does, what it doesn&#x27;t, and how to judge one.</summary>
     <category term="AI in real estate" />
   </entry>

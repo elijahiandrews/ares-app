@@ -145,7 +145,7 @@ export default function Onboarding({ userId, email, chosen, onDone }: { userId: 
       ) : mode === "homebuyer" ? (
         <>
           <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 28, lineHeight: 32, fontWeight: "800", letterSpacing: -0.8 }}>Your budget</Text>
-          <Text style={ui.note}>Acq.Desk works out what a home is worth from county sales and keeps every offer at or under that, inside your budget. Leave anything blank for no limit.</Text>
+          <Text style={ui.note}>AcqDesk works out what a home is worth from county sales and keeps every offer at or under that, inside your budget. Leave anything blank for no limit.</Text>
           <View style={[ui.card, { gap: 12, borderRadius: 22, padding: 20 }]}>
             {field("The most you can spend", "budget", { hint: "No limit", before: "$" })}
             <View style={row}>
@@ -154,7 +154,7 @@ export default function Onboarding({ userId, email, chosen, onDone }: { userId: 
             </View>
             <Text style={ui.note}>On each home you pick what you saw: move-in ready, needs work or full gut.</Text>
             {!boxProblem(box) && <Text style={ui.body}>{boxExample(mode, box)}</Text>}
-            <Text style={ui.note}>Talk to a lender about what you can borrow. Acq.Desk makes checklists, not contracts or loans.</Text>
+            <Text style={ui.note}>Talk to a lender about what you can borrow. AcqDesk makes checklists, not contracts or loans.</Text>
           </View>
         </>
       ) : (

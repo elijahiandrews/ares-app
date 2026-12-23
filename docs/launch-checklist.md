@@ -114,7 +114,7 @@ Set the secret, then redeploy `waitlist` if it was deployed before the secret ex
 supabase secrets set RESEND_API_KEY=re_your_key --project-ref hnonwatsxxmhwypbjtzt
 ```
 
-The from-address in code is `Acq.Desk <hello@acqdesk.app>`. It has to be on the verified domain or Resend returns 403 and the join still succeeds with no email.
+The from-address in code is `AcqDesk <hello@acqdesk.app>`. It has to be on the verified domain or Resend returns 403 and the join still succeeds with no email.
 
 ## 4. www and HTTPS
 

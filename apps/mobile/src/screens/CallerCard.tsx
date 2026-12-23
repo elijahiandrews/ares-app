@@ -7,7 +7,7 @@ import { C, ui } from "../theme";
 
 /**
  * Setup no longer asks for a name and phone, so the first call script does, once, where they're used: the name goes in
- * the opener, and the phone is the one Acq.Desk rings to connect a call. Gone once both are saved; nothing waits on it.
+ * the opener, and the phone is the one AcqDesk rings to connect a call. Gone once both are saved; nothing waits on it.
  */
 export default function CallerCard() {
   const nav = useNav();
@@ -33,7 +33,7 @@ export default function CallerCard() {
   return (
     <View style={{ gap: 8, borderColor: C.gold, borderWidth: 1, borderRadius: 18, padding: 16 }}>
       <Text style={[ui.body, { fontWeight: "700" }]}>Who's calling?</Text>
-      <Text style={ui.note}>Your name goes in the script. Your phone is the one Acq.Desk rings when it connects a call for you.</Text>
+      <Text style={ui.note}>Your name goes in the script. Your phone is the one AcqDesk rings when it connects a call for you.</Text>
       <TextInput accessibilityLabel="Your name" style={ui.input} placeholder="Your name" placeholderTextColor={C.muted} value={name} onChangeText={setName} autoComplete="name" />
       <TextInput accessibilityLabel="Your phone number" style={ui.input} placeholder="Your phone number" placeholderTextColor={C.muted} keyboardType="phone-pad" autoComplete="tel" value={phone} onChangeText={setPhone} />
       <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={save} disabled={busy} accessibilityRole="button">

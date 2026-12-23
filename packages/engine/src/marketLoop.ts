@@ -289,7 +289,7 @@ export function cleanBox(input: { zips?: unknown; priceMin?: unknown; priceMax?:
 /** Shown beside the box an owner ticks, and saved word for word with the request. Version it when it changes. */
 export const SELLER_CONSENT_VERSION = "2026-12-18";
 export const SELLER_CONSENT =
-  "I own this house or have authority to sell it. I'm asking to be contacted about it by up to 3 local investors who use Acq.Desk, by the phone or email I gave, including by call or text. This is not a listing, an appraisal or an offer, and I'm not agreeing to sell. I can stop at any time by replying STOP or asking them to stop.";
+  "I own this house or have authority to sell it. I'm asking to be contacted about it by up to 3 local investors who use AcqDesk, by the phone or email I gave, including by call or text. This is not a listing, an appraisal or an offer, and I'm not agreeing to sell. I can stop at any time by replying STOP or asking them to stop.";
 
 export interface SellerRequestInput {
   name?: unknown;
@@ -679,7 +679,7 @@ export function trackRecord(b: TrackRecordInput, today = new Date(), source = "c
 export const STANDING_LABEL: Record<TrackRecord["standing"], string> = { new: "New here", closes: "Closes", closes_often: "Closes often" };
 
 /**
- * A desk's own record: deals it marked closed in Acq.Desk. Recorded by the user, so it's labeled that way and
+ * A desk's own record: deals it marked closed in AcqDesk. Recorded by the user, so it's labeled that way and
  * never called county-verified. Wholesale assignments usually leave no deed in the wholesaler's name.
  */
 export function deskRecord(closed: { closedAt: string | null }[], today = new Date()): { closed: number; closed12m: number; line: string; source: string } {
@@ -690,13 +690,13 @@ export function deskRecord(closed: { closedAt: string | null }[], today = new Da
   return {
     closed: n,
     closed12m,
-    line: n ? `${n} deal${n === 1 ? "" : "s"} marked closed on Acq.Desk; ${closed12m} in the last 12 months.` : "No deals marked closed on Acq.Desk yet.",
-    source: "recorded by the user on Acq.Desk",
+    line: n ? `${n} deal${n === 1 ? "" : "s"} marked closed on AcqDesk; ${closed12m} in the last 12 months.` : "No deals marked closed on AcqDesk yet.",
+    source: "recorded by the user on AcqDesk",
   };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Buyers and lenders without an Acq.Desk account
+// Buyers and lenders without an AcqDesk account
 // ---------------------------------------------------------------------------------------------------------------
 
 /** An email address worth sending one confirmation to, lowercased; null when it isn't one. */
@@ -713,10 +713,10 @@ export function confirmEmail(kind: "buyer" | "lender", link: string): { subject:
   const what = kind === "buyer" ? "your buy box" : "your listing as a lender or title company";
   const then = kind === "buyer"
     ? "Once you confirm, you count as a cash buyer in the ZIPs you chose. You're counted, never listed, and nobody is given your name or email."
-    : "Once you confirm, your listing waits for a person at Acq.Desk to check it. After that you can see the deals investors have opened to lenders in your states.";
+    : "Once you confirm, your listing waits for a person at AcqDesk to check it. After that you can see the deals investors have opened to lenders in your states.";
   return {
     subject: kind === "buyer" ? "Confirm your buy box on Hestia" : "Confirm your Hestia listing",
-    text: `Someone, hopefully you, asked to save ${what} on Hestia, the market behind Acq.Desk.\n\nConfirm it here:\n${link}\n\n${then}\n\nKeep this email: the link is also how you change or remove it later. If you didn't ask for this, ignore it and nothing is saved.\n\nAcq.Desk · hello@acqdesk.app`,
+    text: `Someone, hopefully you, asked to save ${what} on Hestia, the market behind AcqDesk.\n\nConfirm it here:\n${link}\n\n${then}\n\nKeep this email: the link is also how you change or remove it later. If you didn't ask for this, ignore it and nothing is saved.\n\nAcqDesk · hello@acqdesk.app`,
   };
 }
 
@@ -769,7 +769,7 @@ export function cleanFunder(input: FunderInput): FunderClean | { problem: string
 
 /**
  * Whether a listed lender or title company sees a deal file in their inbox: their email is confirmed, a person at
- * Acq.Desk approved the listing, they aren't paused, the desk opened this file to lenders, and the house is in one
+ * AcqDesk approved the listing, they aren't paused, the desk opened this file to lenders, and the house is in one
  * of their states. A lender's loan range, when given, must cover the contract price.
  */
 export function funderSees(
@@ -786,7 +786,7 @@ export function funderSees(
 
 /** What a desk agrees to when it opens a deal file to listed lenders. Shown beside the switch. */
 export const OPEN_TO_LENDERS_NOTE =
-  "Opening this file lets lenders and title companies that Acq.Desk has checked, in this house's state, see the whole file: the address, the accepted price and every number in it. They can send terms. Nothing is agreed until you choose one and sign with them. You can close it again at any time.";
+  "Opening this file lets lenders and title companies that AcqDesk has checked, in this house's state, see the whole file: the address, the accepted price and every number in it. They can send terms. Nothing is agreed until you choose one and sign with them. You can close it again at any time.";
 
 /**
  * When a buyer who confirmed their own buy box is the same company as a buyer found in the deeds (their claim was
