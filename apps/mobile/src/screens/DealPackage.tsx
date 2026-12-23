@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { addPhotos, attachContract, contractLink, zillowUrl } from "../deal";
+import { addPhotos, attachContract, contractLink } from "../deal";
 import type { DealRow } from "../data";
 import { C, ui } from "../theme";
 
@@ -69,9 +69,6 @@ export default function DealPackage({ deal, onDeal }: { deal: DealRow; onDeal: (
         </Pressable>
       </View>
 
-      <Pressable style={ui.divider} onPress={() => Linking.openURL(zillowUrl(deal.address, deal.zip ?? ""))} accessibilityRole="link">
-        <Text style={[ui.note, { color: C.gold }]}>Zillow page for this house →</Text>
-      </Pressable>
       {err && <Text style={ui.error}>{err}</Text>}
     </View>
   );
