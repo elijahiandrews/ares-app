@@ -165,7 +165,7 @@
         form.classList.add("wl-done");
         msg.className = "wl-msg ok";
         msg.innerHTML = (spot ? "You're #" + spot + " on the waitlist. " : "You're in. ") + "Create your account with this email and use Acq.Desk free until launch on January 1. "
-          + '<a class="wl-open" href="/">Open my desk &rarr;</a>';
+          + '<a class="wl-open" href="/?signup">Open my desk &rarr;</a>';
         var open = msg.querySelector(".wl-open");
         if (open) open.addEventListener("click", function () { if (pageKind) window.acqStep(pageKind + "_open_desk"); });
         if (pageKind) window.acqStep(pageKind + "_joined");

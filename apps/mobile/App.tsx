@@ -219,6 +219,7 @@ function Main() {
   if (session === undefined || (session && profile === undefined) || (!session && sampleDoor)) {
     body = <Centered><ActivityIndicator color={C.gold} /></Centered>;
   } else if (!session) {
+    cameForDesk = true; // whoever leaves the sign-in screen, signed in or back to the sample desk, wants the desk
     body = <Auth onSample={Platform.OS === "web" ? () => setDoor("sample") : undefined} />;
   } else if (!profile?.onboarded_at) {
     body = <Plain><Onboarding userId={session.user.id} email={session.user.email ?? ""} onDone={(p) => { justOnboarded = true; setProfile(p); }} /></Plain>;
@@ -298,6 +299,18 @@ function useExtraTabs(userId: string, tab: Tab) {
 // Setup ends on one real deal (Elijah, Dec 22): right after the buy box step the agents run and FirstDeal opens
 // the best deal they find, or says plainly what works in that market.
 let justOnboarded = false;
+// ?desk in the address (the homepage's "My desk", the confirm page), or back from Google / an email link with a session
+let cameForDesk =
+  Platform.OS === "web" &&
+  typeof window !== "undefined" &&
+  (/[?&]desk\b/.test(window.location.search) || /[#&]access_token=/.test(window.location.hash));
+if (Platform.OS === "web" && typeof window !== "undefined" && /[?&]desk\b/.test(window.location.search)) {
+  // taken once: a later reload opens on Home like any other
+  const q = new URLSearchParams(window.location.search);
+  q.delete("desk");
+  const rest = q.toString();
+  window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+}
 
 function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile: (p: Profile) => void; onSignIn: () => void }) {
   const sample = sampleOn();
@@ -313,6 +326,9 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
     const analyze = captureAnalyzeLink();
     if (analyze !== null) return analyze ? { tab: "search", address: analyze } : { tab: "search" };
     if (justOnboarded) return { tab: "first" };
+    // Web: opening or reloading acqdesk.app lands on the Home tab (Elijah, Dec 22). Someone who just used the
+    // sign-in screen, or followed a link that asks for the desk (?desk), goes straight to Command.
+    if (Platform.OS === "web" && !cameForDesk) return { tab: "site" };
     return { tab: "home" };
   });
   const extras = useExtraTabs(profile.id, route.tab);
@@ -334,6 +350,7 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
   };
   useEffect(() => {
     justOnboarded = false;
+    cameForDesk = false;
     // web: mark this browser as active so the phone link knows the user is around
     if (Platform.OS === "web") heartbeat();
     // monthly users, counted per device the way Zillow counts (Scale Plan 10M)
