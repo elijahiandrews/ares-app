@@ -7,7 +7,7 @@ import { supabase } from "../../supabase";
 import { niceRuns } from "../../format";
 import { ago, linkedPhone, type Device } from "../../phoneLink";
 import { useVisiblePoll } from "../../freshness";
-import Wordmark from "../../Wordmark";
+import LogoMark from "../../LogoMark";
 import SearchBox from "../SearchBox";
 import AgentStatus from "./AgentStatus";
 
@@ -75,22 +75,22 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
   const openAgents = () =>
     agentsButton.current?.measureInWindow((x: number, y: number, w: number, h: number) => setAt({ top: y + h + 8, right: Math.max(12, width - (x + w)) }));
 
-  // One line at every width: as room runs out the bar tightens and the agents button shortens, then search becomes a button, then the logo
-  // drops its words. Each step's width is worked out from the tabs this desk has (Bulk analyze and My rentals vary).
+  // One line at every width: as room runs out the bar tightens and the agents button shortens, then search becomes a button, then the
+  // last tabs move under More. Each step's width is worked out from the tabs this desk has (Bulk analyze and My rentals vary).
   const letters = tabs.reduce((n, t) => n + t.label.length, 0);
   const need = (step: number) => {
     const tabsWide = letters * (step >= 2 ? 7.1 : 7.7) + tabs.length * (step >= 1 ? 20 : 28);
     const search = step >= 2 ? 44 : 200;
     const agents = step >= 1 ? 44 : 118;
     const account = nav.sample ? 245 : 44;
-    return (step >= 1 ? 40 : 64) + 125 + tabsWide + search + agents + 44 + account + 70;
+    return (step >= 1 ? 40 : 64) + 34 + tabsWide + search + agents + 44 + account + 70;
   };
   const step = width >= need(0) ? 0 : width >= need(1) ? 1 : width >= need(2) ? 2 : 3;
   const shortAgents = step >= 2 || (step === 1 && width < need(1) + 74); // "8" in place of "8 agents on"
   // the narrowest step still short of room: the last tabs move under More until the rest fit
   let shown = tabs.length;
   if (step === 3) {
-    const room = width - (40 + 24 + 44 * 3 + (nav.sample ? 222 : 44) + 48);
+    const room = width - (40 + 34 + 44 * 3 + (nav.sample ? 222 : 44) + 48);
     const wide = (n: number) => tabs.slice(0, n).reduce((w, t) => w + t.label.length * 7.3 + 14, 0);
     if (wide(shown) > room) while (shown > 1 && wide(shown) + 66 > room) shown--;
   }
@@ -103,15 +103,9 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
 
   return (
     <View style={{ zIndex: 50, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
-      <View style={{ flexDirection: "row", alignItems: "center", columnGap: step === 0 ? 16 : 10, paddingHorizontal: step === 0 ? 32 : 20, paddingTop: 12, paddingBottom: 10 }}>
-        {/* the wordmark opens the homepage, signed in (Elijah, Dec 6: no need to sign out to see it) */}
-        <Pressable
-          onPress={() => nav.go({ tab: "site" })}
-          accessibilityRole="link"
-          accessibilityLabel="Acq.Desk homepage"
-        >
-          <Wordmark size={19} markOnly={step === 3} />
-        </Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", columnGap: 10, paddingHorizontal: step === 0 ? 32 : 20, paddingTop: 12, paddingBottom: 10 }}>
+        {/* the mark alone, not a link (Elijah, Dec 22): the Home tab beside it opens the homepage */}
+        <LogoMark size={34} />
         <View accessibilityRole="tablist" style={{ flexDirection: "row", flexShrink: 0, gap: step === 3 ? 0 : 2 }}>
           {tabs.slice(0, shown).map((t) => {
             const on = isOn(t);
