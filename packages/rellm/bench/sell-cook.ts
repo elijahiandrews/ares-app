@@ -9,8 +9,7 @@
 //     The county says owner and mailing data are "only intermittently updated", so a year's row can be older than
 //     the year. Older is fine for a backtest; newer would be look-ahead, which the name check below measures.
 import { clean } from "../../engine/src/sources/detroitLeads";
-import { ownerIsBusiness, type HomeKind } from "../../engine/src/sellLikelihood";
-import type { LeakCheck, SellCell, SellFold } from "./sell";
+import type { HomeKind, LeakCheck, SellCell, SellFold } from "./sell";
 
 export interface CookAddrRow {
   pin: string; mail_address_name?: string; mail_address_full?: string; mail_address_city_name?: string;
@@ -22,6 +21,9 @@ export interface CookSaleLite {
 }
 
 export const pin14 = (pin: string | number | null | undefined) => String(pin ?? "").replace(/\D/g, "").padStart(14, "0");
+const COMPANY = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES)\b/;
+/** Is the name on the record a company or trust? The same word list the sales classifier uses. */
+export const ownerIsBusiness = (name: string | null | undefined) => COMPANY.test(clean(name));
 const truthy = (v: unknown) => v === true || v === "true" || v === "1" || v === 1;
 
 /** Cook residential classes: 299 condo units, 211/212 two to six flats and mixed use, the rest of 2xx by type. */

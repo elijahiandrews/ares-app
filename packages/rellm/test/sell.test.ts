@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { sellChanceWith } from "../../engine/src/sellLikelihood";
 import {
-  LEAK_LIMIT, bands, calibration, cellFacts, fitSellModel, isLead, pointsScore, rank, runSell, sellMarkdown, tenureBand, verdict,
+  bands, isLead, pointsScore, rank, runSell, sellMarkdown, tenureBand,
   type SellCell, type SellSnapshot,
 } from "../bench/sell";
-import { CookSellBuilder, cookKind, nameWords, sameHouse, sharesName } from "../bench/sell-cook";
+import { CookSellBuilder, cookKind, nameWords, ownerIsBusiness, sameHouse, sharesName } from "../bench/sell-cook";
 
 const cell = (p: Partial<SellCell>): SellCell => ({ kind: "house", oos: 0, abs: 0, biz: 0, homes: 0, tenure: 12, n: 1000, sold: 40, soldBiz: 4, ...p });
 
@@ -69,7 +68,7 @@ describe("bands", () => {
   });
 });
 
-/** A made-up county where the true odds are known, to check the fit recovers them. */
+/** A made-up county with known odds, for the report tests. */
 function world(seedShift = 0): SellCell[] {
   const out: SellCell[] = [];
   const truth = (c: SellCell) => {
@@ -95,54 +94,6 @@ function world(seedShift = 0): SellCell[] {
   return out;
 }
 
-describe("fitSellModel", () => {
-  const model = fitSellModel(world(), { market: "testville", source: "Test County records", labelYear: 2024 });
-  it("recovers the weights the made-up county was built with", () => {
-    expect(model.weights.out_of_state).toBeCloseTo(0.7, 1);
-    expect(model.weights.absentee).toBeCloseTo(0.3, 1);
-    expect(model.weights.owner_business).toBeCloseTo(0.5, 1);
-    expect(model.weights.held_under_2).toBeCloseTo(0.9, 1);
-    expect(model.weights.held_25_plus).toBeCloseTo(-0.6, 1);
-    expect(model.weights.condo).toBeCloseTo(0.4, 1);
-    expect(Math.abs(model.weights.held_5_to_10)).toBeLessThan(0.05);
-    expect(model.intercept).toBeCloseTo(Math.log(0.04 / 0.96), 1);
-  });
-  it("records what it was fitted on", () => {
-    expect(model).toMatchObject({ market: "testville", trainedOnYear: 2024, houses: 72 * 20000 });
-    expect(model.baseRate).toBeGreaterThan(0.04);
-  });
-  it("its numbers are honest on the data it saw", () => {
-    const c = calibration(world(), model);
-    expect(c.top10.predicted).toBeCloseTo(c.top10.actual, 2);
-    expect(c.bottom50.predicted).toBeCloseTo(c.bottom50.actual, 2);
-  });
-  it("a fact seen on almost no houses can't take a wild weight", () => {
-    const cells = [...world(), cell({ homes: 2, n: 3, sold: 3 })];
-    const m = fitSellModel(cells, { market: "t", source: "s", labelYear: 2024 });
-    expect(Math.abs(m.weights.homes_10_plus)).toBeLessThan(1.5);
-  });
-  it("orders a second year better than the points do, when the facts carry more than the points use", () => {
-    const next = world(500);
-    const mine = rank(next, (c) => sellChanceWith(model, cellFacts(c))), pts = rank(next, pointsScore);
-    expect(mine.auc).toBeGreaterThan(pts.auc + 0.01);
-  });
-});
-
-describe("verdict", () => {
-  const r = (auc: number, lift10: number) => ({ houses: 1, sold: 1, base: 0.04, auc, lift5: lift10, lift10, lift20: lift10 });
-  const clean = { checked: 1000, seller: 900, buyerOnly: 10 };
-  it("ships only when the model beats the points on a trusted snapshot", () => {
-    expect(verdict(r(0.55, 1.4), r(0.62, 2.1), clean).ships).toBe(true);
-  });
-  it("stays off on a tie, a top-tenth loss, a rewritten snapshot or an unchecked one", () => {
-    expect(verdict(r(0.55, 1.4), r(0.555, 2.1), clean).ships).toBe(false);
-    expect(verdict(r(0.55, 1.4), r(0.62, 1.4), clean).ships).toBe(false);
-    expect(verdict(r(0.55, 1.4), r(0.62, 2.1), { checked: 1000, seller: 800, buyerOnly: 1000 * LEAK_LIMIT + 1 }).ships).toBe(false);
-    expect(verdict(r(0.55, 1.4), r(0.62, 2.1), undefined).ships).toBe(false);
-    expect(verdict(r(0.55, 1.4), r(0.62, 2.1), { checked: 0, seller: 0, buyerOnly: 0 }).ships).toBe(false);
-  });
-});
-
 describe("Cook County builder", () => {
   it("reads the class into a kind of building", () => {
     expect(cookKind("203")).toBe("house");
@@ -158,6 +109,12 @@ describe("Cook County builder", () => {
     expect(sameHouse("PO BOX 12", "3986 S SAMPLE AVE")).toBe(false);
     expect(sameHouse("", "3986 S SAMPLE AVE")).toBe(true);
     expect(sameHouse(null, null)).toBe(true);
+  });
+  it("tells a company or trust from a person by the name", () => {
+    expect(ownerIsBusiness("Example Land Trust 123")).toBe(true);
+    expect(ownerIsBusiness("SAMPLE HOMES LLC")).toBe(true);
+    expect(ownerIsBusiness("PAT EXAMPLE")).toBe(false);
+    expect(ownerIsBusiness(null)).toBe(false);
   });
   it("matches names on the words that tell owners apart", () => {
     expect(nameWords("TAXPAYER OF")).toEqual([]);
@@ -209,26 +166,24 @@ describe("Cook County builder", () => {
 });
 
 describe("runSell and the report", () => {
+  const fine = { checked: 5000, seller: 4100, buyerOnly: 20 }, rewritten = { checked: 5000, seller: 500, buyerOnly: 4100 };
   const snap: SellSnapshot = {
     market: "Testville", source: "Test County records", fetchedAt: "2026-12-23T12:00:00.000Z", salesSince: 2000,
     folds: [
-      { labelYear: 2024, snapshotYear: 2023, cells: world(), leak: { checked: 5000, seller: 4500, buyerOnly: 20 } },
-      { labelYear: 2025, snapshotYear: 2024, cells: world(500), leak: { checked: 5000, seller: 4500, buyerOnly: 20 } },
-      { labelYear: 2025, snapshotYear: 2023, cells: world(250), leak: { checked: 5000, seller: 4600, buyerOnly: 5 } },
+      { labelYear: 2024, snapshotYear: 2023, cells: world(), leak: fine },
+      { labelYear: 2025, snapshotYear: 2024, cells: world(500), leak: fine },
+      { labelYear: 2025, snapshotYear: 2023, cells: world(250), leak: fine },
     ],
     notes: ["A note."],
   };
   const r = runSell(snap);
-  it("fits on the earlier year and tests on the later one, from the freshest trusted records", () => {
-    expect(r.model?.trainedOnYear).toBe(2024);
+  it("grades the newest year from the freshest trusted records, and the rest beside it", () => {
     expect(r.test).toMatchObject({ labelYear: 2025, snapshotYear: 2024 });
-    expect(r.train).toMatchObject({ labelYear: 2024, snapshotYear: 2023 });
-    expect(r.others.map((o) => o.snapshotYear)).toEqual([2023]);
-    expect(r.verdict?.ships).toBe(true);
+    expect(r.others.map((o) => `${o.snapshotYear}>${o.labelYear}`)).toEqual(["2023>2024", "2023>2025"]);
     expect(r.notes).toEqual(["A note."]);
+    expect(r.test.points.houses).toBe(72 * 20500);
   });
   it("steps back a year when the county rewrote the fresher records after the sales", () => {
-    const rewritten = { checked: 5000, seller: 500, buyerOnly: 4100 }, fine = { checked: 5000, seller: 4100, buyerOnly: 20 };
     const late = runSell({
       ...snap,
       folds: [
@@ -239,35 +194,26 @@ describe("runSell and the report", () => {
       ],
     });
     expect(late.test).toMatchObject({ labelYear: 2025, snapshotYear: 2023 });
-    expect(late.train).toMatchObject({ labelYear: 2024, snapshotYear: 2022 });
-    expect(late.model?.trainedOnYear).toBe(2024);
-    expect(late.verdict?.ships).toBe(true);
-    expect(late.others.map((o) => `${o.snapshotYear}>${o.labelYear}`)).toEqual(["2023>2024", "2024>2025"]);
+    expect(late.others.map((o) => `${o.snapshotYear}>${o.labelYear}`)).toEqual(["2023>2024", "2022>2024", "2024>2025"]);
     expect(late.notes[0]).toContain("set aside by the age check");
     expect(late.notes[0]).toContain("82.0%");
     const md = sellMarkdown(late);
     expect(md).toContain("Also graded, not trusted: 2024 records against 2025 sales");
+    expect(md).toContain("Also graded: 2022 records against 2024 sales");
     expect(md).toContain("scored from its 2023 tax-bill record");
   });
-  it("when no age of record passes, it grades the freshest and ships nothing", () => {
-    const bad = { checked: 5000, seller: 500, buyerOnly: 4100 };
-    const none = runSell({ ...snap, folds: snap.folds.map((f) => ({ ...f, leak: bad })) });
+  it("when no age of record passes, it grades the freshest and says so", () => {
+    const none = runSell({ ...snap, folds: snap.folds.map((f) => ({ ...f, leak: rewritten })) });
     expect(none.test).toMatchObject({ labelYear: 2025, snapshotYear: 2024 });
-    expect(none.verdict?.ships).toBe(false);
+    expect(sellMarkdown(none)).toContain("buyer only on 82.0%");
   });
-  it("with one year there is nothing to fit, so no model and no verdict", () => {
-    const one = runSell({ ...snap, folds: [snap.folds[1]] });
-    expect(one.model).toBeUndefined();
-    expect(one.verdict).toBeUndefined();
-    expect(sellMarkdown(one)).toContain("Scout's points today");
-  });
-  it("writes a report with no house, owner or parcel in it", () => {
+  it("writes a report with no house, owner, parcel or model in it", () => {
     const md = sellMarkdown(r);
     expect(md).toContain("## RE-Bench: sell backtest, Testville");
-    expect(md).toContain("| Scout's points today, any sale |");
-    expect(md).toContain("**Verdict: the learned score earns a place.**");
+    expect(md).toContain("| Any recorded sale |");
+    expect(md).toContain("| Sales to a company or trust |");
     expect(md).toContain("- A note.");
-    expect(md).not.toMatch(/undefined|NaN|\bpin\b/i);
+    expect(md).not.toMatch(/undefined|NaN|\bpin\b|learned|verdict|weights/i);
     // every table row has the same number of cells as its header
     const lines = md.split("\n");
     lines.forEach((l, i) => {

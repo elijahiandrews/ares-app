@@ -1,6 +1,5 @@
 // `npx tsx bench/sell-run.ts <snapshot.json ...>`: grades each sell-backtest snapshot and writes the report
-// (`$BENCH_OUT/sell-report.md` and `.json`). It reports; it has no pass/fail gate, because nothing ships from it
-// without a merge.
+// (`$BENCH_OUT/sell-report.md` and `.json`). It reports; it has no pass/fail gate.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { runSell, sellMarkdown, type SellSnapshot } from "./sell";
 

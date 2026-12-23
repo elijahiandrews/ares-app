@@ -5,10 +5,10 @@ name: Hestia bench
 # summary, the PR (as a comment) and the run's artifacts.
 on:
   pull_request:
-    paths: ["packages/rellm/**", "packages/engine/src/valuation.ts", "packages/engine/src/offer.ts", "packages/engine/src/sources/detroit.ts", "packages/engine/src/sellLikelihood.ts", "packages/engine/src/marketLeads.ts", "packages/engine/src/sources/detroitLeads.ts", ".github/workflows/rellm-bench.yml"]
+    paths: ["packages/rellm/**", "packages/engine/src/valuation.ts", "packages/engine/src/offer.ts", "packages/engine/src/sources/detroit.ts", "packages/engine/src/marketLeads.ts", "packages/engine/src/sources/detroitLeads.ts", ".github/workflows/rellm-bench.yml"]
   push:
     branches: [foundations]
-    paths: ["packages/rellm/**", "packages/engine/src/valuation.ts", "packages/engine/src/offer.ts", "packages/engine/src/sources/detroit.ts", "packages/engine/src/sellLikelihood.ts", "packages/engine/src/marketLeads.ts", "packages/engine/src/sources/detroitLeads.ts"]
+    paths: ["packages/rellm/**", "packages/engine/src/valuation.ts", "packages/engine/src/offer.ts", "packages/engine/src/sources/detroit.ts", "packages/engine/src/marketLeads.ts", "packages/engine/src/sources/detroitLeads.ts"]
   schedule:
     - cron: "41 9 * * 1" # Mondays 09:41 UTC
   workflow_dispatch:
@@ -56,9 +56,8 @@ jobs:
           gh pr comment ${{ github.event.pull_request.number }} --body-file packages/rellm/bench/out/report.md
 
   # The sell backtest (project doc "Hestia Spec" §4, distress read): does Scout's lead score pick the houses that
-  # sell? Scores every Chicago home from one year's tax-bill record, counts recorded sales the next year, and fits
-  # the engine's learned score on the year before. Its own job, because it reads about 4 million county rows.
-  # It reports; nothing ships from it without a merge.
+  # sell? Scores every Chicago home from a past year's tax-bill record and counts recorded sales in a later year.
+  # Its own job, because it reads about 4 million county rows. It reports; it has no pass/fail gate.
   sell:
     runs-on: ubuntu-latest
     timeout-minutes: 50

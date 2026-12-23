@@ -7,7 +7,7 @@ import { CookSellBuilder } from "./sell-cook";
 import type { SellSnapshot } from "./sell";
 
 const OUT = process.argv[2] ?? "bench/out";
-/** The newest year whose sales are complete, and the year before it for fitting. */
+/** The newest year whose sales are complete, and the year before it as a second look. */
 const TEST_YEAR = Number(process.env.SELL_TEST_YEAR ?? new Date().getUTCFullYear() - 1);
 const LABEL_YEARS = [TEST_YEAR - 1, TEST_YEAR];
 /** Each label year is graded from the record one year before (the main rows) and two years before (a stricter check). */
