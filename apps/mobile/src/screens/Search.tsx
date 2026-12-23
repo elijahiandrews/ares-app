@@ -1,4 +1,5 @@
 import { cityLine, nice, niceDate } from "../format";
+import AgentTag from "../AgentTag";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { CountyDown, lookup, RecordOnly, WhichHouse, type LiveAnswer } from "../api";
@@ -215,7 +216,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
                 <Text style={ui.label}>1 · WHAT IT'S REALLY WORTH</Text>
-                <Text style={ui.agent}>ANALYST</Text>
+                <AgentTag agent="pricer" />
               </View>
               <Text style={ui.big}>
                 {$(result.valuation.lowArv)} – {$(result.valuation.highArv)}
@@ -236,7 +237,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
                 <Text style={ui.label}>2 · WHAT TO OFFER</Text>
-                <Text style={ui.agent}>OFFER</Text>
+                <AgentTag agent="offer" />
               </View>
               <Text style={ui.big}>Up to {$(result.offer.maxOffer)}</Text>
               <Text style={ui.note}>{result.offer.math}</Text>
@@ -247,7 +248,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
             <View style={[ui.card, nav.wide && { flex: 1 }]}>
               <View style={ui.between}>
                 <Text style={ui.label}>3 · {modeOf(nav.profile) === "homebuyer" ? "WHAT NEIGHBORS PAID" : modeOf(nav.profile) === "wholesaler" ? "WHO BUYS IT" : "WHO BOUGHT CLOSEST"}</Text>
-                <Text style={ui.agent}>MATCHMAKER</Text>
+                <AgentTag agent="matchmaker" />
               </View>
               <Buyers deal={{ answer: result, zip: result.subject.zip, max_offer: result.offer.maxOffer } as unknown as DealRow} mode={modeOf(nav.profile)} />
             </View>

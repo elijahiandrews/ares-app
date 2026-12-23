@@ -1,4 +1,5 @@
 import { nicePhone } from "../format";
+import AgentTag from "../AgentTag";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
@@ -108,7 +109,7 @@ export default function Network() {
     <View style={{ gap: 14 }}>
       <View style={ui.between}>
         <Text accessibilityRole="header" style={ui.h1}>{wholesale ? "Buyers & contacts" : "Contacts"}</Text>
-        <Text style={ui.agent}>{wholesale ? "MATCHMAKER" : "ENVOY"}</Text>
+        <AgentTag agent={wholesale ? "matchmaker" : "envoy"} />
       </View>
       <Text style={ui.note}>
         {wholesale

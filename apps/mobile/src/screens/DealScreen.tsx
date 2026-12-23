@@ -3,7 +3,11 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNav } from "../nav";
-import { AGENTS, C, ui } from "../theme";
+import { C, ui } from "../theme";
+import AgentTag from "../AgentTag";
+import HouseTile from "../HouseTile";
+import MaxOfferBar from "../MaxOfferBar";
+import { AGENT, agentKey, type AgentKey } from "../agentIdentity";
 import {
   addClosingChecklist,
   addFollowup,
@@ -125,19 +129,25 @@ export default function DealScreen({ id }: { id: string }) {
   return (
     <View style={{ gap: 14 }}>
       <Back />
-      <View>
-        <Text style={[ui.chipText, { color: stageColor(deal.stage, mode) }]}>{stageLabel(deal.stage, mode).toUpperCase()}</Text>
-        <Text accessibilityRole="header" style={[ui.h1, { fontSize: 26 }]}>{deal.address}</Text>
-        <Text style={ui.note}>
-          {cityLine(deal.zip)}{deal.sqft ? ` · ${deal.sqft.toLocaleString("en-US")} sq ft` : ""}{deal.year_built ? ` · built ${deal.year_built}` : ""}
-        </Text>
-      </View>
-
-      {/* stage stepper */}
-      <View style={{ flexDirection: "row", gap: 3 }}>
-        {stages.map((s, i) => (
-          <View key={s.key} style={{ flex: 1, height: 5, backgroundColor: deal.stage === "dead" ? C.line : i <= stageIndex ? C.gold : C.line }} />
-        ))}
+      <View style={{ flexDirection: nav.wide ? "row" : "column", gap: nav.wide ? 24 : 12, alignItems: nav.wide ? "center" : "stretch" }}>
+        {nav.wide && deal.lat != null && deal.lng != null && (
+          <View style={{ width: 340 }}>
+            <HouseTile lat={deal.lat} lng={deal.lng} height={190} />
+          </View>
+        )}
+        <View style={{ flex: 1, gap: nav.wide ? 10 : 4 }}>
+          <Text style={{ color: stageColor(deal.stage, mode), fontSize: 13, fontWeight: "700" }}>{stageLabel(deal.stage, mode)}</Text>
+          <Text accessibilityRole="header" style={[ui.h1, nav.wide ? { fontSize: 44, lineHeight: 48, letterSpacing: -1.4 } : { fontSize: 26 }]}>{deal.address}</Text>
+          <Text style={[ui.note, nav.wide && { fontSize: 16, lineHeight: 22 }]}>
+            {cityLine(deal.zip)}{deal.sqft ? ` · ${deal.sqft.toLocaleString("en-US")} sq ft` : ""}{deal.year_built ? ` · built ${deal.year_built}` : ""}
+          </Text>
+          {/* stage stepper */}
+          <View style={{ flexDirection: "row", gap: 4, marginTop: nav.wide ? 8 : 6 }}>
+            {stages.map((s, i) => (
+              <View key={s.key} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: deal.stage === "dead" ? C.line : i <= stageIndex ? C.gold : C.line }} />
+            ))}
+          </View>
+        </View>
       </View>
 
       {!nav.wide && <QuickBar deal={deal} parties={parties} events={events} onDeal={onDeal} reload={reload} />}
@@ -261,7 +271,7 @@ function Section({ title, agent, children }: { title: string; agent?: string; ch
     <View style={ui.card}>
       <View style={ui.between}>
         <Text style={ui.label}>{title}</Text>
-        {agent && <Text style={ui.agent}>{agent}</Text>}
+        {agent && <AgentTag agent={agentKey(agent === "ANALYST" ? "pricer" : agent.toLowerCase())} />}
       </View>
       {children}
     </View>
@@ -577,6 +587,11 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
   const nav = useNav();
   const up = upside(deal, mode, nav.profile.buyer_percent_of_arv);
   const wholesale = mode === "wholesaler";
+  // name the third part of the bar only when the saved figures match the desk's own MAO % (and fee); else it is just the rest
+  const pct = Number(nav.profile.buyer_percent_of_arv) || 0;
+  const expected = deal.arv_low != null ? deal.arv_low * (1 - pct) + (wholesale ? Number(nav.profile.min_fee) || 0 : 0) : null;
+  const held = deal.arv_low != null && deal.rehab != null && deal.max_offer != null ? deal.arv_low - deal.rehab - deal.max_offer : null;
+  const heldLabel = held != null && expected != null && Math.abs(held - expected) <= 150 ? (wholesale ? "held back by your MAO % and fee" : "held back by your MAO %") : "the rest of the fixed-up value";
 
   return (
     <Section title="THE NUMBERS" agent="ANALYST">
@@ -592,6 +607,11 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
       <View style={ui.divider}>
         <Line k={mode === "homebuyer" ? "Offer up to" : "Max offer"} v={money(deal.max_offer)} strong />
         {a?.offer.math && a.offer.rehab === deal.rehab && <Text style={ui.note}>{a.offer.math}</Text>}
+        {mode !== "homebuyer" && (
+          <View style={{ marginVertical: 8 }}>
+            <MaxOfferBar arv={deal.arv_low} repairs={deal.rehab} maxOffer={deal.max_offer} heldLabel={heldLabel} />
+          </View>
+        )}
         <Line k={`Repairs (${REPAIR_LEVEL_LABEL[(deal.rehab_level ?? "heavy") as RepairLevel].toLowerCase()})`} v={money(deal.rehab)} />
         {a?.offer.rehabMath && a.offer.rehab === deal.rehab && <Text style={ui.note}>{a.offer.rehabMath}</Text>}
         <Condition deal={deal} events={events} onDeal={onDeal} />
@@ -964,9 +984,10 @@ function Activity({ deal, events, reload }: { deal: DealRow; events: DealEvent[]
       {events.map((e) => (
         <View key={e.id} style={ui.divider}>
           <View style={ui.between}>
-            <Text style={ui.agent}>
-              {AGENTS[e.agent ?? ""] ?? "YOU"} · {e.kind.toUpperCase()}
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              {e.agent && e.agent in AGENT ? <AgentTag agent={e.agent as AgentKey} size={24} /> : <Text style={{ color: C.ink, fontSize: 13, fontWeight: "700" }}>You</Text>}
+              <Text style={{ color: C.muted, fontSize: 12 }}>{e.kind}</Text>
+            </View>
             <Text style={ui.note}>{ago(e.created_at)}</Text>
           </View>
           <Text style={{ color: C.ink }}>{e.body}</Text>

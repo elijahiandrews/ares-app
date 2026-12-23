@@ -1,4 +1,5 @@
 import { cityLine } from "../format";
+import AgentTag from "../AgentTag";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useNav } from "../nav";
@@ -79,7 +80,7 @@ export default function Leads() {
     <View style={{ gap: 14 }}>
       <View style={ui.between}>
         <Text accessibilityRole="header" style={ui.h1}>Leads</Text>
-        <Text style={ui.agent}>SCOUT</Text>
+        <AgentTag agent="scout" />
       </View>
       <Text style={ui.note}>
         Scout reads the county records for your ZIPs ({nav.profile.markets.join(", ") || "set them in Settings"}): owners who live elsewhere, long-time owners, tax and blight trouble, vacant

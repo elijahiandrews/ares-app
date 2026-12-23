@@ -15,7 +15,8 @@ export async function marketRead(dealId: string): Promise<MarketRead | null> {
   try {
     const { data, error } = await supabase.functions.invoke<MarketRead & { error?: string }>("hestia", { body: { action: "house", deal_id: dealId } });
     if (error || !data || data.error) return null;
-    return data;
+    // an answer without the list (an older or half-deployed function) must not break the deal screen
+    return { ...data, twins: Array.isArray(data.twins) ? data.twins : [] };
   } catch {
     return null;
   }

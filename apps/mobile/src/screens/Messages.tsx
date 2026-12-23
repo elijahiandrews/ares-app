@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AgentTag from "../AgentTag";
 import { ActivityIndicator, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
@@ -63,7 +64,7 @@ export default function Messages({ blastId }: { blastId?: string }) {
     <View style={{ gap: 14 }}>
       <View style={ui.between}>
         <Text accessibilityRole="header" style={ui.h1}>Messages</Text>
-        <Text style={ui.agent}>ENVOY</Text>
+        <AgentTag agent="envoy" />
       </View>
       {status === undefined && <ActivityIndicator color={C.gold} />}
       {status !== undefined && (

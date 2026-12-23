@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import AgentTag from "../../AgentTag";
 import {
   Animated,
   Modal,
@@ -127,7 +128,7 @@ export default function PhoneCommand({
       <View style={[ui.card, { gap: 0 }]}>
         <View style={[ui.between, { marginBottom: 4 }]}>
           <Text style={ui.label}>SYSTEM LOG</Text>
-          <Text style={ui.agent}>LOGGER</Text>
+          <AgentTag agent="logger" />
         </View>
         {events === null && <Text style={ui.note}>Loading…</Text>}
         {events && evs.length === 0 && (
