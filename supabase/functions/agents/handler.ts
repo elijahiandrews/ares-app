@@ -4,6 +4,7 @@
 // Agents find, price, match, draft and remind. They never send, sign or spend: every text waits for the user.
 import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
 import { boxFromProfile, DEFAULT_REPAIR_LEVEL, dealTasks, OWNERS_TASK_KEY, ownersTaskBody, pickForPipeline, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
+import { learn, lessonFromRow, lessonLine, lessonPlan, lessonToRow, reviewRun, runOutcome, RUN_STEPS, type Lesson, type LessonRow, type RunStep, type StepPlan, type StepResult } from "../../../packages/engine/src/lessons";
 import { APPROVAL_EVENTS, REPRICE_STAGES, repriceSaved, savedOffer } from "../../../packages/engine/src/repriceSaved";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
@@ -11,7 +12,7 @@ import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 import { isDetroitZip, scoutZip } from "../_shared/marketLeads";
 import { fromCron } from "../_shared/cron";
-import { env, eq, hasAccess, insert, NO_ACCESS, rpc, select, update } from "../_shared/db";
+import { env, eq, hasAccess, insert, NO_ACCESS, remove, rpc, select, update } from "../_shared/db";
 import { makeDraft } from "../_shared/drafts";
 
 const CORS = {
@@ -228,13 +229,61 @@ async function priceAddress(address: string, box: BuyBox, network: NetworkBuyer[
 
 type Summary = Record<string, number | string>;
 
-/** One step of a run. A slow or failed call stops only that step: the run still finishes the others and records which step failed. */
-async function phase(s: Summary, name: string, fn: () => Promise<void>) {
+/** What a run carries from step to step: its report, this account's lesson file, and what each step did. */
+interface Run { s: Summary; plan: Record<RunStep, StepPlan>; results: StepResult[] }
+
+/**
+ * One step of a run, and the only way a step may run (engine `lessons.ts`; test "every step keeps the lesson file").
+ * It reads the lesson file first: a step the lessons hold back is skipped and says why. A slow or failed call stops
+ * only that step: the run still finishes the others, and what happened is kept for the lesson file.
+ */
+async function phase(run: Run, name: RunStep, fn: () => Promise<void>) {
+  const { s } = run;
+  if (run.plan[name].skip) {
+    s[`${name}Held`] = String(run.plan[name].why ?? "held by a lesson").slice(0, 200);
+    run.results.push({ step: name, ran: false, held: true });
+    return;
+  }
   try {
     await fn();
+    // Analyst also reports county trouble on single leads as `pricerError` without failing the step
+    const soft = name === "analyst" && s.pricerError != null ? String(s.pricerError) : null;
+    run.results.push({ step: name, ran: true, error: soft });
   } catch (e) {
     s[`${name}Error`] = String(e instanceof Error ? e.message : e).slice(0, 200);
     console.error("agents step failed", name, s[`${name}Error`]);
+    run.results.push({ step: name, ran: true, error: String(s[`${name}Error`]) });
+  }
+}
+
+/** This account's lesson file. Best effort: no table or no answer reads as an empty file, and the run goes on. */
+async function loadLessons(userId: string): Promise<Lesson[]> {
+  const rows = await select<LessonRow>(`agent_lessons?user_id=${eq(userId)}&select=user_id,step,kind,seen,streak,first_seen,last_seen`).catch(() => [] as LessonRow[]);
+  return rows.map(lessonFromRow).filter((l): l is Lesson => l != null);
+}
+
+/**
+ * The end of every run: the reviewer pass over the run's report, the outcome label, and the lesson file written
+ * back. Best effort: a failure here never fails the run. Nothing kept holds a message, an address or a name.
+ */
+async function closeRun(userId: string, run: Run, before: Lesson[], gateAllowed = true): Promise<void> {
+  const { s } = run;
+  try {
+    for (const step of RUN_STEPS) if (!run.results.some((r) => r.step === step)) run.results.push({ step, ran: false });
+    const problems = reviewRun(s, run.results);
+    if (problems.length) {
+      s.review = problems.join("; ").slice(0, 300);
+      console.error("agents run failed review", userId, s.review);
+    }
+    const after = learn(before, run.results, new Date());
+    const outcome = runOutcome(run.results, after.all, gateAllowed);
+    s.outcome = problems.length && outcome === "done" ? "partial" : outcome; // a run that fails review is never "done"
+    const live = after.all.filter((l) => l.streak > 0);
+    if (live.length) s.lessons = live.map(lessonLine).join(" | ").slice(0, 600);
+    if (after.save.length) await insert("agent_lessons", after.save.map((l) => lessonToRow(userId, l)), { upsert: "user_id,step,kind", returning: false });
+    for (const l of after.drop) await remove("agent_lessons", `user_id=${eq(userId)}&step=${eq(l.step)}&kind=${eq(l.kind)}`);
+  } catch (e) {
+    console.error("agents lesson file not saved", userId, String(e instanceof Error ? e.message : e).slice(0, 200));
   }
 }
 
@@ -250,8 +299,14 @@ async function planGate(userId: string, action: string, used = 0): Promise<PlanG
 
 async function runUser(p: Profile, deadline: number): Promise<Summary> {
   const s: Summary = {};
+  // the lesson file is read before any step works (engine lessons.ts)
+  const lessons = await loadLessons(p.id);
+  const run: Run = { s, plan: lessonPlan(lessons, new Date()), results: [] };
   const gate = await planGate(p.id, "agents");
-  if (gate.allow === false) return s;
+  if (gate.allow === false) {
+    await closeRun(p.id, run, lessons, false);
+    return s;
+  }
   const markets = (p.markets ?? []).filter((z) => /^\d{5}$/.test(z)).slice(0, gate.zip_scans == null ? 10 : gate.zip_scans);
   const contacts = await select<Contact>(`buyer_contacts?user_id=${eq(p.id)}&select=id,name,phone,email,zips,max_price,do_not_contact,opted_in`);
   const network = toNetwork(contacts);
@@ -259,7 +314,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
 
   // SCOUT: scan the user's markets once a day.
   if (gate.scout !== false && markets.length && (!p.scout_ran_at || Date.now() - new Date(p.scout_ran_at).getTime() > 20 * HOUR) && left() > 40_000) {
-    try {
+    await phase(run, "scout", async () => {
       // One ZIP at a time: the county answers are cached per query, so accounts that share a ZIP share the scan.
       const found: Awaited<ReturnType<typeof scoutDetroit>> = [];
       const seen = new Set<string>();
@@ -287,17 +342,15 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       );
       // a scan cut short by time finishes on the next run
       if (scanned === markets.length) await update("profiles", `id=${eq(p.id)}`, { scout_ran_at: new Date().toISOString() });
-    } catch (e) {
-      s.scoutError = String(e).slice(0, 200);
-    }
+    });
   }
 
   // ANALYST + OFFER + MATCHMAKER on the best unpriced leads.
-  await phase(s, "analyst", async () => {
+  await phase(run, "analyst", async () => {
     let priced = 0, fits = 0, added = 0, misses = 0;
     // Leads the county didn't answer for last time (price_note set) go to the back of the line.
     const leads = await select<{ id: string; address: string; zip: string | null; parcel_id: string | null; owner_mailing: string | null }>(
-      `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,zip,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`,
+      `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,zip,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${run.plan.analyst.gentle ? Math.ceil(LEADS_PER_RUN / 2) : LEADS_PER_RUN}`,
     );
     const box = boxFor(p);
     const shared = await sharedValues(leads.map((l) => l.parcel_id ?? ""));
@@ -366,7 +419,8 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       }
     };
     await Promise.all(
-      Array.from({ length: PRICE_AT_ONCE }, async () => {
+      // a lesson that keeps coming back makes Analyst ask the county for one house at a time
+      Array.from({ length: run.plan.analyst.gentle ? 1 : PRICE_AT_ONCE }, async () => {
         while (queue.length && left() > 35_000 && misses < 4) await priceLead(queue.shift()!);
       }),
     );
@@ -408,7 +462,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   });
 
   // ANALYST on active deals: re-check against new county sales once a week.
-  await phase(s, "deals", async () => {
+  await phase(run, "deals", async () => {
     const weekAgo = new Date(Date.now() - 7 * 24 * HOUR).toISOString();
     const deals = await select<Deal>(
       `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,has_comps:answer->valuation->lowArv&order=created_at.desc&limit=50`,
@@ -508,7 +562,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   });
 
   // ENVOY: every unanswered text gets a draft reply waiting.
-  await phase(s, "envoy", async () => {
+  await phase(run, "envoy", async () => {
     let drafts = 0;
     const threads = await select<{ id: string; user_id: string; name: string | null; deal_id: string | null; last_at: string; opted_out: boolean }>(
       `sms_threads?user_id=${eq(p.id)}&opted_out=eq.false&unread=gt.0&select=id,user_id,name,deal_id,last_at,opted_out&order=last_at.desc&limit=5`,
@@ -526,7 +580,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   });
 
   // LOGGER: the morning brief, once a day between 6am and noon in Detroit.
-  await phase(s, "logger", async () => {
+  await phase(run, "logger", async () => {
     const local = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Detroit" }));
     const today = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
     if (gate.brief !== false && local.getHours() >= 6 && local.getHours() < 12 && p.brief_on !== today) {
@@ -546,6 +600,8 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     }
   });
 
+  // reviewer pass, outcome label, and the lesson file written back
+  await closeRun(p.id, run, lessons);
   return s;
 }
 

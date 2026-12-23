@@ -1239,6 +1239,133 @@ function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), network
   return { subject, valuation, offer, buyers, network };
 }
 
+// packages/engine/src/lessons.ts
+var RUN_STEPS = ["scout", "analyst", "deals", "envoy", "logger"];
+var FAILURE_KINDS = ["timeout", "county_error", "database", "out_of_time", "other"];
+var MIN = 6e4;
+var DAY = 24 * 60 * MIN;
+var GENTLE_AFTER = 2;
+var WAIT_AFTER = 4;
+var WAIT_FIRST_MS = 30 * MIN;
+var WAIT_MAX_MS = 6 * 60 * MIN;
+var RETIRE_AFTER_MS = 30 * DAY;
+var STALLED_AFTER = 3;
+var MAY_HOLD = ["scout", "analyst"];
+function failureKind(message) {
+  const m = String(message ?? "").toLowerCase();
+  if (/\bdb (select|insert|update|delete|rpc)\b|postgrest|leads insert/.test(m)) return "database";
+  const timedOut = /timeout|timed out|aborterror|aborted|signal/.test(m);
+  const county = /county|arcgis|socrata|detroit|parcel|assessor|fetch failed|\b(429|5\d\d)\b/.test(m);
+  if (timedOut) return /budget|deadline/.test(m) && !county ? "out_of_time" : "timeout";
+  if (/budget|deadline|out of time/.test(m)) return "out_of_time";
+  if (county) return "county_error";
+  return "other";
+}
+var STEP_NAME = { scout: "Scout", analyst: "Analyst", deals: "The deal checks", envoy: "Envoy", logger: "Logger" };
+var KIND_WORDS = {
+  timeout: "a server (most often the county's) didn't answer in time",
+  county_error: "the county answered with an error",
+  database: "a database call failed",
+  out_of_time: "the run ran out of time",
+  other: "a step failed"
+};
+function lessonLine(l) {
+  const n = `${l.seen} run${l.seen === 1 ? "" : "s"}`;
+  const now = l.streak >= WAIT_AFTER && MAY_HOLD.includes(l.step) ? "waits before trying again" : l.streak >= GENTLE_AFTER && MAY_HOLD.includes(l.step) ? "asks for less at once" : l.streak > 0 ? "watching" : "cleared";
+  return `${STEP_NAME[l.step]}: ${KIND_WORDS[l.kind]} (${n}, ${l.streak} in a row): ${now}`;
+}
+function waitMs(streak) {
+  if (streak < WAIT_AFTER) return 0;
+  return Math.min(WAIT_MAX_MS, WAIT_FIRST_MS * 2 ** Math.min(20, streak - WAIT_AFTER));
+}
+function lessonPlan(lessons, now) {
+  const plan = {};
+  for (const step of RUN_STEPS) {
+    plan[step] = { skip: false, gentle: false, why: null };
+    if (!MAY_HOLD.includes(step)) continue;
+    const worst = lessons.filter((l) => l.step === step && l.streak > 0).sort((a, b) => b.streak - a.streak)[0];
+    if (!worst) continue;
+    const until = new Date(worst.lastSeen).getTime() + waitMs(worst.streak);
+    if (worst.streak >= WAIT_AFTER && now.getTime() < until) {
+      plan[step] = { skip: true, gentle: true, why: `${KIND_WORDS[worst.kind]} ${worst.streak} runs in a row; trying again after ${new Date(until).toISOString()}` };
+    } else if (worst.streak >= GENTLE_AFTER) {
+      plan[step] = { skip: false, gentle: true, why: `${KIND_WORDS[worst.kind]} ${worst.streak} runs in a row; asking for less at once` };
+    }
+  }
+  return plan;
+}
+function learn(lessons, results, now) {
+  const at = now.toISOString();
+  const key = (l) => `${l.step}:${l.kind}`;
+  const file = new Map(lessons.map((l) => [key(l), { ...l }]));
+  const touched = /* @__PURE__ */ new Set();
+  for (const r of results) {
+    if (!RUN_STEPS.includes(r.step) || !r.ran) continue;
+    const kind = r.error ? failureKind(r.error) : null;
+    for (const l of file.values()) {
+      if (l.step === r.step && l.kind !== kind && l.streak !== 0) {
+        l.streak = 0;
+        touched.add(key(l));
+      }
+    }
+    if (!kind) continue;
+    const k2 = key({ step: r.step, kind });
+    const had = file.get(k2);
+    if (had) {
+      had.seen += 1;
+      had.streak += 1;
+      had.lastSeen = at;
+    } else file.set(k2, { step: r.step, kind, seen: 1, streak: 1, firstSeen: at, lastSeen: at });
+    touched.add(k2);
+  }
+  const drop = [];
+  for (const [k2, l] of file) {
+    if (now.getTime() - new Date(l.lastSeen).getTime() > RETIRE_AFTER_MS) {
+      drop.push(l);
+      file.delete(k2);
+      touched.delete(k2);
+    }
+  }
+  const all = [...file.values()];
+  return { save: all.filter((l) => touched.has(key(l))), drop, all };
+}
+function runOutcome(results, lessonsAfter, gateAllowed = true) {
+  if (!gateAllowed) return "blocked";
+  const ran = results.filter((r) => r.ran);
+  const failed = ran.filter((r) => r.error);
+  const held = results.filter((r) => r.held);
+  if (failed.some((r) => lessonsAfter.some((l) => l.step === r.step && l.kind === failureKind(r.error) && l.streak >= STALLED_AFTER))) return "stalled";
+  if (!ran.length && held.length) return "blocked";
+  if (failed.length || held.length) return "partial";
+  return "done";
+}
+var REVIEW_MAX_ADDS = 5;
+function reviewRun(summary, results) {
+  const problems = [];
+  const n = (k2) => summary[k2] == null ? 0 : Number(summary[k2]);
+  for (const k2 of ["scout", "priced", "reused", "fits", "added", "repriced", "tasks", "drafts", "brief"]) {
+    if (summary[k2] != null && !(Number.isInteger(n(k2)) && n(k2) >= 0)) problems.push(`${k2} is not a whole number of zero or more`);
+  }
+  if (n("fits") > n("priced")) problems.push("more leads marked as fitting than were valued");
+  if (n("added") > REVIEW_MAX_ADDS) problems.push(`added ${n("added")} deals in one run; the limit is ${REVIEW_MAX_ADDS} a day`);
+  if (n("brief") > 1) problems.push("more than one morning brief in one run");
+  const did = (step) => results.some((r) => r.step === step && r.ran);
+  if ((n("priced") > 0 || n("added") > 0) && !did("analyst")) problems.push("leads were valued or added but the Analyst step didn't run");
+  if (n("scout") > 0 && !did("scout")) problems.push("leads were found but the Scout step didn't run");
+  if (n("drafts") > 0 && !did("envoy")) problems.push("replies were drafted but the Envoy step didn't run");
+  if (n("brief") > 0 && !did("logger")) problems.push("a brief was written but the Logger step didn't run");
+  const seen = /* @__PURE__ */ new Set();
+  for (const r of results) {
+    if (!RUN_STEPS.includes(r.step)) problems.push(`unknown step "${String(r.step)}"`);
+    if (seen.has(r.step)) problems.push(`step "${r.step}" was recorded twice`);
+    seen.add(r.step);
+    if (r.error && summary[`${r.step}Error`] == null && summary.pricerError == null) problems.push(`step "${r.step}" failed but the report doesn't say so`);
+  }
+  return problems;
+}
+var lessonFromRow = (r) => RUN_STEPS.includes(r.step) && FAILURE_KINDS.includes(r.kind) ? { step: r.step, kind: r.kind, seen: Number(r.seen) || 1, streak: Number(r.streak) || 0, firstSeen: r.first_seen, lastSeen: r.last_seen } : null;
+var lessonToRow = (userId, l) => ({ user_id: userId, step: l.step, kind: l.kind, seen: l.seen, streak: l.streak, first_seen: l.firstSeen, last_seen: l.lastSeen });
+
 // packages/engine/src/sources/detroit.ts
 var DETROIT = {
   sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
@@ -1907,12 +2034,45 @@ async function priceAddress(address, box, network, county, parcelId, zip) {
     throw e;
   }
 }
-async function phase(s, name, fn) {
+async function phase(run, name, fn) {
+  const { s } = run;
+  if (run.plan[name].skip) {
+    s[`${name}Held`] = String(run.plan[name].why ?? "held by a lesson").slice(0, 200);
+    run.results.push({ step: name, ran: false, held: true });
+    return;
+  }
   try {
     await fn();
+    const soft = name === "analyst" && s.pricerError != null ? String(s.pricerError) : null;
+    run.results.push({ step: name, ran: true, error: soft });
   } catch (e) {
     s[`${name}Error`] = String(e instanceof Error ? e.message : e).slice(0, 200);
     console.error("agents step failed", name, s[`${name}Error`]);
+    run.results.push({ step: name, ran: true, error: String(s[`${name}Error`]) });
+  }
+}
+async function loadLessons(userId) {
+  const rows = await select(`agent_lessons?user_id=${eq(userId)}&select=user_id,step,kind,seen,streak,first_seen,last_seen`).catch(() => []);
+  return rows.map(lessonFromRow).filter((l) => l != null);
+}
+async function closeRun(userId, run, before, gateAllowed = true) {
+  const { s } = run;
+  try {
+    for (const step of RUN_STEPS) if (!run.results.some((r) => r.step === step)) run.results.push({ step, ran: false });
+    const problems = reviewRun(s, run.results);
+    if (problems.length) {
+      s.review = problems.join("; ").slice(0, 300);
+      console.error("agents run failed review", userId, s.review);
+    }
+    const after = learn(before, run.results, /* @__PURE__ */ new Date());
+    const outcome = runOutcome(run.results, after.all, gateAllowed);
+    s.outcome = problems.length && outcome === "done" ? "partial" : outcome;
+    const live = after.all.filter((l) => l.streak > 0);
+    if (live.length) s.lessons = live.map(lessonLine).join(" | ").slice(0, 600);
+    if (after.save.length) await insert("agent_lessons", after.save.map((l) => lessonToRow(userId, l)), { upsert: "user_id,step,kind", returning: false });
+    for (const l of after.drop) await remove("agent_lessons", `user_id=${eq(userId)}&step=${eq(l.step)}&kind=${eq(l.kind)}`);
+  } catch (e) {
+    console.error("agents lesson file not saved", userId, String(e instanceof Error ? e.message : e).slice(0, 200));
   }
 }
 async function planGate(userId, action, used = 0) {
@@ -1924,14 +2084,19 @@ async function planGate(userId, action, used = 0) {
 }
 async function runUser(p, deadline) {
   const s = {};
+  const lessons = await loadLessons(p.id);
+  const run = { s, plan: lessonPlan(lessons, /* @__PURE__ */ new Date()), results: [] };
   const gate = await planGate(p.id, "agents");
-  if (gate.allow === false) return s;
+  if (gate.allow === false) {
+    await closeRun(p.id, run, lessons, false);
+    return s;
+  }
   const markets = (p.markets ?? []).filter((z) => /^\d{5}$/.test(z)).slice(0, gate.zip_scans == null ? 10 : gate.zip_scans);
   const contacts = await select(`buyer_contacts?user_id=${eq(p.id)}&select=id,name,phone,email,zips,max_price,do_not_contact,opted_in`);
   const network = toNetwork(contacts);
   const left = () => deadline - Date.now();
   if (gate.scout !== false && markets.length && (!p.scout_ran_at || Date.now() - new Date(p.scout_ran_at).getTime() > 20 * HOUR2) && left() > 4e4) {
-    try {
+    await phase(run, "scout", async () => {
       const found = [];
       const seen = /* @__PURE__ */ new Set();
       let scanned = 0;
@@ -1955,14 +2120,12 @@ async function runUser(p, deadline) {
         fresh.length ? `Scanned ${markets.join(", ")} and found ${fresh.length} new lead${fresh.length === 1 ? "" : "s"}${land ? ` (${fresh.length - land} off-market, ${land} land bank)` : ""}` : `Scanned ${markets.join(", ")}: no new leads since the last scan`
       );
       if (scanned === markets.length) await update("profiles", `id=${eq(p.id)}`, { scout_ran_at: (/* @__PURE__ */ new Date()).toISOString() });
-    } catch (e) {
-      s.scoutError = String(e).slice(0, 200);
-    }
+    });
   }
-  await phase(s, "analyst", async () => {
+  await phase(run, "analyst", async () => {
     let priced = 0, fits = 0, added = 0, misses = 0;
     const leads = await select(
-      `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,zip,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${LEADS_PER_RUN}`
+      `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,zip,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${run.plan.analyst.gentle ? Math.ceil(LEADS_PER_RUN / 2) : LEADS_PER_RUN}`
     );
     const box = boxFor(p);
     const shared = await sharedValues(leads.map((l) => l.parcel_id ?? ""));
@@ -2026,7 +2189,8 @@ async function runUser(p, deadline) {
       }
     };
     await Promise.all(
-      Array.from({ length: PRICE_AT_ONCE }, async () => {
+      // a lesson that keeps coming back makes Analyst ask the county for one house at a time
+      Array.from({ length: run.plan.analyst.gentle ? 1 : PRICE_AT_ONCE }, async () => {
         while (queue.length && left() > 35e3 && misses < 4) await priceLead(queue.shift());
       })
     );
@@ -2071,7 +2235,7 @@ async function runUser(p, deadline) {
     s.fits = fits;
     s.added = added;
   });
-  await phase(s, "deals", async () => {
+  await phase(run, "deals", async () => {
     const weekAgo = new Date(Date.now() - 7 * 24 * HOUR2).toISOString();
     const deals = await select(
       `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,has_comps:answer->valuation->lowArv&order=created_at.desc&limit=50`
@@ -2151,7 +2315,7 @@ async function runUser(p, deadline) {
       s.tasks = await addTasks(p.id, tasks);
     } else s.tasks = 0;
   });
-  await phase(s, "envoy", async () => {
+  await phase(run, "envoy", async () => {
     let drafts = 0;
     const threads = await select(
       `sms_threads?user_id=${eq(p.id)}&opted_out=eq.false&unread=gt.0&select=id,user_id,name,deal_id,last_at,opted_out&order=last_at.desc&limit=5`
@@ -2167,7 +2331,7 @@ async function runUser(p, deadline) {
     }
     s.drafts = drafts;
   });
-  await phase(s, "logger", async () => {
+  await phase(run, "logger", async () => {
     const local = new Date((/* @__PURE__ */ new Date()).toLocaleString("en-US", { timeZone: "America/Detroit" }));
     const today = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
     if (gate.brief !== false && local.getHours() >= 6 && local.getHours() < 12 && p.brief_on !== today) {
@@ -2186,6 +2350,7 @@ async function runUser(p, deadline) {
       s.brief = 1;
     }
   });
+  await closeRun(p.id, run, lessons);
   return s;
 }
 var PROFILE_COLS = "id,markets,strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy,scout_ran_at,brief_on";
