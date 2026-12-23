@@ -160,7 +160,7 @@ export function markdown(r: BenchReport, title = "RE-Bench, rules-only baseline"
       rows.push(line(`${a.market}, sold by a business to a person`, a.b2p));
     }
   } else rows.push(`| ARV backtest | — | runs on real county sales in the "Hestia bench" workflow | no drop |`);
-  rows.push(`| Distress read | — | sell backtest on county records, in the "Hestia bench" workflow (job `sell`) | reports only |\n| Buyer fit, state rules | — | not built yet | — |`);
+  rows.push(`| Distress read | — | sell backtest on county records, in the "Hestia bench" workflow (job "sell") | reports only |\n| Buyer fit, state rules | — | not built yet | — |`);
   const misses = [...r.guardrails.misses, ...r.intent.misses, ...ab.filter((c) => !c.pass).map((c) => `${c.name}${c.detail ? ` (${c.detail})` : ""}`)];
   let out = `## ${title}\n\n${rows.join("\n")}\n`;
   for (const a of r.arv ?? []) {
