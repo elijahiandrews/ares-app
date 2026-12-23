@@ -67,15 +67,17 @@ COMPARE = [
     ("Scout, the morning brief and closing checklists", True, True, True),
     ("All eight agents, every day", False, True, True),
     ("What to offer, ready for your approval", "An offer range at or under what the home is worth", "Your max offer", "Your max offer"),
-    ("Call scripts and seller emails", False, True, True),
-    ("Address checks", "7 a day", "No limit", "No limit"),
-    ("ZIP codes Scout watches", "3", "No limit", "No limit"),
+    ("Call scripts and seller emails", False, "Unlimited", "Unlimited"),
+    ("Address checks", "7 a day", "Unlimited", "Unlimited"),
+    ("ZIP codes Scout watches", "3", "Unlimited", "Unlimited"),
+    ("Off-market leads", "In your 3 ZIP codes", "Unlimited", "Unlimited"),
+    ("Saved deals", "Unlimited", "Unlimited", "Unlimited"),
     ("Free trial", "None", "7 days", "7 days"),
     ("Pause for 1 to 3 months and keep your price", True, True, True),
-    ("Bulk analyze", False, False, "500 addresses a list"),
+    ("Bulk analyze", False, False, "500 addresses a list, 1,000 a day"),
     ("Buyer intros in Wholesaler mode", False, False, True),
     ("Priority agent runs", False, False, True),
-    ("CSV export", False, False, True),
+    ("CSV export", False, False, "Unlimited"),
     ("Seats", "1", "1", "5, with roles"),
 ]
 
@@ -91,6 +93,7 @@ def cell(v):
 FAQ = [
     ("When am I charged?", "On Acq.Desk and Acq.Desk Pro your card is taken at checkout and nothing is charged for 7 days. On day 8 your plan starts and renews every month until you cancel in Manage billing. Each account gets one free trial. Homebuyer has no free trial: your card is charged at checkout, then every month until you cancel."),
     ("Which plan is for me?", "Homebuyer is for buying a home to live in, with or without an agent: you check up to 7 addresses a day and see what each is worth and what to offer. Acq.Desk and Acq.Desk Pro are for investors and wholesalers, with all eight agents finding and working deals."),
+    ("What's unlimited?", "On Acq.Desk and Acq.Desk Pro: ZIP codes, off-market leads, saved deals, address checks, max offers, call scripts, seller emails and closing checklists. There are no credits and no per-lead fees. What has a number: Homebuyer checks 7 addresses a day in 3 ZIP codes; on Pro, bulk analyze takes 500 addresses a list and 1,000 a day, buyer intros go to 100 buyers a day, and the plan has 5 seats."),
     ("How does Founder pricing work?", "The first 100 monthly subscribers pay $100 a month instead of $149, for life, while the subscription stays active. The first 100 waitlist spots each hold a Founder seat until public signup opens. Founder is monthly only and covers the Acq.Desk plan."),
     ("When can I subscribe?", "Waitlist members can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then the full desk is free for waitlist members."),
     ("Can I pause or cancel?", "Yes. A paid plan can be paused for 1 to 3 months: billing and your agents stop, and your data, price and any Founder seat are kept. Cancel anytime in Manage billing, and the plan runs to the end of the month you paid for."),
@@ -107,7 +110,7 @@ def pricing_body():
 <main class="wrap wide" id="main">
   <header class="top">
     <h1>Three plans. One for how you buy.</h1>
-    <p class="lede">Homebuyer for a home to live in. Acq.Desk for investors and wholesalers, with every agent at work. Pro adds volume, buyer intros and your team. Pause or cancel anytime.</p>
+    <p class="lede">Homebuyer for a home to live in. Acq.Desk for investors and wholesalers: unlimited ZIP codes, leads and address checks, with every agent at work. Pro adds volume, buyer intros and your team. No credits, no per-lead fees. Pause or cancel anytime.</p>
   </header>
   <div class="grid g3 plans">
   <section class="tile plan" aria-label="Homebuyer plan">
@@ -124,15 +127,15 @@ def pricing_body():
       <h2>Acq.Desk</h2>
       <div class="price"><s aria-label="Regular price $149">$149</s>$100 <small>/ month</small></div>
       <p>The full eight-agent desk. $100 is the Founder price: yours for life while the subscription stays active. After the first 100, it's $149 a month.</p>
-      <ul><li>Off-market owners found from public records</li><li>Each house valued from dated county sales</li><li>Your max offer, ready to approve</li><li>Call scripts, follow-ups and closing checklists</li></ul>
+      <ul><li>Unlimited ZIP codes, in every market we cover</li><li>Unlimited off-market leads from public records</li><li>Unlimited address checks and saved deals</li><li>Unlimited max offers, each ready for you to approve</li><li>Unlimited call scripts, seller emails and closing checklists</li></ul>
       {button()}
     </section>
     <section class="tile plan" aria-label="Acq.Desk Pro plan">
       <span class="badge" style="background:var(--raise);color:var(--ink)">For teams and volume</span>
       <h2>Acq.Desk Pro</h2>
       <div class="price">$300 <small>/ month</small></div>
-      <p>Everything in Acq.Desk, plus:</p>
-      <ul><li>Bulk analyze: up to 500 addresses a list</li><li>Buyer intros in Wholesaler mode</li><li>Priority agent runs</li><li>CSV export</li><li>5 seats, with a role for each teammate</li></ul>
+      <p>Everything unlimited in Acq.Desk, plus:</p>
+      <ul><li>Bulk analyze: up to 500 addresses a list</li><li>Buyer intros in Wholesaler mode</li><li>Priority agent runs</li><li>Unlimited CSV exports</li><li>5 seats, with a role for each teammate</li></ul>
       {button(True)}
     </section>
   </div>
