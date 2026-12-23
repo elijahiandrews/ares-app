@@ -129,6 +129,25 @@ def laws_body(rows):
 # written for crawlers only, no instructions to other software.
 FEED_LINK = f'<link rel="alternate" type="application/atom+xml" title="The Acq.Desk Blog" href="{BASE}/blog/feed.xml" />\n'
 ORG = {"@type": "Organization", "name": "Acq.Desk", "url": BASE, "logo": {"@type": "ImageObject", "url": f"{BASE}/logo-512.png"}}
+# Blog posts are signed by the founder (Elijah, 2026-12-23: "sign the post with my name Elijah Andrews, the author
+# and founder of acqdesk at the end"). This is the one place a personal name appears on the site. Posts dated
+# before SIGNED_FROM keep the "Acq.Desk Team" byline; a post can opt out with "signed": False.
+FOUNDER = "Elijah Andrews"
+SIGNED_FROM = "2026-12-23"
+
+
+def signed(p):
+    return p.get("signed", p["date"] >= SIGNED_FROM)
+
+
+def byline(p):
+    return FOUNDER if signed(p) else "Acq.Desk Team"
+
+
+def sign_off(p):
+    if not signed(p):
+        return ""
+    return f'<p style="margin-top:36px"><b>{FOUNDER}</b><br />Author and founder of Acq.Desk</p>'
 
 
 def plain(markup):
@@ -164,7 +183,8 @@ def post_ld(p, path):
         "description": p["description"],
         "datePublished": p["date"],
         "dateModified": p.get("updated", p["date"]),
-        "author": {"@type": "Organization", "name": "Acq.Desk", "url": BASE},
+        "author": ({"@type": "Person", "name": FOUNDER, "jobTitle": "Founder", "worksFor": {"@type": "Organization", "name": "Acq.Desk", "url": BASE}}
+                   if signed(p) else {"@type": "Organization", "name": "Acq.Desk", "url": BASE}),
         "publisher": ORG,
         "mainEntityOfPage": url,
         "image": f"{BASE}/og.png",
@@ -205,6 +225,7 @@ def atom_feed(posts):
     <id>{BASE}/blog/{p['slug']}</id>
     <published>{p['date']}T00:00:00Z</published>
     <updated>{p.get('updated', p['date'])}T00:00:00Z</updated>
+    <author><name>{byline(p)}</name></author>
     <summary>{html.escape(p['description'])}</summary>
     <category term="{html.escape(p['tag'])}" />
   </entry>
@@ -266,10 +287,11 @@ def build():
   <div class="crumbs"><a href="/learn">‹ Learn</a> · {html.escape(p['tag'])}</div>
   <article class="doc">
     <h1>{html.escape(p['title'])}</h1>
-    <p class="meta">{nice_date(p['date'])} · {p['minutes']} min read · Acq.Desk Team</p>
+    <p class="meta">{nice_date(p['date'])} · {p['minutes']} min read · {byline(p)}</p>
     {findings_block(p)}
     {p['body']}
     {faq_block(p)}
+    {sign_off(p)}
     {CTA}
   </article>
 </main>"""
