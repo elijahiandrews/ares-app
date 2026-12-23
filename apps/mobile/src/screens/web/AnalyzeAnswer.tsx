@@ -93,6 +93,7 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
             <Text style={{ color: C.muted, fontSize: 13 }}>County sales. Sales reach county records a few weeks after closing.</Text>
           </View>
           <Table
+            bare
             rows={rows}
             rowKey={(r) => r.address + r.saleDate + r.kind}
             columns={[
@@ -121,6 +122,7 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
           <Text style={ui.note}>No investor purchases within 1 mile in the last 12 months.</Text>
         ) : (
           <Table
+            bare
             rows={buyers}
             rowKey={(b) => b.name}
             columns={[

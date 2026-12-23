@@ -99,8 +99,8 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
             );
           })}
         </View>
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 240, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 10, zIndex: 60 }}>
-          <View style={{ flexGrow: 0, flexShrink: 1, flexBasis: 320, minWidth: 200, zIndex: 60 }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 400, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 10, zIndex: 60 }}>
+          <View style={{ flexGrow: 0, flexShrink: 1, flexBasis: 320, minWidth: 140, zIndex: 60 }}>
             <SearchBox floating />
           </View>
           <Pressable

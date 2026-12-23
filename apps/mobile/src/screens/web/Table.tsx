@@ -14,7 +14,7 @@ export interface Column<T> {
 }
 
 /** Dashboard table: sortable headers, hover rows, click to open. Web only. */
-export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialSort, limit }: {
+export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialSort, limit, bare }: {
   rows: T[];
   columns: Column<T>[];
   rowKey: (r: T) => string;
@@ -23,6 +23,8 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
   initialSort?: { key: string; dir: 1 | -1 };
   /** show only the first N rows after sorting (the screen offers "Show more") */
   limit?: number;
+  /** no card of its own, for a table inside a tile */
+  bare?: boolean;
 }) {
   const [sort, setSort] = useState(initialSort ?? null);
   const col = sort && columns.find((c) => c.key === sort.key);
@@ -37,7 +39,7 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
     : rows;
 
   return (
-    <View style={{ borderColor: C.line, borderWidth: 1, borderRadius: 22, overflow: "hidden", backgroundColor: C.card, paddingHorizontal: 8, paddingVertical: 4 }}>
+    <View style={bare ? { marginHorizontal: -14 } : { borderColor: C.line, borderWidth: 1, borderRadius: 22, overflow: "hidden", backgroundColor: C.card, paddingHorizontal: 8, paddingVertical: 4 }}>
       <View style={{ flexDirection: "row", borderBottomColor: C.line, borderBottomWidth: 1, paddingVertical: 12, paddingHorizontal: 14 }}>
         {columns.map((c) => (
           <Pressable accessibilityRole="button"
