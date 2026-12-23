@@ -444,6 +444,13 @@
   .voice { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 30px; display: flex; flex-direction: column; justify-content: space-between; gap: 26px; }
   .voice blockquote { font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.25; text-wrap: balance; }
   .voice blockquote::before { content: "\201C"; display: block; font-size: 56px; line-height: .7; color: var(--green); margin-bottom: 12px; }
+  /* movement: the cards rise one after another, lift on hover, and a spotlight passes from quote to quote */
+  .voice { transition: opacity .7s ease, transform .6s cubic-bezier(.2,.7,.2,1), border-color .45s ease, box-shadow .45s ease; }
+  .voice:nth-child(2) { transition-delay: .12s; } .voice:nth-child(3) { transition-delay: .24s; }
+  .voice.on, .voice:hover { transition-delay: 0s; transform: translateY(-6px); border-color: var(--green); box-shadow: 0 30px 60px -36px rgba(18,21,19,.5); }
+  .voice blockquote::before { transform-origin: left bottom; transition: transform .6s cubic-bezier(.2,1.4,.4,1); }
+  .voice.pre blockquote::before { transform: scale(0); }
+  .voice.on blockquote::before, .voice:hover blockquote::before { transform: scale(1.18) rotate(-6deg); }
   .voice figcaption { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   @media (max-width: 860px) { .voices .grid { grid-template-columns: 1fr; } .voices { padding-top: 80px; } }
 </style>
@@ -635,6 +642,20 @@
     }); }, { threshold: 0.2 });
     document.querySelectorAll(".rev").forEach(function (el) { if (el.getBoundingClientRect().top > innerHeight * 0.9) el.classList.add("pre"); io.observe(el); });
     window.__countIO = io;
+
+    /* tester quotes: a spotlight moves to the next card every few seconds while the section is on screen */
+    (function () {
+      var cards = [].slice.call(document.querySelectorAll(".voice")), grid = cards[0] && cards[0].parentNode, seen = false, at = -1, hover = false;
+      if (!grid) return;
+      new IntersectionObserver(function (es) { seen = es[0].isIntersecting; }, { threshold: 0.4 }).observe(grid);
+      grid.addEventListener("mouseenter", function () { hover = true; cards.forEach(function (c) { c.classList.remove("on"); }); });
+      grid.addEventListener("mouseleave", function () { hover = false; });
+      setInterval(function () {
+        if (!seen || hover || paused || document.hidden) return;
+        at = (at + 1) % cards.length;
+        cards.forEach(function (c, i) { c.classList.toggle("on", i === at); });
+      }, 2800);
+    })();
 
     /* clips play only while on screen */
     var vio = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target._on = e.isIntersecting; if (e.isIntersecting && !paused) e.target.play().catch(function () {}); else e.target.pause(); }); }, { threshold: 0.25 });
