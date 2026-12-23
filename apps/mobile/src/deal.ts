@@ -1,4 +1,3 @@
-import { fullAddress } from "./format";
 import { Platform } from "react-native";
 import { File } from "expo-file-system";
 import { SUPABASE_URL, supabase } from "./supabase";
@@ -72,6 +71,3 @@ const SITE = process.env.EXPO_PUBLIC_SITE_URL ?? "https://acqdesk.app";
 export const dealPageLink = (deal: Pick<DealRow, "share_id">) => `${SITE}/?d=${deal.share_id}`;
 export const contractLink = (deal: Pick<DealRow, "share_id">) => shareUrl(deal, "contract");
 export const photoLinks = (deal: Pick<DealRow, "share_id" | "photo_paths">) => deal.photo_paths.map((_, i) => shareUrl(deal, String(i)));
-
-export const zillowUrl = (address: string, zip: string) =>
-  `https://www.zillow.com/homes/${encodeURIComponent(fullAddress(address, zip).replace(",", "").replace(/\s+/g, "-"))}_rb/`;
