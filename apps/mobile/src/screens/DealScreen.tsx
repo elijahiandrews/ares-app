@@ -7,6 +7,8 @@ import { C, ui } from "../theme";
 import AgentTag from "../AgentTag";
 import HouseTile from "../HouseTile";
 import MaxOfferBar from "../MaxOfferBar";
+import { shareCard } from "@ares/engine/src/shareCard";
+import { shareDealCard } from "../shareCardImage";
 import { AGENT, agentKey, type AgentKey } from "../agentIdentity";
 import {
   addClosingChecklist,
@@ -736,6 +738,7 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
         <Condition deal={deal} events={events} onDeal={onDeal} />
         <RepairTrack estimate={deal.rehab} />
       </View>
+      <ShareNumbers deal={deal} verdict={gateVerdict} comps={a?.valuation.renovatedComps.length} />
       <View style={ui.divider}>
         <Line k="Your offer" v={money(deal.offer_price)} />
         <Line k={wholesale ? "Contract price" : "Accepted price"} v={money(deal.contract_price)} />
@@ -1115,5 +1118,42 @@ function Activity({ deal, events, reload }: { deal: DealRow; events: DealEvent[]
         </View>
       ))}
     </Section>
+  );
+}
+
+/**
+ * Share these numbers (Dec 23): the deal's max offer, value and repairs as a picture to post or send.
+ * Engine shareCard decides whether a deal gets one (GO deals whose figures add up) and what's on it:
+ * never the address, the owner or a price offered. Not in the sample desk: its numbers are made up.
+ */
+function ShareNumbers({ deal, verdict, comps }: { deal: DealRow; verdict: "GO" | "VERIFY" | "PASS"; comps: number | undefined }) {
+  const nav = useNav();
+  const [busy, setBusy] = useState(false);
+  if (!nav.app.tools.share || nav.sample) return null;
+  const card = shareCard(deal, { verdict, comps });
+  if (!card) return null;
+  return (
+    <View style={[ui.divider, { gap: 8 }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ busy }}
+        disabled={busy}
+        style={[ui.ghost, busy && { opacity: 0.6 }]}
+        onPress={async () => {
+          setBusy(true);
+          try {
+            const r = await shareDealCard(card);
+            if (r === "saved") nav.toast("Card saved. The caption is copied.");
+          } catch (e) {
+            nav.toast((e as Error)?.message || "Couldn't make the card.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Text style={ui.ghostText}>Share these numbers</Text>
+      </Pressable>
+      <Text style={ui.note}>A card with the max offer, the fixed-up value and the repairs. No address, no owner, no price you offered.</Text>
+    </View>
   );
 }
