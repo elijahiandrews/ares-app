@@ -334,7 +334,7 @@ const SAMPLE_LINES: { agent: string; kind: string; body: string; address: string
   { agent: "closer", kind: "followup", body: "Closing checklist for 3307 Sample Ct: 2 steps left", address: "3307 Sample Ct", minsAgo: 2 },
   { agent: "auditor", kind: "alert", body: "Checked 14 deals: numbers match the county sales", address: null, minsAgo: 6 },
   { agent: "envoy", kind: "draft", body: "Drafted a follow-up text for the seller on 2214 Sample St. Waiting for your yes", address: "2214 Sample St", minsAgo: 11 },
-  { agent: "offer", kind: "offer", body: "1450 Sample Ave fits your buy box: offer up to $61,500", address: "1450 Sample Ave", minsAgo: 17 },
+  { agent: "offer", kind: "offer", body: "1450 Sample Ave fits your buy box: offer up to $93,100", address: "1450 Sample Ave", minsAgo: 17 },
   { agent: "matchmaker", kind: "match", body: "4 cash buyers bought near 1450 Sample Ave", address: "1450 Sample Ave", minsAgo: 18 },
   { agent: "pricer", kind: "price", body: "Valued 1450 Sample Ave: fixed-up $243k–$270k from 12 renovated county sales", address: "1450 Sample Ave", minsAgo: 19 },
   { agent: "scout", kind: "scan", body: "Scanned 12345, 12346, 12347: 12 new leads", address: null, minsAgo: 31 },
