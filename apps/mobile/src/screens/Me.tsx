@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { Feather } from "@expo/vector-icons";
 import { PageHeader, Segmented } from "../PageHeader";
 import type React from "react";
-import { ActivityIndicator, Platform, Pressable, Switch, Text, TextInput, View, Linking } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Switch, Text, TextInput, View, Linking, useWindowDimensions } from "react-native";
 import { ago, linkedPhone, type Device } from "../phoneLink";
 import { setScreenshotMode, useScreenshotMode } from "../privacy";
 import { useNav } from "../nav";
@@ -16,10 +17,6 @@ const num = (s: string) => {
 };
 
 /** A small heading between Settings groups (simplification, Dec 18: Your desk, Tools, Connections, Account). */
-function Group({ title }: { title: string }) {
-  return <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4, marginTop: 6 }}>{title}</Text>;
-}
-
 /** One setting on the wide Settings screen: its name, a line about it, and its action on the right. */
 const Row = ({ title, about, right, children }: { title: string; about?: React.ReactNode; right?: React.ReactNode; children?: React.ReactNode }) => (
   <View style={{ borderTopColor: C.line, borderTopWidth: 1, paddingVertical: 16, gap: 12 }}>
@@ -33,11 +30,17 @@ const Row = ({ title, about, right, children }: { title: string; about?: React.R
     {children}
   </View>
 );
-const Act = ({ text, onPress }: { text: string; onPress: () => void }) => (
-  <Pressable onPress={onPress} accessibilityRole="button" style={[ui.ghost, { paddingVertical: 11, paddingHorizontal: 20 }]}>
-    <Text style={[ui.ghostText, { fontSize: 14 }]}>{text}</Text>
-  </Pressable>
-);
+const Act = ({ text, onPress }: { text: string; onPress: () => void }) =>
+  // phones show the mockup's chevron; the words stay as the button's name
+  useWindowDimensions().width < 600 ? (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={text} hitSlop={12} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+      <Feather name="chevron-right" size={20} color={C.muted} />
+    </Pressable>
+  ) : (
+    <Pressable onPress={onPress} accessibilityRole="button" style={[ui.ghost, { paddingVertical: 11, paddingHorizontal: 20 }]}>
+      <Text style={[ui.ghostText, { fontSize: 14 }]}>{text}</Text>
+    </Pressable>
+  );
 
 /** Local repair prices, phone link and account. The buy box has its own screen (BuyBox). */
 export default function Me() {
@@ -102,39 +105,25 @@ export default function Me() {
     </View>
   );
 
-  const accountCard = member ? null : (
-      <View style={ui.card}>
-        <Text style={ui.label}>Account</Text>
-        {hide ? (
-          <Text style={ui.note}>Name and phone are hidden while screenshot mode is on.</Text>
-        ) : (
-          <>
-            {field("Name", "fullName")}
-            {field("Phone", "phone", { kb: "phone-pad" })}
-          </>
-        )}
-        {field("State your contracts follow", "homeState")}
-      </View>
-  );
-
-  if (nav.wide) {
+  {
+    const small = !nav.wide;
     // the wide layout, to the redesign's mockup: the four groups down the left, one tile per group, a row per setting
-    const group = [ui.card, { borderRadius: 28, paddingVertical: 12, paddingHorizontal: 28, gap: 0 }];
+    const group = [ui.card, { borderRadius: small ? 24 : 28, paddingVertical: small ? 6 : 12, paddingHorizontal: small ? 20 : 28, gap: 0 }];
     const h2 = { color: C.ink, fontSize: 20, fontWeight: "700" as const, paddingVertical: 14 };
     const groups = member ? (["Tools", "Connections", "Account"] as const) : (["Your desk", "Tools", "Connections", "Account"] as const);
     const pct = Math.round(Number(p.buyer_percent_of_arv || 0.7) * 100);
     return (
       <View style={{ gap: 24 }}>
         <PageHeader above="Settings" title="Settings" />
-        <View style={{ flexDirection: "row", gap: 20, alignItems: "flex-start" }}>
-          <View accessibilityRole="tablist" style={{ width: 200, gap: 4 }}>
+        <View style={small ? { gap: 14 } : { flexDirection: "row", gap: 20, alignItems: "flex-start" }}>
+          <View accessibilityRole="tablist" style={{ width: 200, gap: 4, display: small ? "none" : "flex" }}>
             {groups.map((g) => (
               <Pressable key={g} onPress={() => setAt(g)} accessibilityRole="tab" accessibilityState={{ selected: at === g }} style={{ height: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: "center", backgroundColor: at === g ? C.sunk : "transparent" }}>
                 <Text style={{ color: at === g ? C.ink : C.muted, fontSize: 15, fontWeight: "600" }}>{g}</Text>
               </Pressable>
             ))}
           </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 16 }}>
+          <View style={small ? { gap: 14 } : { flex: 1, minWidth: 0, gap: 16 }}>
             {member && <TeamCard />}
             {!member && (
               <View style={[group, at === "Your desk" && { borderColor: C.heroLine }]}>
@@ -233,156 +222,4 @@ export default function Me() {
       </View>
     );
   }
-
-  return (
-    <View style={{ gap: 14 }}>
-      {!nav.wide && (
-        <Pressable accessibilityRole="button" onPress={() => nav.go({ tab: "home" })} hitSlop={10}>
-          <Text style={{ color: C.gold, fontWeight: "700" }}>‹ Today</Text>
-        </Pressable>
-      )}
-      {nav.wide ? (
-        <PageHeader above="Settings" title="Your desk, your way." sub={member ? "You're on a team desk. The owner keeps the buy box, prices and billing." : "Repair prices, the people you close with, your connections and your account."} />
-      ) : (
-        <Text accessibilityRole="header" style={ui.h1}>Settings</Text>
-      )}
-
-      <View style={nav.wide ? { flexDirection: "row", gap: 20, alignItems: "flex-start" } : { gap: 14 }}>
-      <View style={nav.wide ? { flex: 1, minWidth: 0, gap: 14 } : { gap: 14 }}>
-      {member && <TeamCard />}
-
-      {!member && (<>
-      <Group title="Your desk" />
-      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "buybox" })} accessibilityRole="button">
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>Your buy box</Text>
-          <Text style={ui.body}>
-            {p.mode === "homebuyer" ? "First-time homebuyer" : p.mode === "wholesaler" ? "Wholesaler" : "Investor"} · {(p.markets ?? []).join(", ") || "no ZIPs yet"}
-          </Text>
-          <Text style={[ui.note, { color: C.gold }]}>Edit what your agents look for →</Text>
-        </View>
-      </Pressable>
-
-      <View style={ui.card}>
-        <Text style={ui.label}>Your local repair prices ($ per sq ft)</Text>
-        <Text style={ui.note}>From your contractors' quotes. Every repair estimate uses these; houses built before 1950 add 15%.</Text>
-        <View style={ui.row}>
-          {field("Light", "light", { kb: "number-pad" })}
-          {field("Medium", "medium", { kb: "number-pad" })}
-          {field("Heavy", "heavy", { kb: "number-pad" })}
-        </View>
-      </View>
-
-      {hasPicks && <View style={ui.card}>
-        <Text style={ui.label}>Your title company and lender</Text>
-        <Text style={ui.note}>Closer names them in every closing checklist, so each step says exactly who to send it to. Your team sees them too.</Text>
-        <View style={ui.row}>
-          {field("Title company or attorney", "titleCompany")}
-          {field("Phone or email", "titleContact")}
-        </View>
-        <View style={ui.row}>
-          {field("Lender (leave blank if you pay cash)", "lender")}
-          {field("Phone or email", "lenderContact")}
-        </View>
-      </View>}
-
-      <TeamCard />
-      </>)}
-      {nav.wide && accountCard}
-      </View>
-      <View style={nav.wide ? { flex: 1, minWidth: 0, gap: 14 } : { gap: 14 }}>
-
-      {!member && (<>
-      <Group title="Tools" />
-      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "brain" })} accessibilityRole="button">
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>What Acq.Desk has learned</Text>
-          <Text style={[ui.note, { color: C.gold }]}>Your rules, decisions and real numbers. Edit or delete any of it →</Text>
-        </View>
-      </Pressable>
-
-      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "bulk" })} accessibilityRole="button">
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>Bulk analyze</Text>
-          <Text style={[ui.note, { color: C.gold }]}>Value a whole list of addresses at once →</Text>
-        </View>
-      </Pressable>
-
-      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "rentals" })} accessibilityRole="button">
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>My rentals</Text>
-          <Text style={[ui.note, { color: C.gold }]}>What your rentals are worth today, from county sales →</Text>
-        </View>
-      </Pressable>
-      </>)}
-
-      <Group title="Connections" />
-      {!member && <GmailCard />}
-
-      <View style={ui.card}>
-        <Text style={ui.label}>Phone link</Text>
-        {Platform.OS === "web" ? (
-          <Text style={[ui.body, { color: phone ? C.green : C.ink }]}>
-            {phone === undefined ? "Checking…" : phone ? `${phone.label ?? "Phone"} linked · ${ago(phone.last_seen)}` : "No phone linked yet."}
-          </Text>
-        ) : (
-          <Text style={[ui.body, { color: C.green }]}>This phone is linked.</Text>
-        )}
-        <Text style={ui.note}>
-          Sign in to Acq.Desk on your phone and it links to this account automatically. Messages you send from the web dashboard pop up on your phone, edited and ready, and go out from your
-          own number and email when you tap send.
-        </Text>
-      </View>
-
-      <Group title="Account" />
-      {!member && (<>
-      <Pressable style={[ui.card, ui.between]} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>Plan & billing</Text>
-          <Text style={[ui.note, { color: C.gold }]}>See your plan, Founder seats and billing →</Text>
-        </View>
-      </Pressable>
-      </>)}
-
-      <Pressable style={[ui.card, ui.between]} onPress={() => setTheme(dark ? "light" : "dark")} accessibilityRole="switch" accessibilityState={{ checked: dark }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>Dark mode</Text>
-          <Text style={ui.note}>Light is the standard look. Dark is easier on the eyes at night. Kept on this device.</Text>
-        </View>
-        <Text style={{ color: dark ? C.green : C.muted, fontWeight: "800" }}>{dark ? "ON" : "OFF"}</Text>
-      </Pressable>
-
-      <Pressable style={[ui.card, ui.between]} onPress={() => setScreenshotMode(!hide)} accessibilityRole="switch" accessibilityState={{ checked: hide }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>Screenshot mode</Text>
-          <Text style={ui.note}>Hides owner names, mailing addresses and your name and phone on this device, so you can show or record the app.</Text>
-        </View>
-        <Text style={{ color: hide ? C.green : C.muted, fontWeight: "800" }}>{hide ? "ON" : "OFF"}</Text>
-      </Pressable>
-
-      {!nav.wide && accountCard}
-      </View>
-      </View>
-
-      {!member && (<>
-      {msg && <Text style={[ui.note, { color: msg.startsWith("Saved") ? C.green : C.red }]}>{msg}</Text>}
-      <Pressable style={[ui.button, nav.wide && { alignSelf: "flex-start", minWidth: 260 }]} onPress={save} disabled={busy} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save</Text>}
-      </Pressable>
-      </>)}
-      <View style={nav.wide ? { flexDirection: "row", gap: 10, alignItems: "center", flexWrap: "wrap" } : { gap: 14 }}>
-      <Pressable
-        style={ui.ghost}
-        onPress={() => (Platform.OS === "web" ? (window.location.href = "/?home") : Linking.openURL("https://acqdesk.app/?home"))}
-        accessibilityRole="link"
-      >
-        <Text style={ui.ghostText}>View the homepage</Text>
-      </Pressable>
-      <Pressable style={ui.ghost} onPress={() => signOutHere()} accessibilityRole="button">
-        <Text style={ui.ghostText}>Sign out</Text>
-      </Pressable>
-      </View>
-      <Text style={[ui.note, { textAlign: nav.wide ? "left" : "center" }]}>Version {(process.env.EXPO_PUBLIC_BUILD ?? "dev").slice(0, 7)}</Text>
-    </View>
-  );
 }

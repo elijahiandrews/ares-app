@@ -8,7 +8,7 @@ import { completeFollowup, dueFollowups, listDeals, modeOf, upside, listNetwork,
 import { useAgentFeed } from "../useAgentFeed";
 import PhoneCommand from "./PhoneCommand";
 import FocusCard, { useFocus } from "../FocusCard";
-import { dayHeadline } from "../web/CommandParts";
+import { DealCards, dayHeadline } from "../web/CommandParts";
 import SetupCard from "../SetupCard";
 
 type Due = DealEvent & { deals: { address: string } | null };
@@ -94,7 +94,8 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
 
   const top = focus ? (
     <>
-      <FocusCard deals={deals} />
+      {/* redesign (Dec 22): today's deals as the same cards as the web, one under the other; a quiet day keeps its honest card */}
+      {day.ready && day.picks.length > 0 ? <DealCards picks={day.picks} worked={day.worked} /> : <FocusCard deals={deals} />}
       <SetupCard />
     </>
   ) : null;

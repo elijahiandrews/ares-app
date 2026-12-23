@@ -1,6 +1,7 @@
 import { cityLine } from "../format";
+import AgentMark from "../AgentMark";
 import LeadsMap, { HAS_LEADS_MAP } from "./LeadsMap";
-import { Segmented } from "../PageHeader";
+import { PageHeader, Segmented } from "../PageHeader";
 import AgentTag from "../AgentTag";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
@@ -108,17 +109,21 @@ export default function Leads() {
         </View>
       ) : (
         <>
-          <View style={ui.between}>
-            <Text accessibilityRole="header" style={ui.h1}>Leads</Text>
-            <AgentTag agent="scout" />
+          <PageHeader
+            above="Leads"
+            title={counts === null ? "Leads" : counts.all === 0 ? "No leads yet." : `${counts.fits.toLocaleString("en-US")} ${counts.fits === 1 ? "owner fits" : "owners fit"} your box.`}
+            sub={
+              counts && counts.all > 0
+                ? `Scout found ${counts.all.toLocaleString("en-US")} ${counts.all === 1 ? "owner" : "owners"} in your ${nav.profile.markets.length === 1 ? "ZIP" : `${nav.profile.markets.length} ZIPs`}.`
+                : `Scout reads the county records for your ZIPs (${nav.profile.markets.join(", ") || "set them in Settings"}) every day.`
+            }
+          />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <AgentMark agent="scout" size={40} />
+            <Pressable style={[ui.button, { flex: 1 }, busy && { opacity: 0.7 }]} onPress={scout} disabled={busy} accessibilityRole="button">
+              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Run Scout now</Text>}
+            </Pressable>
           </View>
-          <Text style={ui.note}>
-            Scout reads the county records for your ZIPs ({nav.profile.markets.join(", ") || "set them in Settings"}): owners who live elsewhere, long-time owners, tax and blight trouble, vacant
-            registrations, and land bank houses listed for sale. It scans every day on its own, and Analyst values the best leads as they come in.
-          </Text>
-          <Pressable style={[ui.button, busy && { opacity: 0.7 }]} onPress={scout} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Run Scout now</Text>}
-          </Pressable>
         </>
       )}
       {msg && <Text style={[ui.note, { color: msg.startsWith("Scout found") || msg.startsWith("No new") ? C.green : C.steel }]}>{msg}</Text>}
@@ -149,29 +154,27 @@ export default function Leads() {
           </View>
         </View>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {(
             [
               ["all", "All"],
-              ["off", "Off-market"],
-              ["on", "Listed for sale"],
               ["fits", "Fit your box"],
+              ["off", "Off-market"],
+              ["on", "Listed"],
               ["saved", "Saved"],
             ] as const
           ).map(([k, label]) => (
-            <Pressable accessibilityRole="button" key={k} style={[ui.chip, filter === k && ui.chipOn]} onPress={() => setFilter(k)}>
-              <Text style={[ui.chipText, filter === k && ui.chipOnText]}>{label}</Text>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: filter === k }} key={k} style={[ui.chip, filter === k && ui.chipOn]} onPress={() => setFilter(k)}>
+              <Text style={[ui.chipText, filter === k && ui.chipOnText]}>
+                {label}
+                {counts ? <Text style={{ fontWeight: "400", opacity: 0.75 }}> {counts[k].toLocaleString("en-US")}</Text> : null}
+              </Text>
             </Pressable>
           ))}
-        </ScrollView>
+        </View>
       )}
 
       {leads === null && <ActivityIndicator color={C.gold} />}
-      {!nav.wide && leads && shown.length > 0 && (
-        <Text style={ui.note}>
-          Showing {shown.length.toLocaleString()} of {total.toLocaleString()} leads, best first.
-        </Text>
-      )}
       {!nav.wide && leads && shown.length > 0 && <ExportButton what="leads" run={() => exportLeadsCsv(SIGNAL_LABEL)} />}
       {nav.wide && HAS_LEADS_MAP && view === "map" && leads && shown.length > 0 && (
         <LeadsMap leads={shown} onPick={(l) => nav.go({ tab: "search", address: l.zip ? `${l.address}, ${l.zip}` : l.address })} />
@@ -232,33 +235,27 @@ export default function Leads() {
 
       <View style={{ flexDirection: "column", gap: 10, display: nav.wide ? "none" : "flex" }}>
         {shown.map((l) => (
-          <View key={l.id} style={ui.card}>
-            <View style={ui.between}>
-              <Text style={[ui.chipText, { color: l.market === "on" ? C.green : C.gold }]}>{l.market === "on" ? l.list_price ? `Listed ${money(l.list_price)}` : "Listed for sale" : "Off-market"}</Text>
-              <Text style={ui.note}>
-                lead score {l.score} · {ago(l.found_at)}
-              </Text>
+          <View key={l.id} style={[ui.card, { gap: 6 }]}>
+            <View style={[ui.between, { alignItems: "flex-start", gap: 10 }]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700" }}>{l.address}</Text>
+                <Text style={{ color: C.muted, fontSize: 13 }}>
+                  {[l.zip, l.market === "on" ? (l.list_price ? `Listed ${money(l.list_price)}` : "Listed for sale") : "Off-market", l.owner && !hide ? l.owner : null].filter(Boolean).join(" · ")}
+                </Text>
+              </View>
+              {l.max_offer != null && (
+                <View style={{ alignItems: "flex-end" }}>
+                  <Text style={{ color: l.fits_box ? C.gold : C.ink, fontSize: 18, fontWeight: "800", letterSpacing: -0.4 }}>{money(l.max_offer)}</Text>
+                  <Text style={{ color: l.fits_box ? C.gold : C.muted, fontSize: 12 }}>{l.fits_box ? "Fits your box" : "Max offer"}</Text>
+                </View>
+              )}
             </View>
-            <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800" }}>{l.address}</Text>
-            <Text style={ui.note}>
-              {cityLine(l.zip)}
-              {l.owner && !hide ? ` · owner ${l.owner}` : ""}
+            {l.signals.length > 0 && <Text style={{ color: C.ink, fontSize: 14 }}>{l.signals.map((x) => SIGNAL_LABEL[x] ?? x).join(" · ")}</Text>}
+            <Text style={{ color: C.muted, fontSize: 12 }}>
+              Lead score {l.score} · found {ago(l.found_at)}
+              {l.buyers_nearby ? ` · ${l.buyers_nearby} cash buyer${l.buyers_nearby === 1 ? "" : "s"} nearby` : ""}
               {l.owner_mailing && !hide ? ` · mails to ${l.owner_mailing}` : ""}
             </Text>
-            {l.max_offer != null && (
-              <Text style={[ui.note, { color: l.fits_box ? C.green : C.steel, fontWeight: "700" }]}>
-                Analyst: fixed-up {money(l.arv_low)}–{money(l.arv_high)} · max offer {money(l.max_offer)}
-                {l.fits_box ? " · fits your buy box" : ""}
-                {l.buyers_nearby ? ` · ${l.buyers_nearby} cash buyer${l.buyers_nearby === 1 ? "" : "s"} nearby` : ""}
-              </Text>
-            )}
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
-              {l.signals.map((s) => (
-                <View key={s} style={ui.chip}>
-                  <Text style={[ui.chipText, { fontSize: 11 }]}>{SIGNAL_LABEL[s] ?? s}</Text>
-                </View>
-              ))}
-            </View>
             <View style={[ui.row, { marginTop: 8 }]}>
               <Pressable accessibilityRole="button" style={[ui.button, ui.small, { flex: 2 }]} onPress={() => nav.go({ tab: "search", address: l.zip ? `${l.address}, ${l.zip}` : l.address })}>
                 <Text style={ui.buttonText}>Analyze</Text>

@@ -288,13 +288,11 @@ export default function Network() {
           sub={about}
         />
       ) : (
-        <>
-          <View style={ui.between}>
-            <Text accessibilityRole="header" style={ui.h1}>{wholesale ? "Buyers & contacts" : "Contacts"}</Text>
-            <AgentTag agent={wholesale ? "matchmaker" : "envoy"} />
-          </View>
-          <Text style={ui.note}>{about}</Text>
-        </>
+        <PageHeader
+          above="Contacts"
+          title={list === null ? "Contacts." : list.length === 0 ? "No one on your desk yet." : `${list.length.toLocaleString("en-US")} ${list.length === 1 ? "person" : "people"} on your desk.`}
+          sub={wholesale ? `${buyerCount.toLocaleString("en-US")} cash ${buyerCount === 1 ? "buyer" : "buyers"}. Matchmaker picks them for deals in their ZIPs and price.` : about}
+        />
       )}
       {!form && paste === null && (
         <Segmented options={[["mine", wholesale ? "My buyers and contacts" : "My contacts"], ["find", "Find buyers"]] as const} value={view} onChange={setView} />
@@ -305,7 +303,7 @@ export default function Network() {
       <>
       {wholesale && !form && paste === null && (
         <View style={ui.row}>
-          {([["all", "All"], ["buyers", `Buyers (${buyerCount})`], ["others", "Other contacts"]] as const).map(([k, l]) => (
+          {([["all", `Everyone ${list?.length ?? 0}`], ["buyers", `Buyers ${buyerCount}`], ["others", `Others ${(list?.length ?? 0) - buyerCount}`]] as const).map(([k, l]) => (
             <Pressable key={k} style={[ui.chip, only === k && ui.chipOn]} onPress={() => setOnly(k)} accessibilityRole="tab" accessibilityState={{ selected: only === k }}>
               <Text style={[ui.chipText, only === k && ui.chipOnText]}>{l}</Text>
             </Pressable>
@@ -316,7 +314,7 @@ export default function Network() {
       {form ? formCard : paste !== null ? pasteCard : (
         <View style={[ui.row, nav.wide && { maxWidth: 520 }]}>
           <Pressable accessibilityRole="button" style={[ui.button, { flex: 1 }]} onPress={() => setForm({ ...empty, buyer: wholesale && only !== "others" })}>
-            <Text style={ui.buttonText}>{wholesale && only !== "others" ? "Add buyer" : "Add contact"}</Text>
+            <Text style={ui.buttonText}>{wholesale && only !== "others" ? "New buyer" : "New contact"}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" style={[ui.ghost, { flex: 1 }]} onPress={() => setPaste("")}>
             <Text style={ui.ghostText}>Paste a list</Text>
@@ -355,18 +353,35 @@ export default function Network() {
 
       <View style={{ flexDirection: "column", gap: 10, display: nav.wide ? "none" : "flex" }}>
         {shown.map((c) => (
-          <Pressable accessibilityRole="button" key={c.id} style={ui.card} onPress={() => setForm(toForm(c))}>
-            <Text style={{ color: c.do_not_contact ? C.muted : C.ink, fontSize: 16, fontWeight: "700" }}>{c.name}</Text>
-            <Text style={ui.note}>{[nicePhone(c.phone), c.email].filter(Boolean).join(" · ")}</Text>
-            {wholesale && isBuyer(c) && (
-              <Text style={[ui.note, { color: C.gold }]}>
-                Buyer · {c.zips.length ? c.zips.join(", ") : "any ZIP"} · {c.max_price ? `up to ${money(c.max_price)}` : "any price"}
-              </Text>
+          <Pressable accessibilityRole="button" key={c.id} style={[ui.card, { gap: 6 }]} onPress={() => setForm(toForm(c))}>
+            <View style={[ui.between, { alignItems: "flex-start", gap: 10 }]}>
+              <Text style={{ color: c.do_not_contact ? C.muted : C.ink, fontSize: 16, fontWeight: "700", flex: 1 }}>{c.name}</Text>
+              <View style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderColor: c.do_not_contact ? C.red : c.opted_in ? C.green : C.muted }}>
+                <Text style={{ color: c.do_not_contact ? C.red : c.opted_in ? C.green : C.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.6 }}>{c.do_not_contact ? "DO NOT CONTACT" : c.opted_in ? "TEXTS OK" : "NO TEXT OK"}</Text>
+              </View>
+            </View>
+            <Text style={{ color: C.muted, fontSize: 13, lineHeight: 18 }}>
+              {[
+                wholesale && isBuyer(c) ? `Cash buyer · ${c.zips.length ? c.zips.join(", ") : "any ZIP"} · ${c.max_price ? `up to ${money(c.max_price)}` : "any price"}` : c.notes,
+                c.last_contacted_at ? `last contacted ${ago(c.last_contacted_at)}` : null,
+              ].filter(Boolean).join(" · ") || [nicePhone(c.phone), c.email].filter(Boolean).join(" · ")}
+            </Text>
+            {!c.do_not_contact && c.phone && (
+              <View style={[ui.row, { marginTop: 4 }]}>
+                <Pressable accessibilityRole="button" style={[ui.button, ui.small, { flex: 1 }]} onPress={async () => { const o = await nav.compose({ channel: "call", toName: c.name, toAddress: c.phone!, body: "" }); if (o.note) nav.toast(o.note); }}>
+                  <Text style={ui.buttonText}>Call</Text>
+                </Pressable>
+                {c.opted_in ? (
+                  <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { flex: 1 }]} onPress={async () => { const o = await nav.compose({ channel: "text", toName: c.name, toAddress: c.phone!, body: "" }); if (o.note) nav.toast(o.note); }}>
+                    <Text style={ui.ghostText}>Text</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { flex: 1 }]} onPress={() => setForm(toForm(c))}>
+                    <Text style={ui.ghostText}>Edit</Text>
+                  </Pressable>
+                )}
+              </View>
             )}
-            {c.notes && <Text style={ui.note}>{c.notes}</Text>}
-            {c.last_contacted_at && <Text style={ui.note}>Last contacted {ago(c.last_contacted_at)}</Text>}
-            {!c.do_not_contact && <Text style={[ui.note, { color: c.opted_in ? C.green : C.muted }]}>{c.opted_in ? "Texts OK" : "No text OK yet"}</Text>}
-            {c.do_not_contact && <Text style={[ui.note, { color: C.red }]}>Do not contact</Text>}
           </Pressable>
         ))}
       </View>

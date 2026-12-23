@@ -8,7 +8,7 @@ import { isLeaving, joinTeam, signOutHere, supabase, type Profile } from "./src/
 import Reauth from "./src/screens/Reauth";
 import NewPassword from "./src/screens/NewPassword";
 import Guard from "./src/screens/Guard";
-import { C, loadSavedTheme, ui, useTheme } from "./src/theme";
+import { C, loadSavedTheme, setTheme, ui, useTheme } from "./src/theme";
 import { NavContext, type Nav, type Route, type Tab } from "./src/nav";
 import Auth from "./src/screens/Auth";
 import Onboarding from "./src/screens/Onboarding";
@@ -61,12 +61,11 @@ const WEB_TABS: TopTab[] = [
 // the phone header, so a new address is still one tap away.
 const PHONE_TABS: TabDef[] = [
   { key: "home", label: "Command", icon: "grid" },
-  { key: "buybox", label: "Buy box", icon: "crosshair" },
   { key: "deals", label: "Deals", icon: "layers" },
+  { key: "leads", label: "Leads", icon: "radio" },
   { key: "messages", label: "Messages", icon: "message-square" },
   { key: "buyers", label: "Contacts", icon: "users" },
-  { key: "leads", label: "Leads", icon: "radio" },
-  { key: "me", label: "Settings", icon: "settings" },
+  { key: "buybox", label: "Buy box", icon: "crosshair" },
 ];
 
 // A buyer or title company opening a deal link (?d=<share id>) sees the public deal page, no sign-in.
@@ -238,7 +237,7 @@ let justOnboarded = false;
 function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
   const { width } = useWindowDimensions();
   const wide = width >= 900;
-  useTheme(); // the shell holds the route, so it redraws in place: nothing typed on a screen is lost
+  const theme = useTheme(); // the shell holds the route, so it redraws in place: nothing typed on a screen is lost
   // back from Stripe Checkout (?billing=success|cancel): open Plan & billing.
   // From the homepage's "Type an address and get the deal" link (?analyze, optionally =<address>): open Analyze.
   const [route, setRoute] = useState<Route>(() => {
@@ -341,6 +340,8 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
       </Pressable>
     );
   };
+  const phoneRound = { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center" } as const;
+  const phoneInitials = (profile.full_name ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]!.toUpperCase()).join("");
   const webTabs = WEB_TABS.filter((t) => (t.key !== "bulk" && t.key !== "rentals") || extras[t.key] || route.tab === t.key).map((t) =>
     t.key === "buyers" && profile.mode === "wholesaler" ? { ...t, label: "Buyers" } : t,
   );
@@ -367,13 +368,17 @@ function Shell({ profile, setProfile }: { profile: Profile; setProfile: (p: Prof
             <Pressable onPress={() => setRoute({ tab: "home" })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Command center">
               <Wordmark size={22} />
             </Pressable>
-            <View style={{ flexDirection: "row", gap: 10 }}>
-            <Pressable onPress={() => setRoute({ tab: "search" })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Search or analyze an address">
-              <View style={{ height: 36, borderRadius: 18, borderColor: C.gold, borderWidth: 1, backgroundColor: route.tab === "search" ? C.tint : "transparent", flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12 }}>
-                <Feather name="search" size={16} color={C.gold} />
-                <Text style={{ color: C.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1 }}>SEARCH</Text>
-              </View>
-            </Pressable>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {/* redesign (Dec 22): three round buttons. Settings moved here from the bottom bar. */}
+              <Pressable onPress={() => setRoute({ tab: "search" })} hitSlop={6} accessibilityRole="button" accessibilityLabel="Search or analyze an address" style={[phoneRound, route.tab === "search" && { borderColor: C.gold }]}>
+                <Feather name="search" size={17} color={C.ink} />
+              </Pressable>
+              <Pressable onPress={() => setTheme(theme === "dark" ? "light" : "dark")} hitSlop={6} accessibilityRole="button" accessibilityLabel={theme === "dark" ? "Switch to light" : "Switch to dark"} style={phoneRound}>
+                <Feather name={theme === "dark" ? "sun" : "moon"} size={17} color={C.ink} />
+              </Pressable>
+              <Pressable onPress={() => setRoute({ tab: "me" })} hitSlop={6} accessibilityRole="button" accessibilityLabel="Settings" style={[phoneRound, route.tab === "me" && { borderColor: C.gold }]}>
+                {phoneInitials ? <Text style={{ color: C.ink, fontSize: 13, fontWeight: "800" }}>{phoneInitials}</Text> : <Feather name="user" size={17} color={C.ink} />}
+              </Pressable>
             </View>
           </View>
           {content}

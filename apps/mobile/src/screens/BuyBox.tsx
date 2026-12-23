@@ -223,10 +223,11 @@ export default function BuyBox() {
     </View>
   );
 
-  if (nav.wide && f.mode !== "homebuyer") {
+  if (f.mode !== "homebuyer") {
+    const small = !nav.wide;
     // the wide layout, to the redesign's mockup: how you buy, where, your numbers, your budget, the house; the catch on the right
     const zips = f.markets.split(/[,\s]+/).filter((z) => /^\d{5}$/.test(z));
-    const tile = [ui.card, { borderRadius: 28, padding: 28, gap: 14 }];
+    const tile = [ui.card, { borderRadius: small ? 24 : 28, padding: small ? 20 : 28, gap: 14 }];
     const h2 = { color: C.ink, fontSize: 20, fontWeight: "700" as const };
     const sub = { color: C.muted, fontSize: 14, lineHeight: 20 };
     const owner = p.team?.role !== "member";
@@ -238,7 +239,16 @@ export default function BuyBox() {
     const worst = Math.max(1, ...misses.map(([, n]) => n));
     return (
       <View style={{ gap: 24 }}>
-        <PageHeader above="Buy box" title="Tell your agents what a deal is." sub={<Text style={{ color: C.muted, fontSize: 18, lineHeight: 26 }}>Set it once. Scout, Analyst and Offer use it on every house from their next check-in.</Text>} />
+        <PageHeader above="Buy box" title="Tell your agents what a deal is." sub={small ? undefined : "Set it once. Scout, Analyst and Offer use it on every house from their next check-in."} />
+        {small && scored !== null && scored.length > 0 && (
+          <View style={{ backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 24, padding: 20, gap: 4 }}>
+            <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>What this buy box catches</Text>
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10 }}>
+              <Text style={{ color: C.ink, fontSize: 56, lineHeight: 60, fontWeight: "800", letterSpacing: -2.2 }}>{fit.length.toLocaleString("en-US")}</Text>
+              <Text style={{ color: C.muted, fontSize: 14, paddingBottom: 10, flex: 1 }}>of your {scored.length.toLocaleString("en-US")} valued leads fit</Text>
+            </View>
+          </View>
+        )}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
           <View style={{ flexGrow: 2, flexShrink: 1, flexBasis: 560, minWidth: 0, gap: 16 }}>
             <View style={[tile, { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }]}>
@@ -323,9 +333,9 @@ export default function BuyBox() {
             </View>
           </View>
 
-          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 320, minWidth: 0, backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 28, padding: 28, gap: 14 }}>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 320, minWidth: 0, backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: small ? 24 : 28, padding: small ? 20 : 28, gap: 14 }}>
             <View style={ui.between}>
-              <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>What this buy box catches</Text>
+              <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>{small ? "Why the rest miss" : "What this buy box catches"}</Text>
               {checking && scored !== null && <ActivityIndicator size="small" color={C.gold} />}
             </View>
             {scored === null ? (
@@ -334,14 +344,16 @@ export default function BuyBox() {
               <Text style={{ color: C.ink, fontSize: 15, lineHeight: 22 }}>Your Analyst hasn't valued any leads yet. Once it does, you'll see here how many fit.</Text>
             ) : (
               <>
-                <View>
-                  <Text style={{ color: C.ink, fontSize: 84, lineHeight: 88, fontWeight: "800", letterSpacing: -3.4 }}>{fit.length.toLocaleString("en-US")}</Text>
-                  <Text style={{ color: C.muted, fontSize: 15 }}>of your {scored.length.toLocaleString("en-US")} valued leads fit</Text>
-                </View>
+                {!small && (
+                  <View>
+                    <Text style={{ color: C.ink, fontSize: 84, lineHeight: 88, fontWeight: "800", letterSpacing: -3.4 }}>{fit.length.toLocaleString("en-US")}</Text>
+                    <Text style={{ color: C.muted, fontSize: 15 }}>of your {scored.length.toLocaleString("en-US")} valued leads fit</Text>
+                  </View>
+                )}
                 {typical != null && <Text style={{ color: C.ink, fontSize: 15 }}>Typical max offer: {money(typical)}</Text>}
                 {misses.length > 0 && (
                   <View style={{ gap: 10 }}>
-                    <Text style={{ color: C.ink, fontSize: 14, fontWeight: "700" }}>Why the rest miss</Text>
+                    {!small && <Text style={{ color: C.ink, fontSize: 14, fontWeight: "700" }}>Why the rest miss</Text>}
                     {misses.map(([k, n]) => (
                       <View key={k} style={{ gap: 5 }}>
                         <View style={ui.between}>

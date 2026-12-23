@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { C } from "./theme";
 
 /**
@@ -7,14 +7,16 @@ import { C } from "./theme";
  * a quiet line under it, and room for the page's main button on the right.
  */
 export function PageHeader({ above, title, sub, right }: { above?: ReactNode; title: string; sub?: ReactNode; right?: ReactNode }) {
+  // phones get the same header at the phone mockups' sizes
+  const small = useWindowDimensions().width < 600;
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 20, marginBottom: 6 }}>
-      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 520, minWidth: 0, gap: 12 }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: small ? 12 : 20, marginBottom: small ? 0 : 6 }}>
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: small ? "100%" : 520, minWidth: 0, gap: small ? 6 : 12 }}>
         {typeof above === "string" ? <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>{above}</Text> : above}
-        <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>
+        <Text accessibilityRole="header" style={small ? { color: C.ink, fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -1 } : { color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>
           {title}
         </Text>
-        {sub != null && (typeof sub === "string" ? <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26, maxWidth: 760 }}>{sub}</Text> : sub)}
+        {sub != null && (typeof sub === "string" ? <Text style={small ? { color: C.muted, fontSize: 15, lineHeight: 21 } : { color: C.muted, fontSize: 18, lineHeight: 26, maxWidth: 760 }}>{sub}</Text> : sub)}
       </View>
       {right}
     </View>
