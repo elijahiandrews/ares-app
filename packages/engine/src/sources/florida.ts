@@ -8,6 +8,7 @@
  * - There are no coordinates in these files; nearness is judged by ZIP code.
  */
 import type { LandDeal, LandParcel } from "../land";
+import type { Sale } from "../types";
 import { normalizeBuyer } from "../buyers";
 
 /** Florida DOR county numbers (alphabetical, from 11) for the counties named in the files. */
@@ -130,4 +131,79 @@ export function floridaDeals(sales: FlSaleRow[], parcels: Map<string, FlParcelRo
     deals.set(dk, d);
   }
   return [...deals.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/**
+ * Florida home sales at every price, from the state's own parcel layer (FGIO "Florida Statewide Parcels", which carries
+ * the Department of Revenue tax roll, NAL). Each parcel has up to two sales from the roll's last two calendar years, with
+ * the appraiser's qualification code, a multi-parcel code and a vacant / improved code. Columns read from the layer's own
+ * page Dec 23, 2026; codes from the Department's 2025 NAL user's guide and its qualification code manual (Oct 2025).
+ * - Codes 01 and 02 are the arm's-length sales the state uses in its ratio studies. Every other code is kept as a
+ *   recorded sale but marked not arm's length.
+ * - One deed over several parcels repeats its whole price on each parcel, so it is saved once, under the deed.
+ * - The roll gives a sale's month, not its day: the date is the first of the month.
+ * - $2M and up is left out: `florida:*` in market_deals already holds those sales and the nightly analysis reads both.
+ */
+export const FL_SALES_LAYER = "https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0";
+export const FL_SALES_PAGE = 2000;
+const FL_SALE_MIN = 10_000;
+const FL_SALE_MAX = 2_000_000;
+/** DOR land use codes that are homes. */
+const FL_HOME: Record<string, string> = { "001": "SINGLE FAMILY", "002": "MOBILE HOME", "004": "CONDOMINIUM", "005": "COOPERATIVE", "008": "2 TO 9 UNITS" };
+const FL_SALE_COLS = (n: 1 | 2) => [`M_PAR_SAL${n}`, `QUAL_CD${n}`, `VI_CD${n}`, `SALE_PRC${n}`, `SALE_YR${n}`, `SALE_MO${n}`, `OR_BOOK${n}`, `OR_PAGE${n}`, `CLERK_NO${n}`, `S_CHNG_CD${n}`];
+
+/** One page of homes with a priced sale since a date, by object id: big layers fail on deep offsets. */
+export function floridaSalesPageUrl(afterId: number, sinceIso: string): string {
+  const year = Number(sinceIso.slice(0, 4));
+  const sale = (n: 1 | 2) => `(SALE_PRC${n}>=${FL_SALE_MIN} AND SALE_PRC${n}<${FL_SALE_MAX} AND SALE_YR${n}>=${year})`;
+  const p = new URLSearchParams({
+    where: `DOR_UC IN (${Object.keys(FL_HOME).map((c) => `'${c}'`).join(",")}) AND (${sale(1)} OR ${sale(2)}) AND OBJECTID > ${afterId}`,
+    outFields: ["OBJECTID", "CO_NO", "STATE_PAR_", "DOR_UC", "PHY_ADDR1", "PHY_ZIPCD", "ACT_YR_BLT", "TOT_LVG_AR", ...FL_SALE_COLS(1), ...FL_SALE_COLS(2)].join(","),
+    returnGeometry: "false", orderByFields: "OBJECTID", resultRecordCount: String(FL_SALES_PAGE), f: "json",
+  });
+  return `${FL_SALES_LAYER}/query?${p}`;
+}
+
+/** A recorded sale; `deedKey` is set when the deed covers several parcels, and is the same on each of them. */
+export type FloridaSale = Sale & { deedKey?: string };
+
+/** The home sales on a page since a date. No party is named: the layer has only today's owner. */
+export function floridaHomeSales(rows: Record<string, unknown>[], sinceIso: string, today = new Date()): FloridaSale[] {
+  const text = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
+  const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+  const until = today.toISOString().slice(0, 10);
+  const seen = new Set<string>();
+  const out: FloridaSale[] = [];
+  for (const a of rows) {
+    const style = FL_HOME[text(a.DOR_UC)];
+    const parcelId = text(a.STATE_PAR_);
+    const address = text(a.PHY_ADDR1);
+    if (!style || !parcelId || !address) continue;
+    const zip = /^\d{5}$/.test(text(a.PHY_ZIPCD)) ? text(a.PHY_ZIPCD) : "";
+    for (const n of [1, 2] as const) {
+      const price = num(a[`SALE_PRC${n}`]);
+      const year = num(a[`SALE_YR${n}`]);
+      const month = num(a[`SALE_MO${n}`]);
+      if (!price || price < FL_SALE_MIN || price >= FL_SALE_MAX || !year || !month || !Number.isInteger(year) || !Number.isInteger(month) || month > 12) continue;
+      const saleDate = `${year}-${String(month).padStart(2, "0")}-01`;
+      if (saleDate < sinceIso || saleDate > until) continue;
+      if (text(a[`VI_CD${n}`]).toUpperCase() === "V") continue; // the price bought bare land, not the house there now
+      const qual = text(a[`QUAL_CD${n}`]).padStart(2, "0");
+      const bundled = /^[CD]$/i.test(text(a[`M_PAR_SAL${n}`])) || qual === "05";
+      const record = text(a[`CLERK_NO${n}`]) || [text(a[`OR_BOOK${n}`]), text(a[`OR_PAGE${n}`])].filter(Boolean).join("-");
+      const deedKey = bundled ? `deed:${text(a.CO_NO)}:${record}` : undefined;
+      const key = `${deedKey ?? parcelId}|${saleDate}|${Math.round(price)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      // 7 is a remodel; any other change code (split, combine, new construction...) means today's size isn't what sold
+      const change = text(a[`S_CHNG_CD${n}`]);
+      const resized = change !== "" && change !== "0" && change !== "7";
+      out.push({
+        address, zip, saleDate, price, sqft: bundled || resized ? null : num(a.TOT_LVG_AR), buyer: "", seller: "",
+        armsLength: !bundled && (qual === "01" || qual === "02"), condition: "unknown", parcelId,
+        facts: { yearBuilt: num(a.ACT_YR_BLT), style }, ...(deedKey ? { deedKey } : {}),
+      });
+    }
+  }
+  return out;
 }

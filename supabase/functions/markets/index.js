@@ -1965,6 +1965,77 @@ function arcCountySales(c, rows, sinceIso, today = /* @__PURE__ */ new Date()) {
 }
 var ARC_COUNTIES = ARC_COUNTY_LIST;
 
+// packages/engine/src/sources/florida.ts
+var FL_SALES_LAYER = "https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0";
+var FL_SALES_PAGE = 2e3;
+var FL_SALE_MIN = 1e4;
+var FL_SALE_MAX = 2e6;
+var FL_HOME = { "001": "SINGLE FAMILY", "002": "MOBILE HOME", "004": "CONDOMINIUM", "005": "COOPERATIVE", "008": "2 TO 9 UNITS" };
+var FL_SALE_COLS = (n2) => [`M_PAR_SAL${n2}`, `QUAL_CD${n2}`, `VI_CD${n2}`, `SALE_PRC${n2}`, `SALE_YR${n2}`, `SALE_MO${n2}`, `OR_BOOK${n2}`, `OR_PAGE${n2}`, `CLERK_NO${n2}`, `S_CHNG_CD${n2}`];
+function floridaSalesPageUrl(afterId, sinceIso) {
+  const year = Number(sinceIso.slice(0, 4));
+  const sale = (n2) => `(SALE_PRC${n2}>=${FL_SALE_MIN} AND SALE_PRC${n2}<${FL_SALE_MAX} AND SALE_YR${n2}>=${year})`;
+  const p = new URLSearchParams({
+    where: `DOR_UC IN (${Object.keys(FL_HOME).map((c) => `'${c}'`).join(",")}) AND (${sale(1)} OR ${sale(2)}) AND OBJECTID > ${afterId}`,
+    outFields: ["OBJECTID", "CO_NO", "STATE_PAR_", "DOR_UC", "PHY_ADDR1", "PHY_ZIPCD", "ACT_YR_BLT", "TOT_LVG_AR", ...FL_SALE_COLS(1), ...FL_SALE_COLS(2)].join(","),
+    returnGeometry: "false",
+    orderByFields: "OBJECTID",
+    resultRecordCount: String(FL_SALES_PAGE),
+    f: "json"
+  });
+  return `${FL_SALES_LAYER}/query?${p}`;
+}
+function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) {
+  const text2 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+  const num10 = (v) => {
+    const n2 = Number(v);
+    return Number.isFinite(n2) && n2 > 0 ? n2 : null;
+  };
+  const until = today.toISOString().slice(0, 10);
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const a of rows) {
+    const style = FL_HOME[text2(a.DOR_UC)];
+    const parcelId = text2(a.STATE_PAR_);
+    const address = text2(a.PHY_ADDR1);
+    if (!style || !parcelId || !address) continue;
+    const zip = /^\d{5}$/.test(text2(a.PHY_ZIPCD)) ? text2(a.PHY_ZIPCD) : "";
+    for (const n2 of [1, 2]) {
+      const price = num10(a[`SALE_PRC${n2}`]);
+      const year = num10(a[`SALE_YR${n2}`]);
+      const month = num10(a[`SALE_MO${n2}`]);
+      if (!price || price < FL_SALE_MIN || price >= FL_SALE_MAX || !year || !month || !Number.isInteger(year) || !Number.isInteger(month) || month > 12) continue;
+      const saleDate = `${year}-${String(month).padStart(2, "0")}-01`;
+      if (saleDate < sinceIso || saleDate > until) continue;
+      if (text2(a[`VI_CD${n2}`]).toUpperCase() === "V") continue;
+      const qual = text2(a[`QUAL_CD${n2}`]).padStart(2, "0");
+      const bundled = /^[CD]$/i.test(text2(a[`M_PAR_SAL${n2}`])) || qual === "05";
+      const record = text2(a[`CLERK_NO${n2}`]) || [text2(a[`OR_BOOK${n2}`]), text2(a[`OR_PAGE${n2}`])].filter(Boolean).join("-");
+      const deedKey = bundled ? `deed:${text2(a.CO_NO)}:${record}` : void 0;
+      const key = `${deedKey ?? parcelId}|${saleDate}|${Math.round(price)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const change = text2(a[`S_CHNG_CD${n2}`]);
+      const resized = change !== "" && change !== "0" && change !== "7";
+      out.push({
+        address,
+        zip,
+        saleDate,
+        price,
+        sqft: bundled || resized ? null : num10(a.TOT_LVG_AR),
+        buyer: "",
+        seller: "",
+        armsLength: !bundled && (qual === "01" || qual === "02"),
+        condition: "unknown",
+        parcelId,
+        facts: { yearBuilt: num10(a.ACT_YR_BLT), style },
+        ...deedKey ? { deedKey } : {}
+      });
+    }
+  }
+  return out;
+}
+
 // packages/engine/src/sources/pennsylvania.ts
 var PA_SOURCES = {
   phillyCarto: "https://phl.carto.com/api/v2/sql",
@@ -2392,6 +2463,25 @@ var arcSalesSource = (c) => ({
     return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows: toMarketRows(c.id, sales).map((r) => ({ ...r, loaded_at: now() })) };
   }
 });
+var floridaSales = {
+  id: "fl-statewide-sales",
+  state: "FL",
+  table: "market_sales",
+  label: "Florida Department of Revenue tax roll, statewide parcel layer: home sales under $2M",
+  restDays: 30,
+  months: 24,
+  pageUrl: (o, since) => floridaSalesPageUrl(o, since),
+  read(page, asOf) {
+    const p = page;
+    const feats = p.features ?? [];
+    const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes.OBJECTID) || 0), 0);
+    const at = /* @__PURE__ */ new Date(`${asOf}T12:00:00Z`);
+    const sales = floridaHomeSales(feats.map((f) => f.attributes), sinceFor(24, at), at);
+    const rows = sales.flatMap((s) => toMarketRows("fl-statewide", [s]).map((r) => ({ ...r, ...s.deedKey ? { sale_key: `${s.deedKey}|${s.saleDate}|${Math.round(s.price)}` } : {}, loaded_at: now() })));
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows };
+  },
+  next: (o, returned, _exceeded, last) => returned > 0 && last != null && last > o ? last : null
+};
 var LOADS = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
@@ -2403,6 +2493,8 @@ var LOADS = [
   ...MYDEC_COUNTIES.map(mydecSource),
   stark,
   ...ARC_COUNTIES.map(arcCountySource),
+  floridaSales,
+  // the biggest sale source goes first
   ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id)))
 ];
 var ATLAS_LOADS = LOADS.map((s) => s.table === "market_deals" ? s : {
