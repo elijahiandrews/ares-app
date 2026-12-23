@@ -31,6 +31,8 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 .btn2.quiet { background: transparent; color: var(--ink); border: 1px solid var(--field); }
 .plan .price + p { margin-top: 14px; }
 .plan .btn2 { margin-top: auto; }
+.plans .price { font-size: 52px; white-space: nowrap; } .plans .price s { font-size: 26px; margin-right: 6px; } .plans .btn2 { padding: 0 16px; }
+@media (max-width: 1040px) and (min-width: 861px) { .plans .price { font-size: 42px; } .plans .price s { font-size: 22px; } .plans .price small { font-size: 15px; } }
 .cmp { width: 100%; border-collapse: collapse; font-size: 16px; min-width: 480px; }
 .cmp th, .cmp td { padding: 14px 16px; border-bottom: 1px solid var(--line); text-align: left; } .cmp tr:last-child > * { border-bottom: 0; }
 .cmp thead th { font-size: 15px; } .cmp tbody th { font-weight: 500; } .cmp td, .cmp thead th + th { text-align: center; width: 24%; }
@@ -107,7 +109,16 @@ def pricing_body():
     <h1>Three plans. One for how you buy.</h1>
     <p class="lede">Homebuyer for a home to live in. Acq.Desk for investors and wholesalers, with every agent at work. Pro adds volume, buyer intros and your team. Pause or cancel anytime.</p>
   </header>
-  <div class="grid g2">
+  <div class="grid g3 plans">
+  <section class="tile plan" aria-label="Homebuyer plan">
+    <span class="badge" style="background:var(--raise);color:var(--ink)">Buying a home to live in</span>
+    <h2>Homebuyer</h2>
+    <div class="price">$50 <small>/ month</small></div>
+    <p>For one buyer and one home, with or without an agent. See what a home is worth before you offer, and never offer above it or above your budget.</p>
+    <ul><li>7 address checks a day, each valued from dated county sales</li><li>Pick the condition you saw: move-in ready, needs work or full gut</li><li>An offer range for you to approve</li><li>Scout in 3 ZIP codes and a morning brief</li><li>A closing checklist, including buying without an agent</li></ul>
+    <p class="fine" style="margin-bottom:16px">No free trial: your card is charged at checkout. Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
+    <a class="btn2 quiet signed-out pre-only" href="/home#waitlist">Join the waitlist</a><a class="btn2 quiet signed-out live-only" href="/?signup">Get Homebuyer</a><a class="btn2 quiet signed-in-only" href="/?desk" data-app-tab="billing">See your plan</a>
+  </section>
     <section class="tile plan sage" aria-label="Acq.Desk plan">
       <span class="badge">First 100 subscribers<span data-founder-left hidden></span></span>
       <h2>Acq.Desk</h2>
@@ -125,15 +136,6 @@ def pricing_body():
       {button(True)}
     </section>
   </div>
-  <section class="tile plan" aria-label="Homebuyer plan" style="margin-top:16px">
-    <span class="badge" style="background:var(--raise);color:var(--ink)">Buying a home to live in</span>
-    <h2>Homebuyer</h2>
-    <div class="price">$50 <small>/ month</small></div>
-    <p>For one buyer and one home, with or without an agent. See what a home is worth before you offer, and never offer above it or above your budget.</p>
-    <ul><li>7 address checks a day, each valued from dated county sales</li><li>Pick the condition you saw: move-in ready, needs work or full gut</li><li>An offer range for you to approve</li><li>Scout in 3 ZIP codes and a morning brief</li><li>A closing checklist, including buying without an agent</li></ul>
-    <p class="fine" style="margin-bottom:16px">No free trial: your card is charged at checkout. Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
-    <a class="btn2 quiet signed-out pre-only" href="/home#waitlist">Join the waitlist</a><a class="btn2 quiet signed-out live-only" href="/?signup">Get Homebuyer</a><a class="btn2 quiet signed-in-only" href="/?desk" data-app-tab="billing">See your plan</a>
-  </section>
   <p class="fine" style="margin-top:18px">Acq.Desk and Acq.Desk Pro: Your card is taken at checkout and charged on day 8 unless you cancel, then every month until you cancel in Manage billing. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
 
   <section class="sec"><h2>What each plan includes</h2>
