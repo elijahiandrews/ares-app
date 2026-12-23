@@ -5,10 +5,10 @@ name: Hestia bench
 # summary, the PR (as a comment) and the run's artifacts.
 on:
   pull_request:
-    paths: ["packages/rellm/**", "packages/engine/src/valuation.ts", "packages/engine/src/offer.ts", "packages/engine/src/sources/detroit.ts", ".github/workflows/rellm-bench.yml"]
+    paths: ["packages/rellm/**", "packages/engine/src/valuation.ts", "packages/engine/src/offer.ts", "packages/engine/src/sources/detroit.ts", "packages/engine/src/sellLikelihood.ts", "packages/engine/src/marketLeads.ts", "packages/engine/src/sources/detroitLeads.ts", ".github/workflows/rellm-bench.yml"]
   push:
     branches: [foundations]
-    paths: ["packages/rellm/**", "packages/engine/src/valuation.ts", "packages/engine/src/offer.ts", "packages/engine/src/sources/detroit.ts"]
+    paths: ["packages/rellm/**", "packages/engine/src/valuation.ts", "packages/engine/src/offer.ts", "packages/engine/src/sources/detroit.ts", "packages/engine/src/sellLikelihood.ts", "packages/engine/src/marketLeads.ts", "packages/engine/src/sources/detroitLeads.ts"]
   schedule:
     - cron: "41 9 * * 1" # Mondays 09:41 UTC
   workflow_dispatch:
@@ -54,3 +54,36 @@ jobs:
         run: |
           [ -f packages/rellm/bench/out/model-report.md ] && cat packages/rellm/bench/out/model-report.md >> packages/rellm/bench/out/report.md
           gh pr comment ${{ github.event.pull_request.number }} --body-file packages/rellm/bench/out/report.md
+
+  # The sell backtest (project doc "Hestia Spec" §4, distress read): does Scout's lead score pick the houses that
+  # sell? Scores every Chicago home from one year's tax-bill record, counts recorded sales the next year, and fits
+  # the engine's learned score on the year before. Its own job, because it reads about 4 million county rows.
+  # It reports; nothing ships from it without a merge.
+  sell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Sell backtest on Cook County records
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npm run bench:sell -w @ares/rellm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sell-backtest
+          # counts per kind of record and the report: no parcel number, address or name
+          path: |
+            packages/rellm/bench/out/sell-report.*
+            packages/rellm/bench/out/sell-cook.json
+          if-no-files-found: ignore
+      - name: Post the table on the PR
+        if: always() && github.event_name == 'pull_request' && hashFiles('packages/rellm/bench/out/sell-report.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file packages/rellm/bench/out/sell-report.md
