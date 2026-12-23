@@ -7,6 +7,7 @@ import { HOME_MIN_MONTHS, PAUSE_MAX_MONTHS, pausedLine } from "@ares/engine/src/
 import { track } from "../pixel";
 import { Feather } from "@expo/vector-icons";
 import { PageHeader, Segmented } from "../PageHeader";
+import UpgradeCard from "./UpgradeCard";
 
 /** Set once when the web app loads with ?billing=success|cancel (Stripe's return), then cleared from the URL. */
 let returnedFrom: "success" | "cancel" | null = null;
@@ -111,6 +112,9 @@ export default function Billing() {
       </Pressable>
     </View>
   ) : null;
+
+  // a Homebuyer moves up here; paused and past-due plans are sorted out first, and the server refuses them too
+  const upgrade = web && s?.plan === "home" && s.subscribed && s.status !== "past_due" ? <UpgradeCard s={s} done={() => void reload()} /> : null;
 
   if (nav.wide) {
     // the wide layout, to the redesign's mockup: the plan in one sentence, the plan tile on the left, pause and billing facts on the right
@@ -277,6 +281,7 @@ export default function Billing() {
               )}
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 16 }}>
+              {upgrade}
               {s.subscribed && s.status === "active" && !s.home?.inMinimum && (
                 <View style={tile}>
                   <Text style={h2}>Need a break? Pause instead of canceling.</Text>
@@ -368,6 +373,8 @@ export default function Billing() {
           )}
         </View>
       )}
+
+      {upgrade}
 
       {s && s.status === "paused" && (
         <View style={[ui.card, { gap: 8 }]}>

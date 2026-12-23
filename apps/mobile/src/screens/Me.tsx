@@ -10,7 +10,7 @@ import { signOutHere, supabase, type Profile } from "../supabase";
 import { C, setTheme, ui, useTheme } from "../theme";
 import TeamCard from "./TeamCard";
 import GmailCard from "./GmailCard";
-import { heldNote, switchAccount, switchNote } from "./VersionSwitch";
+import { heldNote, switchAccount, switchNote, useHeld } from "./VersionSwitch";
 import { VERSION_ORDER, VERSIONS, type AppMode } from "@ares/engine/src/appMode";
 
 const num = (s: string) => {
@@ -72,6 +72,7 @@ export default function Me() {
   // switching version changes every screen and how offers are worked out, so it takes a second tap that says so
   const [next, setNext] = useState<AppMode | null>(null);
   const [switching, setSwitching] = useState(false);
+  const held = useHeld(!!next);
   async function switchTo(m: AppMode) {
     setSwitching(true);
     if (!(await switchAccount(nav, m))) setSwitching(false);
@@ -142,10 +143,15 @@ export default function Me() {
                   {next && (
                     <View style={{ backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 14, padding: 16, gap: 12 }}>
                       <Text style={{ color: C.ink, fontSize: 14, lineHeight: 20 }}>
-                        {heldNote(p, next) ?? `Switch to ${VERSIONS[next].name}? ${switchNote(nav.app.mode, next)}`}
+                        {heldNote(held, next) ?? `Switch to ${VERSIONS[next].name}? ${switchNote(nav.app.mode, next)}`}
                       </Text>
                       <View style={[ui.row, { flexWrap: "wrap" }]}>
-                        {!heldNote(p, next) && <Pressable style={[ui.button, { paddingVertical: 12, paddingHorizontal: 22 }]} onPress={() => switchTo(next)} disabled={switching} accessibilityRole="button">
+                        {!!heldNote(held, next) && (
+                          <Pressable style={[ui.button, { paddingVertical: 12, paddingHorizontal: 22 }]} onPress={() => nav.go({ tab: "billing" })} accessibilityRole="button">
+                            <Text style={ui.buttonText}>See what it costs</Text>
+                          </Pressable>
+                        )}
+                        {!heldNote(held, next) && <Pressable style={[ui.button, { paddingVertical: 12, paddingHorizontal: 22 }]} onPress={() => switchTo(next)} disabled={switching} accessibilityRole="button">
                           {switching ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Switch to {VERSIONS[next].name}</Text>}
                         </Pressable>}
                         <Pressable style={[ui.ghost, { paddingVertical: 11 }]} onPress={() => setNext(null)} disabled={switching} accessibilityRole="button">

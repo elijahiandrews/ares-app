@@ -96,8 +96,8 @@ export const PLAN_PUBLIC_NAME: Record<Plan, string> = { explore: "Explore", home
 export const checkoutPlanProblem = (plan: string | undefined, mode: string | null | undefined): string | null => {
   const home = mode === "homebuyer";
   if (plan === "custom" || plan === "starter") return "That plan isn't offered.";
-  if (plan === "home" && !home) return "The Homebuyer plan is for accounts in Homebuyer mode. Switch on the Buy box first.";
-  if (plan !== "home" && home) return "Accounts in Homebuyer mode subscribe to the Homebuyer plan. Switch to Investor or Wholesaler on the Buy box for Acq.Desk.";
+  if (plan === "home" && !home) return "The Homebuyer plan is for accounts in Homebuyer mode. Switch your version in the top bar first.";
+  if (plan !== "home" && home) return "The Homebuyer version comes with the Homebuyer plan. Switch to Investor or Wholesaler in the top bar for Acq.Desk.";
   return null;
 };
 

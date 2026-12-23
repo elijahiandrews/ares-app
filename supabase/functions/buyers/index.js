@@ -305,6 +305,8 @@ async function rpc(fn, args) {
   const text = await r.text();
   return text ? JSON.parse(text) : null;
 }
+var seesBuyers = (deskId) => rpc("desk_sees_buyers", { p_desk: deskId });
+var NO_BUYERS = "The cash buyer list comes with Acq.Desk. Start a plan in Settings, Plan & billing.";
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
 // supabase/functions/_shared/auth.ts
@@ -595,6 +597,7 @@ async function handle(req) {
     if (b.action === "list") {
       const who = await deskIdFrom(req);
       if (!who) return json({ error: "Sign in again to see buyers." }, 401);
+      if (!await seesBuyers(who.deskId)) return json({ buyers: [], note: NO_BUYERS, needsPlan: true });
       return json(await list(who.deskId, b));
     }
     return json({ error: "Unknown action." }, 400);

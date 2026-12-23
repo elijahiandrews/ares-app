@@ -41,6 +41,8 @@ async function syncSubscription(sub: Sub, eventType: string) {
   const key = item?.price?.lookup_key ?? null;
   const founder = !!key && isFounderKey(key);
   const seat = Number(sub.metadata?.seat_no) || null;
+  // a Homebuyer who moved up to a Founder seat: the `billing` function takes the seat; this makes sure of it (a no-op once taken)
+  if (founder && seat && sub.metadata?.upgraded_from) await rpc("take_founder_seat", { p_session: `upgrade_${sub.id}`, p_subscription: sub.id });
   if (founder && !seat) console.error("billing-hook: Founder price without a seat", sub.id);
   const periodEnd = item?.current_period_end ?? sub.current_period_end;
   await insert(

@@ -12,7 +12,7 @@ import type { LandDeal } from "../../../packages/engine/src/land";
 import { deskIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
 import { fromCron } from "../_shared/cron";
-import { eq, insert, select, update } from "../_shared/db";
+import { eq, insert, NO_BUYERS, seesBuyers, select, update } from "../_shared/db";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -240,6 +240,7 @@ export async function handle(req: Request): Promise<Response> {
     if (b.action === "list") {
       const who = await deskIdFrom(req);
       if (!who) return json({ error: "Sign in again to see buyers." }, 401);
+      if (!(await seesBuyers(who.deskId))) return json({ buyers: [], note: NO_BUYERS, needsPlan: true });
       return json(await list(who.deskId, b));
     }
     return json({ error: "Unknown action." }, 400);
