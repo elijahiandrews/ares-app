@@ -109,41 +109,7 @@ export default function Network() {
     ? "Your cash buyers and what they buy, plus the people on your deals. Deal texts go only to buyers who agreed to your texts; a STOP reply turns texts off on its own."
     : "The people on your deals: sellers, title companies, attorneys, lenders and inspectors. Text only people who said yes; a STOP reply turns texts off on its own.";
 
-  return (
-    <View style={{ gap: 14 }}>
-      {nav.wide ? (
-        <PageHeader
-          above={<AgentTag agent={wholesale ? "matchmaker" : "envoy"} />}
-          title={list === null ? (wholesale ? "Buyers and contacts." : "Contacts.") : wholesale ? `${buyerCount.toLocaleString("en-US")} ${buyerCount === 1 ? "buyer" : "buyers"}, ${(list.length - buyerCount).toLocaleString("en-US")} other ${list.length - buyerCount === 1 ? "contact" : "contacts"}.` : list.length === 0 ? "No contacts yet." : `${list.length.toLocaleString("en-US")} ${list.length === 1 ? "contact" : "contacts"}.`}
-          sub={about}
-        />
-      ) : (
-        <>
-          <View style={ui.between}>
-            <Text accessibilityRole="header" style={ui.h1}>{wholesale ? "Buyers & contacts" : "Contacts"}</Text>
-            <AgentTag agent={wholesale ? "matchmaker" : "envoy"} />
-          </View>
-          <Text style={ui.note}>{about}</Text>
-        </>
-      )}
-      {!form && paste === null && (
-        <Segmented options={[["mine", wholesale ? "My buyers and contacts" : "My contacts"], ["find", "Find buyers"]] as const} value={view} onChange={setView} />
-      )}
-      {view === "find" && !form && paste === null ? (
-        <FindBuyers wholesale={wholesale} onAdded={load} />
-      ) : (
-      <>
-      {wholesale && !form && paste === null && (
-        <View style={ui.row}>
-          {([["all", "All"], ["buyers", `Buyers (${buyerCount})`], ["others", "Other contacts"]] as const).map(([k, l]) => (
-            <Pressable key={k} style={[ui.chip, only === k && ui.chipOn]} onPress={() => setOnly(k)} accessibilityRole="tab" accessibilityState={{ selected: only === k }}>
-              <Text style={[ui.chipText, only === k && ui.chipOnText]}>{l}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-
-      {form ? (
+  const formCard = form ? (
         <View style={[ui.card, { gap: 8 }, nav.wide && { maxWidth: 640 }]}>
           <Text style={ui.label}>{form.id ? "Edit contact" : "New contact"}</Text>
           <TextInput accessibilityLabel="Name or company" style={ui.input} placeholder="Name or company" placeholderTextColor={C.muted} value={form.name} onChangeText={(t) => setForm({ ...form, name: t })} />
@@ -197,7 +163,8 @@ export default function Network() {
             </Pressable>
           )}
         </View>
-      ) : paste !== null ? (
+  ) : null;
+  const pasteCard = paste !== null ? (
         <View style={[ui.card, { gap: 8 }]}>
           <Text style={ui.label}>{wholesale ? "Paste your buyers or contacts" : "Paste your contacts"}</Text>
           <Text style={ui.note}>
@@ -214,7 +181,139 @@ export default function Network() {
             </Pressable>
           </View>
         </View>
+  ) : null;
+
+  if (nav.wide) {
+    // the wide layout, to the redesign's mockup: the count as the headline, counted filters with search, one table, Find buyers under it
+    const others = (list?.length ?? 0) - buyerCount;
+    const badge = (c: NetworkContact) => {
+      const [text, color] = c.do_not_contact ? ["DO NOT CONTACT", C.red] : c.opted_in ? ["TEXTS OK", C.green] : ["NO TEXT OK", C.muted];
+      return (
+        <View style={{ alignSelf: "flex-start", paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderColor: color }}>
+          <Text style={{ color, fontSize: 11, fontWeight: "700", letterSpacing: 0.6 }}>{text}</Text>
+        </View>
+      );
+    };
+    return (
+      <View style={{ gap: 24 }}>
+        <PageHeader
+          above="Contacts"
+          title={list === null ? "Contacts." : list.length === 0 ? "No one on your desk yet." : `${list.length.toLocaleString("en-US")} ${list.length === 1 ? "person" : "people"} on your desk.`}
+          sub={wholesale ? `${buyerCount.toLocaleString("en-US")} cash ${buyerCount === 1 ? "buyer" : "buyers"}. Matchmaker picks them for deals in their ZIPs and price.` : about}
+          right={
+            !form && paste === null ? (
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <Pressable accessibilityRole="button" style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24 }]} onPress={() => setPaste("")}>
+                  <Text style={ui.ghostText}>Paste a list</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" style={[ui.button, { paddingHorizontal: 24 }]} onPress={() => setForm({ ...empty, buyer: wholesale && only !== "others" })}>
+                  <Text style={ui.buttonText}>{wholesale && only !== "others" ? "New buyer" : "New contact"}</Text>
+                </Pressable>
+              </View>
+            ) : undefined
+          }
+        />
+        {formCard}
+        {pasteCard}
+        {err && !form && <Text style={ui.error}>{err}</Text>}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {(wholesale ? ([["all", "Everyone", list?.length ?? 0], ["buyers", "Buyers", buyerCount], ["others", "Other contacts", others]] as const) : ([["all", "Everyone", list?.length ?? 0]] as const)).map(([k, l, n]) => (
+              <Pressable key={k} style={[ui.chip, only === k && ui.chipOn]} onPress={() => setOnly(k)} accessibilityRole="tab" accessibilityState={{ selected: only === k }}>
+                <Text style={[ui.chipText, only === k && ui.chipOnText]}>
+                  {l}
+                  <Text style={{ fontWeight: "400", opacity: 0.75 }}> {n.toLocaleString("en-US")}</Text>
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput accessibilityLabel="Search contacts" style={[ui.input, { width: 300, height: 44, paddingVertical: 0, borderRadius: 22, backgroundColor: C.card }]} placeholder="Search contacts" placeholderTextColor={C.muted} value={q} onChangeText={setQ} />
+        </View>
+        {list === null && <ActivityIndicator color={C.gold} />}
+        {list && list.length === 0 && <Text style={ui.note}>No contacts yet. Add them here, or add people under People on a deal.</Text>}
+        {list && shown.length > 0 && (
+          <Table
+            rows={shown}
+            rowKey={(c) => c.id}
+            initialSort={{ key: "name", dir: 1 }}
+            columns={[
+              { key: "name", label: "Name", flex: 1.6, sort: (c) => c.name.toLowerCase(), render: (c) => <Cell strong color={c.do_not_contact ? C.muted : undefined}>{c.name}</Cell> },
+              { key: "who", label: "Who they are", flex: 1.6, render: (c) => <Cell>{isBuyer(c) ? "Cash buyer" : c.notes ?? "—"}</Cell> },
+              ...(wholesale
+                ? [
+                    { key: "zips", label: "ZIPs they buy in", flex: 1.3, render: (c: NetworkContact) => <Cell>{isBuyer(c) ? (c.zips.length ? c.zips.join(", ") : "Any ZIP") : "—"}</Cell> },
+                    { key: "max", label: "Most they'll pay", flex: 1, align: "right" as const, sort: (c: NetworkContact) => c.max_price, render: (c: NetworkContact) => <Cell>{isBuyer(c) && c.max_price ? money(c.max_price) : "—"}</Cell> },
+                  ]
+                : [
+                    { key: "phone", label: "Phone", flex: 1.1, render: (c: NetworkContact) => <Cell>{c.phone ? nicePhone(c.phone) : "—"}</Cell> },
+                    { key: "email", label: "Email", flex: 1.5, render: (c: NetworkContact) => <Cell>{c.email ?? "—"}</Cell> },
+                  ]),
+              { key: "texts", label: "Texts", flex: 1.1, render: badge },
+              { key: "last", label: "Last contacted", flex: 1, align: "right", sort: (c) => c.last_contacted_at, render: (c) => <Cell>{c.last_contacted_at ? ago(c.last_contacted_at) : "—"}</Cell> },
+              {
+                key: "act", label: "", flex: 1.2, align: "right",
+                render: (c) => (
+                  <View style={[ui.row, { gap: 6 }]}>
+                    {c.phone && !c.do_not_contact && (
+                      <Pressable accessibilityRole="button" style={[ui.button, { paddingHorizontal: 16, paddingVertical: 9 }]} onPress={async () => { const o = await nav.compose({ channel: "call", toName: c.name, toAddress: c.phone!, body: "" }); if (o.note) nav.toast(o.note); }}>
+                        <Text style={[ui.buttonText, { fontSize: 13 }]}>Call</Text>
+                      </Pressable>
+                    )}
+                    <Pressable accessibilityRole="button" style={[ui.ghost, { paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.card }]} onPress={() => setForm(toForm(c))}>
+                      <Text style={[ui.ghostText, { fontSize: 13 }]}>Edit</Text>
+                    </Pressable>
+                  </View>
+                ),
+              },
+            ]}
+          />
+        )}
+        <View style={[ui.card, { borderRadius: 28, padding: 28, gap: 14 }]}>
+          <View style={ui.between}>
+            <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "700" }}>Find buyers</Text>
+            <AgentTag agent="matchmaker" />
+          </View>
+          <FindBuyers wholesale={wholesale} onAdded={load} />
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ gap: 14 }}>
+      {nav.wide ? (
+        <PageHeader
+          above={<AgentTag agent={wholesale ? "matchmaker" : "envoy"} />}
+          title={list === null ? (wholesale ? "Buyers and contacts." : "Contacts.") : wholesale ? `${buyerCount.toLocaleString("en-US")} ${buyerCount === 1 ? "buyer" : "buyers"}, ${(list.length - buyerCount).toLocaleString("en-US")} other ${list.length - buyerCount === 1 ? "contact" : "contacts"}.` : list.length === 0 ? "No contacts yet." : `${list.length.toLocaleString("en-US")} ${list.length === 1 ? "contact" : "contacts"}.`}
+          sub={about}
+        />
       ) : (
+        <>
+          <View style={ui.between}>
+            <Text accessibilityRole="header" style={ui.h1}>{wholesale ? "Buyers & contacts" : "Contacts"}</Text>
+            <AgentTag agent={wholesale ? "matchmaker" : "envoy"} />
+          </View>
+          <Text style={ui.note}>{about}</Text>
+        </>
+      )}
+      {!form && paste === null && (
+        <Segmented options={[["mine", wholesale ? "My buyers and contacts" : "My contacts"], ["find", "Find buyers"]] as const} value={view} onChange={setView} />
+      )}
+      {view === "find" && !form && paste === null ? (
+        <FindBuyers wholesale={wholesale} onAdded={load} />
+      ) : (
+      <>
+      {wholesale && !form && paste === null && (
+        <View style={ui.row}>
+          {([["all", "All"], ["buyers", `Buyers (${buyerCount})`], ["others", "Other contacts"]] as const).map(([k, l]) => (
+            <Pressable key={k} style={[ui.chip, only === k && ui.chipOn]} onPress={() => setOnly(k)} accessibilityRole="tab" accessibilityState={{ selected: only === k }}>
+              <Text style={[ui.chipText, only === k && ui.chipOnText]}>{l}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {form ? formCard : paste !== null ? pasteCard : (
         <View style={[ui.row, nav.wide && { maxWidth: 520 }]}>
           <Pressable accessibilityRole="button" style={[ui.button, { flex: 1 }]} onPress={() => setForm({ ...empty, buyer: wholesale && only !== "others" })}>
             <Text style={ui.buttonText}>{wholesale && only !== "others" ? "Add buyer" : "Add contact"}</Text>

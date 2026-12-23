@@ -1,0 +1,138 @@
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { analystVerdict } from "@ares/engine";
+import type { LiveAnswer } from "../../api";
+import { money } from "../../data";
+import { cityLine, niceDate } from "../../format";
+import { C, ui } from "../../theme";
+import { Pulse } from "../../motion";
+import { useScreenshotMode } from "../../privacy";
+import Table, { Cell } from "./Table";
+
+type Sale = LiveAnswer["valuation"]["renovatedComps"][number];
+type Row = Sale & { kind: "Renovated" | "As-is" };
+
+/**
+ * WEB, wide: the answer to one address, to the redesign's mockup. The address as the headline with Analyst's verdict,
+ * three tiles (what it's worth, what to offer as the hero, who bought closest), then the county sales and the buyers
+ * behind them as tables. Same numbers as the phone's three cards; nothing is computed here but the verdict pill.
+ */
+export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, existing, onAnother }: { result: LiveAnswer; pulledAt: Date | null; onStart: () => void; starting: boolean; existing: boolean; onAnother: () => void }) {
+  const hide = useScreenshotMode();
+  const v = result.valuation;
+  const verdict = analystVerdict({ comps: v.renovatedComps.length, maxOffer: result.offer.maxOffer, spread: v.spread }).verdict;
+  const buyers = (result.buyers ?? []).filter((b) => b.closestPurchase);
+  const asIs = (v.asIsComps ?? []).map((c) => c.price).sort((a, b) => a - b);
+  const rows: Row[] = [...v.renovatedComps.map((c) => ({ ...c, kind: "Renovated" as const })), ...(v.asIsComps ?? []).map((c) => ({ ...c, kind: "As-is" as const }))];
+  const tile = [ui.card, { flexGrow: 1, flexShrink: 1, flexBasis: 300, minWidth: 0, borderRadius: 28, padding: 28, gap: 10 }];
+  const step = { color: C.gold, fontSize: 13, fontWeight: "700" as const };
+  const h2 = { color: C.ink, fontSize: 20, fontWeight: "700" as const };
+  return (
+    <View style={{ gap: 24 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 20 }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 520, minWidth: 0, gap: 12 }}>
+          <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Analyze · Property found</Text>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>{result.subject.address}</Text>
+          <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26 }}>
+            {cityLine(result.subject.zip)} · {result.subject.sqft.toLocaleString("en-US")} sq ft{result.subject.yearBuilt ? ` · built ${result.subject.yearBuilt}` : ""}
+          </Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Pulse color={C.green} />
+          <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>
+            {result.countyAsOf
+              ? `Saved county data · ${new Date(result.countyAsOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
+              : `Live · county records${pulledAt ? ` · ${pulledAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : ""}`}
+          </Text>
+          <View accessibilityLabel={`Analyst's verdict: ${verdict}`} style={[{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 }, verdict === "GO" ? { backgroundColor: C.gold, borderColor: C.gold } : { borderColor: verdict === "PASS" ? C.red : C.steel }]}>
+            <Text style={{ color: verdict === "GO" ? C.bg : verdict === "PASS" ? C.red : C.ink, fontSize: 12, fontWeight: "800", letterSpacing: 0.6 }}>{verdict}</Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, alignItems: "stretch" }}>
+        <View style={tile}>
+          <Text style={step}>1 · What it's really worth</Text>
+          <Text style={{ color: C.muted, fontSize: 14 }}>Fixed up</Text>
+          <Text style={{ color: C.ink, fontSize: 44, lineHeight: 48, fontWeight: "800", letterSpacing: -1.6 }}>{money(v.lowArv)}</Text>
+          <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>
+            Range {money(v.lowArv)} to {money(v.highArv)} from the {v.renovatedComps.length} closest renovated county sales, last 12 months.
+            {v.confidence === "thin" ? " Few or disagreeing sales: walk it before offering." : ""}
+          </Text>
+          {v.asIsMedian != null && <Text style={{ color: C.muted, fontSize: 14 }}>As-is about {money(v.asIsMedian)}.</Text>}
+        </View>
+
+        <View style={[{ flexGrow: 1.3, flexShrink: 1, flexBasis: 340, minWidth: 0, backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 28, padding: 28, gap: 10 }, { boxShadow: `inset 5px 0 0 ${C.gold}` } as object]}>
+          <Text style={step}>2 · What to offer</Text>
+          <Text style={{ color: C.muted, fontSize: 14 }}>Your max offer</Text>
+          <Text style={{ color: C.ink, fontSize: 64, lineHeight: 66, fontWeight: "800", letterSpacing: -2.6 }}>Up to {money(result.offer.maxOffer)}</Text>
+          <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>{result.offer.math}</Text>
+          <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>Repairs: {result.offer.rehabMath ?? money(result.offer.rehab)}. Priced as a full gut until you walk it or add photos.</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 }}>
+            <Pressable style={({ pressed }) => [ui.button, { paddingHorizontal: 24 }, pressed && { opacity: 0.85 }]} onPress={onStart} disabled={starting} accessibilityRole="button">
+              {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{existing ? "Open this deal" : "Start this deal"}</Text>}
+            </Pressable>
+            <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: "transparent", borderColor: C.heroLine }]} onPress={onAnother} accessibilityRole="button">
+              <Text style={ui.ghostText}>Analyze another</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={tile}>
+          <Text style={step}>3 · Who bought closest</Text>
+          <Text style={{ color: C.muted, fontSize: 14 }}>Investors who bought within a mile this year</Text>
+          <Text style={{ color: C.ink, fontSize: 44, lineHeight: 48, fontWeight: "800", letterSpacing: -1.6 }}>{buyers.length}</Text>
+          {asIs.length >= 2 && <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>As-is houses here sold for {money(asIs[0])} to {money(asIs[asIs.length - 1])} ({asIs.length} sales).</Text>}
+          <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>Market evidence only. Nobody is contacted.</Text>
+        </View>
+      </View>
+
+      {rows.length > 0 && (
+        <View style={[ui.card, { borderRadius: 28, padding: 28, gap: 14 }]}>
+          <View style={[ui.between, { flexWrap: "wrap", gap: 8 }]}>
+            <Text accessibilityRole="header" style={h2}>What neighbors paid</Text>
+            <Text style={{ color: C.muted, fontSize: 13 }}>County sales. Sales reach county records a few weeks after closing.</Text>
+          </View>
+          <Table
+            rows={rows}
+            rowKey={(r) => r.address + r.saleDate + r.kind}
+            columns={[
+              { key: "address", label: "Address", flex: 2, render: (r) => <Cell strong>{r.address}</Cell> },
+              { key: "sold", label: "Sold", flex: 1.1, render: (r) => <Cell>{niceDate(r.saleDate)}</Cell> },
+              { key: "price", label: "Price", align: "right", render: (r) => <Cell strong>{money(r.price)}</Cell> },
+              { key: "sqft", label: "Sq ft", align: "right", render: (r) => <Cell>{r.sqft ? r.sqft.toLocaleString("en-US") : "—"}</Cell> },
+              { key: "psf", label: "Per sq ft", align: "right", render: (r) => <Cell>{r.sqft ? `$${Math.round(r.price / r.sqft)}` : "—"}</Cell> },
+              { key: "miles", label: "Distance", align: "right", render: (r) => <Cell>{r.miles != null ? `${r.miles < 0.1 ? "under 0.1" : r.miles.toFixed(1)} mi` : "—"}</Cell> },
+              {
+                key: "kind", label: "Condition", align: "right",
+                render: (r) => (
+                  <View style={{ alignSelf: "flex-end", paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderColor: r.kind === "Renovated" ? C.gold : C.line, backgroundColor: r.kind === "Renovated" ? "transparent" : C.sunk }}>
+                    <Text style={{ color: r.kind === "Renovated" ? C.gold : C.ink, fontSize: 11, fontWeight: "700", letterSpacing: 0.6 }}>{r.kind.toUpperCase()}</Text>
+                  </View>
+                ),
+              },
+            ]}
+          />
+        </View>
+      )}
+
+      <View style={[ui.card, { borderRadius: 28, padding: 28, gap: 14 }]}>
+        <Text accessibilityRole="header" style={h2}>Who bought closest</Text>
+        {buyers.length === 0 ? (
+          <Text style={ui.note}>No investor purchases within 1 mile in the last 12 months.</Text>
+        ) : (
+          <Table
+            rows={buyers}
+            rowKey={(b) => b.name}
+            columns={[
+              { key: "name", label: "Buyer on the deed", flex: 2, render: (b) => <Cell strong>{hide ? "Investor buyer" : b.name}</Cell> },
+              { key: "n", label: "Bought within a mile", align: "right", render: (b) => <Cell>{b.purchasesWithinMile ?? b.purchasesNearby}</Cell> },
+              { key: "paid", label: "Closest purchase", flex: 1.6, align: "right", render: (b) => <Cell>{money(b.closestPurchase!.price)} · {b.closestPurchase!.address}</Cell> },
+              { key: "last", label: "Bought", align: "right", render: (b) => <Cell>{niceDate(b.closestPurchase!.saleDate)}</Cell> },
+            ]}
+          />
+        )}
+        <Text style={{ color: C.muted, fontSize: 13 }}>From county deed records, last 12 months. Market evidence only: Acq.Desk never contacts buyers for you.</Text>
+      </View>
+    </View>
+  );
+}

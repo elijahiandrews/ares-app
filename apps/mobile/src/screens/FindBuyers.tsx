@@ -31,7 +31,7 @@ export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean;
     setRes(null);
     setErr(null);
     findBuyers(tier === "all" ? undefined : tier, market)
-      .then(setRes)
+      .then((r) => setRes({ ...r, buyers: Array.isArray(r?.buyers) ? r.buyers : [] }))
       .catch((e) => setErr(e instanceof Error ? e.message : "Buyers didn't load."));
   }, [tier, market]);
   const shown = market ?? res?.market;

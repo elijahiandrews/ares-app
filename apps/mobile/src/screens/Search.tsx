@@ -15,6 +15,7 @@ import Buyers from "./Buyers";
 import MapScan from "./MapScan";
 import PipelineScan from "./PipelineScan";
 import MaxOfferBar from "../MaxOfferBar";
+import AnalyzeAnswer from "./web/AnalyzeAnswer";
 import { Pulse } from "../motion";
 import type { Profile } from "../supabase";
 
@@ -117,6 +118,10 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
       setStarting(false);
     }
   }
+
+  // wide screens: the answer has its own layout (the address is the headline; the search box in the top bar finds the next one)
+  if (nav.wide && result && modeOf(nav.profile) !== "homebuyer")
+    return <AnalyzeAnswer result={result} pulledAt={pulledAt} onStart={start} starting={starting} existing={!!existing} onAnother={() => { setResult(null); setAddress(""); }} />;
 
   return (
     <View style={{ gap: 14 }}>

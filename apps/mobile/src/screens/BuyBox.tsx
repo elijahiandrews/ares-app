@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from "rea
 import { boxFromProfile, maxOffer } from "@ares/engine";
 import { money } from "../data";
 import MaxOfferBar from "../MaxOfferBar";
+import { PageHeader, Segmented } from "../PageHeader";
 import { useNav } from "../nav";
 import { supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
@@ -51,6 +52,7 @@ export default function BuyBox() {
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [zipDraft, setZipDraft] = useState("");
 
   // the buy box as typed, in the same shape the agents use
   const profile = useMemo(() => {
@@ -220,6 +222,156 @@ export default function BuyBox() {
       )}
     </View>
   );
+
+  if (nav.wide && f.mode !== "homebuyer") {
+    // the wide layout, to the redesign's mockup: how you buy, where, your numbers, your budget, the house; the catch on the right
+    const zips = f.markets.split(/[,\s]+/).filter((z) => /^\d{5}$/.test(z));
+    const tile = [ui.card, { borderRadius: 28, padding: 28, gap: 14 }];
+    const h2 = { color: C.ink, fontSize: 20, fontWeight: "700" as const };
+    const sub = { color: C.muted, fontSize: 14, lineHeight: 20 };
+    const owner = p.team?.role !== "member";
+    const addZip = () => {
+      const z = zipDraft.trim();
+      if (/^\d{5}$/.test(z) && !zips.includes(z)) set({ markets: [...zips, z].join(", ") });
+      setZipDraft("");
+    };
+    const worst = Math.max(1, ...misses.map(([, n]) => n));
+    return (
+      <View style={{ gap: 24 }}>
+        <PageHeader above="Buy box" title="Tell your agents what a deal is." sub={<Text style={{ color: C.muted, fontSize: 18, lineHeight: 26 }}>Set it once. Scout, Analyst and Offer use it on every house from their next check-in.</Text>} />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
+          <View style={{ flexGrow: 2, flexShrink: 1, flexBasis: 560, minWidth: 0, gap: 16 }}>
+            <View style={[tile, { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }]}>
+              <View style={{ flexShrink: 1, gap: 4 }}>
+                <Text accessibilityRole="header" style={h2}>How you buy</Text>
+                <Text style={sub}>Wholesaler mode also takes your assignment fee off the max offer.</Text>
+              </View>
+              <Segmented options={[["investor", "Investor"], ["wholesaler", "Wholesaler"]] as const} value={f.mode === "wholesaler" ? "wholesaler" : "investor"} onChange={(m) => set({ mode: m })} />
+            </View>
+
+            <View style={tile}>
+              <View style={{ gap: 4 }}>
+                <Text accessibilityRole="header" style={h2}>Where</Text>
+                <Text style={sub}>Scout scans these ZIP codes every day.</Text>
+              </View>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                {zips.map((z) => (
+                  <Pressable key={z} onPress={() => set({ markets: zips.filter((x) => x !== z).join(", ") })} accessibilityRole="button" accessibilityLabel={`Remove ZIP ${z}`} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: C.sunk, borderWidth: 1, borderColor: C.line }}>
+                    <Text style={{ color: C.ink, fontSize: 14, fontWeight: "600" }}>{z}</Text>
+                    <Text style={{ color: C.muted, fontSize: 14 }}>×</Text>
+                  </Pressable>
+                ))}
+                <TextInput
+                  style={[ui.input, { width: 130, height: 40, paddingVertical: 0, borderRadius: 20 }]}
+                  value={zipDraft}
+                  onChangeText={(t) => setZipDraft(digits(t).slice(0, 5))}
+                  onSubmitEditing={addZip}
+                  onBlur={addZip}
+                  keyboardType="number-pad"
+                  placeholder="Add a ZIP"
+                  placeholderTextColor={C.muted}
+                  accessibilityLabel="Add a ZIP code"
+                />
+              </View>
+            </View>
+
+            <View style={tile}>
+              <Text accessibilityRole="header" style={h2}>Your numbers</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                {field(f.mode === "wholesaler" ? "Buyers' % of fixed-up value" : "Max offer % of fixed-up value", "pct", "70")}
+                {f.mode === "wholesaler" && field("Your assignment fee per deal", "profit", "10000", "$")}
+              </View>
+              <View style={{ backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 16 }}>
+                <Text style={{ color: C.ink, fontSize: 14, lineHeight: 20 }}>
+                  Max offer = fixed-up value × <Text style={{ fontWeight: "700" }}>{Math.round(Number(profile.buyer_percent_of_arv || 0.7) * 100)}%</Text> − repairs{f.mode === "wholesaler" ? " − your assignment fee" : ""}. You approve every max offer before any number goes out.
+                </Text>
+              </View>
+              {example && (
+                <View style={{ gap: 8 }}>
+                  <Text style={{ color: C.muted, fontSize: 13 }}>On a 1,200 sq ft house worth {money(EXAMPLE_ARV)} fixed up, priced as a full gut (an example, not a real house)</Text>
+                  {example.maxOffer > 0 ? (
+                    <MaxOfferBar arv={EXAMPLE_ARV} repairs={example.rehab} maxOffer={example.maxOffer} heldLabel={f.mode === "wholesaler" ? "held back by your buyers' % and your fee" : `held back by your ${Math.round(Number(profile.buyer_percent_of_arv || 0.7) * 100)}%`} />
+                  ) : (
+                    <Text style={ui.note}>Nothing is left to offer after {money(example.rehab)} of repairs, so your agents would skip it.</Text>
+                  )}
+                </View>
+              )}
+              {owner && (
+                <Pressable onPress={() => nav.go({ tab: "me" })} accessibilityRole="button">
+                  <Text style={ui.note}>
+                    Repairs per sq ft: ${p.rehab_light ?? 25} light, ${p.rehab_medium ?? 40} medium, ${p.rehab_heavy ?? 60} full gut. <Text style={{ color: C.gold, fontWeight: "700" }}>Change in Settings →</Text>
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+
+            <View style={tile}>
+              <Text accessibilityRole="header" style={h2}>Your budget</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                {field("Lowest price you will pay", "priceMin", "No minimum", "$")}
+                {field("Highest price you will pay", "priceMax", "No limit", "$")}
+              </View>
+            </View>
+
+            <View style={tile}>
+              <Text accessibilityRole="header" style={h2}>The house</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                {field("Smallest (sq ft)", "sqftMin", "Any")}
+                {field("Largest (sq ft)", "sqftMax", "Any")}
+                {field("Built in or after", "yearMin", "Any year")}
+              </View>
+            </View>
+          </View>
+
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 320, minWidth: 0, backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 28, padding: 28, gap: 14 }}>
+            <View style={ui.between}>
+              <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>What this buy box catches</Text>
+              {checking && scored !== null && <ActivityIndicator size="small" color={C.gold} />}
+            </View>
+            {scored === null ? (
+              <ActivityIndicator color={C.gold} />
+            ) : scored.length === 0 ? (
+              <Text style={{ color: C.ink, fontSize: 15, lineHeight: 22 }}>Your Analyst hasn't valued any leads yet. Once it does, you'll see here how many fit.</Text>
+            ) : (
+              <>
+                <View>
+                  <Text style={{ color: C.ink, fontSize: 84, lineHeight: 88, fontWeight: "800", letterSpacing: -3.4 }}>{fit.length.toLocaleString("en-US")}</Text>
+                  <Text style={{ color: C.muted, fontSize: 15 }}>of your {scored.length.toLocaleString("en-US")} valued leads fit</Text>
+                </View>
+                {typical != null && <Text style={{ color: C.ink, fontSize: 15 }}>Typical max offer: {money(typical)}</Text>}
+                {misses.length > 0 && (
+                  <View style={{ gap: 10 }}>
+                    <Text style={{ color: C.ink, fontSize: 14, fontWeight: "700" }}>Why the rest miss</Text>
+                    {misses.map(([k, n]) => (
+                      <View key={k} style={{ gap: 5 }}>
+                        <View style={ui.between}>
+                          <Text style={{ color: C.ink, fontSize: 14, flex: 1 }}>{k.charAt(0).toUpperCase() + k.slice(1)}</Text>
+                          <Text style={{ color: C.ink, fontSize: 14, fontWeight: "700" }}>{n.toLocaleString("en-US")}</Text>
+                        </View>
+                        <View style={{ height: 4, borderRadius: 2, backgroundColor: C.heroLine, overflow: "hidden" }}>
+                          <View style={{ height: 4, width: `${Math.max(3, Math.round((n / worst) * 100))}%`, backgroundColor: C.gold, opacity: 0.55 }} />
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                {unpriced > 0 && <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19 }}>{unpriced.toLocaleString("en-US")} more leads are waiting to be valued.</Text>}
+              </>
+            )}
+            {msg && <Text style={[ui.note, { color: msg.startsWith("Saved.") ? C.green : C.red }]}>{msg}</Text>}
+            {owner ? (
+              <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save buy box</Text>}
+              </Pressable>
+            ) : (
+              <Text style={ui.note}>This is {p.team?.owner_email ?? "the account owner"}'s buy box. Only the owner changes it.</Text>
+            )}
+            <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19 }}>The count updates as you type. Nothing changes for your agents until you save. Deals already in your pipeline stay put.</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={{ gap: 14 }}>
