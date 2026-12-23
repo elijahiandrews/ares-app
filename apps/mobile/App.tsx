@@ -76,6 +76,21 @@ const PHONE_TABS: TabDef[] = [
 // the website's homepage, as the first tab of the web app at phone width
 const PHONE_HOME: TabDef = { key: "site", label: "Home", icon: "home" };
 
+/**
+ * Web at phone width: the cookie choice (apps/site/analytics.js, pinned to the bottom of the page) sits above the
+ * tab bar instead of over it. 0 puts it back where the site has it (wide screens, sign-in).
+ */
+function liftCookieChoice(bar: number) {
+  if (Platform.OS !== "web" || typeof document === "undefined") return;
+  let css = document.getElementById("acq-ck-lift");
+  if (!css) {
+    css = document.createElement("style");
+    css.id = "acq-ck-lift";
+    document.head.appendChild(css);
+  }
+  css.textContent = bar ? `body .acq-ck{bottom:${Math.ceil(bar) + 8}px;max-height:calc(100vh - ${Math.ceil(bar) + 24}px)}` : "";
+}
+
 /** The sample desk's one standing line: what this is, and the way to a real one. */
 function SampleBanner() {
   const nav = useNav();
@@ -316,6 +331,10 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
   const sample = sampleOn();
   const { width } = useWindowDimensions();
   const wide = width >= 900;
+  useEffect(() => {
+    if (wide) liftCookieChoice(0);
+    return () => liftCookieChoice(0);
+  }, [wide]);
   const theme = useTheme(); // the shell holds the route, so it redraws in place: nothing typed on a screen is lost
   // back from Stripe Checkout (?billing=success|cancel): open Plan & billing.
   // From the homepage's "Type an address and get the deal" link (?analyze, optionally =<address>): open Analyze.
@@ -483,7 +502,7 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
           </View>
           {sample && route.tab !== "site" && <SampleBanner />}
           {content}
-          <View style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{(Platform.OS === "web" ? [PHONE_HOME, ...PHONE_TABS] : PHONE_TABS).map((t) => tabButton(t))}</View>
+          <View onLayout={(e) => liftCookieChoice(e.nativeEvent.layout.height)} style={{ flexDirection: "row", borderTopColor: C.line, borderTopWidth: 1, backgroundColor: C.bg }}>{(Platform.OS === "web" ? [PHONE_HOME, ...PHONE_TABS] : PHONE_TABS).map((t) => tabButton(t))}</View>
           {overlays}
         </View>
       )}

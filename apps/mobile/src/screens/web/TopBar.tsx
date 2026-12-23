@@ -69,20 +69,34 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
   const openAgents = () =>
     agentsButton.current?.measureInWindow((x: number, y: number, w: number, h: number) => setAt({ top: y + h + 8, right: Math.max(12, width - (x + w)) }));
 
+  // One line at every width: as room runs out the bar tightens and the agents button shortens, then search becomes a button, then the logo
+  // drops its words. Each step's width is worked out from the tabs this desk has (Bulk analyze and My rentals vary).
+  const letters = tabs.reduce((n, t) => n + t.label.length, 0);
+  const need = (step: number) => {
+    const tabsWide = letters * (step >= 2 ? 7.1 : 7.7) + tabs.length * (step >= 1 ? 20 : 28);
+    const search = step >= 2 ? 44 : 200;
+    const agents = step >= 1 ? 44 : 118;
+    const account = nav.sample ? 245 : 44;
+    return (step >= 1 ? 40 : 64) + 125 + tabsWide + search + agents + 44 + account + 70;
+  };
+  const step = width >= need(0) ? 0 : width >= need(1) ? 1 : width >= need(2) ? 2 : 3;
+  const shortAgents = step >= 2 || (step === 1 && width < need(1) + 74); // "8" in place of "8 agents on"
+  const tabPad = step === 0 ? 13 : step < 3 ? 9 : 7;
+
   const pill = { height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 } as const;
 
   return (
     <View style={{ zIndex: 50, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 16, rowGap: 10, paddingHorizontal: 32, paddingTop: 12, paddingBottom: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", columnGap: step === 0 ? 16 : 10, paddingHorizontal: step === 0 ? 32 : 20, paddingTop: 12, paddingBottom: 10 }}>
         {/* the wordmark opens the homepage, signed in (Elijah, Dec 6: no need to sign out to see it) */}
         <Pressable
           onPress={() => nav.go({ tab: "site" })}
           accessibilityRole="link"
           accessibilityLabel="Acq.Desk homepage"
         >
-          <Wordmark size={19} />
+          <Wordmark size={19} markOnly={step === 3} />
         </Pressable>
-        <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 2 }}>
+        <View accessibilityRole="tablist" style={{ flexDirection: "row", flexShrink: 0, gap: step === 3 ? 0 : 2 }}>
           {tabs.map((t) => {
             const on = nav.route.tab === t.key || (t.key === "deals" && !!nav.route.dealId);
             return (
@@ -92,27 +106,38 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={t.label}
-                style={{ height: 40, justifyContent: "center", paddingHorizontal: 13, borderRadius: 20, backgroundColor: on ? C.sunk : "transparent" }}
+                style={{ height: 40, justifyContent: "center", paddingHorizontal: tabPad, borderRadius: 20, backgroundColor: on ? C.sunk : "transparent" }}
               >
-                <Text numberOfLines={1} style={{ color: on ? C.ink : C.muted, fontSize: 14, fontWeight: on ? "700" : "500" }}>{t.label}</Text>
+                <Text numberOfLines={1} style={{ color: on ? C.ink : C.muted, fontSize: step >= 2 ? 13 : 14, fontWeight: on ? "700" : "500" }}>{t.label}</Text>
               </Pressable>
             );
           })}
         </View>
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 400, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 10, zIndex: 60 }}>
-          <View style={{ flexGrow: 0, flexShrink: 1, flexBasis: 320, minWidth: 140, zIndex: 60 }}>
-            <SearchBox floating />
-          </View>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: step === 3 ? 6 : 10, zIndex: 60 }}>
+          {step >= 2 ? (
+            <Pressable
+              onPress={() => nav.go({ tab: "search" })}
+              accessibilityRole="button"
+              accessibilityLabel="Search or analyze an address"
+              style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: nav.route.tab === "search" ? C.gold : C.line, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center" }}
+            >
+              <Feather name="search" size={16} color={C.ink} />
+            </Pressable>
+          ) : (
+            <View style={{ flexGrow: 0, flexShrink: 1, flexBasis: 320, minWidth: 140, zIndex: 60 }}>
+              <SearchBox floating />
+            </View>
+          )}
           <Pressable
             ref={agentsButton}
             onPress={() => (at ? setAt(null) : openAgents())}
             accessibilityRole="button"
             accessibilityState={{ expanded: !!at }}
             accessibilityLabel={off ? `${off.title}. Open for details` : "8 agents on. Open for today's actions and Run agents now"}
-            style={[pill, at && { backgroundColor: C.sunk }]}
+            style={[pill, shortAgents && { width: 44, paddingHorizontal: 0, gap: 4, justifyContent: "center" }, at && { backgroundColor: C.sunk }]}
           >
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: off ? C.silver : C.green }} />
-            <Text style={{ color: off ? C.muted : C.gold, fontSize: 13, fontWeight: "700" }}>{off ? "Agents off" : "8 agents on"}</Text>
+            <Text style={{ color: off ? C.muted : C.gold, fontSize: 13, fontWeight: "700" }}>{shortAgents ? (off ? "0" : "8") : off ? "Agents off" : "8 agents on"}</Text>
           </Pressable>
           <Pressable
             onPress={() => setTheme(dark ? "light" : "dark")}
@@ -126,10 +151,10 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
           {nav.sample ? (
             // the sample desk has no account behind it: the way in, and the way to a real desk
             <>
-              <Pressable onPress={nav.signIn} accessibilityRole="button" style={{ height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, paddingHorizontal: 18, justifyContent: "center" }}>
-                <Text style={{ color: C.ink, fontSize: 14, fontWeight: "600" }}>Log in</Text>
+              <Pressable onPress={nav.signIn} accessibilityRole="button" style={{ height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, paddingHorizontal: step >= 2 ? 13 : 18, justifyContent: "center" }}>
+                <Text numberOfLines={1} style={{ color: C.ink, fontSize: 14, fontWeight: "600" }}>Log in</Text>
               </Pressable>
-              <Pressable onPress={() => nav.go({ tab: "site", hash: "waitlist" })} accessibilityRole="button" style={{ height: 44, borderRadius: 22, paddingHorizontal: 18, justifyContent: "center", backgroundColor: C.gold }}>
+              <Pressable onPress={() => nav.go({ tab: "site", hash: "waitlist" })} accessibilityRole="button" style={{ height: 44, borderRadius: 22, paddingHorizontal: step >= 2 ? 13 : 18, justifyContent: "center", backgroundColor: C.gold }}>
                 <Text numberOfLines={1} style={{ color: C.bg, fontSize: 14, fontWeight: "700" }}>Join the waitlist</Text>
               </Pressable>
             </>
