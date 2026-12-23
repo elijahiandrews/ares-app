@@ -10,7 +10,7 @@ import { signOutHere, supabase, type Profile } from "../supabase";
 import { C, setTheme, ui, useTheme } from "../theme";
 import TeamCard from "./TeamCard";
 import GmailCard from "./GmailCard";
-import { switchAccount, switchNote } from "./VersionSwitch";
+import { heldNote, switchAccount, switchNote } from "./VersionSwitch";
 import { VERSION_ORDER, VERSIONS, type AppMode } from "@ares/engine/src/appMode";
 
 const num = (s: string) => {
@@ -142,12 +142,12 @@ export default function Me() {
                   {next && (
                     <View style={{ backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 14, padding: 16, gap: 12 }}>
                       <Text style={{ color: C.ink, fontSize: 14, lineHeight: 20 }}>
-                        Switch to {VERSIONS[next].name}? {switchNote(nav.app.mode, next)}
+                        {heldNote(p, next) ?? `Switch to ${VERSIONS[next].name}? ${switchNote(nav.app.mode, next)}`}
                       </Text>
                       <View style={[ui.row, { flexWrap: "wrap" }]}>
-                        <Pressable style={[ui.button, { paddingVertical: 12, paddingHorizontal: 22 }]} onPress={() => switchTo(next)} disabled={switching} accessibilityRole="button">
+                        {!heldNote(p, next) && <Pressable style={[ui.button, { paddingVertical: 12, paddingHorizontal: 22 }]} onPress={() => switchTo(next)} disabled={switching} accessibilityRole="button">
                           {switching ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Switch to {VERSIONS[next].name}</Text>}
-                        </Pressable>
+                        </Pressable>}
                         <Pressable style={[ui.ghost, { paddingVertical: 11 }]} onPress={() => setNext(null)} disabled={switching} accessibilityRole="button">
                           <Text style={ui.ghostText}>Keep {nav.app.name}</Text>
                         </Pressable>
