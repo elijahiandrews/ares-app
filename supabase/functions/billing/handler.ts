@@ -8,7 +8,7 @@
 //   {"action":"resume"}                           -> end a pause now
 //   {"action":"health"} + x-cron-key header      -> which secrets are set, key mode, prices and portals found (no values)
 import { PRICES, SEAT_HOLD_MINUTES, checkoutGate, pauseEnd, pauseProblem, earnedHeadStart, isLiveStatus, lookupKey, trialDaysFor, type Gate, type Tier } from "../../../packages/engine/src/billing";
-import { PLAN_LOOKUP_KEYS } from "../../../packages/engine/src/plans";
+import { PLAN_LOOKUP_KEYS, checkoutPlanProblem } from "../../../packages/engine/src/plans";
 import { userIdFrom } from "../_shared/auth";
 import { env, eq, hasAccess, insert, rpc, select, update } from "../_shared/db";
 import { StripeError, pricesByLookupKey, stripe } from "../_shared/stripe";
@@ -104,7 +104,11 @@ async function checkout(userId: string, interval: string | undefined, plan: stri
   // Dec 6: Desk (Founder or standard_monthly) and Desk Pro, monthly, each with a 7-day free trial (card at
   // checkout, one trial per account). Home and Custom are off the page; Starter waits.
   if (interval === "annual") return json({ error: "Plans are monthly." }, 400);
-  if (plan === "home" || plan === "custom" || plan === "starter") return json({ error: "That plan isn't offered. Pick Acq.Desk or Acq.Desk Pro." }, 400);
+  // Homebuyer ($50, Elijah Dec 22) is sold only to accounts in homebuyer mode, and they are sold nothing else.
+  const mode = (await select<{ mode: string | null }>(`profiles?id=${eq(userId)}&select=mode`).catch(() => []))[0]?.mode ?? null;
+  const wrong = checkoutPlanProblem(plan, mode);
+  if (wrong) return json({ error: wrong }, 400);
+  const home = plan === "home";
   const [g, a, email] = await Promise.all([gate(), account(userId), userEmail(userId)]);
   if (isLiveStatus(a?.status)) return json({ error: "You're already subscribed. Manage your plan in Billing.", subscribed: true }, 409);
   const wl = await onWaitlist(email, g);
@@ -119,9 +123,9 @@ async function checkout(userId: string, interval: string | undefined, plan: stri
 
   // Desk Pro is its own price (no Founder seat). Desk keeps the Founder seat when one is free, otherwise standard_monthly.
   const pro = plan === "desk_pro";
-  const seat = pro || (await lapsedFounder(userId)) ? null : await rpc<number | null>("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
+  const seat = pro || home || (await lapsedFounder(userId)) ? null : await rpc<number | null>("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
   const tier: Tier = seat ? "founder" : "standard";
-  const key = pro ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(tier);
+  const key = home ? PLAN_LOOKUP_KEYS.home : pro ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(tier);
   const hadSubscription = (await select<{ stripe_subscription_id: string }>(`subscriptions?user_id=${eq(userId)}&select=stripe_subscription_id&limit=1`)).length > 0;
   const trialDays = trialDaysFor(hadSubscription);
   const prices = await pricesByLookupKey([key]);
@@ -154,7 +158,7 @@ async function checkout(userId: string, interval: string | undefined, plan: stri
       allow_promotion_codes: "false",
     });
     if (seat) await rpc("attach_founder_session", { p_seat: seat, p_user: userId, p_session: session.id });
-    return json({ url: session.url, tier, interval: "monthly", seat, plan: pro ? "desk_pro" : "desk", trialDays });
+    return json({ url: session.url, tier, interval: "monthly", seat, plan: home ? "home" : pro ? "desk_pro" : "desk", trialDays });
   } catch (e) {
     await releaseHold().catch(() => null);
     throw e;

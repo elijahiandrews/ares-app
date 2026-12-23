@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ENTITLEMENTS, effectivePlan, planDecision, planFromLookupKey, plansMode, plansOnPage } from "../src/plans";
+import { ENTITLEMENTS, effectivePlan, planDecision, planFromLookupKey, plansMode, plansOnPage, PLAN_PUBLIC_NAME, checkoutPlanProblem } from "../src/plans";
 
 describe("plan lookup keys", () => {
   it("maps Stripe keys onto the ladder and keeps Founder on Desk", () => {
@@ -33,16 +33,28 @@ describe("plan decisions", () => {
     expect(planDecision({ mode: "enforce", plan: "explore", action: "agents" }).allow).toBe(false);
     expect(planDecision({ mode: "enforce", plan: "desk", action: "analysis", used: 500 }).allow).toBe(true);
   });
-  it("locks Home to the homebuyer tools and 2 ZIP scans", () => {
-    expect(ENTITLEMENTS.home.analysesPerDay).toBe(25);
-    expect(ENTITLEMENTS.home.zipScans).toBe(2);
+  it("locks Home (Homebuyer, $50) to the homebuyer tools, 7 analyses a day and 3 ZIP scans", () => {
+    expect(ENTITLEMENTS.home.analysesPerDay).toBe(7);
+    expect(ENTITLEMENTS.home.agents).toBe(false);
+    expect(ENTITLEMENTS.home.scout).toBe(true);
+    expect(ENTITLEMENTS.home.zipScans).toBe(3);
     expect(ENTITLEMENTS.home.homebuyerOnly).toBe(true);
     expect(ENTITLEMENTS.home.maoTools).toBe(false);
     expect(ENTITLEMENTS.home.morningBrief).toBe(true);
     expect(ENTITLEMENTS.home.closingChecklists).toBe(true);
     expect(planDecision({ mode: "enforce", plan: "home", action: "mao" }).allow).toBe(false);
-    expect(planDecision({ mode: "enforce", plan: "home", action: "zip_scan", used: 2 }).allow).toBe(false);
-    expect(planDecision({ mode: "enforce", plan: "home", action: "zip_scan", used: 1 }).allow).toBe(true);
+    expect(planDecision({ mode: "enforce", plan: "home", action: "zip_scan", used: 3 }).allow).toBe(false);
+    expect(planDecision({ mode: "enforce", plan: "home", action: "analysis", used: 7 }).allow).toBe(false);
+    expect(planDecision({ mode: "enforce", plan: "home", action: "analysis", used: 6 }).allow).toBe(true);
+    expect(PLAN_PUBLIC_NAME.home).toBe("Homebuyer");
+    expect(checkoutPlanProblem("home", "homebuyer")).toBeNull();
+    expect(checkoutPlanProblem("home", "investor")).toMatch(/Homebuyer mode/);
+    expect(checkoutPlanProblem("desk", "homebuyer")).toMatch(/Homebuyer plan/);
+    expect(checkoutPlanProblem(undefined, "homebuyer")).toMatch(/Homebuyer plan/);
+    expect(checkoutPlanProblem(undefined, "investor")).toBeNull();
+    expect(checkoutPlanProblem("desk_pro", "wholesaler")).toBeNull();
+    expect(checkoutPlanProblem("starter", "investor")).toMatch(/isn't offered/);
+    expect(planDecision({ mode: "enforce", plan: "home", action: "zip_scan", used: 2 }).allow).toBe(true);
   });
   it("shadow mode logs the block and still allows it; off mode does neither", () => {
     const shadow = planDecision({ mode: "shadow", plan: "starter", action: "analysis", used: 50 });

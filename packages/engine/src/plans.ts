@@ -13,7 +13,7 @@ export type Entitlements = {
   savedDeals: number | null;
   /** null = every ZIP in the account. 0 = no scan. */
   zipScans: number | null;
-  /** The eight-agent desk. Home runs only the scout, the morning brief, and closing checklists. */
+  /** The eight-agent desk. Home (shown as "Homebuyer", $50 a month; Elijah, Dec 22) runs only the scout, the morning brief, and closing checklists, with 7 analyses a day and 3 ZIPs. */
   agents: boolean;
   scout: boolean;
   morningBrief: boolean;
@@ -30,7 +30,7 @@ export type Entitlements = {
 
 export const ENTITLEMENTS: Record<Plan, Entitlements> = {
   explore: { plan: "explore", analysesPerDay: 0, savedDeals: 0, zipScans: 0, agents: false, scout: false, morningBrief: false, closingChecklists: false, maoTools: false, homebuyerOnly: false, priority: false, csvExport: false, seats: 1, visible: false },
-  home: { plan: "home", analysesPerDay: 25, savedDeals: null, zipScans: 2, agents: false, scout: true, morningBrief: true, closingChecklists: true, maoTools: false, homebuyerOnly: true, priority: false, csvExport: false, seats: 1, visible: false },
+  home: { plan: "home", analysesPerDay: 7, savedDeals: null, zipScans: 3, agents: false, scout: true, morningBrief: true, closingChecklists: true, maoTools: false, homebuyerOnly: true, priority: false, csvExport: false, seats: 1, visible: false },
   starter: { plan: "starter", analysesPerDay: 50, savedDeals: 25, zipScans: 5, agents: true, scout: true, morningBrief: true, closingChecklists: true, maoTools: true, homebuyerOnly: false, priority: false, csvExport: false, seats: 1, visible: false },
   desk: { plan: "desk", analysesPerDay: null, savedDeals: null, zipScans: null, agents: true, scout: true, morningBrief: true, closingChecklists: true, maoTools: true, homebuyerOnly: false, priority: false, csvExport: false, seats: 1, visible: true },
   desk_pro: { plan: "desk_pro", analysesPerDay: null, savedDeals: null, zipScans: null, agents: true, scout: true, morningBrief: true, closingChecklists: true, maoTools: true, homebuyerOnly: false, priority: true, csvExport: true, seats: 5, visible: true },
@@ -85,6 +85,18 @@ export function effectivePlan(input: { plan: Plan; comped?: boolean; subscribed?
   if (!input.subscribed) return "explore";
   return input.plan;
 }
+
+/** What customers call each plan. */
+export const PLAN_PUBLIC_NAME: Record<Plan, string> = { explore: "Explore", home: "Homebuyer", starter: "Starter", desk: "Acq.Desk", desk_pro: "Acq.Desk Pro", custom: "Custom" };
+
+/** The plan a mode may subscribe to at checkout: homebuyers get Homebuyer and nothing else; nobody else gets it. */
+export const checkoutPlanProblem = (plan: string | undefined, mode: string | null | undefined): string | null => {
+  const home = mode === "homebuyer";
+  if (plan === "custom" || plan === "starter") return "That plan isn't offered.";
+  if (plan === "home" && !home) return "The Homebuyer plan is for accounts in Homebuyer mode. Switch on the Buy box first.";
+  if (plan !== "home" && home) return "Accounts in Homebuyer mode subscribe to the Homebuyer plan. Switch to Investor or Wholesaler on the Buy box for Acq.Desk.";
+  return null;
+};
 
 export type PlanAction = "analysis" | "saved_deal" | "zip_scan" | "agents" | "mao";
 

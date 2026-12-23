@@ -37,7 +37,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 
 export const billingStatus = () => call<BillingStatus>({ action: "status" });
 /** Opens Stripe Checkout (web only), with a 7-day free trial on a first subscription. Desk holds a Founder seat while one is open. */
-export const startCheckout = (plan?: "desk" | "desk_pro") =>
+export const startCheckout = (plan?: "desk" | "desk_pro" | "home") =>
   call<{ url: string; tier: "founder" | "standard"; trialDays?: number | null }>({ action: "checkout", interval: "monthly", ...(plan ? { plan } : {}) });
 export const openPortal = () => call<{ url: string }>({ action: "portal" });
 /** Pause instead of cancel: 1 to 3 months; billing and the agents stop, the price and any Founder seat are kept. */
