@@ -708,9 +708,9 @@ export function NextAction({
       return box(
         "Work the closing checklist",
         checklistOpen
-          ? `${checklistOpen} step${checklistOpen === 1 ? "" : "s"} left on Closer's checklist, under Follow-ups and on Today. Your title company or attorney prepares the purchase agreement. When they set a closing date, tap CLOSING SCHEDULED.`
+          ? `${checklistOpen} step${checklistOpen === 1 ? "" : "s"} left on Closer's checklist, under Follow-ups and on Today. Your title company or attorney prepares the purchase agreement. When they set a closing date, tap Closing scheduled.`
           : title
-            ? `When ${title.name} sets a closing date, tap CLOSING SCHEDULED.`
+            ? `When ${title.name} sets a closing date, tap Closing scheduled.`
             : "Add your title company or attorney under People. They prepare the purchase agreement and set the closing date.",
         <>
           {sendToTitle}

@@ -86,7 +86,7 @@ export default function Deals() {
       {deals && shown.length === 0 && (
         <View style={ui.card}>
           <Text style={ui.body}>No deals here yet.</Text>
-          <Text style={ui.note}>Analyze an address and tap START THIS DEAL. It lands here and moves through each stage to closed.</Text>
+          <Text style={ui.note}>Analyze an address and tap Start this deal. It lands here and moves through each stage to closed.</Text>
           <Pressable accessibilityRole="button" style={[ui.button, { marginTop: 8 }]} onPress={() => nav.go({ tab: "search" })}>
             <Text style={ui.buttonText}>Analyze an address</Text>
           </Pressable>

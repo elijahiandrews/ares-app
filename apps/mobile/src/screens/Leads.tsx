@@ -176,7 +176,7 @@ export default function Leads() {
       {nav.wide && HAS_LEADS_MAP && view === "map" && leads && shown.length > 0 && (
         <LeadsMap leads={shown} onPick={(l) => nav.go({ tab: "search", address: l.zip ? `${l.address}, ${l.zip}` : l.address })} />
       )}
-      {leads && shown.length === 0 && <Text style={ui.note}>No leads yet. Tap RUN SCOUT NOW.</Text>}
+      {leads && shown.length === 0 && <Text style={ui.note}>No leads yet. Tap Run Scout now.</Text>}
 
       {nav.wide && leads && shown.length > 0 && view === "table" && (
         <Table

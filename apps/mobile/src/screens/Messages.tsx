@@ -748,7 +748,7 @@ function Blasts({ viaPhone = false, openId }: { viaPhone?: boolean; openId?: str
       {campaigns === null && <ActivityIndicator color={C.gold} />}
       {campaigns?.length === 0 && (
         <Text style={ui.note}>
-          Nothing sent to buyers yet. Open a deal under contract and tap TEXT MY BUYERS: Matchmaker writes the text and picks the buyers whose ZIPs and price fit
+          Nothing sent to buyers yet. Open a deal under contract and tap Text my buyers: Matchmaker writes the text and picks the buyers whose ZIPs and price fit
           {viaPhone ? ". You text them one by one from your phone." : ". You approve it before anything sends."}
         </Text>
       )}
