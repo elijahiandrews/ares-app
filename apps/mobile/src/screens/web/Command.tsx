@@ -12,9 +12,10 @@ import { useFocus } from "../FocusCard";
 import SetupCard from "../SetupCard";
 
 /**
- * WEB HOME (redesign, Dec 22): the day in one sentence, today's deals as cards, then the command center (the live
- * agent network on the user's real deals, unchanged), the deal funnel in one tile, and the eight agents with
- * their marks and latest work. Talk to your agents, Today, This week, Pipeline and Leads were removed (Elijah, Dec 9).
+ * WEB HOME: the agents first (Elijah, Dec 23): the command center (the live agent network on the user's real
+ * deals, unchanged), the eight agents with their marks and latest work and the brain line; then the day in one
+ * sentence, today's deals as cards, and the deal funnel in one tile. The homebuyer version has no command center
+ * and keeps the day first. Talk to your agents, Today, This week, Pipeline and Leads were removed (Elijah, Dec 9).
  */
 export default function Command() {
   const nav = useNav();
@@ -57,19 +58,7 @@ export default function Command() {
 
   return (
     <View style={{ gap: 22 }}>
-      {/* the day in one sentence, then today's deals (redesign, Dec 22: the deals sit above the command center) */}
-      {focus.ready ? (
-        <>
-          <DayHeader total={focus.picks.length} done={focus.done} quiet={focus.quiet} counts={counts} />
-          {focus.picks.length > 0 && <DealCards picks={focus.picks} worked={focus.worked} />}
-          {allDone && desk && !nav.agentsOff && <LiningUp fits={counts.fits} />}
-        </>
-      ) : (
-        <ActivityIndicator color={C.gold} />
-      )}
-      <SetupCard />
-
-      {/* the command center visual: unchanged, and light in both themes */}
+      {/* the agents first (Elijah, Dec 23): the command center visual (unchanged, light in both themes), the eight agents, the brain line */}
       {desk && <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
         <AgentNetwork events={events ?? []} stats={stats} height={heroH} />
         <Pressable
@@ -82,11 +71,25 @@ export default function Command() {
         </Pressable>
       </View>}
 
+      {desk && <AgentCards events={events} />}
+      {desk && <BrainTile learned={focus.learned} />}
+
+      {/* the day in one sentence, then today's deals */}
+      {focus.ready ? (
+        <>
+          <DayHeader total={focus.picks.length} done={focus.done} quiet={focus.quiet} counts={counts} />
+          {focus.picks.length > 0 && <DealCards picks={focus.picks} worked={focus.worked} />}
+          {allDone && desk && !nav.agentsOff && <LiningUp fits={counts.fits} />}
+        </>
+      ) : (
+        <ActivityIndicator color={C.gold} />
+      )}
+      <SetupCard />
+
       {deals !== null && (
         <>
           <FunnelTile steps={steps} />
-          <AgentCards events={events} />
-          {desk && <BrainTile learned={focus.learned} />}
+          {!desk && <AgentCards events={events} />}
         </>
       )}
 
