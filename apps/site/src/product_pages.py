@@ -71,7 +71,7 @@ COMPARE = [
     ("Address checks", "7 a day", "Unlimited", "Unlimited"),
     ("ZIP codes Scout watches", "3", "Unlimited", "Unlimited"),
     ("Off-market leads", "In your 3 ZIP codes", "Unlimited", "Unlimited"),
-    ("Saved deals", "Unlimited", "Unlimited", "Unlimited"),
+    ("Saved homes and deals", "Unlimited", "Unlimited", "Unlimited"),
     ("Free trial", "7 days", "7 days", "7 days"),
     ("Minimum", "3 months", "None", "None"),
     ("Pause for 1 to 3 months and keep your price", "After the minimum", True, True),
@@ -119,8 +119,8 @@ def pricing_body():
     <h2>Homebuyer</h2>
     <div class="price">$50 <small>/ month</small></div>
     <p style="color:var(--ink);font-weight:600;margin-bottom:0">3-month minimum</p>
-    <p>For one buyer and one home, with or without an agent. See what a home is worth before you offer, and never offer above it or above your budget.</p>
-    <ul><li>7 address checks a day, each valued from dated county sales</li><li>Pick the condition you saw: move-in ready, needs work or full gut</li><li>An offer range for you to approve</li><li>Scout in 3 ZIP codes and a morning brief</li><li>A closing checklist, including buying without an agent</li></ul>
+    <p>Walk into every offer knowing what the home is really worth. For one buyer and one home, with or without an agent.</p>
+    <ul><li>Check 7 homes a day against real county sales</li><li>See what the neighbors paid, sale by sale</li><li>An offer range that never tops the home's value or your budget</li><li>Scout watches 3 ZIP codes, with a brief every morning</li><li>Unlimited saved homes and a closing checklist, agent or no agent</li></ul>
     <p class="fine" style="margin-bottom:16px"><b>3-month minimum</b> ($150 in all, plus tax), billed monthly from day 8. Cancel during the 7 free days and you pay nothing. Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
     <a class="btn2 quiet signed-out pre-only" href="/home#waitlist">Join the waitlist</a><a class="btn2 quiet signed-out live-only" href="/?signup">Start 7 days free</a><a class="btn2 quiet signed-in-only" href="/?desk" data-app-tab="billing">See your plan</a>
   </section>
