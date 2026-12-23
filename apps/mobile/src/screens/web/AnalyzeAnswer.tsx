@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { analystVerdict } from "@ares/engine";
 import type { LiveAnswer } from "../../api";
 import { money } from "../../data";
@@ -23,16 +23,20 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
   const buyers = (result.buyers ?? []).filter((b) => b.closestPurchase);
   const asIs = (v.asIsComps ?? []).map((c) => c.price).sort((a, b) => a - b);
   const rows: Row[] = [...v.renovatedComps.map((c) => ({ ...c, kind: "Renovated" as const })), ...(v.asIsComps ?? []).map((c) => ({ ...c, kind: "As-is" as const }))];
-  const tile = [ui.card, { flexGrow: 1, flexShrink: 1, flexBasis: 300, minWidth: 0, borderRadius: 28, padding: 28, gap: 10 }];
+  // phones get the same answer at the phone mockup's sizes, with the two tables as short lists
+  const small = useWindowDimensions().width < 600;
+  const R = small ? 24 : 28;
+  const P = small ? 20 : 28;
+  const tile = [ui.card, { flexGrow: 1, flexShrink: 1, flexBasis: 300, minWidth: 0, borderRadius: R, padding: P, gap: small ? 6 : 10 }];
   const step = { color: C.gold, fontSize: 13, fontWeight: "700" as const };
   const h2 = { color: C.ink, fontSize: 20, fontWeight: "700" as const };
   return (
-    <View style={{ gap: 24 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 20 }}>
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 520, minWidth: 0, gap: 12 }}>
+    <View style={{ gap: small ? 14 : 24 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: small ? 8 : 20 }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: small ? "100%" : 520, minWidth: 0, gap: small ? 6 : 12 }}>
           <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Analyze · Property found</Text>
-          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>{result.subject.address}</Text>
-          <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26 }}>
+          <Text accessibilityRole="header" style={small ? { color: C.ink, fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -1 } : { color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>{result.subject.address}</Text>
+          <Text style={{ color: C.muted, fontSize: small ? 15 : 18, lineHeight: small ? 21 : 26 }}>
             {cityLine(result.subject.zip)} · {result.subject.sqft.toLocaleString("en-US")} sq ft{result.subject.yearBuilt ? ` · built ${result.subject.yearBuilt}` : ""}
           </Text>
         </View>
@@ -49,7 +53,7 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
         </View>
       </View>
 
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, alignItems: "stretch" }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: small ? 14 : 16, alignItems: "stretch" }}>
         <View style={tile}>
           <Text style={step}>1 · What it's really worth</Text>
           <Text style={{ color: C.muted, fontSize: 14 }}>Fixed up</Text>
@@ -61,14 +65,14 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
           {v.asIsMedian != null && <Text style={{ color: C.muted, fontSize: 14 }}>As-is about {money(v.asIsMedian)}.</Text>}
         </View>
 
-        <View style={[{ flexGrow: 1.3, flexShrink: 1, flexBasis: 340, minWidth: 0, backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 28, padding: 28, gap: 10 }, { boxShadow: `inset 5px 0 0 ${C.gold}` } as object]}>
+        <View style={[{ flexGrow: 1.3, flexShrink: 1, flexBasis: 340, minWidth: 0, backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: R, padding: P, gap: small ? 6 : 10 }, { boxShadow: `inset ${small ? 4 : 5}px 0 0 ${C.gold}` } as object]}>
           <Text style={step}>2 · What to offer</Text>
           <Text style={{ color: C.muted, fontSize: 14 }}>Your max offer</Text>
-          <Text style={{ color: C.ink, fontSize: 64, lineHeight: 66, fontWeight: "800", letterSpacing: -2.6 }}>Up to {money(result.offer.maxOffer)}</Text>
+          <Text style={small ? { color: C.ink, fontSize: 44, lineHeight: 46, fontWeight: "800", letterSpacing: -1.8 } : { color: C.ink, fontSize: 64, lineHeight: 66, fontWeight: "800", letterSpacing: -2.6 }}>Up to {money(result.offer.maxOffer)}</Text>
           <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>{result.offer.math}</Text>
           <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>Repairs: {result.offer.rehabMath ?? money(result.offer.rehab)}. Priced as a full gut until you walk it or add photos.</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 }}>
-            <Pressable style={({ pressed }) => [ui.button, { paddingHorizontal: 24 }, pressed && { opacity: 0.85 }]} onPress={onStart} disabled={starting} accessibilityRole="button">
+            <Pressable style={({ pressed }) => [ui.button, { paddingHorizontal: 24 }, small && { flexGrow: 1 }, pressed && { opacity: 0.85 }]} onPress={onStart} disabled={starting} accessibilityRole="button">
               {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{existing ? "Open this deal" : "Start this deal"}</Text>}
             </Pressable>
             <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: "transparent", borderColor: C.heroLine }]} onPress={onAnother} accessibilityRole="button">
@@ -87,11 +91,24 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
       </View>
 
       {rows.length > 0 && (
-        <View style={[ui.card, { borderRadius: 28, padding: 28, gap: 14 }]}>
+        <View style={[ui.card, { borderRadius: R, padding: P, gap: small ? 10 : 14 }]}>
           <View style={[ui.between, { flexWrap: "wrap", gap: 8 }]}>
             <Text accessibilityRole="header" style={h2}>What neighbors paid</Text>
             <Text style={{ color: C.muted, fontSize: 13 }}>County sales. Sales reach county records a few weeks after closing.</Text>
           </View>
+          {small ? (
+            <View>
+              {rows.slice(0, 8).map((r) => (
+                <View key={r.address + r.saleDate + r.kind} style={{ flexDirection: "row", alignItems: "center", gap: 12, borderTopColor: C.line, borderTopWidth: 1, paddingVertical: 12 }}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ color: C.ink, fontSize: 15, fontWeight: "600" }}>{r.address}</Text>
+                    <Text style={{ color: C.muted, fontSize: 13 }}>{niceDate(r.saleDate)} · {r.kind.toLowerCase()}{r.miles != null ? ` · ${r.miles < 0.1 ? "under 0.1" : r.miles.toFixed(1)} mi` : ""}</Text>
+                  </View>
+                  <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700" }}>{money(r.price)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : (
           <Table
             bare
             rows={rows}
@@ -113,14 +130,28 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
               },
             ]}
           />
+          )}
         </View>
       )}
 
-      <View style={[ui.card, { borderRadius: 28, padding: 28, gap: 14 }]}>
+      <View style={[ui.card, { borderRadius: R, padding: P, gap: small ? 10 : 14 }]}>
         <Text accessibilityRole="header" style={h2}>Who bought closest</Text>
         {buyers.length === 0 ? (
           <Text style={ui.note}>No investor purchases within 1 mile in the last 12 months.</Text>
         ) : (
+          small ? (
+            <View>
+              {buyers.slice(0, 8).map((b) => (
+                <View key={b.name} style={{ flexDirection: "row", alignItems: "center", gap: 12, borderTopColor: C.line, borderTopWidth: 1, paddingVertical: 12 }}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ color: C.ink, fontSize: 15, fontWeight: "600" }}>{hide ? "Investor buyer" : b.name}</Text>
+                    <Text style={{ color: C.muted, fontSize: 13 }}>{b.purchasesWithinMile ?? b.purchasesNearby} within a mile · closest {niceDate(b.closestPurchase!.saleDate)}</Text>
+                  </View>
+                  <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700" }}>{money(b.closestPurchase!.price)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : (
           <Table
             bare
             rows={buyers}
@@ -132,6 +163,7 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
               { key: "last", label: "Bought", align: "right", render: (b) => <Cell>{niceDate(b.closestPurchase!.saleDate)}</Cell> },
             ]}
           />
+          )
         )}
         <Text style={{ color: C.muted, fontSize: 13 }}>From county deed records, last 12 months. Market evidence only: Acq.Desk never contacts buyers for you.</Text>
       </View>

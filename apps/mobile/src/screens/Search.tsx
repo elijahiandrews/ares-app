@@ -1,4 +1,5 @@
 import { cityLine, nice, niceDate } from "../format";
+import { PageHeader } from "../PageHeader";
 import AgentTag from "../AgentTag";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -120,7 +121,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
   }
 
   // wide screens: the answer has its own layout (the address is the headline; the search box in the top bar finds the next one)
-  if (nav.wide && result && modeOf(nav.profile) !== "homebuyer")
+  if (result && modeOf(nav.profile) !== "homebuyer")
     return <AnalyzeAnswer result={result} pulledAt={pulledAt} onStart={start} starting={starting} existing={!!existing} onAnother={() => { setResult(null); setAddress(""); }} />;
 
   return (
@@ -139,14 +140,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
           </Text>
         </View>
       ) : (
-        <>
-          <Text accessibilityRole="header" style={ui.h1}>Analyze</Text>
-          <View style={s.liveRow}>
-            <View style={s.dot} />
-            <Text style={s.live}>LIVE · COUNTY RECORDS</Text>
-          </View>
-          <Text style={ui.note}>Every search pulls the county's sales and deeds the moment you pick a house.</Text>
-        </>
+        <PageHeader above="Analyze · Live county records" title="Type an address. Get the deal." sub="Every search pulls the county's sales and deeds the moment you pick a house." />
       )}
 
       <View style={s.searchRow}>

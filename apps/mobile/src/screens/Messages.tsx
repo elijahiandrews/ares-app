@@ -53,6 +53,8 @@ export default function Messages({ blastId }: { blastId?: string }) {
   // wide header: how many conversations have an unread reply, and a tap on New text (both live in the inbox below)
   const [waiting, setWaiting] = useState<number | null>(null);
   const [newText, setNewText] = useState(0);
+  // phones: an open conversation takes the whole screen (redesign, Dec 22)
+  const [inThread, setInThread] = useState(false);
 
   const loadStatus = useCallback(async () => {
     const s = await textingStatus();
@@ -88,10 +90,10 @@ export default function Messages({ blastId }: { blastId?: string }) {
             ) : undefined
           }
         />
-      ) : (
+      ) : inThread && tab === "inbox" ? null : (
         <>
           <View style={ui.between}>
-            <Text accessibilityRole="header" style={ui.h1}>Messages</Text>
+            <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -1 }}>Messages</Text>
             <AgentTag agent="envoy" />
           </View>
           {status !== undefined && (
@@ -110,7 +112,7 @@ export default function Messages({ blastId }: { blastId?: string }) {
         <Blasts viaPhone={mode === "phone"} openId={blastId} />
       ) : (
         <>
-      {status !== undefined && mode === "phone" && <PhoneTexting onWaiting={setWaiting} newText={newText} />}
+      {status !== undefined && mode === "phone" && <PhoneTexting onWaiting={setWaiting} newText={newText} onOpen={setInThread} />}
       {status === null && mode === "line" && <GetNumber onDone={loadStatus} />}
       {status && mode === "line" && (
         <>
@@ -125,7 +127,7 @@ export default function Messages({ blastId }: { blastId?: string }) {
               <Text style={ui.body}>{note}</Text>
             </View>
           )}
-          <Inbox onWaiting={setWaiting} composeTick={newText} />
+          <Inbox onWaiting={setWaiting} composeTick={newText} onOpen={setInThread} />
           {status.provider === "dialpad" && (
             <Pressable
               onPress={async () => {
@@ -158,12 +160,13 @@ export default function Messages({ blastId }: { blastId?: string }) {
  * Phone mode (the default): every text goes from the user's own phone and number, one tap each. That's a
  * person-to-person text, so carriers need no business registration. Replies arrive on the phone, not here.
  */
-function PhoneTexting({ onWaiting, newText }: { onWaiting?: (n: number) => void; newText?: number }) {
+function PhoneTexting({ onWaiting, newText, onOpen }: { onWaiting?: (n: number) => void; newText?: number; onOpen?: (open: boolean) => void }) {
   const wide = useNav().wide;
+  const [inThread, setInThread] = useState(false);
   return (
     <View style={{ gap: 12 }}>
       {/* wide screens say this in the header's one line */}
-      {!wide && (
+      {!wide && !inThread && (
         <View style={[ui.card, { backgroundColor: C.tint, paddingVertical: 10, gap: 4 }]}>
           <Text style={ui.body}>Texts go from your own phone, from your number. Envoy writes them, you check them, and one tap sends each one.</Text>
           <Text style={ui.note}>
@@ -172,7 +175,7 @@ function PhoneTexting({ onWaiting, newText }: { onWaiting?: (n: number) => void;
           </Text>
         </View>
       )}
-      <Inbox phone onWaiting={onWaiting} composeTick={newText} />
+      <Inbox phone onWaiting={onWaiting} composeTick={newText} onOpen={(o) => { setInThread(o); onOpen?.(o); }} />
     </View>
   );
 }
@@ -271,10 +274,14 @@ function Connect({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Inbox({ phone = false, onWaiting, composeTick = 0 }: { phone?: boolean; onWaiting?: (n: number) => void; composeTick?: number }) {
+function Inbox({ phone = false, onWaiting, composeTick = 0, onOpen }: { phone?: boolean; onWaiting?: (n: number) => void; composeTick?: number; onOpen?: (open: boolean) => void }) {
   const nav = useNav();
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => {
+    onOpen?.(open !== null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   const [composing, setComposing] = useState(false);
   const [tick, setTick] = useState(0);
   const load = useCallback(async () => setThreads(await listThreads().catch(() => [])), []);
@@ -470,7 +477,9 @@ function NewText({
 
 function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread; onBack?: () => void; tick: number; phone?: boolean }) {
   const nav = useNav();
-  const wide = nav.wide;
+  const small = !nav.wide;
+  // the redesign's conversation look is the same on every width; `small` only changes how the header stacks
+  const wide = true as boolean;
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [reply, setReply] = useState("");
   const [text, setText] = useState("");
@@ -603,22 +612,22 @@ function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread;
   }
 
   return (
-    <View style={[ui.card, { gap: 10 }, wide && { borderRadius: 28, padding: 24 }]}>
-      <View style={ui.between}>
-        <View style={{ flex: 1 }}>
+    <View style={small ? { gap: 12 } : [ui.card, { gap: 10, borderRadius: 28, padding: 24 }]}>
+      <View style={small ? { gap: 10 } : ui.between}>
+        <View style={small ? undefined : { flex: 1 }}>
           {onBack && (
             <Pressable onPress={onBack} accessibilityRole="button">
               <Text style={[ui.note, { color: C.gold, fontWeight: "700" }]}>‹ All messages</Text>
             </Pressable>
           )}
-          <Text style={{ color: C.ink, fontSize: 22, fontWeight: "800", letterSpacing: -0.4 }}>{thread.name ?? nicePhone(thread.phone)}</Text>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: small ? 26 : 22, fontWeight: "800", letterSpacing: -0.6 }}>{thread.name ?? nicePhone(thread.phone)}</Text>
           <Text style={ui.note}>
             {nicePhone(thread.phone)}
             {!wide && thread.text_ok_at ? " · Agreed to texts" : ""}
           </Text>
         </View>
         {wide && (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             {!!thread.text_ok_at && (
               <View style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderColor: C.green }}>
                 <Text style={{ color: C.green, fontSize: 11, fontWeight: "700", letterSpacing: 0.6 }}>AGREED TO TEXTS</Text>

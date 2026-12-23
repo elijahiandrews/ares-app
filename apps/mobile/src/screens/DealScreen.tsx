@@ -149,18 +149,19 @@ export default function DealScreen({ id }: { id: string }) {
   );
   const panel: Record<DealPanel, React.ReactNode> = { owner, taxes, documents, intros };
 
-  if (nav.wide) {
+  {
+    const small = !nav.wide;
     const gate = deal.stage === "lead" || deal.stage === "analyzing";
     const verdict = gate && (deal.answer || deal.arv_low != null) ? analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread }).verdict : null;
     const dead = deal.stage === "dead";
     const tiles: (DealPanel | "people")[] = [...more.filter((k) => !(k === "owner" && placed.owner === "show")), "people"];
     const shownMore = openMore === undefined ? (parties.length ? "people" : null) : openMore;
     const people = <Parties deal={deal} parties={parties} events={events} reload={reload} />;
-    const row = { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 16, alignItems: "stretch" as const };
+    const row = { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: small ? 14 : 16, alignItems: "stretch" as const };
     return (
-      <View style={{ gap: 24 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "stretch", gap: 24 }}>
-          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 520, minWidth: 0, gap: 14 }}>
+      <View style={{ gap: small ? 14 : 24 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap-reverse", alignItems: "stretch", gap: small ? 12 : 24 }}>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: small ? "100%" : 520, minWidth: 0, gap: small ? 8 : 14 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <Pressable onPress={() => nav.go({ tab: "deals" })} hitSlop={10} accessibilityRole="link">
                 <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Deals</Text>
@@ -168,7 +169,7 @@ export default function DealScreen({ id }: { id: string }) {
               <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }} numberOfLines={1}>/ {deal.address}</Text>
             </View>
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14 }}>
-              <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>{deal.address}</Text>
+              <Text accessibilityRole="header" style={small ? { color: C.ink, fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -1 } : { color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>{deal.address}</Text>
               {verdict && (
                 <View
                   accessibilityLabel={`Analyst's verdict: ${verdict}`}
@@ -178,10 +179,11 @@ export default function DealScreen({ id }: { id: string }) {
                 </View>
               )}
             </View>
-            <Text style={{ color: C.muted, fontSize: 18 }}>
+            <Text style={{ color: C.muted, fontSize: small ? 14 : 18 }}>
               {cityLine(deal.zip)}{deal.sqft ? ` · ${deal.sqft.toLocaleString("en-US")} sq ft` : ""}{deal.year_built ? ` · built ${deal.year_built}` : ""}
             </Text>
-            <View accessibilityLabel={`Stage: ${stageLabel(deal.stage, mode)}`} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+            {small && <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>{dead ? "Dead" : `Stage ${stageIndex + 1} of ${stages.length} · ${stageLabel(deal.stage, mode)}`}</Text>}
+            <View accessibilityLabel={`Stage: ${stageLabel(deal.stage, mode)}`} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6, display: small ? "none" : "flex" }}>
               {stages.map((s, i) => {
                 const now = !dead && i === stageIndex;
                 const done = !dead && i < stageIndex;
@@ -199,8 +201,8 @@ export default function DealScreen({ id }: { id: string }) {
             </View>
           </View>
           {deal.lat != null && deal.lng != null && (
-            <View style={{ width: 380, justifyContent: "center" }}>
-              <HouseTile lat={deal.lat} lng={deal.lng} height={190} />
+            <View style={small ? { width: "100%" } : { width: 380, justifyContent: "center" }}>
+              <HouseTile lat={deal.lat} lng={deal.lng} height={small ? 150 : 190} />
             </View>
           )}
         </View>
@@ -208,7 +210,7 @@ export default function DealScreen({ id }: { id: string }) {
         <View style={row}>
           <NextAction deal={deal} parties={parties} followups={followups} events={events} mode={mode} onDeal={onDeal} reload={reload} />
           {placed.owner === "show" && (
-            <View style={[ui.card, { flexGrow: 1, flexShrink: 1, flexBasis: 320, minWidth: 0, borderRadius: 28, padding: 28, gap: 14 }]}>
+            <View style={[ui.card, { flexGrow: 1, flexShrink: 1, flexBasis: 320, minWidth: 0, borderRadius: small ? 24 : 28, padding: small ? 20 : 28, gap: 14 }]}>
               <View style={ui.between}>
                 <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "700" }}>Reach the owner</Text>
                 <AgentTag agent="envoy" />
@@ -226,6 +228,8 @@ export default function DealScreen({ id }: { id: string }) {
           )}
         </View>
         {placed.owner === "show" && ownerTab && owner}
+        {/* phones keep the one-tap bar: call or text the seller, add a photo, log a call */}
+        {small && <QuickBar deal={deal} parties={parties} events={events} onDeal={onDeal} reload={reload} />}
 
         <View style={row}>
           <View style={{ flexGrow: 1.3, flexShrink: 1, flexBasis: 520, minWidth: 0 }}>
@@ -283,67 +287,6 @@ export default function DealScreen({ id }: { id: string }) {
       </View>
     );
   }
-
-  return (
-    <View style={{ gap: 14 }}>
-      <Back />
-      <View style={{ flexDirection: nav.wide ? "row" : "column", gap: nav.wide ? 24 : 12, alignItems: nav.wide ? "center" : "stretch" }}>
-        {nav.wide && deal.lat != null && deal.lng != null && (
-          <View style={{ width: 340 }}>
-            <HouseTile lat={deal.lat} lng={deal.lng} height={190} />
-          </View>
-        )}
-        <View style={{ flex: 1, gap: nav.wide ? 10 : 4 }}>
-          <Text style={{ color: stageColor(deal.stage, mode), fontSize: 13, fontWeight: "700" }}>{stageLabel(deal.stage, mode)}</Text>
-          <Text accessibilityRole="header" style={[ui.h1, nav.wide ? { fontSize: 44, lineHeight: 48, letterSpacing: -1.4 } : { fontSize: 26 }]}>{deal.address}</Text>
-          <Text style={[ui.note, nav.wide && { fontSize: 16, lineHeight: 22 }]}>
-            {cityLine(deal.zip)}{deal.sqft ? ` · ${deal.sqft.toLocaleString("en-US")} sq ft` : ""}{deal.year_built ? ` · built ${deal.year_built}` : ""}
-          </Text>
-          {/* stage stepper */}
-          <View style={{ flexDirection: "row", gap: 4, marginTop: nav.wide ? 8 : 6 }}>
-            {stages.map((s, i) => (
-              <View key={s.key} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: deal.stage === "dead" ? C.line : i <= stageIndex ? C.gold : C.line }} />
-            ))}
-          </View>
-        </View>
-      </View>
-
-      {!nav.wide && <QuickBar deal={deal} parties={parties} events={events} onDeal={onDeal} reload={reload} />}
-
-      <NextAction deal={deal} parties={parties} followups={followups} events={events} mode={mode} onDeal={onDeal} reload={reload} />
-
-      <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>
-        <View style={{ flex: 1, gap: 14, width: "100%" }}>
-          <Numbers deal={deal} mode={mode} events={events} onDeal={onDeal} />
-          {mode !== "homebuyer" && <MarketPanel dealId={deal.id} zip={deal.zip} />}
-          {placed.owner === "show" && owner}
-          {placed.taxes === "show" && taxes}
-          {placed.documents === "show" && documents}
-          <Section title={mode === "homebuyer" ? "What neighbors paid" : mode === "wholesaler" ? "Buyers for this deal" : "Who bought closest"} agent="MATCHMAKER">
-            <Buyers deal={deal} mode={mode} />
-          </Section>
-          {placed.intros === "show" && intros}
-          {/* what this stage doesn't need yet, one tap away (simplification, Dec 18) */}
-          {more.length > 0 && (
-            <MoreOnThisDeal names={more.map((k) => PANEL_NAME[k])}>
-              {more.map((k) => <View key={k}>{panel[k]}</View>)}
-            </MoreOnThisDeal>
-          )}
-        </View>
-        <View style={{ flex: 1, gap: 14, width: "100%" }}>
-          <Followups deal={deal} items={followups} reload={reload} />
-          <Parties deal={deal} parties={parties} events={events} reload={reload} />
-          <Activity deal={deal} events={events} reload={reload} />
-        </View>
-      </View>
-
-      {deal.stage !== "dead" && deal.stage !== "closed" && (
-        <Pressable accessibilityRole="button" onPress={async () => onDeal(await setStage(deal, "dead", {}, "auditor"))} style={{ alignSelf: "center", padding: 10 }}>
-          <Text style={ui.note}>Mark this deal dead</Text>
-        </Pressable>
-      )}
-    </View>
-  );
 }
 
 /** PHONE: the things you do standing in front of the house or on the phone with the seller. */
@@ -427,9 +370,9 @@ function Back() {
 function Section({ title, agent, children }: { title: string; agent?: string; children: React.ReactNode }) {
   const wide = useNav().wide;
   return (
-    <View style={[ui.card, wide && { borderRadius: 28, padding: 28, gap: 12, flex: 1 }]}>
+    <View style={[ui.card, wide ? { borderRadius: 28, padding: 28, gap: 12, flex: 1 } : { borderRadius: 24, padding: 20, gap: 10 }]}>
       <View style={ui.between}>
-        {wide ? <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "700" }}>{sentence(title)}</Text> : <Text style={ui.label}>{title}</Text>}
+        <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "700" }}>{sentence(title)}</Text>
         {agent && <AgentTag agent={agentKey(agent === "ANALYST" ? "pricer" : agent.toLowerCase())} />}
       </View>
       {children}
@@ -502,21 +445,14 @@ export function NextAction({
 
   const title = parties.find((p) => p.role === "title");
   const box = (label: string, hint: string, children?: React.ReactNode, big?: { amount: string; bar?: React.ReactNode }) =>
-    nav.wide ? (
-      // the wide layout's hero: the one thing this deal needs next, large (redesign, Dec 22)
-      <View style={[{ flexGrow: 2, flexShrink: 1, flexBasis: 520, minWidth: 0, backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 28, padding: 32, gap: 16, overflow: "hidden" }, { boxShadow: `inset 5px 0 0 ${C.gold}` } as object]}>
+    // the hero: the one thing this deal needs next, large (redesign, Dec 22); phones get it at their own sizes
+    (
+      <View style={[{ flexGrow: 2, flexShrink: 1, flexBasis: nav.wide ? 520 : "100%", minWidth: 0, backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: nav.wide ? 28 : 24, padding: nav.wide ? 32 : 20, gap: nav.wide ? 16 : 10, overflow: "hidden" }, { boxShadow: `inset ${nav.wide ? 5 : 4}px 0 0 ${C.gold}` } as object]}>
         <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>Your next move</Text>
-        <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 30, lineHeight: 36, fontWeight: "700", letterSpacing: -0.6 }}>{sentence(label)}</Text>
-        {big && <Text style={{ color: C.ink, fontSize: 84, lineHeight: 88, fontWeight: "800", letterSpacing: -3.4 }}>{big.amount}</Text>}
+        <Text accessibilityRole="header" style={nav.wide ? { color: C.ink, fontSize: 30, lineHeight: 36, fontWeight: "700", letterSpacing: -0.6 } : { color: C.ink, fontSize: 20, lineHeight: 26, fontWeight: "700", letterSpacing: -0.3 }}>{sentence(label)}</Text>
+        {big && <Text style={nav.wide ? { color: C.ink, fontSize: 84, lineHeight: 88, fontWeight: "800", letterSpacing: -3.4 } : { color: C.ink, fontSize: 52, lineHeight: 56, fontWeight: "800", letterSpacing: -2 }}>{big.amount}</Text>}
         {big?.bar}
-        <Text style={{ color: C.muted, fontSize: 15, lineHeight: 22, maxWidth: 640 }}>{hint}</Text>
-        {children}
-        {err && <Text style={ui.error}>{err}</Text>}
-      </View>
-    ) : (
-      <View style={[ui.card, { borderColor: C.gold }]}>
-        <Text style={ui.label}>Next · {label}</Text>
-        <Text style={ui.note}>{hint}</Text>
+        <Text style={{ color: C.muted, fontSize: nav.wide ? 15 : 14, lineHeight: nav.wide ? 22 : 20, maxWidth: 640 }}>{hint}</Text>
         {children}
         {err && <Text style={ui.error}>{err}</Text>}
       </View>
@@ -637,7 +573,7 @@ export function NextAction({
             : `${(deal.answer?.offer.rehab === deal.rehab && deal.answer?.offer.math) || `Max offer ${money(deal.max_offer)} (${money(deal.rehab)} repairs)`}. Approve it and it becomes your ceiling for this house.`,
           range || (mode !== "homebuyer" && deal.max_offer) ? (
             <Btn
-              text={range ? `APPROVE ${money(range.low)}–${money(range.high)}` : `APPROVE ${money(deal.max_offer)}`}
+              text={range ? `Approve ${money(range.low)}–${money(range.high)}` : `Approve ${money(deal.max_offer)}`}
               onPress={() => note(range ? `Offer range approved: ${money(range.low)}–${money(range.high)}` : `Max offer approved: ${money(deal.max_offer)}`, "offer", "offer")}
             />
           ) : undefined,
@@ -767,7 +703,6 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
   // on wide screens the bar sits in the hero while the max offer waits for approval, so it isn't drawn twice
   const gateVerdict = analystVerdict({ comps: a?.valuation.renovatedComps.length ?? (a ? 0 : null), maxOffer: deal.max_offer, spread: a?.valuation.spread }).verdict;
   const barInHero =
-    nav.wide &&
     (deal.stage === "lead" || deal.stage === "analyzing") &&
     !currentApproval(events) &&
     gateVerdict !== "PASS" &&
@@ -950,9 +885,9 @@ function OutcomeForm({ deal }: { deal: DealRow }) {
 function Line({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   const wide = useNav().wide;
   return (
-    <View style={[ui.between, wide && { paddingVertical: 7 }]}>
-      <Text style={[{ color: strong ? C.ink : C.muted, fontWeight: strong ? "800" : "500" }, wide && { fontSize: 15 }]}>{k}</Text>
-      <Text style={[{ color: strong ? C.hot : C.ink, fontWeight: strong ? "800" : "600" }, wide && { fontSize: strong ? 20 : 15, letterSpacing: strong ? -0.4 : 0 }]}>{v}</Text>
+    <View style={[ui.between, { paddingVertical: wide ? 7 : 6 }]}>
+      <Text style={{ color: strong ? C.ink : C.muted, fontWeight: strong ? "800" : "500", fontSize: 15 }}>{k}</Text>
+      <Text style={{ color: strong ? C.hot : C.ink, fontWeight: strong ? "800" : "600", fontSize: strong ? 20 : 15, letterSpacing: strong ? -0.4 : 0 }}>{v}</Text>
     </View>
   );
 }
