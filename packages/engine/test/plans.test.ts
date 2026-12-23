@@ -47,7 +47,7 @@ describe("plan decisions", () => {
     expect(planDecision({ mode: "enforce", plan: "home", action: "analysis", used: 7 }).allow).toBe(false);
     expect(planDecision({ mode: "enforce", plan: "home", action: "analysis", used: 6 }).allow).toBe(true);
     expect(PLAN_PUBLIC_NAME.home).toBe("Homebuyer");
-    expect(planHasTrial("home")).toBe(false);
+    expect(planHasTrial("home")).toBe(true);
     expect(planHasTrial("desk")).toBe(true);
     expect(planHasTrial("desk_pro")).toBe(true);
     expect(planHasTrial(undefined)).toBe(true);

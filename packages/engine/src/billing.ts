@@ -8,8 +8,7 @@ export type Tier = "founder" | "standard";
 /**
  * Stripe lookup keys that exist (live and sandbox).
  * Founder is monthly only: the first 100 monthly subscribers, locked while that subscription stays active.
- * There is no founder annual price, and no self-serve Standard annual price. A 10-month Standard annual
- * ($1,490) was never created in Stripe, so Checkout does not offer it. Custom markets are the annual plan.
+ * There is no founder annual price, and no self-serve Standard annual price. Custom markets are the annual plan.
  */
 export type LookupKey = "founder_monthly" | "standard_monthly" | "home_monthly" | "starter_monthly" | "desk_pro_monthly" | "custom_annual";
 
@@ -20,11 +19,12 @@ export type LookupKey = "founder_monthly" | "standard_monthly" | "home_monthly" 
  * standard_monthly stays the Desk price. founder_monthly stays Desk, monthly only.
  */
 export const PRICES: Record<LookupKey, number> = {
-  founder_monthly: 10000,
-  standard_monthly: 14900,
+  // Dec 23 (Elijah): Homebuyer $50 with a 3-month minimum, Acq.Desk $100, Founder $75 for the first 100, Pro $150.
+  founder_monthly: 7500,
+  standard_monthly: 10000,
   home_monthly: 5000,
   starter_monthly: 4900,
-  desk_pro_monthly: 30000,
+  desk_pro_monthly: 15000,
   custom_annual: 600000,
 };
 
@@ -157,6 +157,23 @@ export function signupAllowed(input: {
   if (!Number.isNaN(pub) && input.now.getTime() >= pub) return true;
   return input.onWaitlist || input.invited;
 }
+
+// ---------- Homebuyer's 3-month minimum (Elijah, Dec 23) ----------
+
+/** Homebuyer is billed monthly for at least this many months. No other plan has a minimum. */
+export const HOME_MIN_MONTHS = 3;
+
+/** The same moment `months` later: same day of the month, clamped to a shorter month's last day (how Stripe sets renewal dates). */
+export function addMonths(from: Date, months: number): Date {
+  const y = from.getUTCFullYear(), m = from.getUTCMonth() + months;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(from.getUTCDate(), last), from.getUTCHours(), from.getUTCMinutes(), from.getUTCSeconds()));
+}
+
+/** When a Homebuyer subscription has met its minimum. `start` is the first charge: the end of the free trial, or checkout when there was none. */
+export const homeMinimumEnd = (start: Date): Date => addMonths(start, HOME_MIN_MONTHS);
+
+export const inHomeMinimum = (start: Date, now: Date): boolean => now.getTime() < homeMinimumEnd(start).getTime();
 
 // ---------- pause instead of cancel, and dunning notices (Command request 20261205-pause-not-cancel) ----------
 

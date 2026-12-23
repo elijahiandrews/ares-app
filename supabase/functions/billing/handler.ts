@@ -6,8 +6,10 @@
 //   {"action":"portal"}                          -> { url } of the Stripe billing portal
 //   {"action":"pause","months":1-3}               -> pause instead of cancel: billing and agents stop, price and seat kept
 //   {"action":"resume"}                           -> end a pause now
+//   {"action":"cancel_home"}                      -> Homebuyer in its 3-month minimum: end the plan when the minimum is met
+//   {"action":"keep_home"}                        -> undo that
 //   {"action":"health"} + x-cron-key header      -> which secrets are set, key mode, prices and portals found (no values)
-import { PRICES, SEAT_HOLD_MINUTES, checkoutGate, pauseEnd, pauseProblem, earnedHeadStart, isLiveStatus, lookupKey, trialDaysFor, type Gate, type Tier } from "../../../packages/engine/src/billing";
+import { HOME_MIN_MONTHS, PRICES, SEAT_HOLD_MINUTES, homeMinimumEnd, inHomeMinimum, checkoutGate, pauseEnd, pauseProblem, earnedHeadStart, isLiveStatus, lookupKey, trialDaysFor, type Gate, type Tier } from "../../../packages/engine/src/billing";
 import { PLAN_LOOKUP_KEYS, checkoutPlanProblem, planHasTrial } from "../../../packages/engine/src/plans";
 import { userIdFrom } from "../_shared/auth";
 import { env, eq, hasAccess, insert, rpc, select, update } from "../_shared/db";
@@ -73,8 +75,34 @@ async function onWaitlist(email: string | null, g: Gate): Promise<boolean> {
   return earnedHeadStart(joined, g);
 }
 
+type HomeTerm = { id: string; minimumEndsAt: string; inMinimum: boolean; endsAt: string | null };
+/** The live Homebuyer subscription's minimum, counted from the first charge (the trial's end, or the start when there was no trial). Null during the trial, when canceling is free, and when there isn't one. */
+async function homeTerm(userId: string): Promise<HomeTerm | null> {
+  const row = (await select<{ stripe_subscription_id: string }>(`subscriptions?user_id=${eq(userId)}&status=in.(active,past_due)&price_lookup_key=eq.home_monthly&select=stripe_subscription_id&order=updated_at.desc&limit=1`))[0];
+  if (!row) return null;
+  const s = await stripe<{ start_date: number; trial_end: number | null; cancel_at: number | null }>("GET", `subscriptions/${row.stripe_subscription_id}`);
+  const start = new Date((s.trial_end ?? s.start_date) * 1000);
+  return { id: row.stripe_subscription_id, minimumEndsAt: homeMinimumEnd(start).toISOString(), inMinimum: inHomeMinimum(start, new Date()), endsAt: s.cancel_at ? new Date(s.cancel_at * 1000).toISOString() : null };
+}
+
+/** Cancel inside the minimum: the plan ends when the minimum is met, with no proration and no charge after it. */
+async function cancelHome(userId: string) {
+  const t = await homeTerm(userId);
+  if (!t) return json({ error: "There's no Homebuyer plan to cancel." }, 400);
+  if (!t.inMinimum) return json({ error: `Your ${HOME_MIN_MONTHS}-month minimum is done. Cancel in Manage billing.` }, 400);
+  await stripe("POST", `subscriptions/${t.id}`, { cancel_at: Math.floor(Date.parse(t.minimumEndsAt) / 1000), proration_behavior: "none" });
+  return json({ ok: true, endsAt: t.minimumEndsAt });
+}
+
+async function keepHome(userId: string) {
+  const t = await homeTerm(userId);
+  if (!t?.endsAt) return json({ error: "Your plan isn't set to end." }, 400);
+  await stripe("POST", `subscriptions/${t.id}`, { cancel_at: "", proration_behavior: "none" });
+  return json({ ok: true });
+}
+
 async function status(userId: string) {
-  const [g, a, email, left, comp, agentsOn] = await Promise.all([
+  const [g, a, email, left, comp, agentsOn, home] = await Promise.all([
     gate(),
     account(userId),
     userEmail(userId),
@@ -82,6 +110,7 @@ async function status(userId: string) {
     select<{ comped: boolean }>(`profiles?id=${eq(userId)}&select=comped`),
     // the same check the agents make, so the app never says they're on when they aren't; null when it can't be read
     hasAccess(userId).catch(() => null),
+    homeTerm(userId).catch(() => null),
   ]);
   const wl = await onWaitlist(email, g);
   return {
@@ -95,13 +124,14 @@ async function status(userId: string) {
     comped: comp[0]?.comped ?? false,
     agentsOn,
     enforceAt: g.enforceAt ?? null,
+    home: home && { minimumEndsAt: home.minimumEndsAt, inMinimum: home.inMinimum, endsAt: home.endsAt },
     pausedUntil: a?.status === "paused" ? ((await select<{ paused_until: string | null }>(`subscriptions?user_id=${eq(userId)}&paused_until=not.is.null&select=paused_until&order=updated_at.desc&limit=1`).catch(() => []))[0]?.paused_until ?? null) : null,
     plan: (await select<{ plan: string }>(`profiles?id=${eq(userId)}&select=plan`).catch(() => []))[0]?.plan ?? null,
   };
 }
 
 async function checkout(userId: string, interval: string | undefined, plan: string | undefined) {
-  // Dec 6: Desk (Founder or standard_monthly) and Desk Pro, monthly, each with a 7-day free trial (card at
+  // Desk (Founder or standard_monthly), Desk Pro and Homebuyer, monthly, each with a 7-day free trial (card at
   // checkout, one trial per account). Home and Custom are off the page; Starter waits.
   if (interval === "annual") return json({ error: "Plans are monthly." }, 400);
   // Homebuyer ($50, Elijah Dec 22) is sold only to accounts in homebuyer mode, and they are sold nothing else.
@@ -172,7 +202,11 @@ async function portal(userId: string) {
   // Never fall back to Stripe's default portal setup: it could offer the other tier's prices.
   const configuration = a.is_founder ? env("STRIPE_PORTAL_FOUNDER") : env("STRIPE_PORTAL_STANDARD");
   if (!configuration) return json({ error: "Billing isn't set up yet." }, 503);
-  const s = await stripe<{ url: string }>("POST", "billing_portal/sessions", { customer: a.stripe_customer_id, return_url: `${site()}/app`, configuration });
+  // Inside Homebuyer's 3-month minimum the portal opens on the card only: its cancel button would end the plan a month at a time.
+  // Canceling then is `cancel_home`, a button on the same screen.
+  const home = await homeTerm(userId);
+  const flow = home?.inMinimum ? { flow_data: { type: "payment_method_update" } } : {};
+  const s = await stripe<{ url: string }>("POST", "billing_portal/sessions", { customer: a.stripe_customer_id, return_url: `${site()}/app`, configuration, ...flow });
   return json({ url: s.url });
 }
 
@@ -187,6 +221,8 @@ async function pause(userId: string, months: number) {
   const now = new Date();
   const why = pauseProblem(sub?.status, sub?.paused_until, now);
   if (why || !sub) return json({ error: why ?? "There's no active plan to pause." }, 400);
+  const home = await homeTerm(userId);
+  if (home?.inMinimum) return json({ error: `Homebuyer can be paused after its ${HOME_MIN_MONTHS}-month minimum.` }, 400);
   const until = pauseEnd(now, months);
   if (!until) return json({ error: "Pick 1, 2 or 3 months." }, 400);
   await stripe("POST", `subscriptions/${sub.stripe_subscription_id}`, { pause_collection: { behavior: "void", resumes_at: Math.floor(until.getTime() / 1000) } });
@@ -290,6 +326,8 @@ export async function handle(req: Request): Promise<Response> {
     if (b.action === "portal") return await portal(userId);
     if (b.action === "pause") return await pause(userId, Number(b.months));
     if (b.action === "resume") return await resume(userId);
+    if (b.action === "cancel_home") return await cancelHome(userId);
+    if (b.action === "keep_home") return await keepHome(userId);
     return json({ error: "Unknown action." }, 400);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

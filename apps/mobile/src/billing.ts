@@ -21,6 +21,8 @@ export interface BillingStatus {
   plan?: string | null;
   /** When a paused plan picks up again (status "paused"). */
   pausedUntil?: string | null;
+  /** Homebuyer's 3-month minimum, while on that plan. `endsAt` is set when the plan is already set to end. */
+  home?: { minimumEndsAt: string; inMinimum: boolean; endsAt: string | null } | null;
 }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
@@ -42,6 +44,9 @@ export const startCheckout = (plan?: "desk" | "desk_pro" | "home") =>
 export const openPortal = () => call<{ url: string }>({ action: "portal" });
 /** Pause instead of cancel: 1 to 3 months; billing and the agents stop, the price and any Founder seat are kept. */
 export const pausePlan = (months: 1 | 2 | 3) => call<{ ok: true; pausedUntil: string }>({ action: "pause", months });
+/** Homebuyer inside its 3-month minimum: end the plan when the minimum is met, or undo that. */
+export const cancelHome = () => call<{ ok: true; endsAt: string }>({ action: "cancel_home" });
+export const keepHome = () => call<{ ok: true }>({ action: "keep_home" });
 export const resumePlan = () => call<{ ok: true }>({ action: "resume" });
 
 /** The access message the agents send when an account has no subscription (keep in sync with _shared/db.ts NO_ACCESS). */
