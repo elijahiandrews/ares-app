@@ -4,7 +4,7 @@ import type { PlanNotice } from "@ares/engine/src/setup";
 import type { Outcome } from "./compose";
 import type { ComposeRequest } from "./screens/Composer";
 
-export type Tab = "site" | "home" | "leads" | "search" | "deals" | "messages" | "buyers" | "buybox" | "billing" | "rentals" | "brain" | "bulk" | "first" | "me";
+export type Tab = "site" | "pricing" | "learn" | "home" | "leads" | "search" | "deals" | "messages" | "buyers" | "buybox" | "billing" | "rentals" | "brain" | "bulk" | "first" | "me";
 
 export interface Route {
   tab: Tab;
@@ -18,9 +18,15 @@ export interface Route {
   blastId?: string;
   /** Contacts: show the people matching this name */
   find?: string;
-  /** Home tab: the section of the homepage to open on ("waitlist") */
+  /** Home, Pricing and Learn tabs: the site page to show ("/blog/…"), and the section to open on ("waitlist") */
+  path?: string;
   hash?: string;
 }
+
+/** The tabs that show a page of the website inside the app (web only), and the page each one opens on. */
+export const SITE_PAGE = { site: "/home", pricing: "/pricing", learn: "/learn" } as const;
+export type SiteTab = keyof typeof SITE_PAGE;
+export const isSiteTab = (t: Tab): t is SiteTab => t in SITE_PAGE;
 
 export interface Nav {
   route: Route;

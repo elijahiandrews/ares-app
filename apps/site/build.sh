@@ -36,6 +36,8 @@ cat > "$OUT/_headers" <<'EOF'
   Cache-Control: no-cache
 /analytics.js
   Cache-Control: no-cache
+/embed.js
+  Cache-Control: no-cache
 /markets/data.json
   Cache-Control: no-cache
 /stats.json

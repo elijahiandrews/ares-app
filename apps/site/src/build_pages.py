@@ -8,6 +8,7 @@ import json
 import pathlib
 
 from posts import POSTS
+from product_pages import learn_body, pricing_body
 
 SITE = pathlib.Path(__file__).resolve().parent.parent
 ROOT = SITE.parent.parent
@@ -48,6 +49,7 @@ def page(path, title, description, body, ld=None, og_type="website"):
 <meta name="twitter:description" content="{d}" />
 <meta name="twitter:image" content="{BASE}/og.png" />
 <script src="/config.js"></script>
+<script src="/embed.js"></script>
 <script src="/analytics.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -59,12 +61,12 @@ def page(path, title, description, body, ld=None, og_type="website"):
 <a class="skip" href="#main">Skip to content</a>
 <nav aria-label="Main"><div class="wrap">
   <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /></a>
-  <div class="navlinks"><a class="t" href="/blog">Blog</a><a class="t" href="/press">Press</a><a class="pill" href="/home#waitlist">Join the waitlist</a></div>
+  <div class="navlinks"><a class="t" href="/pricing">Pricing</a><a class="t" href="/learn">Learn</a><a class="t signed-out" href="/?login">Log in</a><a class="pill" href="/home#waitlist">Join the waitlist</a></div>
 </div></nav>
 {body}
 <footer><div class="wrap">
   <span>© 2026 Acq.Desk</span>
-  <span class="links"><a href="/?home">Home</a><a href="/laws">Wholesaling laws</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
+  <span class="links"><a href="/?home">Home</a><a href="/pricing">Pricing</a><a href="/learn">Learn</a><a href="/laws">Wholesaling laws</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
 </div></footer>
 <script src="/topbar.js" defer></script>
 <script src="/waitlist.js" defer></script>
@@ -101,7 +103,8 @@ def laws_body(rows):
         for st, rule, source, day in rows
     )
     return f"""<main class="wrap" id="main">
-  <article class="doc" style="margin-top:40px">
+  <div class="crumbs"><a href="/learn">‹ Learn</a></div>
+  <article class="doc">
     <h1>Wholesaling laws by state, 2026</h1>
     <p class="date">Checked {nice_date(checked)}. Not legal advice: laws change, and your title company or a real estate attorney in your state has the final word.</p>
     <p class="lede">Wholesaling is legal across the country. A growing number of states now regulate it: registration, written disclosures to the seller, cancellation rights or limits on how often you can assign a contract without a license. Here is what we've checked so far, state by state, with the source for each.</p>
@@ -143,7 +146,7 @@ def build():
             "image": f"{BASE}/og.png",
         }
         body = f"""<main class="wrap" id="main">
-  <div class="crumbs"><a href="/blog">Blog</a> · {html.escape(p['tag'])}</div>
+  <div class="crumbs"><a href="/learn">‹ Learn</a> · {html.escape(p['tag'])}</div>
   <article class="doc">
     <h1>{html.escape(p['title'])}</h1>
     <p class="meta">{nice_date(p['date'])} · {p['minutes']} min read · Acq.Desk Team</p>
@@ -159,7 +162,8 @@ def build():
         for p in posts
     )
     body = f"""<main class="wrap" id="main">
-  <div style="margin-top:40px">
+  <div class="crumbs"><a href="/learn">‹ Learn</a></div>
+  <div style="margin-top:16px">
     <h1>The Acq.Desk Blog</h1>
     <p class="lede">Plain-English guides for real estate investors and wholesalers: valuing houses from county records, making offers that work, and finding the buyers who close.</p>
   </div>
@@ -213,6 +217,11 @@ def build():
     rules = wholesale_rules()
     (SITE / "laws.html").write_text(page("/laws", "Wholesaling laws by state, 2026 · Acq.Desk", "Which states regulate real estate wholesaling in 2026, what each requires and the source for each. Dated, sourced, not legal advice.", laws_body(rules)))
     written.append(("/laws", max(r[3] for r in rules)))
+
+    (SITE / "pricing.html").write_text(page("/pricing", "Pricing", "Acq.Desk is $149 a month, or $100 for the first 100 subscribers. Acq.Desk Pro is $300. Both start with 7 days free. Pause or cancel anytime.", pricing_body()))
+    written.append(("/pricing", "2026-12-22"))
+    (SITE / "learn.html").write_text(page("/learn", "Learn: guides and free tools for wholesalers and investors", "Learn to value a house from county records, set a max offer and find cash buyers. Free tools, state wholesaling laws and a six-step tour of Acq.Desk.", learn_body(posts)))
+    written.append(("/learn", "2026-12-22"))
 
     urls = [("/", "2026-12-22"), ("/home", "2026-12-22"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written
     sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'

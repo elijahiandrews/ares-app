@@ -207,29 +207,29 @@ def seller_index(snap):
 TOOL_CSS = """<style>
 .calc{display:grid;gap:14px;max-width:520px;margin-top:24px}
 .calc label{display:grid;gap:6px;font-weight:700;font-size:14px}
-.calc input,.calc select{font:inherit;padding:12px;border:1px solid #CACDD2;border-radius:6px;background:#fff}
-.calc .out{background:#fff;border:1px solid #CACDD2;border-radius:6px;padding:16px}
-.calc .big{font-size:32px;font-weight:800;color:#24503A}
+.calc input,.calc select{font:inherit;padding:12px;border:1px solid var(--field);border-radius:6px;background:var(--card);color:var(--ink)}
+.calc .out{background:var(--card);color:var(--ink);border:1px solid var(--field);border-radius:6px;padding:16px}
+.calc .big{font-size:32px;font-weight:800;color:var(--deep)}
 .ck-form,.ck-fill{margin-top:24px;max-width:640px}
 .ck-form label,.ck-fill label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
 .ck-row{display:flex;gap:10px;flex-wrap:wrap}
-.ck-row input{flex:1 1 260px;font:inherit;padding:12px;border:1px solid #CACDD2;border-radius:6px;background:#fff}
-.ck-btn{font:inherit;font-weight:700;padding:12px 18px;border:0;border-radius:6px;background:#366948;color:#fff;cursor:pointer}
+.ck-row input{flex:1 1 260px;font:inherit;padding:12px;border:1px solid var(--field);border-radius:6px;background:var(--card);color:var(--ink)}
+.ck-btn{font:inherit;font-weight:700;padding:12px 18px;border:0;border-radius:6px;background:var(--green);color:var(--on-green);cursor:pointer}
 .ck-btn[disabled]{opacity:.6}
 .ck-ts{margin-top:10px}
-.ck-msg{margin-top:8px;font-weight:600;min-height:1px}.ck-msg.err{color:#8B1A1F}
-.ck-card{background:#fff;border:1px solid #CACDD2;border-radius:8px;padding:20px;margin-top:20px}
+.ck-msg{margin-top:8px;font-weight:600;min-height:1px}.ck-msg.err{color:var(--red)}
+.ck-card{background:var(--card);color:var(--ink);border:1px solid var(--field);border-radius:8px;padding:20px;margin-top:20px}
 .ck-card h2{margin-top:4px}.ck-card h3{margin-top:18px}
-.ck-eyebrow{font-size:13px;font-weight:700;letter-spacing:.06em;color:#366948;text-transform:uppercase}
-.ck-verdict b{display:inline-block;padding:2px 8px;border-radius:4px;background:#E7F0EA;color:#24503A;margin-right:6px}
+.ck-eyebrow{font-size:13px;font-weight:700;letter-spacing:.06em;color:var(--green);text-transform:uppercase}
+.ck-verdict b{display:inline-block;padding:2px 8px;border-radius:4px;background:var(--sage);color:var(--deep);margin-right:6px}
 .ck-verdict.verify b{background:#F6EFE0;color:#7A5A12}.ck-verdict.pass b{background:#F6E3E4;color:#8B1A1F}
-.ck-note{color:#5F666D;font-size:14px}
+.ck-note{color:var(--muted);font-size:14px}
 .ck-scroll{overflow-x:auto}.ck-scroll table{width:100%;border-collapse:collapse;font-size:14px}
-.ck-scroll th,.ck-scroll td{text-align:left;padding:8px;border-bottom:1px solid #E4E5EC;white-space:nowrap}
+.ck-scroll th,.ck-scroll td{text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
 .ck-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0}
 .ck-nums label{display:grid;gap:6px;font-weight:700;font-size:14px}
-.ck-nums input,.ck-nums select{font:inherit;padding:10px;border:1px solid #CACDD2;border-radius:6px;background:#fff}
-.ck-big{font-size:36px;font-weight:800;color:#24503A}
+.ck-nums input,.ck-nums select{font:inherit;padding:10px;border:1px solid var(--field);border-radius:6px;background:var(--card);color:var(--ink)}
+.ck-big{font-size:36px;font-weight:800;color:var(--deep)}
 .ck-lock form p{font-weight:600}
 </style>"""
 
@@ -239,7 +239,8 @@ def max_offer_tool():
     desc = "Free max allowable offer calculator: fixed-up value times your MAO %, minus repairs, minus your assignment fee if you wholesale. No sign-in."
     body = f"""{TOOL_CSS}
 <main class="wrap" id="main">
-  <article class="doc" style="margin-top:40px">
+  <div class="crumbs"><a href="/learn">‹ Learn</a></div>
+  <article class="doc">
     <h1>Max offer calculator</h1>
     <p class="lede">Max offer = fixed-up value × your MAO % − repairs. Wholesaling? Subtract your assignment fee too. Type your own numbers, or fill the value from an address: it uses the same value method as the Acq.Desk app, from renovated county sales near the house.</p>
     <form class="ck-fill" id="fill" novalidate>
@@ -303,7 +304,8 @@ def check_page():
     desc = "Type an address and see what the house is worth fixed up, the dated renovated sales behind it and how many cash buyers bought nearby. No account needed."
     body = f"""{TOOL_CSS}
 <main class="wrap" id="main">
-  <article class="doc" style="margin-top:40px">
+  <div class="crumbs"><a href="/learn">‹ Learn</a></div>
+  <article class="doc">
     <h1>Check a house</h1>
     <p class="lede">Type an address. You get what it's worth fixed up, the renovated county sales behind that number, and how many cash buyers bought nearby. Free, no account.</p>
     <div id="check"></div>
@@ -321,7 +323,8 @@ def rehab_tool():
     desc = "Free rehab estimate from square footage and condition (light, medium, full gut), with your own cost per square foot. No sign-in."
     body = f"""{TOOL_CSS}
 <main class="wrap" id="main">
-  <article class="doc" style="margin-top:40px">
+  <div class="crumbs"><a href="/learn">‹ Learn</a></div>
+  <article class="doc">
     <h1>Rehab cost estimator</h1>
     <p class="lede">A quick repair budget from the house's size and condition. Use your own contractors' prices when you have them. Nothing you type leaves this page.</p>
     <form class="ck-fill" id="fill" novalidate>
