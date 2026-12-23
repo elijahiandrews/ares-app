@@ -324,19 +324,33 @@ export interface SellReport {
   notes: string[];
 }
 
-/** Grade a snapshot: fit on the earliest label year, test on the latest, each from the snapshot one year before. */
+const trusted = (f: SellFold) => { const s = leakShare(f.leak); return s != null && s <= LEAK_LIMIT; };
+
+/**
+ * Grade a snapshot. The folds are grouped by how old the record is when the label year starts (one year, two
+ * years...). The freshest age whose records all pass the age check is used: fit on its earliest label year, test on
+ * its latest. A county that keeps editing a tax year's file after the year ends fails the check at one year and
+ * passes at two, and the report says which was used and why.
+ */
 export function runSell(s: SellSnapshot): SellReport {
-  const lag1 = s.folds.filter((f) => f.labelYear - f.snapshotYear === 1).sort((a, b) => a.labelYear - b.labelYear);
+  const lagOf = (f: SellFold) => f.labelYear - f.snapshotYear;
+  const lags = [...new Set(s.folds.map(lagOf))].sort((a, b) => a - b);
+  const lag = lags.find((l) => s.folds.filter((f) => lagOf(f) === l).every(trusted)) ?? lags[0];
+  const picked = s.folds.filter((f) => lagOf(f) === lag).sort((a, b) => a.labelYear - b.labelYear);
   const all = [...s.folds].sort((a, b) => a.labelYear - b.labelYear || b.snapshotYear - a.snapshotYear);
-  const testFold = lag1[lag1.length - 1] ?? all[all.length - 1];
+  const testFold = picked[picked.length - 1];
   if (!testFold) throw new Error("sell backtest: the snapshot has no folds");
-  const trainFold = lag1.length > 1 ? lag1[0] : undefined;
+  const trainFold = picked.length > 1 ? picked[0] : undefined;
+  const setAside = s.folds.filter((f) => lagOf(f) < lag && !trusted(f));
+  const why = setAside.length
+    ? [`Records ${lag === 2 ? "two years" : `${lag} years`} older than the sales are used. The fresher ones (${setAside.map((f) => `${f.snapshotYear} for ${f.labelYear} sales`).join(", ")}) were set aside by the age check: the county had already written the buyer onto ${setAside.map((f) => pct(leakShare(f.leak) ?? 0)).join(" and ")} of the houses that sold. Their rows below are shown only to make that visible.`]
+    : [];
   const report: SellReport = {
     market: s.market, source: s.source, fetchedAt: s.fetchedAt, salesSince: s.salesSince,
     test: gradeFold(testFold),
     train: trainFold ? gradeFold(trainFold) : undefined,
     others: all.filter((f) => f !== testFold && f !== trainFold).map(gradeFold),
-    notes: s.notes ?? [],
+    notes: [...why, ...(s.notes ?? [])],
   };
   if (trainFold) {
     const model = fitSellModel(trainFold.cells, { market: s.market, source: s.source, labelYear: trainFold.labelYear });
@@ -413,7 +427,8 @@ export function sellMarkdown(r: SellReport): string {
   }
   for (const o of [r.train, ...r.others]) {
     if (!o) continue;
-    out.push(`**Also graded: ${o.snapshotYear} records against ${o.labelYear} sales** (points only). ${num(o.points.houses)} houses, ${pct(o.points.base, 2)} sold; AUC ${o.points.auc.toFixed(3)}, top 10% ${x(o.points.lift10)}; Scout's leads sold at ${x(o.leads[0]?.lift ?? 0)} the base rate. ${leakLine(o.leak)}`, "");
+    const ok = leakShare(o.leak) != null && (leakShare(o.leak) ?? 1) <= LEAK_LIMIT;
+    out.push(`**Also graded${ok ? "" : ", not trusted"}: ${o.snapshotYear} records against ${o.labelYear} sales** (points only). ${num(o.points.houses)} houses, ${pct(o.points.base, 2)} sold; AUC ${o.points.auc.toFixed(3)}, top 10% ${x(o.points.lift10)}; Scout's leads sold at ${x(o.leads[0]?.lift ?? 0)} the base rate, and to companies at ${x(o.leadsBiz[0]?.lift ?? 0)}. ${leakLine(o.leak)}`, "");
   }
   out.push(
     "**What this does and doesn't say.** A recorded sale is the outcome, whoever bought and however it sold; it isn't a count of owners who would take an investor's offer. Only what the county's tax-bill and sale records show is scored: no blight, vacancy or tax-delinquency files, and nothing about who lives in a house or what neighborhood it is in. One county; other markets need their own row before any score from here is used there.",

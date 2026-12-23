@@ -219,12 +219,41 @@ describe("runSell and the report", () => {
     notes: ["A note."],
   };
   const r = runSell(snap);
-  it("fits on the earlier year and tests on the later one", () => {
+  it("fits on the earlier year and tests on the later one, from the freshest trusted records", () => {
     expect(r.model?.trainedOnYear).toBe(2024);
     expect(r.test).toMatchObject({ labelYear: 2025, snapshotYear: 2024 });
     expect(r.train).toMatchObject({ labelYear: 2024, snapshotYear: 2023 });
     expect(r.others.map((o) => o.snapshotYear)).toEqual([2023]);
     expect(r.verdict?.ships).toBe(true);
+    expect(r.notes).toEqual(["A note."]);
+  });
+  it("steps back a year when the county rewrote the fresher records after the sales", () => {
+    const rewritten = { checked: 5000, seller: 500, buyerOnly: 4100 }, fine = { checked: 5000, seller: 4100, buyerOnly: 20 };
+    const late = runSell({
+      ...snap,
+      folds: [
+        { labelYear: 2024, snapshotYear: 2023, cells: world(), leak: rewritten },
+        { labelYear: 2024, snapshotYear: 2022, cells: world(100), leak: fine },
+        { labelYear: 2025, snapshotYear: 2024, cells: world(500), leak: rewritten },
+        { labelYear: 2025, snapshotYear: 2023, cells: world(250), leak: fine },
+      ],
+    });
+    expect(late.test).toMatchObject({ labelYear: 2025, snapshotYear: 2023 });
+    expect(late.train).toMatchObject({ labelYear: 2024, snapshotYear: 2022 });
+    expect(late.model?.trainedOnYear).toBe(2024);
+    expect(late.verdict?.ships).toBe(true);
+    expect(late.others.map((o) => `${o.snapshotYear}>${o.labelYear}`)).toEqual(["2023>2024", "2024>2025"]);
+    expect(late.notes[0]).toContain("set aside by the age check");
+    expect(late.notes[0]).toContain("82.0%");
+    const md = sellMarkdown(late);
+    expect(md).toContain("Also graded, not trusted: 2024 records against 2025 sales");
+    expect(md).toContain("scored from its 2023 tax-bill record");
+  });
+  it("when no age of record passes, it grades the freshest and ships nothing", () => {
+    const bad = { checked: 5000, seller: 500, buyerOnly: 4100 };
+    const none = runSell({ ...snap, folds: snap.folds.map((f) => ({ ...f, leak: bad })) });
+    expect(none.test).toMatchObject({ labelYear: 2025, snapshotYear: 2024 });
+    expect(none.verdict?.ships).toBe(false);
   });
   it("with one year there is nothing to fit, so no model and no verdict", () => {
     const one = runSell({ ...snap, folds: [snap.folds[1]] });
