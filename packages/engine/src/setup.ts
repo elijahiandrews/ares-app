@@ -6,7 +6,7 @@ import { coverageFor, stateForZip } from "./coverage";
 import { LIVE_MARKETS } from "./markets";
 import { maxOffer } from "./offer";
 
-export type SetupMode = "investor" | "wholesaler";
+export type SetupMode = "investor" | "wholesaler" | "homebuyer";
 
 /** The ZIP codes in what someone typed, in order, each once. */
 export const parseZips = (text: string): string[] => [...new Set((text ?? "").split(/[^\d]+/).filter((z) => /^\d{5}$/.test(z)))];
@@ -22,6 +22,8 @@ export interface BoxAnswers {
   percent: string;
   fee: string;
   gut: string;
+  /** Homebuyers: the most they can spend. Blank means no limit. */
+  budget?: string;
 }
 export const boxStart = (): BoxAnswers => ({
   priceMax: "",
@@ -30,6 +32,7 @@ export const boxStart = (): BoxAnswers => ({
   percent: String(Math.round(SETUP_DEFAULTS.percentOfArv * 100)),
   fee: String(SETUP_DEFAULTS.assignmentFee),
   gut: String(SETUP_DEFAULTS.rehabHeavy),
+  budget: "",
 });
 
 const whole = (s: string) => {
@@ -43,6 +46,7 @@ export function boxProblem(a: BoxAnswers): string | null {
   if (pct != null && (pct < 1 || pct > 100)) return "The percent has to be between 1 and 100.";
   if (gut != null && (gut < 1 || gut > 500)) return "Repairs have to be between $1 and $500 per sq ft.";
   if (max === 0) return "Enter a highest price above $0, or leave it blank for no limit.";
+  if (whole(a.budget ?? "") === 0) return "Enter a budget above $0, or leave it blank for no limit.";
   if (lo != null && hi != null && lo > hi) return "The smallest house is bigger than the largest one.";
   return null;
 }
@@ -61,7 +65,9 @@ export function setupProfile(zips: string[], mode: SetupMode, a: BoxAnswers = bo
     rehab_medium: Math.min(SETUP_DEFAULTS.rehabMedium, heavy),
     rehab_heavy: heavy,
     price_min: null,
-    price_max: whole(a.priceMax),
+    // a homebuyer's ceiling is their budget, kept in its own column; the investor price limit doesn't apply
+    price_max: mode === "homebuyer" ? null : whole(a.priceMax),
+    ...(mode === "homebuyer" ? { max_budget: whole(a.budget ?? "") } : {}),
     sqft_min: whole(a.sqftMin),
     sqft_max: whole(a.sqftMax),
     home_state: zips.length ? stateForZip(zips[0]) : null,
@@ -71,6 +77,7 @@ export function setupProfile(zips: string[], mode: SetupMode, a: BoxAnswers = bo
 /** What these numbers do to one made-up house, with the same math as every max offer. */
 export function boxExample(mode: SetupMode, a: BoxAnswers): string {
   const [arv, sqft] = [200000, 1200];
+  if (mode === "homebuyer") return homeExample(a);
   const box = boxFromProfile(setupProfile([], mode, a), "heavy");
   const o = maxOffer(arv, sqft * box.rehabPerSqft!, box);
   const $ = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -80,6 +87,25 @@ export function boxExample(mode: SetupMode, a: BoxAnswers): string {
     (o.maxOffer > 0 ? `: offer up to ${$(o.maxOffer)}.` : ": nothing left to offer, so your agents would skip it.")
   );
 }
+
+/** The homebuyer version of the example: the same made-up house in each condition, with the engine's own math. */
+export function homeExample(a: BoxAnswers): string {
+  const [arv, sqft] = [200000, 1200];
+  const $ = (n: number) => `$${n.toLocaleString("en-US")}`;
+  const at = (level: "light" | "medium" | "heavy") => {
+    const box = boxFromProfile(setupProfile([], "homebuyer", a), level);
+    return maxOffer(arv, sqft * box.rehabPerSqft!, box).maxOffer;
+  };
+  const budget = whole(a.budget ?? "");
+  return (
+    `Example: a ${sqft.toLocaleString("en-US")} sq ft house where fixed-up homes sell for ${$(arv)}. Move-in ready: offer up to ${$(at("light"))}. ` +
+    `Needs work: up to ${$(at("medium"))}. Full gut: up to ${$(at("heavy"))}.` +
+    (budget ? ` Never above your ${$(budget)} budget.` : "")
+  );
+}
+
+/** Where setup hands off. Homebuyers start on one address (most are looking at a house already); everyone else on the agents' first run. */
+export const setupLanding = (mode: string | null | undefined): "analyze" | "first" => (mode === "homebuyer" ? "analyze" : "first");
 
 export interface SetupItem {
   key: "caller" | "title" | "buyer";
@@ -91,7 +117,7 @@ export function setupLeft(p: { mode: string | null | undefined; full_name?: stri
   return [
     ...(p.full_name && p.phone ? [] : [{ key: "caller" as const, title: "Add your name and phone", why: "They go in your call scripts, and your phone is the one that rings when you call an owner." }]),
     ...(p.mode === "wholesaler" && buyers === 0 ? [{ key: "buyer" as const, title: "Add your first cash buyer", why: "So there's someone to send a deal to once it's under contract." }] : []),
-    ...(p.title_company ? [] : [{ key: "title" as const, title: "Add your title company", why: "Your closing checklist names them, so you know who gets the contract." }]),
+    ...(p.title_company ? [] : [{ key: "title" as const, title: p.mode === "homebuyer" ? "Add your title company or attorney" : "Add your title company", why: "Your closing checklist names them, so you know who gets the contract." }]),
   ];
 }
 
@@ -204,6 +230,8 @@ export interface PlanState {
   subscribed: boolean;
   comped: boolean;
   status: string | null;
+  /** The account's mode. Homebuyers have no free trial (Elijah, Dec 22), so they are never told about one. */
+  mode?: string | null;
 }
 
 export interface PlanNotice {
@@ -221,11 +249,14 @@ export function planNotice(p: PlanState, now = new Date()): PlanNotice | null {
     // someone who had a plan before may not get a second trial, so only a first-timer is told about one
     return p.status
       ? { kind: "off", title: "Your agents are off", body: "Restart your plan and they pick up where they left off.", button: "SEE PLANS" }
-      : { kind: "off", title: "Your agents are off", body: "They start when your 7-day free trial does.", button: "START FREE TRIAL" };
+      : p.mode === "homebuyer"
+        ? { kind: "off", title: "Your plan isn't on yet", body: "Subscribe to Homebuyer to check homes and turn Scout on.", button: "SEE THE PLAN" }
+        : { kind: "off", title: "Your agents are off", body: "They start when your 7-day free trial does.", button: "START FREE TRIAL" };
   }
   if (p.agentsOn !== true || p.subscribed || p.comped || !p.enforceAt) return null;
   const at = new Date(p.enforceAt);
   if (!(at.getTime() > now.getTime())) return null;
   const day = at.toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric" });
+  if (p.mode === "homebuyer") return { kind: "soon", title: `Free until ${day}`, body: `Everything works free until ${day}. After that, the Homebuyer plan keeps it on.`, button: "SEE THE PLAN" };
   return { kind: "soon", title: `Free until ${day}`, body: `Your agents work free until ${day}. After that, a plan keeps them on, starting with a 7-day free trial.`, button: "SEE PLANS" };
 }

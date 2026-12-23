@@ -38,6 +38,7 @@ import {
 } from "../data";
 import { paperwork } from "../compose";
 import { dealPanels, morePanels, PANEL_NAME, type DealPanel } from "@ares/engine";
+import { levelLabel } from "@ares/engine/src/rehabCondition";
 import { allowedLevel, analystVerdict,buyerBlast, callGate, conditionSeen, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, type RepairLevel } from "@ares/engine";
 import { calibratedRehab, calibrationFrom, type Outcome } from "@ares/rellm";
 import { saveCampaign } from "../messages";
@@ -727,7 +728,7 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
             <MaxOfferBar arv={deal.arv_low} repairs={deal.rehab} maxOffer={deal.max_offer} heldLabel={heldLabel} />
           </View>
         )}
-        <Line k={`Repairs (${REPAIR_LEVEL_LABEL[(deal.rehab_level ?? "heavy") as RepairLevel].toLowerCase()})`} v={money(deal.rehab)} />
+        <Line k={`Repairs (${levelLabel((deal.rehab_level ?? "heavy") as RepairLevel, mode).toLowerCase()})`} v={money(deal.rehab)} />
         {a?.offer.rehabMath && a.offer.rehab === deal.rehab && <Text style={ui.note}>{a.offer.rehabMath}</Text>}
         <Condition deal={deal} events={events} onDeal={onDeal} />
         <RepairTrack estimate={deal.rehab} />
@@ -809,7 +810,7 @@ function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[
       <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
         {(["light", "medium", "heavy"] as const).map((l) => (
           <Pressable key={l} onPress={() => pick(l)} style={[ui.chip, current === l && { backgroundColor: C.gold }, !seen.seen && l !== "heavy" && { opacity: 0.5 }]} accessibilityRole="button" accessibilityState={{ selected: current === l }}>
-            <Text style={[ui.chipText, current === l && { color: C.bg }]}>{REPAIR_LEVEL_LABEL[l]}</Text>
+            <Text style={[ui.chipText, current === l && { color: C.bg }]}>{levelLabel(l, nav.profile.mode)}</Text>
           </Pressable>
         ))}
       </View>

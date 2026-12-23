@@ -69,7 +69,7 @@ export default function FirstDeal() {
     };
 
     (async () => {
-      const n = noticeFrom(await billingStatus().catch(() => null));
+      const n = noticeFrom(await billingStatus().catch(() => null), nav.profile.mode);
       if (!live) return;
       setNotice(n);
       if (n?.kind === "off") return;

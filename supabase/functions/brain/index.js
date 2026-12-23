@@ -531,6 +531,7 @@ function boxFromProfile(p, level = DEFAULT_REPAIR_LEVEL) {
   const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
   const mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
   const strategy = mode === "wholesaler" ? "wholesale" : p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
+  if (mode === "homebuyer") rates.light = 0;
   return {
     strategy,
     mode,

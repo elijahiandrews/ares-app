@@ -7,12 +7,20 @@ var PLAN_LOOKUP_KEYS = {
   desk_pro: "desk_pro_monthly",
   custom: "custom_annual"
 };
+var planHasTrial = (plan) => plan !== "home";
+var checkoutPlanProblem = (plan, mode) => {
+  const home = mode === "homebuyer";
+  if (plan === "custom" || plan === "starter") return "That plan isn't offered.";
+  if (plan === "home" && !home) return "The Homebuyer plan is for accounts in Homebuyer mode. Switch on the Buy box first.";
+  if (plan !== "home" && home) return "Accounts in Homebuyer mode subscribe to the Homebuyer plan. Switch to Investor or Wholesaler on the Buy box for Acq.Desk.";
+  return null;
+};
 
 // packages/engine/src/billing.ts
 var PRICES = {
   founder_monthly: 1e4,
   standard_monthly: 14900,
-  home_monthly: 1e3,
+  home_monthly: 5e3,
   starter_monthly: 4900,
   desk_pro_monthly: 3e4,
   custom_annual: 6e5
@@ -238,7 +246,10 @@ async function status(userId) {
 }
 async function checkout(userId, interval, plan) {
   if (interval === "annual") return json({ error: "Plans are monthly." }, 400);
-  if (plan === "home" || plan === "custom" || plan === "starter") return json({ error: "That plan isn't offered. Pick Acq.Desk or Acq.Desk Pro." }, 400);
+  const mode = (await select(`profiles?id=${eq(userId)}&select=mode`).catch(() => []))[0]?.mode ?? null;
+  const wrong = checkoutPlanProblem(plan, mode);
+  if (wrong) return json({ error: wrong }, 400);
+  const home = plan === "home";
   const [g, a, email] = await Promise.all([gate(), account(userId), userEmail(userId)]);
   if (isLiveStatus(a?.status)) return json({ error: "You're already subscribed. Manage your plan in Billing.", subscribed: true }, 409);
   const wl = await onWaitlist(email, g);
@@ -248,11 +259,11 @@ async function checkout(userId, interval, plan) {
     return json({ error, gate: open }, 403);
   }
   const pro = plan === "desk_pro";
-  const seat = pro || await lapsedFounder(userId) ? null : await rpc("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
+  const seat = pro || home || await lapsedFounder(userId) ? null : await rpc("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
   const tier = seat ? "founder" : "standard";
-  const key = pro ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(tier);
+  const key = home ? PLAN_LOOKUP_KEYS.home : pro ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(tier);
   const hadSubscription = (await select(`subscriptions?user_id=${eq(userId)}&select=stripe_subscription_id&limit=1`)).length > 0;
-  const trialDays = trialDaysFor(hadSubscription);
+  const trialDays = planHasTrial(plan) ? trialDaysFor(hadSubscription) : null;
   const prices = await pricesByLookupKey([key]);
   const price = prices[key];
   const releaseHold = () => seat ? update("founder_seats", `seat_no=eq.${seat}&user_id=${eq(userId)}&status=eq.held`, { status: "open", user_id: null, held_until: null, checkout_session_id: null }) : Promise.resolve();
@@ -283,7 +294,7 @@ async function checkout(userId, interval, plan) {
       allow_promotion_codes: "false"
     });
     if (seat) await rpc("attach_founder_session", { p_seat: seat, p_user: userId, p_session: session.id });
-    return json({ url: session.url, tier, interval: "monthly", seat, plan: pro ? "desk_pro" : "desk", trialDays });
+    return json({ url: session.url, tier, interval: "monthly", seat, plan: home ? "home" : pro ? "desk_pro" : "desk", trialDays });
   } catch (e) {
     await releaseHold().catch(() => null);
     throw e;

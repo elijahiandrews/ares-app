@@ -24,7 +24,7 @@ export function captureBillingReturn(): boolean {
 }
 
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-const PLAN_NAMES: Record<string, string> = { explore: "Explore", home: "Home", starter: "Starter", desk: "Acq.Desk", desk_pro: "Acq.Desk Pro", custom: "Custom" };
+const PLAN_NAMES: Record<string, string> = { explore: "Explore", home: "Homebuyer", starter: "Starter", desk: "Acq.Desk", desk_pro: "Acq.Desk Pro", custom: "Custom" };
 const planName = (plan: string | null | undefined) => (plan && PLAN_NAMES[plan]) || "Acq.Desk";
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " Central" : "soon";
@@ -45,6 +45,8 @@ const STATUS: Record<string, string> = {
  */
 export default function Billing() {
   const nav = useNav();
+  // Homebuyer-mode accounts are offered the Homebuyer plan and nothing else (engine checkoutPlanProblem)
+  const homebuyer = nav.profile.mode === "homebuyer";
   const [s, setS] = useState<BillingStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,7 +119,7 @@ export default function Billing() {
             ? "Your account is comped."
             : s.agentsOn === false
               ? "Your agents are off."
-              : "Start your 7-day free trial.";
+              : homebuyer ? "Subscribe to Homebuyer." : "Start your 7-day free trial.";
     const sub = !s
       ? undefined
       : s.status === "paused"
@@ -126,7 +128,7 @@ export default function Billing() {
           ? `${STATUS[s.status ?? ""] ?? s.status ?? ""}.${s.agentsOn === true ? " Your agents are on." : ""}`
           : s.comped
             ? "Your agents stay on at no charge."
-            : "Start your 7-day free trial to turn your agents on. One free trial per account.";
+            : homebuyer ? "Homebuyer has no free trial. Your card is charged at checkout." : "Start your 7-day free trial to turn your agents on. One free trial per account.";
     const badge = (t: string) => (
       <View style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: C.gold }}>
         <Text style={{ color: C.bg, fontSize: 11, fontWeight: "800", letterSpacing: 0.6 }}>{t}</Text>
@@ -219,9 +221,13 @@ export default function Billing() {
               )}
               {!s.subscribed && !s.comped && s.status !== "paused" && (
                 <View style={hero}>
-                  <Text style={h2}>Start your 7-day free trial</Text>
+                  <Text style={h2}>{homebuyer ? "Subscribe to Homebuyer" : "Start your 7-day free trial"}</Text>
                   <Text style={ui.body}>
-                    Acq.Desk is the full eight-agent desk. Acq.Desk Pro adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 30000)} a month. Both start with 7 days free: your card is charged when they end, unless you cancel first.
+                    {homebuyer ? (
+                      <>Homebuyer is for buying a home to live in: 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists. There is no free trial: your card is charged at checkout, then monthly until you cancel.</>
+                    ) : (
+                      <>Acq.Desk is the full eight-agent desk. Acq.Desk Pro adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 30000)} a month. Both start with 7 days free: your card is charged when they end, unless you cancel first.</>
+                    )}
                   </Text>
                   <Text style={ui.note}>
                     {founder
@@ -238,15 +244,17 @@ export default function Billing() {
                     </Text>
                   ) : (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                      <Pressable style={[ui.button, { paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk"))} disabled={busy} accessibilityRole="button">
-                        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{founder ? `Acq.Desk Founder, ${usd(s.prices.founder_monthly)} a month after 7 free days` : `Acq.Desk, ${usd(price)} a month after 7 free days`}</Text>}
+                      <Pressable style={[ui.button, { paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout(homebuyer ? "home" : "desk"))} disabled={busy} accessibilityRole="button">
+                        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{homebuyer ? `Homebuyer, ${usd(s.prices.home_monthly ?? 5000)} a month` : founder ? `Acq.Desk Founder, ${usd(s.prices.founder_monthly)} a month after 7 free days` : `Acq.Desk, ${usd(price)} a month after 7 free days`}</Text>}
                       </Pressable>
-                      <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: C.card }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
-                        <Text style={ui.ghostText}>Acq.Desk Pro, {usd(s.prices.desk_pro_monthly ?? 30000)} a month after 7 free days</Text>
-                      </Pressable>
+                      {!homebuyer && (
+                        <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: C.card }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
+                          <Text style={ui.ghostText}>Acq.Desk Pro, {usd(s.prices.desk_pro_monthly ?? 30000)} a month after 7 free days</Text>
+                        </Pressable>
+                      )}
                     </View>
                   )}
-                  <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>
+                  {!homebuyer && <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>}
                 </View>
               )}
             </View>
@@ -361,9 +369,13 @@ export default function Billing() {
 
       {s && !s.subscribed && !s.comped && s.status !== "paused" && (
         <View style={[ui.card, { gap: 10 }]}>
-          <Text style={ui.label}>Start your 7-day free trial</Text>
+          <Text style={ui.label}>{homebuyer ? "Subscribe to Homebuyer" : "Start your 7-day free trial"}</Text>
           <Text style={ui.note}>
-            Acq.Desk is the full eight-agent desk. Acq.Desk Pro adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 30000)}/month. Both start with 7 days free: your card is taken at checkout and charged on day 8 unless you cancel.
+            {homebuyer ? (
+              <>Homebuyer is for buying a home to live in: 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists. There is no free trial: your card is charged at checkout, then monthly until you cancel.</>
+            ) : (
+              <>Acq.Desk is the full eight-agent desk. Acq.Desk Pro adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 30000)}/month. Both start with 7 days free: your card is taken at checkout and charged on day 8 unless you cancel.</>
+            )}
           </Text>
           {founder ? (
             <Text style={ui.note}>
@@ -383,13 +395,15 @@ export default function Billing() {
             </Text>
           ) : web ? (
             <View style={{ gap: 8 }}>
-              <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk"))} disabled={busy} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{founder ? `Acq.Desk Founder · ${usd(s.prices.founder_monthly)}/mo after 7 free days` : `Acq.Desk · ${usd(price)}/mo after 7 free days`}</Text>}
+              <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout(homebuyer ? "home" : "desk"))} disabled={busy} accessibilityRole="button">
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{homebuyer ? `Homebuyer · ${usd(s.prices.home_monthly ?? 5000)}/mo` : founder ? `Acq.Desk Founder · ${usd(s.prices.founder_monthly)}/mo after 7 free days` : `Acq.Desk · ${usd(price)}/mo after 7 free days`}</Text>}
               </Pressable>
-              <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
-                <Text style={ui.ghostText}>Acq.Desk Pro · {usd(s.prices.desk_pro_monthly ?? 30000)}/mo after 7 free days</Text>
-              </Pressable>
-              <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>
+              {!homebuyer && (
+                <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
+                  <Text style={ui.ghostText}>Acq.Desk Pro · {usd(s.prices.desk_pro_monthly ?? 30000)}/mo after 7 free days</Text>
+                </Pressable>
+              )}
+              {!homebuyer && <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>}
             </View>
           ) : (
             <Text style={ui.body}>Subscribe on the web at acqdesk.app, then sign in here.</Text>

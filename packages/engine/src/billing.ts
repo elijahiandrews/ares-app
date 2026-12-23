@@ -22,14 +22,14 @@ export type LookupKey = "founder_monthly" | "standard_monthly" | "home_monthly" 
 export const PRICES: Record<LookupKey, number> = {
   founder_monthly: 10000,
   standard_monthly: 14900,
-  home_monthly: 1000,
+  home_monthly: 5000,
   starter_monthly: 4900,
   desk_pro_monthly: 30000,
   custom_annual: 600000,
 };
 
-/** Prices Checkout can sell (Dec 6): Desk (Founder or standard) and Desk Pro. Home and Custom are off the page; Starter waits. */
-export const CHECKOUT_KEYS = ["founder_monthly", "standard_monthly", "desk_pro_monthly"] as const;
+/** Prices Checkout can sell: Desk (Founder or standard), Desk Pro, and Homebuyer for homebuyer-mode accounts (Dec 22). Custom is off the page; Starter waits. */
+export const CHECKOUT_KEYS = ["founder_monthly", "standard_monthly", "desk_pro_monthly", "home_monthly"] as const;
 
 /** One free trial per account: only when the account has never had a subscription. */
 export const trialDaysFor = (hadSubscription: boolean, days = 7): number | null => (hadSubscription ? null : days);

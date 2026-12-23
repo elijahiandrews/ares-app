@@ -2,7 +2,7 @@
 var PRICES = {
   founder_monthly: 1e4,
   standard_monthly: 14900,
-  home_monthly: 1e3,
+  home_monthly: 5e3,
   starter_monthly: 4900,
   desk_pro_monthly: 3e4,
   custom_annual: 6e5

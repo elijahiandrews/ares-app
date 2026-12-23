@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { CountyDown, lookup, RecordOnly, WhichHouse, type LiveAnswer } from "../api";
 import type { CountyHouse } from "../search";
 import type { CountyRecord } from "@ares/engine";
+import { HOME_LEVEL_LABEL } from "@ares/engine/src/rehabCondition";
 import SearchBox from "./SearchBox";
 import RecordCard from "./RecordCard";
 import { PlanLimit } from "../limits";
@@ -149,7 +150,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
       </View>
 
       {!record && <View style={[ui.row, nav.wide && { maxWidth: 620 }]}>
-        <Text style={[ui.note, { marginRight: 2 }]}>Repairs:</Text>
+        <Text style={[ui.note, { marginRight: 2 }]}>{modeOf(nav.profile) === "homebuyer" ? "Condition:" : "Repairs:"}</Text>
         {(["light", "medium", "heavy"] as const).map((l) => (
           <Pressable
             key={l}
@@ -161,7 +162,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
             accessibilityRole="button"
           >
             <Text style={[ui.chipText, level === l && ui.chipOnText]}>
-              {l} ${rates[l]}
+              {modeOf(nav.profile) === "homebuyer" ? HOME_LEVEL_LABEL[l] : `${l} $${rates[l]}`}
             </Text>
           </Pressable>
         ))}

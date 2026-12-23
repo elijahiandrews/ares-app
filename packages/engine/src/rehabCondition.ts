@@ -11,6 +11,10 @@ import { boxFromProfile, DEFAULT_REPAIR_LEVEL, offerFromShared, type BuyBoxProfi
 export type RepairLevel = "light" | "medium" | "heavy";
 export const REPAIR_LEVEL_LABEL: Record<RepairLevel, string> = { light: "Light", medium: "Medium", heavy: "Full gut" };
 
+/** What a homebuyer calls the same three levels: the lightest one is a home that needs nothing, priced with no repairs. */
+export const HOME_LEVEL_LABEL: Record<RepairLevel, string> = { light: "Move-in ready", medium: "Needs work", heavy: "Full gut" };
+export const levelLabel = (level: RepairLevel, mode?: string | null) => (mode === "homebuyer" ? HOME_LEVEL_LABEL : REPAIR_LEVEL_LABEL)[level];
+
 type Ev = { kind?: string | null; body: string | null; created_at: string };
 
 /** Has the user seen the house? Photos on the deal, or the "walked it or have photos" check. */
