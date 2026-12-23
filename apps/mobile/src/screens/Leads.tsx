@@ -1,4 +1,5 @@
 import { cityLine } from "../format";
+import LeadsMap, { HAS_LEADS_MAP } from "./LeadsMap";
 import AgentTag from "../AgentTag";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
@@ -75,20 +76,42 @@ export default function Leads() {
   }
 
   const shown = leads ?? [];
+  const [view, setView] = useState<"table" | "map">("table");
 
   return (
     <View style={{ gap: 14 }}>
-      <View style={ui.between}>
-        <Text accessibilityRole="header" style={ui.h1}>Leads</Text>
-        <AgentTag agent="scout" />
-      </View>
-      <Text style={ui.note}>
-        Scout reads the county records for your ZIPs ({nav.profile.markets.join(", ") || "set them in Settings"}): owners who live elsewhere, long-time owners, tax and blight trouble, vacant
-        registrations, and land bank houses listed for sale. It scans every day on its own, and Analyst values the best leads as they come in.
-      </Text>
-      <Pressable style={[ui.button, busy && { opacity: 0.7 }]} onPress={scout} disabled={busy} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>RUN SCOUT NOW</Text>}
-      </Pressable>
+      {nav.wide ? (
+        // the leads in one sentence, with Scout's button beside it (redesign, Dec 22)
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 20, marginBottom: 6 }}>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 520, minWidth: 0, gap: 10 }}>
+            <AgentTag agent="scout" />
+            <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 48, lineHeight: 52, fontWeight: "800", letterSpacing: -1.6 }}>
+              {leads === null ? "Leads" : total === 0 ? "No leads yet." : `${total.toLocaleString("en-US")} ${total === 1 ? "lead" : "leads"}${filter === "all" ? "" : " here"}.`}
+            </Text>
+            <Text style={{ color: C.muted, fontSize: 16, lineHeight: 24, maxWidth: 760 }}>
+              Scout reads the county records for your ZIPs ({nav.profile.markets.join(", ") || "set them in Settings"}): owners who live elsewhere, long-time owners, tax and blight trouble, vacant
+              registrations, and land bank houses listed for sale. It scans every day on its own, and Analyst values the best leads as they come in.
+            </Text>
+          </View>
+          <Pressable style={[ui.button, busy && { opacity: 0.7 }, { minWidth: 200 }]} onPress={scout} disabled={busy} accessibilityRole="button">
+            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>RUN SCOUT NOW</Text>}
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <View style={ui.between}>
+            <Text accessibilityRole="header" style={ui.h1}>Leads</Text>
+            <AgentTag agent="scout" />
+          </View>
+          <Text style={ui.note}>
+            Scout reads the county records for your ZIPs ({nav.profile.markets.join(", ") || "set them in Settings"}): owners who live elsewhere, long-time owners, tax and blight trouble, vacant
+            registrations, and land bank houses listed for sale. It scans every day on its own, and Analyst values the best leads as they come in.
+          </Text>
+          <Pressable style={[ui.button, busy && { opacity: 0.7 }]} onPress={scout} disabled={busy} accessibilityRole="button">
+            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>RUN SCOUT NOW</Text>}
+          </Pressable>
+        </>
+      )}
       {msg && <Text style={[ui.note, { color: msg.startsWith("Scout found") || msg.startsWith("No new") ? C.green : C.steel }]}>{msg}</Text>}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -113,10 +136,26 @@ export default function Leads() {
           Showing {shown.length.toLocaleString()} of {total.toLocaleString()} leads, best first.
         </Text>
       )}
-      {leads && shown.length > 0 && <ExportButton what="leads" run={() => exportLeadsCsv(SIGNAL_LABEL)} />}
+      {leads && shown.length > 0 && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+          {nav.wide && HAS_LEADS_MAP && (
+            <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: C.sunk, borderRadius: 999, padding: 4 }}>
+              {(["table", "map"] as const).map((v) => (
+                <Pressable key={v} onPress={() => setView(v)} accessibilityRole="tab" accessibilityState={{ selected: view === v }} style={{ height: 36, paddingHorizontal: 18, borderRadius: 18, justifyContent: "center", backgroundColor: view === v ? C.card : "transparent", borderWidth: 1, borderColor: view === v ? C.line : "transparent" }}>
+                  <Text style={{ color: view === v ? C.ink : C.muted, fontSize: 14, fontWeight: "600" }}>{v === "table" ? "Table" : "Map"}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          <ExportButton what="leads" run={() => exportLeadsCsv(SIGNAL_LABEL)} />
+        </View>
+      )}
+      {nav.wide && HAS_LEADS_MAP && view === "map" && leads && shown.length > 0 && (
+        <LeadsMap leads={shown} onPick={(l) => nav.go({ tab: "search", address: l.zip ? `${l.address}, ${l.zip}` : l.address })} />
+      )}
       {leads && shown.length === 0 && <Text style={ui.note}>No leads yet. Tap RUN SCOUT NOW.</Text>}
 
-      {nav.wide && leads && shown.length > 0 && (
+      {nav.wide && leads && shown.length > 0 && view === "table" && (
         <Table
           rows={shown}
           rowKey={(l) => l.id}

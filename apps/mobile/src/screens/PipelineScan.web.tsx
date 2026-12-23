@@ -127,7 +127,7 @@ export default function PipelineScan() {
   const panel = { backgroundColor: "rgba(245,243,236,0.94)", borderRadius: 6, paddingHorizontal: 14, paddingVertical: 10 };
 
   return (
-    <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} style={{ height: Math.max(420, height - 520), borderColor: locked ? C.gold : C.line, borderWidth: 1, borderRadius: 8, overflow: "hidden", backgroundColor: C.sunk }}>
+    <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} style={{ height: Math.max(420, height - 520), borderColor: locked ? C.gold : C.line, borderWidth: 1, borderRadius: 22, overflow: "hidden", backgroundColor: C.sunk }}>
       <View ref={host as never} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 500 }}>
         <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: locked ? "rgba(20,30,25,0.05)" : "rgba(20,30,25,0.16)" }} />

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from "react-native";
+import { boxFromProfile, maxOffer } from "@ares/engine";
 import { money } from "../data";
+import MaxOfferBar from "../MaxOfferBar";
 import { useNav } from "../nav";
 import { supabase, type Profile } from "../supabase";
 import { C, ui } from "../theme";
@@ -15,6 +17,9 @@ async function lookup<T>(body: Record<string, unknown>): Promise<T> {
   if (error || !data) throw new Error("Couldn't reach your leads just now.");
   return data;
 }
+
+/** The made-up house the bar shows: the same one the setup example uses. */
+const EXAMPLE_ARV = 200000;
 
 const digits = (s: string) => s.replace(/[^\d]/g, "");
 const int = (s: string) => (digits(s) ? Number(digits(s)) : null);
@@ -67,6 +72,13 @@ export default function BuyBox() {
     };
   }, [f, p]);
 
+  // one made-up house through the engine's own max offer math (the same example setup uses), for the bar
+  const example = useMemo(() => {
+    if (profile.mode === "homebuyer") return null;
+    const box = boxFromProfile(profile, "heavy");
+    return maxOffer(EXAMPLE_ARV, 1200 * (box.rehabPerSqft ?? 0), box);
+  }, [profile]);
+
   // live preview: the server scores every valued lead against the box as typed, shortly after typing stops
   const draft = useMemo(
     () => ({
@@ -88,7 +100,7 @@ export default function BuyBox() {
     setChecking(true);
     const t = setTimeout(() => {
       lookup<Preview>({ action: "box_preview", box: draft })
-        .then((r) => live && setPv(r))
+        .then((r) => live && setPv(typeof r?.total === "number" ? { ...r, fit: r.fit ?? 0, misses: Array.isArray(r.misses) ? r.misses : [], waiting: r.waiting ?? 0 } : { total: 0, fit: 0, typical: null, misses: [], waiting: 0 }))
         .catch(() => live && setPv((old) => old ?? { total: 0, fit: 0, typical: null, misses: [], waiting: 0 }))
         .finally(() => live && setChecking(false));
     }, 450);
@@ -149,7 +161,7 @@ export default function BuyBox() {
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         {prefix && <Text style={{ color: C.muted, fontSize: 16, marginRight: 6 }}>{prefix}</Text>}
         <TextInput
-          style={[ui.input, { flex: 1 }]}
+          style={[ui.input, { flex: 1, minWidth: 0 }]}
           value={String(f[key])}
           onChangeText={(t) => set({ [key]: key === "markets" ? t : digits(t) } as Partial<typeof f>)}
           keyboardType={key === "markets" ? "numbers-and-punctuation" : "number-pad"}
@@ -216,8 +228,18 @@ export default function BuyBox() {
           <Text style={{ color: C.gold, fontWeight: "700" }}>‹ Settings</Text>
         </Pressable>
       )}
-      <Text accessibilityRole="header" style={ui.h1}>Buy box</Text>
-      <Text style={ui.note}>What your agents look for. Only houses that fit go into your pipeline, and every max offer uses these numbers.</Text>
+      {nav.wide ? (
+        <View style={{ gap: 10, marginBottom: 6 }}>
+          <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Buy box</Text>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 48, lineHeight: 52, fontWeight: "800", letterSpacing: -1.6 }}>What your agents look for.</Text>
+          <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26, maxWidth: 720 }}>Only houses that fit go into your pipeline, and every max offer uses these numbers.</Text>
+        </View>
+      ) : (
+        <>
+          <Text accessibilityRole="header" style={ui.h1}>Buy box</Text>
+          <Text style={ui.note}>What your agents look for. Only houses that fit go into your pipeline, and every max offer uses these numbers.</Text>
+        </>
+      )}
 
       <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>
         <View style={{ flex: 1.5, gap: 14, alignSelf: "stretch" }}>
@@ -239,6 +261,17 @@ export default function BuyBox() {
                   ? "The 70% rule is common with cash buyers. Your max offer leaves your fee on top of what they pay."
                   : "The 70% rule is common. The rest of the fixed-up value covers your profit and costs; lower the % to be pickier."}
               </Text>
+              {example && (
+                <View style={{ gap: 8, backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: 18, padding: 16 }}>
+                  <Text style={{ color: C.ink, fontSize: 14, fontWeight: "700" }}>On a 1,200 sq ft house worth {money(EXAMPLE_ARV)} fixed up, priced as a full gut</Text>
+                  {example.maxOffer > 0 ? (
+                    <MaxOfferBar arv={EXAMPLE_ARV} repairs={example.rehab} maxOffer={example.maxOffer} heldLabel={f.mode === "wholesaler" ? "held back by your buyers' % and your fee" : "held back by your %"} />
+                  ) : (
+                    <Text style={ui.note}>Nothing is left to offer after {money(example.rehab)} of repairs, so your agents would skip it.</Text>
+                  )}
+                  <Text style={[ui.note, { fontSize: 12 }]}>An example, not a real house. The bar moves as you type.</Text>
+                </View>
+              )}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                 {field("Lowest price you'll pay", "priceMin", "No minimum", "$")}
                 {field("Highest price you'll pay", "priceMax", "No limit", "$")}

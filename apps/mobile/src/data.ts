@@ -104,6 +104,9 @@ export interface Lead {
   parcel_id: string;
   address: string;
   zip: string | null;
+  /** Where the house is, when the county gave a location. */
+  lat?: number | null;
+  lng?: number | null;
   owner: string | null;
   owner_mailing: string | null;
   signals: string[];

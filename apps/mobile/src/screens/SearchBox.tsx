@@ -122,7 +122,7 @@ export default function SearchBox({ floating, initial = "", onAnalyze }: { float
   return (
     <View style={{ flex: 1, zIndex: 50 }}>
       {/* in the top bar it is a pill; with the list open the bottom corners square off to meet it */}
-      <View style={[{ flexDirection: "row", alignItems: "center", borderColor: open ? C.gold : C.line, borderWidth: open ? 2 : 1, backgroundColor: C.card, paddingHorizontal: open ? 11 : 12, marginVertical: open ? -1 : 0 }, floating && { borderRadius: 22, paddingHorizontal: open ? 15 : 16 }, floating && show && { borderRadius: 14, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }]}>
+      <View style={[{ flexDirection: "row", alignItems: "center", borderColor: open ? C.gold : C.line, borderWidth: open ? 2 : 1, backgroundColor: C.card, paddingHorizontal: open ? 11 : 12, marginVertical: open ? -1 : 0 }, floating ? { borderRadius: 22, paddingHorizontal: open ? 15 : 16 } : { borderRadius: 16, paddingHorizontal: open ? 15 : 16 }, floating && show && { borderRadius: 14, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }]}>
         <Feather name="search" size={16} color={C.muted} />
         <TextInput
           ref={input}

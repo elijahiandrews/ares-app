@@ -14,6 +14,9 @@ import { findDealByAddress, modeOf, money as $, startDeal, type DealRow } from "
 import Buyers from "./Buyers";
 import MapScan from "./MapScan";
 import PipelineScan from "./PipelineScan";
+import MaxOfferBar from "../MaxOfferBar";
+import { Pulse } from "../motion";
+import type { Profile } from "../supabase";
 
 type Level = "light" | "medium" | "heavy";
 
@@ -117,19 +120,36 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
 
   return (
     <View style={{ gap: 14 }}>
-      <Text accessibilityRole="header" style={ui.h1}>Analyze</Text>
-      <View style={s.liveRow}>
-        <View style={s.dot} />
-        <Text style={s.live}>LIVE · COUNTY RECORDS</Text>
-      </View>
-      <Text style={ui.note}>Every search pulls the county's sales and deeds the moment you pick a house.</Text>
+      {nav.wide ? (
+        <View style={{ gap: 10, marginBottom: 6 }}>
+          <View style={s.liveRow}>
+            <Pulse color={C.green} />
+            <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Live county records</Text>
+          </View>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 48, lineHeight: 52, fontWeight: "800", letterSpacing: -1.6 }}>
+            {result ? `${result.subject.address}.` : "Type an address. Get the deal."}
+          </Text>
+          <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26, maxWidth: 720 }}>
+            {result ? cityLine(result.subject.zip) : "Every search pulls the county's sales and deeds the moment you pick a house."}
+          </Text>
+        </View>
+      ) : (
+        <>
+          <Text accessibilityRole="header" style={ui.h1}>Analyze</Text>
+          <View style={s.liveRow}>
+            <View style={s.dot} />
+            <Text style={s.live}>LIVE · COUNTY RECORDS</Text>
+          </View>
+          <Text style={ui.note}>Every search pulls the county's sales and deeds the moment you pick a house.</Text>
+        </>
+      )}
 
       <View style={s.searchRow}>
         <SearchBox key={address} initial={address} onAnalyze={(a, ref) => run(level, false, a, ref ?? "")} />
         {busy && <ActivityIndicator color={C.gold} />}
       </View>
 
-      {!record && <View style={ui.row}>
+      {!record && <View style={[ui.row, nav.wide && { maxWidth: 620 }]}>
         <Text style={[ui.note, { marginRight: 2 }]}>Repairs:</Text>
         {(["light", "medium", "heavy"] as const).map((l) => (
           <Pressable
@@ -190,7 +210,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
 
       {result && (
         <View style={{ gap: 12 }}>
-          <View style={s.found}>
+          <View style={[s.found, nav.wide && { display: "none" }]}>
             <Text style={s.foundTitle}>PROPERTY FOUND</Text>
             <Text style={s.foundAddr}>
               {result.subject.address}, {cityLine(result.subject.zip)}
@@ -241,6 +261,11 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
               </View>
               <Text style={ui.big}>Up to {$(result.offer.maxOffer)}</Text>
               <Text style={ui.note}>{result.offer.math}</Text>
+              {modeOf(nav.profile) !== "homebuyer" && (
+                <View style={{ marginVertical: 6 }}>
+                  <MaxOfferBar arv={result.valuation.lowArv} repairs={result.offer.rehab} maxOffer={result.offer.maxOffer} heldLabel={heldLabel(result, nav.profile)} />
+                </View>
+              )}
               <Text style={[ui.note, { color: C.ink }]}>Repairs: {result.offer.rehabMath ?? $(result.offer.rehab)}</Text>
               <Text style={ui.note}>Repairs use your local price per sq ft (set in Settings). Walk it before you sign.</Text>
             </View>
@@ -266,12 +291,20 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
   );
 }
 
+/** Names the bar's third part only when this answer's figures match the desk's own MAO % (and fee); else it is just the rest. */
+function heldLabel(r: LiveAnswer, p: Profile): string {
+  const wholesale = modeOf(p) === "wholesaler";
+  const expected = r.valuation.lowArv * (1 - (Number(p.buyer_percent_of_arv) || 0)) + (wholesale ? Number(p.min_fee) || 0 : 0);
+  const held = r.valuation.lowArv - r.offer.rehab - r.offer.maxOffer;
+  return Math.abs(held - expected) <= 150 ? (wholesale ? "held back by your MAO % and fee" : "held back by your MAO %") : "the rest of the fixed-up value";
+}
+
 const styles = themed(() => StyleSheet.create({
   live: { color: C.green, fontSize: 11, letterSpacing: 2 },
   liveRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.green },
   searchRow: { flexDirection: "row", gap: 8, alignItems: "center", zIndex: 50 },
-  found: { borderColor: C.gold, borderWidth: 1, backgroundColor: C.card, padding: 18, gap: 4, alignItems: "center" },
+  found: { borderColor: C.gold, borderWidth: 1, borderRadius: 22, backgroundColor: C.card, padding: 18, gap: 4, alignItems: "center" },
   foundTitle: { color: C.hot, fontSize: 20, fontWeight: "900", letterSpacing: 2, textAlign: "center" },
   foundAddr: { color: C.ink, fontSize: 14, letterSpacing: 2 },
   comp: { color: C.ink, fontSize: 12, opacity: 0.85 },
