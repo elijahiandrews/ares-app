@@ -1933,6 +1933,36 @@ function arcCountyLeads(c, rows, today = /* @__PURE__ */ new Date()) {
   const keep = marketLeads([...all.values()].filter((p) => !service.has(p.mailing ?? "") && !TAX_SERVICE.test((p.mailing ?? "").toUpperCase())).map((p) => ({ ...p, marketState: p.marketState ?? null, lastSaleDate: p.lastSaleDate })), today);
   return keep.map((l) => all.get(l.parcel_id));
 }
+var MIN_SALE_PRICE = 1e4;
+function arcCountySales(c, rows, sinceIso, today = /* @__PURE__ */ new Date()) {
+  if (!c.fields.saleDate || !c.fields.salePrice) return [];
+  const zips = streetZipsOf(c, rows);
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const a of rows) {
+    const p = arcCountyParcel(c, a, zips);
+    if (!p || seen.has(p.parcelId) || !p.lastSaleDate || !p.lastSalePrice) continue;
+    if (p.lastSaleDate < sinceIso || p.lastSaleDate > today.toISOString().slice(0, 10) || p.lastSalePrice < MIN_SALE_PRICE) continue;
+    seen.add(p.parcelId);
+    out.push({
+      address: p.address,
+      zip: p.zip,
+      saleDate: p.lastSaleDate,
+      price: p.lastSalePrice,
+      sqft: num8(a[c.fields.sqft ?? ""]),
+      buyer: "",
+      seller: "",
+      armsLength: true,
+      condition: "unknown",
+      parcelId: p.parcelId,
+      facts: { yearBuilt: p.yearBuilt ?? null }
+    });
+  }
+  const deed = (s) => `${s.saleDate}|${Math.round(s.price)}|${s.zip}`;
+  const n2 = /* @__PURE__ */ new Map();
+  for (const s of out) n2.set(deed(s), (n2.get(deed(s)) ?? 0) + 1);
+  return out.map((s) => n2.get(deed(s)) > 1 ? { ...s, armsLength: false } : s);
+}
 var ARC_COUNTIES = ARC_COUNTY_LIST;
 
 // packages/engine/src/sources/pennsylvania.ts
@@ -2330,6 +2360,38 @@ var arcCountySource = (c) => ({
   // an empty page ends it; an id that doesn't move forward would loop forever, so it ends it too
   next: (o, returned, _exceeded, last) => c.byOffset ? returned > 0 ? o + returned : null : returned > 0 && last != null && last > o ? last : null
 });
+var LOAD_KEY = { market_parcels: "parcel_id", market_deals: "deal_key", market_sales: "sale_key" };
+var ARC_SALES = [
+  "md-statewide",
+  "ma-statewide",
+  "ct-statewide",
+  "nj-statewide",
+  "sc-greenville",
+  "ok-tulsa",
+  "nv-washoe",
+  "nv-clark",
+  "oh-clermont",
+  "in-st-joseph",
+  "va-york",
+  "tn-davidson",
+  "dc-washington",
+  "co-statewide"
+];
+var arcSalesSource = (c) => ({
+  ...arcCountySource(c),
+  id: `${c.id}-sales`,
+  table: "market_sales",
+  label: `${c.label}: recorded sales`,
+  months: 24,
+  read(page, asOf) {
+    const p = page;
+    const feats = p.features ?? [];
+    const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes[c.order]) || 0), 0);
+    const at = /* @__PURE__ */ new Date(`${asOf}T12:00:00Z`);
+    const sales = arcCountySales(c, feats.map((f) => f.attributes), sinceFor(24, at), at);
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows: toMarketRows(c.id, sales).map((r) => ({ ...r, loaded_at: now() })) };
+  }
+});
 var LOADS = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
@@ -2340,9 +2402,10 @@ var LOADS = [
   arcParcels("pa-montgomery", "PA", "Montgomery County (PA) parcels via PASDA", (o) => montgomeryPageUrl(o), PA_PAGE.montgomery, (f) => montgomeryParcels(f)),
   ...MYDEC_COUNTIES.map(mydecSource),
   stark,
-  ...ARC_COUNTIES.map(arcCountySource)
+  ...ARC_COUNTIES.map(arcCountySource),
+  ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id)))
 ];
-var ATLAS_LOADS = LOADS.map((s) => s.table !== "market_parcels" ? s : {
+var ATLAS_LOADS = LOADS.map((s) => s.table === "market_deals" ? s : {
   ...s,
   read(page, asOf) {
     const r = s.read(page, asOf);
@@ -2617,9 +2680,9 @@ async function atlasRefresh(only, at = /* @__PURE__ */ new Date()) {
       const offset = p && !p.finished ? p.offset : 0;
       try {
         const page = s.read(await getPage(s.pageUrl(offset, sinceFor(s.months ?? 24, at))), asOf);
-        const key = s.table === "market_parcels" ? "market,parcel_id" : "market,deal_key";
-        const seen = new Map(page.rows.map((r) => [String(s.table === "market_parcels" ? r.parcel_id : r.deal_key), r]));
-        await saveBatches(s.table, [...seen.values()], key);
+        const key = LOAD_KEY[s.table];
+        const seen = new Map(page.rows.map((r) => [String(r[key]), r]));
+        await saveBatches(s.table, [...seen.values()], `market,${key}`);
         state[s.id] = advance(p, s, page.returned, seen.size, page.exceeded, /* @__PURE__ */ new Date(), page.last);
       } catch (e) {
         state[s.id] = failed(p, e, /* @__PURE__ */ new Date());

@@ -1,5 +1,6 @@
 import { mailsToHouse, marketLeads, NO_OWNER_NAME } from "../marketLeads";
 import type { LandParcel } from "../land";
+import type { Sale } from "../types";
 import { ARC_COUNTY_LIST } from "./arcCountyList";
 
 /**
@@ -205,6 +206,35 @@ export function arcCountyLeads(c: ArcCounty, rows: Attrs[], today = new Date()):
   const service = serviceAddresses([...all.values()]);
   const keep = marketLeads([...all.values()].filter((p) => !service.has(p.mailing ?? "") && !TAX_SERVICE.test((p.mailing ?? "").toUpperCase())).map((p) => ({ ...p, marketState: p.marketState ?? null, lastSaleDate: p.lastSaleDate })), today);
   return keep.map((l) => all.get(l.parcel_id)!);
+}
+
+/** Below this a recorded price is a gift, a family transfer or a fee, not a sale. */
+const MIN_SALE_PRICE = 10_000;
+
+/**
+ * The recorded house sales on one page since a date: each house's last sale, when the layer gives a date and a price.
+ * These layers carry no "valid sale" code and the current owner isn't proof of the buyer, so no party is named. The same
+ * price on the same day in the same ZIP for 2+ houses on a page reads as one bundled deed: marked not arm's length.
+ */
+export function arcCountySales(c: ArcCounty, rows: Attrs[], sinceIso: string, today = new Date()): Sale[] {
+  if (!c.fields.saleDate || !c.fields.salePrice) return [];
+  const zips = streetZipsOf(c, rows);
+  const seen = new Set<string>();
+  const out: Sale[] = [];
+  for (const a of rows) {
+    const p = arcCountyParcel(c, a, zips);
+    if (!p || seen.has(p.parcelId) || !p.lastSaleDate || !p.lastSalePrice) continue;
+    if (p.lastSaleDate < sinceIso || p.lastSaleDate > today.toISOString().slice(0, 10) || p.lastSalePrice < MIN_SALE_PRICE) continue;
+    seen.add(p.parcelId);
+    out.push({
+      address: p.address, zip: p.zip, saleDate: p.lastSaleDate, price: p.lastSalePrice, sqft: num(a[c.fields.sqft ?? ""]), buyer: "", seller: "",
+      armsLength: true, condition: "unknown", parcelId: p.parcelId, facts: { yearBuilt: p.yearBuilt ?? null },
+    });
+  }
+  const deed = (s: Sale) => `${s.saleDate}|${Math.round(s.price)}|${s.zip}`;
+  const n = new Map<string, number>();
+  for (const s of out) n.set(deed(s), (n.get(deed(s)) ?? 0) + 1);
+  return out.map((s) => (n.get(deed(s))! > 1 ? { ...s, armsLength: false } : s));
 }
 
 export const ARC_COUNTIES: ArcCounty[] = ARC_COUNTY_LIST;

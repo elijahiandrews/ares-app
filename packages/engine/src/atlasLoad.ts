@@ -1,7 +1,8 @@
 // Loaders for the free county sources Atlas mapped (project doc "National Coverage"): one registry, one resumable
 // `markets` action (`atlas_refresh`), so each new county is an entry here instead of new function code.
 // Parcels/owners go to `market_parcels` (leads, owners, owner-occupancy; county values are context, never an ARV);
-// deed sales without house sizes go to `market_deals` (Buyer Engine and "last sold for", not comps).
+// deed sales without house sizes go to `market_deals` (Buyer Engine and "last sold for", not comps); a parcel layer's own
+// last-sale columns go to `market_sales` (`ARC_SALES`), where the nightly sales analysis reads them.
 // Nothing here is shown to customers: every market stays off until Elijah switches it on.
 import type { LandParcel } from "./land";
 import type { Sale } from "./types";
@@ -9,7 +10,8 @@ import { nextOffset } from "./sources/georgia";
 import { michiganParcels, oaklandPageUrl, ottawaPageUrl, MICHIGAN_PAGE } from "./sources/michigan";
 import { mydecHomeSales, mydecPageUrl, nextSodaOffset, ILLINOIS_PAGE, type MyDecSale } from "./sources/illinois";
 import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSalesPageUrl, OHIO_PAGE } from "./sources/ohio";
-import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, type ArcCounty } from "./sources/arcCounties";
+import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountySales, type ArcCounty } from "./sources/arcCounties";
+import { toMarketRows } from "./markets";
 import { montgomeryPageUrl, montgomeryParcels, nextCartoOffset, phillyOpaPageUrl, phillyParcels, PA_PAGE } from "./sources/pennsylvania";
 
 import { zipFitsState } from "./coverage";
@@ -20,7 +22,7 @@ export interface AtlasLoadSource {
   /** Market key in the shared tables, e.g. "mi-oakland" or "il-mydec-boone". */
   id: string;
   state: string;
-  table: "market_parcels" | "market_deals";
+  table: "market_parcels" | "market_deals" | "market_sales";
   /** Where the rows come from, shown in the data catalog. */
   label: string;
   /** Days to rest after a complete pass. */
@@ -125,6 +127,33 @@ const arcCountySource = (c: ArcCounty): AtlasLoadSource => ({
   next: (o, returned, _exceeded, last) => (c.byOffset ? (returned > 0 ? o + returned : null) : returned > 0 && last != null && last > o ? last : null),
 });
 
+/** The key column of each table, beside `market`. */
+export const LOAD_KEY = { market_parcels: "parcel_id", market_deals: "deal_key", market_sales: "sale_key" } as const;
+
+/**
+ * The same layers read a second time for their sales: every house with a recorded sale price in the last 24 months goes
+ * to `market_sales`, not only the houses that are leads. Only layers whose filter keeps every house, whoever owns it:
+ * Minnesota's leaves out owner-occupied homes, so its ZIP prices would be off. Cleveland is left out because its sales
+ * already load through `markets.ts`, and St. Charles, MO because its server refuses us.
+ */
+export const ARC_SALES = [
+  "md-statewide", "ma-statewide", "ct-statewide", "nj-statewide", "sc-greenville", "ok-tulsa", "nv-washoe", "nv-clark",
+  "oh-clermont", "in-st-joseph", "va-york", "tn-davidson", "dc-washington", "co-statewide",
+] as const;
+
+const arcSalesSource = (c: ArcCounty): AtlasLoadSource => ({
+  ...arcCountySource(c),
+  id: `${c.id}-sales`, table: "market_sales", label: `${c.label}: recorded sales`, months: 24,
+  read(page, asOf) {
+    const p = page as ArcPage;
+    const feats = p.features ?? [];
+    const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes[c.order]) || 0), 0);
+    const at = new Date(`${asOf}T12:00:00Z`);
+    const sales = arcCountySales(c, feats.map((f) => f.attributes), sinceFor(24, at), at);
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows: toMarketRows(c.id, sales).map((r) => ({ ...r, loaded_at: now() })) };
+  },
+});
+
 const LOADS: AtlasLoadSource[] = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
@@ -136,10 +165,11 @@ const LOADS: AtlasLoadSource[] = [
   ...MYDEC_COUNTIES.map(mydecSource),
   stark,
   ...ARC_COUNTIES.map(arcCountySource),
+  ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id)!)),
 ];
 
 /** Every source the `atlas_refresh` action loads, in order. A home whose ZIP belongs to another state is never saved. */
-export const ATLAS_LOADS: AtlasLoadSource[] = LOADS.map((s) => s.table !== "market_parcels" ? s : {
+export const ATLAS_LOADS: AtlasLoadSource[] = LOADS.map((s) => s.table === "market_deals" ? s : {
   ...s,
   read(page, asOf) {
     const r = s.read(page, asOf);
