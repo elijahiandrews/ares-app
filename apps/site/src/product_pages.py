@@ -109,8 +109,8 @@ def pricing_body():
 <style>.sr {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }}</style>
 <main class="wrap wide" id="main">
   <header class="top">
-    <h1>Three plans. One for how you buy.</h1>
-    <p class="lede">Homebuyer for a home to live in. Acq.Desk for investors and wholesalers: unlimited ZIP codes, leads and address checks, with every agent at work. Pro adds volume, buyer intros and your team. No credits, no per-lead fees. Pause or cancel anytime.</p>
+    <h1>Pricing</h1>
+    <p class="lede">No credits, no per-lead fees. Pause or cancel anytime.</p>
   </header>
   <div class="grid g3 plans">
   <section class="tile plan" aria-label="Homebuyer plan">
