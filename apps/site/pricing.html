@@ -77,8 +77,8 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 <style>.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }</style>
 <main class="wrap wide" id="main">
   <header class="top">
-    <h1>Two plans. 7 days free.</h1>
-    <p class="lede">Every agent works on both. Pro adds volume, buyer intros and your team. Pause or cancel anytime.</p>
+    <h1>Three plans. One for how you buy.</h1>
+    <p class="lede">Homebuyer for a home to live in. Acq.Desk for investors and wholesalers, with every agent at work. Pro adds volume, buyer intros and your team. Pause or cancel anytime.</p>
   </header>
   <div class="grid g2">
     <section class="tile plan sage" aria-label="Acq.Desk plan">
@@ -98,26 +98,39 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
       <a class="btn2 quiet signed-out pre-only" href="/home#waitlist">Join the waitlist</a><a class="btn2 quiet signed-out live-only" href="/?signup">Start 7 days free</a><a class="btn2 quiet signed-in-only" href="/?desk" data-app-tab="billing">See your plan</a>
     </section>
   </div>
-  <p class="fine" style="margin-top:18px">Your card is taken at checkout and charged on day 8 unless you cancel, then every month until you cancel in Manage billing. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
+  <section class="tile plan" aria-label="Homebuyer plan" style="margin-top:16px">
+    <span class="badge" style="background:var(--raise);color:var(--ink)">Buying a home to live in</span>
+    <h2>Homebuyer</h2>
+    <div class="price">$50 <small>/ month</small></div>
+    <p>For one buyer and one home, with or without an agent. See what a home is worth before you offer, and never offer above it or above your budget.</p>
+    <ul><li>7 address checks a day, each valued from dated county sales</li><li>Pick the condition you saw: move-in ready, needs work or full gut</li><li>An offer range for you to approve</li><li>Scout in 3 ZIP codes and a morning brief</li><li>A closing checklist, including buying without an agent</li></ul>
+    <p class="fine" style="margin-bottom:16px">No free trial: your card is charged at checkout. Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
+    <a class="btn2 quiet signed-out pre-only" href="/home#waitlist">Join the waitlist</a><a class="btn2 quiet signed-out live-only" href="/?signup">Get Homebuyer</a><a class="btn2 quiet signed-in-only" href="/?desk" data-app-tab="billing">See your plan</a>
+  </section>
+  <p class="fine" style="margin-top:18px">Acq.Desk and Acq.Desk Pro: Your card is taken at checkout and charged on day 8 unless you cancel, then every month until you cancel in Manage billing. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
 
   <section class="sec"><h2>What each plan includes</h2>
-    <div class="box" role="region" aria-label="Plan comparison" tabindex="0"><table class="cmp"><thead><tr><th scope="col">Feature</th><th scope="col">Acq.Desk</th><th scope="col">Pro</th></tr></thead><tbody>
-<tr><th scope="row">All eight agents, every day</th><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
-<tr><th scope="row">Investor and Wholesaler modes</th><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
-<tr><th scope="row">Values from dated county sales, with every sale shown</th><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
-<tr><th scope="row">Max offers, ready for your approval</th><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
-<tr><th scope="row">Call scripts, seller emails and closing checklists</th><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
-<tr><th scope="row">Address checks and saved deals</th><td>No limit</td><td>No limit</td></tr>
-<tr><th scope="row">Pause for 1 to 3 months and keep your price</th><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
-<tr><th scope="row">Bulk analyze</th><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td>500 addresses a list</td></tr>
-<tr><th scope="row">Buyer intros in Wholesaler mode</th><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
-<tr><th scope="row">Priority agent runs</th><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
-<tr><th scope="row">CSV export</th><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
-<tr><th scope="row">Seats</th><td>1</td><td>5, with roles</td></tr>
+    <div class="box" role="region" aria-label="Plan comparison" tabindex="0"><table class="cmp"><thead><tr><th scope="col">Feature</th><th scope="col">Homebuyer</th><th scope="col">Acq.Desk</th><th scope="col">Pro</th></tr></thead><tbody>
+<tr><th scope="row">Who it&#x27;s for</th><td>Buying a home to live in</td><td>Investors and wholesalers</td><td>Teams and volume</td></tr>
+<tr><th scope="row">Values from dated county sales, with every sale shown</th><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
+<tr><th scope="row">Scout, the morning brief and closing checklists</th><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
+<tr><th scope="row">All eight agents, every day</th><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
+<tr><th scope="row">What to offer, ready for your approval</th><td>An offer range at or under what the home is worth</td><td>Your max offer</td><td>Your max offer</td></tr>
+<tr><th scope="row">Call scripts and seller emails</th><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
+<tr><th scope="row">Address checks</th><td>7 a day</td><td>No limit</td><td>No limit</td></tr>
+<tr><th scope="row">ZIP codes Scout watches</th><td>3</td><td>No limit</td><td>No limit</td></tr>
+<tr><th scope="row">Free trial</th><td>None</td><td>7 days</td><td>7 days</td></tr>
+<tr><th scope="row">Pause for 1 to 3 months and keep your price</th><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
+<tr><th scope="row">Bulk analyze</th><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td>500 addresses a list</td></tr>
+<tr><th scope="row">Buyer intros in Wholesaler mode</th><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
+<tr><th scope="row">Priority agent runs</th><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
+<tr><th scope="row">CSV export</th><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="n" aria-hidden="true">–</span><span class="sr">No</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr">Yes</span></td></tr>
+<tr><th scope="row">Seats</th><td>1</td><td>1</td><td>5, with roles</td></tr>
     </tbody></table></div>
   </section>
   <section class="sec qa" style="margin-bottom:56px"><h2>Pricing questions</h2>
-<details><summary>When am I charged?</summary><p>Your card is taken at checkout and nothing is charged for 7 days. On day 8 your plan starts and renews every month until you cancel in Manage billing. Each account gets one free trial.</p></details>
+<details><summary>When am I charged?</summary><p>On Acq.Desk and Acq.Desk Pro your card is taken at checkout and nothing is charged for 7 days. On day 8 your plan starts and renews every month until you cancel in Manage billing. Each account gets one free trial. Homebuyer has no free trial: your card is charged at checkout, then every month until you cancel.</p></details>
+<details><summary>Which plan is for me?</summary><p>Homebuyer is for buying a home to live in, with or without an agent: you check up to 7 addresses a day and see what each is worth and what to offer. Acq.Desk and Acq.Desk Pro are for investors and wholesalers, with all eight agents finding and working deals.</p></details>
 <details><summary>How does Founder pricing work?</summary><p>The first 100 monthly subscribers pay $100 a month instead of $149, for life, while the subscription stays active. The first 100 waitlist spots each hold a Founder seat until public signup opens. Founder is monthly only and covers the Acq.Desk plan.</p></details>
 <details><summary>When can I subscribe?</summary><p>Waitlist members can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then the full desk is free for waitlist members.</p></details>
 <details><summary>Can I pause or cancel?</summary><p>Yes. A paid plan can be paused for 1 to 3 months: billing and your agents stop, and your data, price and any Founder seat are kept. Cancel anytime in Manage billing, and the plan runs to the end of the month you paid for.</p></details>

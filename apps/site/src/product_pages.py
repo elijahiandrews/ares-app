@@ -57,19 +57,24 @@ def button(quiet=False):
     )
 
 
+# Columns: Homebuyer, Acq.Desk, Acq.Desk Pro. Homebuyer (Elijah, Dec 22): $50 a month, no free trial,
+# 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists.
 COMPARE = [
-    ("All eight agents, every day", True, True),
-    ("Investor and Wholesaler modes", True, True),
-    ("Values from dated county sales, with every sale shown", True, True),
-    ("Max offers, ready for your approval", True, True),
-    ("Call scripts, seller emails and closing checklists", True, True),
-    ("Address checks and saved deals", "No limit", "No limit"),
-    ("Pause for 1 to 3 months and keep your price", True, True),
-    ("Bulk analyze", False, "500 addresses a list"),
-    ("Buyer intros in Wholesaler mode", False, True),
-    ("Priority agent runs", False, True),
-    ("CSV export", False, True),
-    ("Seats", "1", "5, with roles"),
+    ("Who it's for", "Buying a home to live in", "Investors and wholesalers", "Teams and volume"),
+    ("Values from dated county sales, with every sale shown", True, True, True),
+    ("Scout, the morning brief and closing checklists", True, True, True),
+    ("All eight agents, every day", False, True, True),
+    ("What to offer, ready for your approval", "An offer range at or under what the home is worth", "Your max offer", "Your max offer"),
+    ("Call scripts and seller emails", False, True, True),
+    ("Address checks", "7 a day", "No limit", "No limit"),
+    ("ZIP codes Scout watches", "3", "No limit", "No limit"),
+    ("Free trial", "None", "7 days", "7 days"),
+    ("Pause for 1 to 3 months and keep your price", True, True, True),
+    ("Bulk analyze", False, False, "500 addresses a list"),
+    ("Buyer intros in Wholesaler mode", False, False, True),
+    ("Priority agent runs", False, False, True),
+    ("CSV export", False, False, True),
+    ("Seats", "1", "1", "5, with roles"),
 ]
 
 
@@ -82,7 +87,8 @@ def cell(v):
 
 
 FAQ = [
-    ("When am I charged?", "Your card is taken at checkout and nothing is charged for 7 days. On day 8 your plan starts and renews every month until you cancel in Manage billing. Each account gets one free trial."),
+    ("When am I charged?", "On Acq.Desk and Acq.Desk Pro your card is taken at checkout and nothing is charged for 7 days. On day 8 your plan starts and renews every month until you cancel in Manage billing. Each account gets one free trial. Homebuyer has no free trial: your card is charged at checkout, then every month until you cancel."),
+    ("Which plan is for me?", "Homebuyer is for buying a home to live in, with or without an agent: you check up to 7 addresses a day and see what each is worth and what to offer. Acq.Desk and Acq.Desk Pro are for investors and wholesalers, with all eight agents finding and working deals."),
     ("How does Founder pricing work?", "The first 100 monthly subscribers pay $100 a month instead of $149, for life, while the subscription stays active. The first 100 waitlist spots each hold a Founder seat until public signup opens. Founder is monthly only and covers the Acq.Desk plan."),
     ("When can I subscribe?", "Waitlist members can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then the full desk is free for waitlist members."),
     ("Can I pause or cancel?", "Yes. A paid plan can be paused for 1 to 3 months: billing and your agents stop, and your data, price and any Founder seat are kept. Cancel anytime in Manage billing, and the plan runs to the end of the month you paid for."),
@@ -92,14 +98,14 @@ FAQ = [
 
 
 def pricing_body():
-    rows = "\n".join(f'<tr><th scope="row">{html.escape(n)}</th>{cell(a)}{cell(b)}</tr>' for n, a, b in COMPARE)
+    rows = "\n".join(f'<tr><th scope="row">{html.escape(n)}</th>{cell(h)}{cell(a)}{cell(b)}</tr>' for n, h, a, b in COMPARE)
     faq = "\n".join(f"<details><summary>{html.escape(q)}</summary><p>{html.escape(a)}</p></details>" for q, a in FAQ)
     return f"""{CSS}
 <style>.sr {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }}</style>
 <main class="wrap wide" id="main">
   <header class="top">
-    <h1>Two plans. 7 days free.</h1>
-    <p class="lede">Every agent works on both. Pro adds volume, buyer intros and your team. Pause or cancel anytime.</p>
+    <h1>Three plans. One for how you buy.</h1>
+    <p class="lede">Homebuyer for a home to live in. Acq.Desk for investors and wholesalers, with every agent at work. Pro adds volume, buyer intros and your team. Pause or cancel anytime.</p>
   </header>
   <div class="grid g2">
     <section class="tile plan sage" aria-label="Acq.Desk plan">
@@ -119,10 +125,19 @@ def pricing_body():
       {button(True)}
     </section>
   </div>
-  <p class="fine" style="margin-top:18px">Your card is taken at checkout and charged on day 8 unless you cancel, then every month until you cancel in Manage billing. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
+  <section class="tile plan" aria-label="Homebuyer plan" style="margin-top:16px">
+    <span class="badge" style="background:var(--raise);color:var(--ink)">Buying a home to live in</span>
+    <h2>Homebuyer</h2>
+    <div class="price">$50 <small>/ month</small></div>
+    <p>For one buyer and one home, with or without an agent. See what a home is worth before you offer, and never offer above it or above your budget.</p>
+    <ul><li>7 address checks a day, each valued from dated county sales</li><li>Pick the condition you saw: move-in ready, needs work or full gut</li><li>An offer range for you to approve</li><li>Scout in 3 ZIP codes and a morning brief</li><li>A closing checklist, including buying without an agent</li></ul>
+    <p class="fine" style="margin-bottom:16px">No free trial: your card is charged at checkout. Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
+    <a class="btn2 quiet signed-out pre-only" href="/home#waitlist">Join the waitlist</a><a class="btn2 quiet signed-out live-only" href="/?signup">Get Homebuyer</a><a class="btn2 quiet signed-in-only" href="/?desk" data-app-tab="billing">See your plan</a>
+  </section>
+  <p class="fine" style="margin-top:18px">Acq.Desk and Acq.Desk Pro: Your card is taken at checkout and charged on day 8 unless you cancel, then every month until you cancel in Manage billing. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
 
   <section class="sec"><h2>What each plan includes</h2>
-    <div class="box" role="region" aria-label="Plan comparison" tabindex="0"><table class="cmp"><thead><tr><th scope="col">Feature</th><th scope="col">Acq.Desk</th><th scope="col">Pro</th></tr></thead><tbody>
+    <div class="box" role="region" aria-label="Plan comparison" tabindex="0"><table class="cmp"><thead><tr><th scope="col">Feature</th><th scope="col">Homebuyer</th><th scope="col">Acq.Desk</th><th scope="col">Pro</th></tr></thead><tbody>
 {rows}
     </tbody></table></div>
   </section>
