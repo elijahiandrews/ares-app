@@ -8,7 +8,7 @@
 //   {"action":"resume"}                           -> end a pause now
 //   {"action":"health"} + x-cron-key header      -> which secrets are set, key mode, prices and portals found (no values)
 import { PRICES, SEAT_HOLD_MINUTES, checkoutGate, pauseEnd, pauseProblem, earnedHeadStart, isLiveStatus, lookupKey, trialDaysFor, type Gate, type Tier } from "../../../packages/engine/src/billing";
-import { PLAN_LOOKUP_KEYS, checkoutPlanProblem } from "../../../packages/engine/src/plans";
+import { PLAN_LOOKUP_KEYS, checkoutPlanProblem, planHasTrial } from "../../../packages/engine/src/plans";
 import { userIdFrom } from "../_shared/auth";
 import { env, eq, hasAccess, insert, rpc, select, update } from "../_shared/db";
 import { StripeError, pricesByLookupKey, stripe } from "../_shared/stripe";
@@ -127,7 +127,7 @@ async function checkout(userId: string, interval: string | undefined, plan: stri
   const tier: Tier = seat ? "founder" : "standard";
   const key = home ? PLAN_LOOKUP_KEYS.home : pro ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(tier);
   const hadSubscription = (await select<{ stripe_subscription_id: string }>(`subscriptions?user_id=${eq(userId)}&select=stripe_subscription_id&limit=1`)).length > 0;
-  const trialDays = trialDaysFor(hadSubscription);
+  const trialDays = planHasTrial(plan) ? trialDaysFor(hadSubscription) : null;
   const prices = await pricesByLookupKey([key]);
   const price = prices[key];
   const releaseHold = () => (seat ? update("founder_seats", `seat_no=eq.${seat}&user_id=${eq(userId)}&status=eq.held`, { status: "open", user_id: null, held_until: null, checkout_session_id: null }) : Promise.resolve());

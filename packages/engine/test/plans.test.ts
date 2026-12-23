@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ENTITLEMENTS, effectivePlan, planDecision, planFromLookupKey, plansMode, plansOnPage, PLAN_PUBLIC_NAME, checkoutPlanProblem } from "../src/plans";
+import { ENTITLEMENTS, effectivePlan, planDecision, planFromLookupKey, plansMode, plansOnPage, PLAN_PUBLIC_NAME, checkoutPlanProblem, planHasTrial } from "../src/plans";
 
 describe("plan lookup keys", () => {
   it("maps Stripe keys onto the ladder and keeps Founder on Desk", () => {
@@ -47,6 +47,10 @@ describe("plan decisions", () => {
     expect(planDecision({ mode: "enforce", plan: "home", action: "analysis", used: 7 }).allow).toBe(false);
     expect(planDecision({ mode: "enforce", plan: "home", action: "analysis", used: 6 }).allow).toBe(true);
     expect(PLAN_PUBLIC_NAME.home).toBe("Homebuyer");
+    expect(planHasTrial("home")).toBe(false);
+    expect(planHasTrial("desk")).toBe(true);
+    expect(planHasTrial("desk_pro")).toBe(true);
+    expect(planHasTrial(undefined)).toBe(true);
     expect(checkoutPlanProblem("home", "homebuyer")).toBeNull();
     expect(checkoutPlanProblem("home", "investor")).toMatch(/Homebuyer mode/);
     expect(checkoutPlanProblem("desk", "homebuyer")).toMatch(/Homebuyer plan/);

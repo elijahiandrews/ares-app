@@ -86,6 +86,9 @@ export function effectivePlan(input: { plan: Plan; comped?: boolean; subscribed?
   return input.plan;
 }
 
+/** Plans that start with the free trial. Homebuyer has none: it is charged at checkout (Elijah, Dec 22: "no trial"). */
+export const planHasTrial = (plan: string | null | undefined): boolean => plan !== "home";
+
 /** What customers call each plan. */
 export const PLAN_PUBLIC_NAME: Record<Plan, string> = { explore: "Explore", home: "Homebuyer", starter: "Starter", desk: "Acq.Desk", desk_pro: "Acq.Desk Pro", custom: "Custom" };
 

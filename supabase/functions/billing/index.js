@@ -7,6 +7,7 @@ var PLAN_LOOKUP_KEYS = {
   desk_pro: "desk_pro_monthly",
   custom: "custom_annual"
 };
+var planHasTrial = (plan) => plan !== "home";
 var checkoutPlanProblem = (plan, mode) => {
   const home = mode === "homebuyer";
   if (plan === "custom" || plan === "starter") return "That plan isn't offered.";
@@ -262,7 +263,7 @@ async function checkout(userId, interval, plan) {
   const tier = seat ? "founder" : "standard";
   const key = home ? PLAN_LOOKUP_KEYS.home : pro ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(tier);
   const hadSubscription = (await select(`subscriptions?user_id=${eq(userId)}&select=stripe_subscription_id&limit=1`)).length > 0;
-  const trialDays = trialDaysFor(hadSubscription);
+  const trialDays = planHasTrial(plan) ? trialDaysFor(hadSubscription) : null;
   const prices = await pricesByLookupKey([key]);
   const price = prices[key];
   const releaseHold = () => seat ? update("founder_seats", `seat_no=eq.${seat}&user_id=${eq(userId)}&status=eq.held`, { status: "open", user_id: null, held_until: null, checkout_session_id: null }) : Promise.resolve();
