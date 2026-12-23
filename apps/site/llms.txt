@@ -5,7 +5,7 @@
 Articles on the blog may be quoted with a link to the page they come from. Each article names its sources and the date range of its data.
 
 ## Blog
-- [How AI Prices Real Estate From Eight Nearby Sales](https://acqdesk.app/blog/how-ai-prices-real-estate-from-eight-nearby-sales): How Acq.Desk's open-source code values a house: eight nearby renovated county sales, adjusted for size and date, give a low and a high value.
+- [How AI Prices Real Estate From Eight Nearby Sales](https://acqdesk.app/blog/how-ai-prices-real-estate-from-eight-nearby-sales): How Acq.Desk's open-source code values a house: up to eight nearby renovated county sales, adjusted for size and date, give a low and a high value.
 - [How to Calculate Your Maximum Allowable Offer (MAO) With the 70% Rule](https://acqdesk.app/blog/how-to-calculate-max-allowable-offer): The maximum allowable offer formula for wholesalers and flippers, step by step, with a worked example and the mistakes that kill deals.
 - [How to Calculate ARV From County Sales Records](https://acqdesk.app/blog/how-to-calculate-arv-from-county-records): A step-by-step way to find after-repair value using public sales data: picking renovated comps, using price per square foot, and avoiding bad comps.
 - [How to Find Cash Buyers for Wholesale Deals Using Public Deed Records](https://acqdesk.app/blog/find-cash-buyers-with-public-deed-records): Stop blasting your whole buyer list. Here's how to use public deeds to find the investors who are actually buying near your property.
