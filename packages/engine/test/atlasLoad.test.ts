@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { zipFitsState } from "../src/coverage";
-import { ATLAS_LOADS, MYDEC_COUNTIES, advance, dueSources, failed, sinceFor } from "../src/atlasLoad";
+import { ARC_SALES, ATLAS_LOADS, MYDEC_COUNTIES, advance, dueSources, failed, sinceFor } from "../src/atlasLoad";
 
 const src = (id: string) => ATLAS_LOADS.find((s) => s.id === id)!;
 const at = new Date("2026-12-20T12:00:00Z");
@@ -12,7 +12,7 @@ describe("Atlas loaders", () => {
     expect(ids).toEqual(expect.arrayContaining(["mi-ottawa", "il-lake", "il-winnebago", "oh-franklin", "oh-stark", "il-mydec-boone", "il-mydec-st-clair"]));
     expect(ids.filter((i) => i.startsWith("il-mydec-"))).toHaveLength(MYDEC_COUNTIES.length);
     expect(ids.indexOf("il-mydec-boone")).toBeLessThan(ids.indexOf("il-mydec-lake"));
-    expect(ATLAS_LOADS.every((s) => s.table === "market_parcels" ? s.restDays === 30 : s.restDays === 7)).toBe(true);
+    expect(ATLAS_LOADS.every((s) => s.table === "market_deals" ? s.restDays === 7 : s.restDays === 30)).toBe(true);
   });
 
   it("pages Kansas City by position: its server can't filter on the row id", () => {
@@ -40,6 +40,18 @@ describe("Atlas loaders", () => {
     const out = src("oh-cleveland").read({ features: [f(44108, "1"), f(33601, "2")] }, "2026-12-22");
     expect(out.rows.map((r) => r.parcel_id)).toEqual(["1"]);
     expect(out.returned).toBe(2);
+  });
+  it("reads a layer's recorded sales whoever owns the house, and leaves out old, unpriced and out-of-state ones", () => {
+    for (const id of ARC_SALES) expect(src(`${id}-sales`), id).toMatchObject({ table: "market_sales", restDays: 30 });
+    const f = (n: number, o: Record<string, unknown> = {}) => ({ attributes: { OBJECTID: n, ACCTID: String(n), ADDRESS: `${n} TEST ST`, ZIPCODE: "21201", OWNADD1: `${n} TEST ST`, OWNCITY: "BALTIMORE", OWNSTATE: "MD", OWNERZIP: "21201", SQFTSTRC: 1200, YEARBLT: 1950, TRADATE: "20260501", CONSIDR1: 200000 + n, DESCLU: "Residential", ...o } });
+    const md = src("md-statewide-sales");
+    const out = md.read({ features: [f(1), f(2, { TRADATE: "20190501" }), f(3, { CONSIDR1: 0 }), f(4, { ZIPCODE: "33601" }), f(5, { CONSIDR1: 90000 }), f(6, { CONSIDR1: 90000 }), f(7, { TRADATE: "20270501" }), f(8, { CONSIDR1: 100 })] }, "2026-12-23");
+    expect(out).toMatchObject({ returned: 8, last: 8 });
+    expect(out.rows.map((r) => [r.parcel_id, r.arms_length])).toEqual([["1", true], ["5", false], ["6", false]]);
+    expect(out.rows[0]).toMatchObject({ market: "md-statewide", sale_key: "1|2026-05-01|200001", price: 200001, sqft: 1200, zip: "21201", buyer_business: false });
+    expect(JSON.stringify(out.rows[0])).not.toMatch(/owner|buyer":/i);
+    expect(md.next(0, 8, false, 8)).toBe(8);
+    expect(md.next(8, 0, false, 0)).toBeNull();
   });
   it("maps a county's settings to market_parcels rows, leads only", () => {
     const f = (o: Record<string, unknown>) => ({ attributes: { OBJECTID: 7, parcelpin: "1", par_addr_all: "1 TEST ST, CLEVELAND, OH, 44108", par_zip: 44108, parcel_owner: "TEST OWNER", mail_addr_street: "9 PALM AVE", mail_city: "TAMPA", mail_state: "FL", mail_zip: "33601", ...o } });

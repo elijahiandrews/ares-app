@@ -18,7 +18,7 @@ import { LIVE_MARKETS, toMarketRows } from "../../../packages/engine/src/markets
 import { SALES_MONTHS } from "../../../packages/engine/src/sources/detroit";
 import { fetchAugustaSalesPage, fetchDekalbPage } from "../../../packages/engine/src/sources/georgia";
 import type { Sale } from "../../../packages/engine/src/types";
-import { ATLAS_LOADS, advance, dueSources, failed, sinceFor, type AtlasState } from "../../../packages/engine/src/atlasLoad";
+import { ATLAS_LOADS, LOAD_KEY, advance, dueSources, failed, sinceFor, type AtlasState } from "../../../packages/engine/src/atlasLoad";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -213,9 +213,9 @@ export async function atlasRefresh(only?: string, at = new Date()) {
       const offset = p && !p.finished ? p.offset : 0;
       try {
         const page = s.read(await getPage(s.pageUrl(offset, sinceFor(s.months ?? 24, at))), asOf);
-        const key = s.table === "market_parcels" ? "market,parcel_id" : "market,deal_key";
-        const seen = new Map(page.rows.map((r) => [String(s.table === "market_parcels" ? r.parcel_id : r.deal_key), r] as const));
-        await saveBatches(s.table, [...seen.values()], key);
+        const key = LOAD_KEY[s.table];
+        const seen = new Map(page.rows.map((r) => [String(r[key]), r] as const));
+        await saveBatches(s.table, [...seen.values()], `market,${key}`);
         state[s.id] = advance(p, s, page.returned, seen.size, page.exceeded, new Date(), page.last);
       } catch (e) {
         state[s.id] = failed(p, e, new Date());
