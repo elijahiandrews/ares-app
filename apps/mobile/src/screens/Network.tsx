@@ -1,5 +1,6 @@
 import { nicePhone } from "../format";
 import AgentTag from "../AgentTag";
+import { Initials, PageHeader, Segmented } from "../PageHeader";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
@@ -104,26 +105,29 @@ export default function Network() {
     .filter((c) => !q || `${c.name} ${c.notes ?? ""}`.toLowerCase().includes(q.toLowerCase()))
     .filter((c) => !wholesale || only === "all" || (only === "buyers") === isBuyer(c));
   const buyerCount = (list ?? []).filter(isBuyer).length;
+  const about = wholesale
+    ? "Your cash buyers and what they buy, plus the people on your deals. Deal texts go only to buyers who agreed to your texts; a STOP reply turns texts off on its own."
+    : "The people on your deals: sellers, title companies, attorneys, lenders and inspectors. Text only people who said yes; a STOP reply turns texts off on its own.";
 
   return (
     <View style={{ gap: 14 }}>
-      <View style={ui.between}>
-        <Text accessibilityRole="header" style={ui.h1}>{wholesale ? "Buyers & contacts" : "Contacts"}</Text>
-        <AgentTag agent={wholesale ? "matchmaker" : "envoy"} />
-      </View>
-      <Text style={ui.note}>
-        {wholesale
-          ? "Your cash buyers and what they buy, plus the people on your deals. Deal texts go only to buyers who agreed to your texts; a STOP reply turns texts off on its own."
-          : "The people on your deals: sellers, title companies, attorneys, lenders and inspectors. Text only people who said yes; a STOP reply turns texts off on its own."}
-      </Text>
+      {nav.wide ? (
+        <PageHeader
+          above={<AgentTag agent={wholesale ? "matchmaker" : "envoy"} />}
+          title={list === null ? (wholesale ? "Buyers and contacts." : "Contacts.") : wholesale ? `${buyerCount.toLocaleString("en-US")} ${buyerCount === 1 ? "buyer" : "buyers"}, ${(list.length - buyerCount).toLocaleString("en-US")} other ${list.length - buyerCount === 1 ? "contact" : "contacts"}.` : list.length === 0 ? "No contacts yet." : `${list.length.toLocaleString("en-US")} ${list.length === 1 ? "contact" : "contacts"}.`}
+          sub={about}
+        />
+      ) : (
+        <>
+          <View style={ui.between}>
+            <Text accessibilityRole="header" style={ui.h1}>{wholesale ? "Buyers & contacts" : "Contacts"}</Text>
+            <AgentTag agent={wholesale ? "matchmaker" : "envoy"} />
+          </View>
+          <Text style={ui.note}>{about}</Text>
+        </>
+      )}
       {!form && paste === null && (
-        <View style={ui.row}>
-          {([["mine", wholesale ? "My buyers & contacts" : "My contacts"], ["find", "Find buyers"]] as const).map(([k, l]) => (
-            <Pressable key={k} style={[ui.chip, view === k && ui.chipOn]} onPress={() => setView(k)} accessibilityRole="tab" accessibilityState={{ selected: view === k }}>
-              <Text style={ui.chipText}>{l.toUpperCase()}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <Segmented options={[["mine", wholesale ? "My buyers and contacts" : "My contacts"], ["find", "Find buyers"]] as const} value={view} onChange={setView} />
       )}
       {view === "find" && !form && paste === null ? (
         <FindBuyers wholesale={wholesale} onAdded={load} />
@@ -140,7 +144,7 @@ export default function Network() {
       )}
 
       {form ? (
-        <View style={[ui.card, { gap: 8 }]}>
+        <View style={[ui.card, { gap: 8 }, nav.wide && { maxWidth: 640 }]}>
           <Text style={ui.label}>{form.id ? "EDIT CONTACT" : "NEW CONTACT"}</Text>
           <TextInput accessibilityLabel="Name or company" style={ui.input} placeholder="Name or company" placeholderTextColor={C.muted} value={form.name} onChangeText={(t) => setForm({ ...form, name: t })} />
           <TextInput accessibilityLabel="Phone" style={ui.input} placeholder="Phone" placeholderTextColor={C.muted} keyboardType="phone-pad" value={form.phone} onChangeText={(t) => setForm({ ...form, phone: t })} />
@@ -211,7 +215,7 @@ export default function Network() {
           </View>
         </View>
       ) : (
-        <View style={ui.row}>
+        <View style={[ui.row, nav.wide && { maxWidth: 520 }]}>
           <Pressable accessibilityRole="button" style={[ui.button, { flex: 1 }]} onPress={() => setForm({ ...empty, buyer: wholesale && only !== "others" })}>
             <Text style={ui.buttonText}>{wholesale && only !== "others" ? "ADD BUYER" : "ADD CONTACT"}</Text>
           </Pressable>
@@ -233,7 +237,12 @@ export default function Network() {
           onRow={(c) => setForm(toForm(c))}
           initialSort={{ key: "name", dir: 1 }}
           columns={[
-            { key: "name", label: "Name", flex: 1.6, sort: (c) => c.name.toLowerCase(), render: (c) => <Cell strong color={c.do_not_contact ? C.muted : undefined}>{c.name}</Cell> },
+            { key: "name", label: "Name", flex: 1.8, sort: (c) => c.name.toLowerCase(), render: (c) => (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <Initials name={c.name} size={32} dim={c.do_not_contact} />
+                <View style={{ flex: 1, minWidth: 0 }}><Cell strong color={c.do_not_contact ? C.muted : undefined}>{c.name}</Cell></View>
+              </View>
+            ) },
             { key: "phone", label: "Phone", sort: (c) => c.phone, render: (c) => <Cell>{c.phone ? nicePhone(c.phone) : "—"}</Cell> },
             { key: "email", label: "Email", flex: 1.6, sort: (c) => c.email, render: (c) => <Cell>{c.email ?? "—"}</Cell> },
             ...(wholesale

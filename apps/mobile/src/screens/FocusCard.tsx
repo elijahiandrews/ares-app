@@ -149,7 +149,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
               <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15 }} numberOfLines={1}>
                 {p.address}
               </Text>
-              <Text style={ui.note} numberOfLines={1}>
+              <Text style={ui.note} numberOfLines={2}>
                 {stageLabel(p.stage, mode)} · max offer {money(p.max_offer)}
               </Text>
             </View>

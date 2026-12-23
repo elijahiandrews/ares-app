@@ -242,7 +242,7 @@ export default function BuyBox() {
       )}
 
       <View style={{ flexDirection: nav.wide ? "row" : "column", gap: 14, alignItems: "flex-start" }}>
-        <View style={{ flex: 1.5, gap: 14, alignSelf: "stretch" }}>
+        <View style={[{ gap: 14, alignSelf: "stretch" }, nav.wide && { flex: 1.5 }]}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
             {chip("investor", "Investor", "Flip or rent. Max offer = fixed-up value × your % − repairs.")}
             {chip("wholesaler", "Wholesaler", "Assign it to a cash buyer. Max offer = fixed-up value × your buyers' % − repairs − your fee.")}
@@ -315,7 +315,7 @@ export default function BuyBox() {
           </View>
         </View>
 
-        <View style={{ flex: 1, gap: 14, alignSelf: "stretch" }}>
+        <View style={[{ gap: 14, alignSelf: "stretch" }, nav.wide && { flex: 1 }]}>
           {preview}
           {msg && <Text style={[ui.note, { color: msg.startsWith("Saved.") ? C.green : C.red }]}>{msg}</Text>}
           {p.team?.role === "member" ? (

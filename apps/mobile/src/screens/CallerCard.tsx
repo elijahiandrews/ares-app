@@ -31,7 +31,7 @@ export default function CallerCard() {
   };
 
   return (
-    <View style={{ gap: 8, borderColor: C.gold, borderWidth: 1, borderRadius: 6, padding: 12 }}>
+    <View style={{ gap: 8, borderColor: C.gold, borderWidth: 1, borderRadius: 18, padding: 16 }}>
       <Text style={[ui.body, { fontWeight: "700" }]}>Who's calling?</Text>
       <Text style={ui.note}>Your name goes in the script. Your phone is the one Acq.Desk rings when it connects a call for you.</Text>
       <TextInput accessibilityLabel="Your name" style={ui.input} placeholder="Your name" placeholderTextColor={C.muted} value={name} onChangeText={setName} autoComplete="name" />

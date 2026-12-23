@@ -32,11 +32,10 @@ function CountNumber({ value, style }: { value: number; style: object }) {
 }
 
 /** The day in one sentence: how many of today's deals still need the user, then what the agents have found. */
-export function DayHeader({ total, done, quiet, counts }: { total: number; done: number; quiet: QuietDay | null; counts: { total: number; priced: number; fits: number } }) {
-  const nav = useNav();
-  const { width } = useWindowDimensions();
+/** The day in one sentence, from today's picks: how many still need the user. Shared by the web header and the phone home. */
+export function dayHeadline(total: number, done: number, quiet: QuietDay | null): string {
   const left = total - done;
-  const headline = quiet
+  return quiet
     ? quiet.title
     : left === 0
       ? total === 1
@@ -45,6 +44,13 @@ export function DayHeader({ total, done, quiet, counts }: { total: number; done:
       : left === total
         ? `${cap(word(total))} ${total === 1 ? "deal needs" : "deals need"} you today.`
         : `${cap(word(left))} of ${word(total)} left today.`;
+}
+
+export function DayHeader({ total, done, quiet, counts }: { total: number; done: number; quiet: QuietDay | null; counts: { total: number; priced: number; fits: number } }) {
+  const nav = useNav();
+  const { width } = useWindowDimensions();
+  const left = total - done;
+  const headline = dayHeadline(total, done, quiet);
   const found = counts.total > 0 ? `Your agents have found ${counts.total.toLocaleString("en-US")} leads, valued ${counts.priced.toLocaleString("en-US")} and marked ${counts.fits.toLocaleString("en-US")} that fit your buy box.` : null;
   const sub = quiet ? quiet.body : left === 0 ? "Nothing else on today's list needs you." : found;
   return (

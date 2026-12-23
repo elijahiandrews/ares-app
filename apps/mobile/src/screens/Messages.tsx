@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AgentTag from "../AgentTag";
+import { Initials, PageHeader, Segmented } from "../PageHeader";
 import { ActivityIndicator, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
@@ -62,19 +63,21 @@ export default function Messages({ blastId }: { blastId?: string }) {
 
   return (
     <View style={{ gap: 14 }}>
-      <View style={ui.between}>
-        <Text accessibilityRole="header" style={ui.h1}>Messages</Text>
-        <AgentTag agent="envoy" />
-      </View>
+      {nav.wide ? (
+        <PageHeader above={<AgentTag agent="envoy" />} title="Messages." sub="Envoy drafts every reply. Nothing goes out until you send it." />
+      ) : (
+        <View style={ui.between}>
+          <Text accessibilityRole="header" style={ui.h1}>Messages</Text>
+          <AgentTag agent="envoy" />
+        </View>
+      )}
       {status === undefined && <ActivityIndicator color={C.gold} />}
       {status !== undefined && (
-        <View style={ui.row}>
-          {([["inbox", "Conversations"], ["calls", "Calls"], ...(wholesale && (mode === "phone" || status) ? ([["blasts", "Text your buyers"]] as const) : [])] as const).map(([k, l]) => (
-            <Pressable key={k} style={[ui.chip, tab === k && ui.chipOn]} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
-              <Text style={ui.chipText}>{l}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <Segmented
+          options={[["inbox", "Conversations"], ["calls", "Calls"], ...(wholesale && (mode === "phone" || status) ? ([["blasts", "Text your buyers"]] as const) : [])] as const}
+          value={tab}
+          onChange={setTab}
+        />
       )}
       {tab === "calls" ? (
         <Calls noLine={<GetNumber onDone={loadStatus} />} />
@@ -244,9 +247,9 @@ function Inbox({ phone = false }: { phone?: boolean }) {
 
   const current = threads?.find((t) => t.id === open) ?? null;
   const list = (
-    <View style={{ gap: 6, flex: nav.wide ? 0.9 : undefined }}>
-      <Pressable style={ui.ghost} onPress={() => (setComposing(true), setOpen(null))} accessibilityRole="button">
-        <Text style={ui.ghostText}>NEW TEXT</Text>
+    <View style={{ gap: 8, flex: nav.wide ? 0.9 : undefined }}>
+      <Pressable style={ui.button} onPress={() => (setComposing(true), setOpen(null))} accessibilityRole="button">
+        <Text style={ui.buttonText}>NEW TEXT</Text>
       </Pressable>
       {threads === null && <ActivityIndicator color={C.gold} />}
       {threads?.length === 0 && (
@@ -257,7 +260,9 @@ function Inbox({ phone = false }: { phone?: boolean }) {
         </Text>
       )}
       {threads?.map((t) => (
-        <Pressable key={t.id} onPress={() => setOpen(t.id)} style={[ui.card, { gap: 2, paddingVertical: 12 }, open === t.id && { borderColor: C.gold, backgroundColor: C.tint }]} accessibilityRole="button">
+        <Pressable key={t.id} onPress={() => setOpen(t.id)} style={[ui.card, { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 14 }, open === t.id && { borderColor: C.gold, backgroundColor: C.tint }]} accessibilityRole="button">
+          <Initials name={t.name ?? "#"} dim={t.opted_out} />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={ui.between}>
             <Text style={{ color: C.ink, fontWeight: "700", fontSize: 15, flex: 1 }} numberOfLines={1}>
               {t.name ?? nicePhone(t.phone)}
@@ -273,6 +278,7 @@ function Inbox({ phone = false }: { phone?: boolean }) {
                 <Text style={{ color: C.bg, fontSize: 11, fontWeight: "800" }}>{t.unread}</Text>
               </View>
             )}
+          </View>
           </View>
         </Pressable>
       ))}
@@ -296,7 +302,12 @@ function Inbox({ phone = false }: { phone?: boolean }) {
   return (
     <View style={{ flexDirection: "row", gap: 16, alignItems: "flex-start" }}>
       {list}
-      <View style={{ flex: 1.6 }}>{composing ? newText : current ? <Conversation phone={phone} thread={current} tick={tick} /> : <Text style={ui.note}>Pick a conversation.</Text>}</View>
+      <View style={{ flex: 1.6 }}>{composing ? newText : current ? <Conversation phone={phone} thread={current} tick={tick} /> : (
+          <View style={[ui.card, { alignItems: "center", justifyContent: "center", minHeight: 260, gap: 8, backgroundColor: C.sunk, borderStyle: "dashed" }]}>
+            <AgentTag agent="envoy" />
+            <Text style={ui.note}>{threads?.length ? "Pick a conversation." : "Your conversations show up here."}</Text>
+          </View>
+        )}</View>
     </View>
   );
 }
@@ -549,7 +560,7 @@ function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread;
               <Text style={[ui.note, { color: C.gold, fontWeight: "700" }]}>‹ All messages</Text>
             </Pressable>
           )}
-          <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800" }}>{thread.name ?? nicePhone(thread.phone)}</Text>
+          <Text style={{ color: C.ink, fontSize: 22, fontWeight: "800", letterSpacing: -0.4 }}>{thread.name ?? nicePhone(thread.phone)}</Text>
           <Text style={ui.note}>
             {nicePhone(thread.phone)}
             {thread.text_ok_at ? " · Agreed to texts" : ""}
@@ -560,7 +571,7 @@ function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread;
       <View style={{ gap: 8 }}>
         {shown.map((m) => (
           <View key={m.id} style={{ alignSelf: m.direction === "in" ? "flex-start" : "flex-end", maxWidth: "85%", gap: 2 }}>
-            <View style={{ backgroundColor: m.direction === "in" ? C.sunk : C.tint, borderColor: m.status === "failed" ? C.red : m.direction === "in" ? C.line : C.gold, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, gap: 4 }}>
+            <View style={{ backgroundColor: m.direction === "in" ? C.sunk : C.tint, borderColor: m.status === "failed" ? C.red : m.direction === "in" ? C.line : C.gold, borderWidth: 1, borderRadius: 18, ...(m.direction === "in" ? { borderBottomLeftRadius: 6 } : { borderBottomRightRadius: 6 }), paddingHorizontal: 12, paddingVertical: 8, gap: 4 }}>
               {!!m.body && <Text style={ui.body}>{m.body}</Text>}
               {(m.media ?? []).map((x, i) => (
                 <Pressable key={i} onPress={() => Linking.openURL(x.url).catch(() => null)} accessibilityRole="link">

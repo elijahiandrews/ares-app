@@ -82,7 +82,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload }: { de
 
   return (
     <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", gap: 6 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         <Tab k="call" label="CALL SCRIPT" />
         <Tab k="email" label={`EMAILS${state.sent ? ` · ${state.sent}/4` : ""}`} />
         <Tab k="find" label="FIND THE OWNER" />

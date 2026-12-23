@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PageHeader } from "../PageHeader";
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, View, Linking } from "react-native";
 import { ago, linkedPhone, type Device } from "../phoneLink";
 import { setScreenshotMode, useScreenshotMode } from "../privacy";
@@ -15,7 +16,7 @@ const num = (s: string) => {
 
 /** A small heading between Settings groups (simplification, Dec 18: Your desk, Tools, Connections, Account). */
 function Group({ title }: { title: string }) {
-  return <Text style={[ui.label, { marginTop: 10, color: C.muted }]}>{title.toUpperCase()}</Text>;
+  return <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4, marginTop: 6 }}>{title}</Text>;
 }
 
 /** Local repair prices, phone link and account. The buy box has its own screen (BuyBox). */
@@ -80,6 +81,21 @@ export default function Me() {
     </View>
   );
 
+  const accountCard = member ? null : (
+      <View style={ui.card}>
+        <Text style={ui.label}>ACCOUNT</Text>
+        {hide ? (
+          <Text style={ui.note}>Name and phone are hidden while screenshot mode is on.</Text>
+        ) : (
+          <>
+            {field("Name", "fullName")}
+            {field("Phone", "phone", { kb: "phone-pad" })}
+          </>
+        )}
+        {field("State your contracts follow", "homeState")}
+      </View>
+  );
+
   return (
     <View style={{ gap: 14 }}>
       {!nav.wide && (
@@ -87,8 +103,14 @@ export default function Me() {
           <Text style={{ color: C.gold, fontWeight: "700" }}>‹ Today</Text>
         </Pressable>
       )}
-      <Text accessibilityRole="header" style={ui.h1}>Settings</Text>
+      {nav.wide ? (
+        <PageHeader above="Settings" title="Your desk, your way." sub={member ? "You're on a team desk. The owner keeps the buy box, prices and billing." : "Repair prices, the people you close with, your connections and your account."} />
+      ) : (
+        <Text accessibilityRole="header" style={ui.h1}>Settings</Text>
+      )}
 
+      <View style={nav.wide ? { flexDirection: "row", gap: 20, alignItems: "flex-start" } : { gap: 14 }}>
+      <View style={nav.wide ? { flex: 1, minWidth: 0, gap: 14 } : { gap: 14 }}>
       {member && <TeamCard />}
 
       {!member && (<>
@@ -128,6 +150,9 @@ export default function Me() {
 
       <TeamCard />
       </>)}
+      {nav.wide && accountCard}
+      </View>
+      <View style={nav.wide ? { flex: 1, minWidth: 0, gap: 14 } : { gap: 14 }}>
 
       {!member && (<>
       <Group title="Tools" />
@@ -197,25 +222,17 @@ export default function Me() {
         <Text style={{ color: hide ? C.green : C.muted, fontWeight: "800" }}>{hide ? "ON" : "OFF"}</Text>
       </Pressable>
 
-      {!member && (<>
-      <View style={ui.card}>
-        <Text style={ui.label}>ACCOUNT</Text>
-        {hide ? (
-          <Text style={ui.note}>Name and phone are hidden while screenshot mode is on.</Text>
-        ) : (
-          <>
-            {field("Name", "fullName")}
-            {field("Phone", "phone", { kb: "phone-pad" })}
-          </>
-        )}
-        {field("State your contracts follow", "homeState")}
+      {!nav.wide && accountCard}
+      </View>
       </View>
 
+      {!member && (<>
       {msg && <Text style={[ui.note, { color: msg.startsWith("Saved") ? C.green : C.red }]}>{msg}</Text>}
-      <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
+      <Pressable style={[ui.button, nav.wide && { alignSelf: "flex-start", minWidth: 260 }]} onPress={save} disabled={busy} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>SAVE</Text>}
       </Pressable>
       </>)}
+      <View style={nav.wide ? { flexDirection: "row", gap: 10, alignItems: "center", flexWrap: "wrap" } : { gap: 14 }}>
       <Pressable
         style={ui.ghost}
         onPress={() => (Platform.OS === "web" ? (window.location.href = "/?home") : Linking.openURL("https://acqdesk.app/?home"))}
@@ -226,7 +243,8 @@ export default function Me() {
       <Pressable style={ui.ghost} onPress={() => signOutHere()} accessibilityRole="button">
         <Text style={ui.ghostText}>SIGN OUT</Text>
       </Pressable>
-      <Text style={[ui.note, { textAlign: "center" }]}>Version {(process.env.EXPO_PUBLIC_BUILD ?? "dev").slice(0, 7)}</Text>
+      </View>
+      <Text style={[ui.note, { textAlign: nav.wide ? "left" : "center" }]}>Version {(process.env.EXPO_PUBLIC_BUILD ?? "dev").slice(0, 7)}</Text>
     </View>
   );
 }
