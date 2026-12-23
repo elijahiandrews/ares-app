@@ -16,6 +16,8 @@ import { useNav } from "./src/nav";
 import SiteFrame from "./src/screens/SiteFrame";
 import { SAMPLE_NOTE, isSampleUser, onSampleBlocked, sampleOn, sampleProfile, sampleSession, setSample, setSampleMode } from "./src/sample/backend";
 import ChooseVersion from "./src/screens/ChooseVersion";
+import VersionSwitch from "./src/screens/VersionSwitch";
+import LogoMark from "./src/LogoMark";
 import { saveChoice, savedChoice } from "./src/version";
 import { versionOf, type AppMode, type AppTab } from "@ares/engine/src/appMode";
 import Onboarding from "./src/screens/Onboarding";
@@ -81,9 +83,6 @@ function SampleBanner() {
       <Text style={{ color: C.ink, fontSize: 13, fontWeight: "600", textAlign: "center" }}>
         {nav.wide ? `Sample ${name} desk: every house, owner and number here is made up, and every search shows the same sample house.` : `Sample ${name} desk: all made up.`}
       </Text>
-      <Pressable onPress={nav.switchVersion} accessibilityRole="button" hitSlop={8}>
-        <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>Switch version</Text>
-      </Pressable>
       <Pressable onPress={() => nav.go({ tab: "site", hash: "waitlist" })} accessibilityRole="link">
         <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>Join the waitlist for your own →</Text>
       </Pressable>
@@ -143,13 +142,11 @@ function Main() {
   // The first thing a visitor picks: Homebuyer, Investor or Wholesaler (Elijah, Dec 23). Kept in this browser; from then
   // on they only see that version. An account's own mode always wins over it.
   const [choice, setChoice] = useState<AppMode | null>(savedChoice);
-  const [choosing, setChoosing] = useState(false);
   if (choice) setSampleMode(choice);
   const pickVersion = (m: AppMode) => {
     saveChoice(m);
     setSampleMode(m);
     setChoice(m);
-    setChoosing(false);
     justChose = true;
     // already on the sample desk: swap in the other version's
     if (sampleOn() && profileRef.current) setProfile({ ...sampleProfile() } as Profile);
@@ -231,8 +228,8 @@ function Main() {
   const visitor = session === null || isSampleUser(session?.user.id);
 
   let body;
-  if (sampleDoor && visitor && (!choice || choosing)) {
-    body = <ChooseVersion current={choosing ? choice : null} onPick={pickVersion} onSignIn={openSignIn} onClose={choosing ? () => setChoosing(false) : undefined} />;
+  if (sampleDoor && visitor && !choice) {
+    body = <ChooseVersion onPick={pickVersion} onSignIn={openSignIn} />;
   } else if (session === undefined || (session && profile === undefined) || (!session && sampleDoor)) {
     body = <Centered><ActivityIndicator color={C.gold} /></Centered>;
   } else if (!session) {
@@ -242,9 +239,9 @@ function Main() {
     body = <Plain><Onboarding chosen={choice} userId={session.user.id} email={session.user.email ?? ""} onDone={(p) => { justOnboarded = true; setProfile(p); }} /></Plain>;
   } else {
     // a visitor who switches version gets a fresh desk, not the last one with other tabs
-    body = <Shell key={visitor ? choice : "account"} profile={profile} setProfile={setProfile} onSignIn={openSignIn} onSwitch={() => setChoosing(true)} />;
+    body = <Shell key={visitor ? choice : "account"} profile={profile} setProfile={setProfile} onSignIn={openSignIn} onSwitch={pickVersion} />;
   }
-  if (reauth && profile?.onboarded_at) body = <Shell key="account" profile={profile} setProfile={setProfile} onSignIn={openSignIn} onSwitch={() => setChoosing(true)} />;
+  if (reauth && profile?.onboarded_at) body = <Shell key="account" profile={profile} setProfile={setProfile} onSignIn={openSignIn} onSwitch={pickVersion} />;
 
   return (
     <SafeAreaView style={ui.screen}>
@@ -332,7 +329,7 @@ if (Platform.OS === "web" && typeof window !== "undefined" && /[?&]desk\b/.test(
   window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
 }
 
-function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; setProfile: (p: Profile) => void; onSignIn: () => void; onSwitch: () => void }) {
+function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; setProfile: (p: Profile) => void; onSignIn: () => void; onSwitch: (m: AppMode) => void }) {
   const app = versionOf(profile.mode); // which app this is: its tabs, names and screens
   const sample = sampleOn();
   const { width } = useWindowDimensions();
@@ -500,8 +497,10 @@ function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; 
           {/* phone header: same on every tab, Analyze (type an address) always one tap away */}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
             <Pressable onPress={() => setRoute({ tab: app.start })} hitSlop={8} accessibilityRole="button" accessibilityLabel={app.commandCenter ? "Command center" : "Check a home"}>
-              <Wordmark size={22} />
+              {/* web: the mark alone, as in the top bar, so the version switch fits beside it */}
+              {Platform.OS === "web" ? <LogoMark size={32} /> : <Wordmark size={22} />}
             </Pressable>
+            {Platform.OS === "web" && <View style={{ flex: 1, flexDirection: "row", paddingHorizontal: 8 }}><VersionSwitch small /></View>}
             <View style={{ flexDirection: "row", gap: 8 }}>
               {/* redesign (Dec 22): three round buttons. Settings moved here from the bottom bar. */}
               <Pressable onPress={() => setRoute({ tab: "search" })} hitSlop={6} accessibilityRole="button" accessibilityLabel="Search or analyze an address" style={[phoneRound, route.tab === "search" && { borderColor: C.gold }]}>

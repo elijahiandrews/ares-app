@@ -346,7 +346,7 @@ export default function BuyBox() {
           ) : (
             <Text style={ui.note}>This is {p.team?.owner_email ?? "the account owner"}'s buy box. Only the owner changes it.</Text>
           )}
-          <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19 }}>The count updates as you type. Nothing changes until you save. {f.mode === "homebuyer" ? "Homes you've already saved" : "Deals already in your pipeline"} stay put.</Text>
+          <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19 }}>The count updates as you type. Nothing changes until you save. {f.mode === "homebuyer" ? "Homes you've saved stay. Offers" : "Deals in your pipeline stay in it. Max offers"} you approved don't move; the rest follow these numbers.</Text>
         </View>
       </View>
     </View>

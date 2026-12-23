@@ -46,8 +46,8 @@ export interface Nav {
   signIn: () => void;
   /** which version of the app this is (Homebuyer, Investor, Wholesaler) and what it shows: engine appMode.ts */
   app: AppVersion;
-  /** the sample desk: back to the choice of version (an account switches in Settings) */
-  switchVersion: () => void;
+  /** the sample desk: show another version (an account switches with switchAccount, screens/VersionSwitch.tsx) */
+  switchVersion: (m: AppVersion["mode"]) => void;
   /** a short message at the bottom of the screen */
   toast: (msg: string) => void;
   /** review/edit a message, then send it from this phone or hand it to the linked phone */
