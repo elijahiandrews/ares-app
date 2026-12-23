@@ -154,7 +154,7 @@
         step("check_offer");
         lock.innerHTML = '<div class="ck-big">' + money(o.maxOffer) + '</div><p class="ck-note">' + esc(o.math) + (o.rehabMath ? " Repairs: " + esc(o.rehabMath) + "." : "") + "</p>" +
           '<p class="ck-note">A ceiling, not an opening number: start below it, and walk the house before you offer.</p>' +
-          '<p><a class="ck-btn ck-open" href="/">Open my desk, free until January 1 &rarr;</a></p>' +
+          '<p><a class="ck-btn ck-open" href="/?signup">Open my desk, free until January 1 &rarr;</a></p>' +
           '<p class="ck-note">Create your account with ' + esc(saved) + '. Your agents find off-market owners, price every house like this one and set your max offers every day.</p>';
         var open = lock.querySelector(".ck-open");
         if (open) open.addEventListener("click", function () { step("check_open_desk"); });
