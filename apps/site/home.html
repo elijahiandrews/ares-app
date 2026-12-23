@@ -226,7 +226,7 @@
       <div class="num"><b data-stat="properties">–</b><span>Properties</span></div>
       <div class="num"><b data-stat="sales">–</b><span>Sales analyzed</span></div>
     </div>
-    <p id="proof-src">Free county records. Updated nightly.</p>
+    <p id="proof-src">Acq.Desk database. Updated nightly.</p>
   </div>
 </section>
 
@@ -639,7 +639,7 @@
       });
       if (shown < 2) return;
       var asOf = s.asOf || t.to, x = asOf ? new Date(asOf + "T12:00:00") : null;
-      $("proof-src").textContent = "Free county records" + (x && !isNaN(x) ? ", as of " + x.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "") + ". Updated nightly.";
+      $("proof-src").textContent = "Acq.Desk database" + (x && !isNaN(x) ? ", as of " + x.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "") + ". Updated nightly.";
       $("proof").hidden = false;
     });
   })();
