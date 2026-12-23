@@ -6,11 +6,12 @@
 
 create table if not exists public.market_zip_prices (
   market         text not null,
-  zip            text not null,
+  zip            text not null,                -- '' when the source gives no ZIP: one row for the whole market
   sales          int  not null,                -- sales read in the last 24 months
   market_sales   int  not null,                -- of those, sales at a market price (the source's own rules)
   median_price   numeric,                      -- market-price sales only; null under 8 of them
   median_ppsf    numeric,                      -- the same, for sales with a house size; null under 8 of them
+  price_floor    numeric,                      -- the source holds only sales at or above this, so its medians are high-end prices
   newest_sale    date,
   computed_at    timestamptz not null default now(),
   primary key (market, zip)
@@ -31,9 +32,10 @@ alter table public.sales_analysis_runs enable row level security;
 revoke all on public.sales_analysis_runs from anon, authenticated;
 grant all on public.sales_analysis_runs to service_role;
 
--- Reads every home sale of the last 24 months that has a ZIP. Left out: Florida and Cook deeds in market_deals (only
--- $2M+ and $1M+ sales are held, which would skew a ZIP's prices, and Cook's are partly in market_sales already), and
--- Augusta's (the source gives no ZIP). Detroit is counted on the site from its own nightly file.
+-- Reads every recorded sale held from the last 24 months (Elijah, Dec 23: "dont leave out that data"). Florida's $2M+ and
+-- Cook's $1M+ sales stay in rows of their own with their price floor, so they never move a ZIP's ordinary median; Cook's
+-- are market 'cook-1m', less the ones market_sales already holds (same day and price), so none counts twice. Sales with no
+-- ZIP (Augusta) are one row per market. Detroit is counted on the site from its own nightly file.
 create or replace function public.run_sales_analysis()
 returns jsonb
 language plpgsql
@@ -49,26 +51,29 @@ begin
   if not pg_try_advisory_xact_lock(hashtext('run_sales_analysis')) then return null; end if;
 
   delete from public.market_zip_prices where true;
-  insert into public.market_zip_prices (market, zip, sales, market_sales, median_price, median_ppsf, newest_sale)
+  insert into public.market_zip_prices (market, zip, sales, market_sales, median_price, median_ppsf, price_floor, newest_sale)
   select market, zip, count(*), count(*) filter (where ok),
     case when count(*) filter (where ok) >= 8 then round((percentile_cont(0.5) within group (order by price) filter (where ok))::numeric) end,
     case when count(*) filter (where ok and sqft >= 300) >= 8 then round((percentile_cont(0.5) within group (order by price / sqft) filter (where ok and sqft >= 300))::numeric, 2) end,
-    max(sale_date)
+    max(floor), max(sale_date)
   from (
-    select s.market, s.zip, s.sale_date, s.price, s.sqft, s.arms_length as ok
+    select s.market, case when s.zip ~ '^\d{5}$' then s.zip else '' end as zip, s.sale_date, s.price, s.sqft, s.arms_length as ok, null::numeric as floor
     from public.market_sales s
-    where s.sale_date between since and current_date and s.zip ~ '^\d{5}$'
+    where s.sale_date between since and current_date
     union all
-    select d.market, d.zip, d.sale_date, d.price, null, coalesce(d.data->>'armsLength', '') = 'true'
+    select case when d.market = 'cook' then 'cook-1m' else d.market end, case when d.zip ~ '^\d{5}$' then d.zip else '' end, d.sale_date, d.price, null,
+      -- Florida and Cook carry no arm's-length code here: a deed for one property counts as a price, a bundled deed doesn't
+      case when d.data ? 'armsLength' then d.data->>'armsLength' = 'true' else coalesce(d.data->>'multiParcel', 'false') <> 'true' end,
+      case when d.market = 'cook' then 1000000 when d.market like 'florida%' then 2000000 end
     from public.market_deals d
-    where d.sale_date between since and current_date and d.zip ~ '^\d{5}$'
-      and (d.market like 'il-mydec-%' or d.market = 'oh-stark')
+    where d.sale_date between since and current_date
+      and not (d.market = 'cook' and exists (select 1 from public.market_sales c where c.market = 'cook' and c.sale_date = d.sale_date and c.price = d.price))
   ) x
   group by market, zip;
 
   insert into public.sales_analysis_runs (sales, priced, zips, by_market)
   select coalesce(sum(n), 0), coalesce(sum(p), 0), coalesce(sum(z), 0), coalesce(jsonb_object_agg(market, n), '{}'::jsonb)
-  from (select market, sum(sales) n, sum(market_sales) p, count(*) z from public.market_zip_prices group by market) m
+  from (select market, sum(sales) n, sum(market_sales) p, count(*) filter (where zip <> '') z from public.market_zip_prices group by market) m
   returning * into r;
   return to_jsonb(r);
 end $$;
