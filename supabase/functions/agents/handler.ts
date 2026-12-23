@@ -4,6 +4,7 @@
 // Agents find, price, match, draft and remind. They never send, sign or spend: every text waits for the user.
 import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
 import { boxFromProfile, DEFAULT_REPAIR_LEVEL, dealTasks, OWNERS_TASK_KEY, ownersTaskBody, pickForPipeline, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
+import { APPROVAL_EVENTS, REPRICE_STAGES, repriceSaved, savedOffer } from "../../../packages/engine/src/repriceSaved";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
@@ -418,7 +419,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     // never priced, priced over a week ago, or still without its county sales an hour after the last try.
     const hourAgo = new Date(Date.now() - HOUR).toISOString();
     const due = await select<Deal>(
-      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${hourAgo}))&select=id,address,zip,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`,
+      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${hourAgo}))&select=id,address,zip,stage,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`,
     );
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15_000) break;
@@ -446,6 +447,16 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         } else {
           // same value: keep the numbers, and attach the county sales behind them if the deal has none yet
           await update("deals", `id=${eq(d.id)}`, d.has_comps != null ? { priced_at: now } : { answer: a, priced_at: now });
+          // but the max offer must still be the desk's formula on those numbers (unless the user approved it)
+          if ((REPRICE_STAGES as readonly string[]).includes(d.stage) && savedOffer(d, p)?.maxOffer !== d.max_offer) {
+            const evs = await select<{ deal_id: string; kind: string; body: string; created_at: string }>(`deal_events?deal_id=${eq(d.id)}&${encodeURI(APPROVAL_EVENTS)}`);
+            const [fix] = repriceSaved([d], evs, p);
+            if (fix) {
+              await update("deals", `id=${eq(d.id)}`, { max_offer: fix.max_offer, buyer_price: fix.buyer_price });
+              await log(p.id, "pricer", "note", `Max offer on ${d.address} brought in line with your buy box: ${money(fix.max_offer)} (was ${money(d.max_offer ?? 0)})`, { deal_id: d.id });
+              repriced++;
+            }
+          }
         }
       } catch (e) {
         s.repriceError = String(e).slice(0, 200);

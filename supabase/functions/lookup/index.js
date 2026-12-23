@@ -533,6 +533,37 @@ function marketParcelSignals(p, today = /* @__PURE__ */ new Date()) {
   return out;
 }
 
+// packages/engine/src/rehabCondition.ts
+function currentApproval(events) {
+  const sorted = [...events].sort((x, y) => y.created_at.localeCompare(x.created_at));
+  for (const e of sorted) {
+    const b = e.body ?? "";
+    if (b.startsWith("Repairs set to")) return null;
+    if (e.kind === "offer" && (b.startsWith("Max offer approved") || b.startsWith("Offer range approved"))) return e;
+  }
+  return null;
+}
+
+// packages/engine/src/repriceSaved.ts
+var REPRICE_STAGES = ["lead", "analyzing", "offer_sent"];
+function savedOffer(d, p) {
+  if (d.arv_low == null) return null;
+  const { maxOffer: m, fee, math } = maxOffer(d.arv_low, d.rehab ?? 0, boxFromProfile(p));
+  return { maxOffer: m, fee, math };
+}
+function repriceSaved(deals, events, p) {
+  const byDeal = /* @__PURE__ */ new Map();
+  for (const e of events) if (e.deal_id) byDeal.set(e.deal_id, [...byDeal.get(e.deal_id) ?? [], e]);
+  const out = [];
+  for (const d of deals) {
+    const o = savedOffer(d, p);
+    if (!o || o.maxOffer === d.max_offer || currentApproval(byDeal.get(d.id) ?? [])) continue;
+    out.push({ id: d.id, max_offer: o.maxOffer, buyer_price: o.maxOffer + o.fee });
+  }
+  return out;
+}
+var APPROVAL_EVENTS = "or=(body.like.Max offer approved*,body.like.Offer range approved*,body.like.Repairs set to*)&select=deal_id,kind,body,created_at";
+
 // packages/engine/src/addressSearch.ts
 var SUFFIX = {
   STREET: "ST",
@@ -2065,7 +2096,34 @@ async function buyBox(req, action, draft) {
     if (!r.ok) return json({ error: "Saved your buy box, but couldn't re-check your leads. Your agents will pick it up on their next run.", fit: score.fit }, 500);
     saved_ += Number(await r.json()) || 0;
   }
-  return json({ total: score.total, fit: score.fit, changed: saved_ });
+  let deals_ = 0;
+  try {
+    const all = async (path) => {
+      const out = [];
+      for (let from = 0; from < 1e5; from += 1e3) {
+        const page = await (await get(path, { Range: `${from}-${from + 999}` })).json();
+        out.push(...page);
+        if (page.length < 1e3) break;
+      }
+      return out;
+    };
+    const deals = await all(`deals?user_id=eq.${userId}&stage=in.(${REPRICE_STAGES.join(",")})&arv_low=not.is.null&select=id,arv_low,rehab,max_offer&order=id`);
+    const events = await all(`deal_events?user_id=eq.${userId}&deal_id=not.is.null&${encodeURI(APPROVAL_EVENTS)}&order=id`);
+    const changed = repriceSaved(deals, events, profile);
+    for (let i = 0; i < changed.length; i += 1e3) {
+      const r = await fetch(`${url}/rest/v1/rpc/rescore_deals`, {
+        method: "POST",
+        headers: { ...h, "Content-Type": "application/json" },
+        body: JSON.stringify({ rows: changed.slice(i, i + 1e3) }),
+        signal: AbortSignal.timeout(2e4)
+      });
+      if (!r.ok) throw new Error(`rescore_deals ${r.status}`);
+      deals_ += Number(await r.json()) || 0;
+    }
+  } catch (e) {
+    console.error("deals re-check failed", e instanceof Error ? e.message : String(e));
+  }
+  return json({ total: score.total, fit: score.fit, changed: saved_, deals: deals_ });
 }
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });

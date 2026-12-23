@@ -1,6 +1,6 @@
 // Source for the `lookup` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
-import { answer, boxFromProfile, bulkResult, DEFAULT_REPAIR_LEVEL, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src/index";
+import { answer, boxFromProfile, bulkResult, APPROVAL_EVENTS, DEFAULT_REPAIR_LEVEL, REPRICE_STAGES, repriceSaved, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type DealAnswer, type NetworkBuyer, type SavedDeal } from "../../../packages/engine/src/index";
 import { canSuggest, countyLine, houseLine, pickHouse, placeName, rankHouses, readAddress, streetOf, type House } from "../../../packages/engine/src/addressSearch";
 import { detroitHousesAt, fetchDetroitSales, findDetroitParcel, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { deskIdFrom, userIdFrom } from "../_shared/auth";
@@ -129,7 +129,8 @@ async function olderHouses(rows: { parcel_id?: string | null }[], min: number): 
  * Buy box, server side (Scale Plan fix C): score the user's valued leads here instead of downloading them all.
  * Runs with the caller's own token, so row-level security limits it to their leads.
  * box_preview { box }: how many fit, typical max offer, top reasons the rest miss, leads still waiting.
- * box_rescore: re-check every valued lead against the saved buy box and save the changed ones (rescore_leads).
+ * box_rescore: re-check every valued lead against the saved buy box and save the changed ones (rescore_leads), then
+ * bring saved deals' max offers in line with it too (rescore_deals), except the ones the user approved.
  */
 async function buyBox(req: Request, action: "box_preview" | "box_rescore", draft: Partial<BuyBoxProfile> | undefined): Promise<Response> {
   const auth = req.headers.get("Authorization") ?? "";
@@ -178,7 +179,36 @@ async function buyBox(req: Request, action: "box_preview" | "box_rescore", draft
     if (!r.ok) return json({ error: "Saved your buy box, but couldn't re-check your leads. Your agents will pick it up on their next run.", fit: score.fit }, 500);
     saved_ += Number(await r.json()) || 0;
   }
-  return json({ total: score.total, fit: score.fit, changed: saved_ });
+  // Deals too: a new MAO %, fee or mode used to leave their old max offers behind.
+  let deals_ = 0;
+  try {
+    const all = async <T>(path: string) => {
+      const out: T[] = [];
+      for (let from = 0; from < 100000; from += 1000) {
+        const page = (await (await get(path, { Range: `${from}-${from + 999}` })).json()) as T[];
+        out.push(...page);
+        if (page.length < 1000) break;
+      }
+      return out;
+    };
+    const deals = await all<SavedDeal>(`deals?user_id=eq.${userId}&stage=in.(${REPRICE_STAGES.join(",")})&arv_low=not.is.null&select=id,arv_low,rehab,max_offer&order=id`);
+    const events = await all<{ deal_id: string; kind: string; body: string; created_at: string }>(`deal_events?user_id=eq.${userId}&deal_id=not.is.null&${encodeURI(APPROVAL_EVENTS)}&order=id`);
+    const changed = repriceSaved(deals, events, profile);
+    for (let i = 0; i < changed.length; i += 1000) {
+      const r = await fetch(`${url}/rest/v1/rpc/rescore_deals`, {
+        method: "POST",
+        headers: { ...h, "Content-Type": "application/json" },
+        body: JSON.stringify({ rows: changed.slice(i, i + 1000) }),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!r.ok) throw new Error(`rescore_deals ${r.status}`);
+      deals_ += Number(await r.json()) || 0;
+    }
+  } catch (e) {
+    // the buy box and the leads are saved; the agents' weekly re-check brings these deals in line
+    console.error("deals re-check failed", e instanceof Error ? e.message : String(e));
+  }
+  return json({ total: score.total, fit: score.fit, changed: saved_, deals: deals_ });
 }
 
 export async function handle(req: Request): Promise<Response> {

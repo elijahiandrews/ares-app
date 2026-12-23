@@ -39,7 +39,7 @@ import {
 import { paperwork } from "../compose";
 import { dealPanels, morePanels, PANEL_NAME, type DealPanel } from "@ares/engine";
 import { levelLabel } from "@ares/engine/src/rehabCondition";
-import { allowedLevel, analystVerdict,buyerBlast, callGate, conditionSeen, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, type RepairLevel } from "@ares/engine";
+import { allowedLevel, analystVerdict,buyerBlast, callGate, conditionSeen, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, savedMath, type RepairLevel } from "@ares/engine";
 import { calibratedRehab, calibrationFrom, type Outcome } from "@ares/rellm";
 import { saveCampaign } from "../messages";
 import { dealPageLink } from "../deal";
@@ -574,7 +574,7 @@ export function NextAction({
             ? range
               ? `Fair value is about ${money(fair)} (fixed-up value minus repairs). Offer ${range.low >= range.high ? span : `between ${money(range.low)} and ${money(range.high)}`}${nav.profile.max_budget ? `, inside your ${money(nav.profile.max_budget)} budget` : ""}.`
               : "Analyst needs a value before it can suggest a range."
-            : `${(deal.answer?.offer.rehab === deal.rehab && deal.answer?.offer.math) || `Max offer ${money(deal.max_offer)} (${money(deal.rehab)} repairs)`}. Approve it and it becomes your ceiling for this house.`,
+            : `${savedMath(deal, nav.profile) || `Max offer ${money(deal.max_offer)} (${money(deal.rehab)} repairs)`}. Approve it and it becomes your ceiling for this house.`,
           range || (mode !== "homebuyer" && deal.max_offer) ? (
             <Btn
               text={range ? `Approve ${span}` : `Approve ${money(deal.max_offer)}`}
@@ -725,7 +725,7 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
       ))}
       <View style={ui.divider}>
         <Line k={mode === "homebuyer" ? "Offer up to" : "Max offer"} v={money(deal.max_offer)} strong />
-        {a?.offer.math && a.offer.rehab === deal.rehab && <Text style={ui.note}>{a.offer.math}</Text>}
+        {!!savedMath(deal, nav.profile) && <Text style={ui.note}>{savedMath(deal, nav.profile)}</Text>}
         {mode !== "homebuyer" && !barInHero && (
           <View style={{ marginVertical: 8 }}>
             <MaxOfferBar arv={deal.arv_low} repairs={deal.rehab} maxOffer={deal.max_offer} heldLabel={heldLabel} />

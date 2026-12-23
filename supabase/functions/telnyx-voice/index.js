@@ -2653,6 +2653,7 @@ async function today(userId) {
   const deals = (await openDeals(userId)).map((d) => ({
     ...d,
     upside: dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.offer_price ?? d.max_offer, pct: p?.buyer_percent_of_arv }, mode)?.amount ?? null,
+    maxOffer: d.max_offer,
     updatedAt: d.updated_at
   }));
   const { picks } = pickFocus(deals, /* @__PURE__ */ new Set());
