@@ -84,6 +84,15 @@ describe("county layers as settings", () => {
     expect(u.searchParams.get("resultRecordCount")).toBe("3000");
     expect(u.searchParams.get("where")).toBe("(PROPCLASS='1' AND IMPVALUE>0 AND PSTLADRESSLINE1 IS NOT NULL AND ZIPCODE IS NOT NULL) AND OBJECTID > 3000");
   });
+  it("Indiana: Delaware County (Muncie) reads owner and mailing lines, and asks the server to leave out confidential rows", () => {
+    const D = ARC_COUNTIES.find((c) => c.id === "in-delaware")!;
+    const r = { OBJECTID: 9, PIN: "18-00-00-000-000.000-000", StreetAddress: "100 TEST ST", Zip: "47305", OwnerName: "TEST HOLDINGS LLC", OwnerName2: "", OwnerAddress: "9 PALM AVE", OwnerAddress2: "", OwnerCity: "TAMPA", OwnerState: "FL", OwnerZip: "33601", PropertyClassDesc: "RES ONE FAMILY DWELLING PLATTED LOT" };
+    expect(arcCountyParcel(D, r)).toMatchObject({ parcelId: "18-00-00-000-000.000-000", address: "100 TEST ST", zip: "47305", owner: "TEST HOLDINGS LLC", mailing: "9 PALM AVE, TAMPA, FL, 33601", ownerState: "FL", market: "in-delaware", marketState: "IN" });
+    expect(arcCountyParcel(D, { ...r, OwnerName2: "SECOND TEST OWNER" })?.owner).toBe("TEST HOLDINGS LLC & SECOND TEST OWNER");
+    const u = new URL(arcCountyPageUrl(D, 2000));
+    expect(u.searchParams.get("where")).toBe("(PropertyClassNum >= '510' AND PropertyClassNum < '560' AND (Confidential IS NULL OR Confidential = 0)) AND OBJECTID > 2000");
+    expect(u.searchParams.get("outFields")).not.toContain("Confidential");
+  });
   it("every configured layer is well formed and listed once", () => {
     expect(new Set(ARC_COUNTIES.map((c) => c.id)).size).toBe(ARC_COUNTIES.length);
     for (const c of ARC_COUNTIES) {
