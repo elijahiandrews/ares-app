@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { boxFromProfile, maxOffer } from "@ares/engine";
 import { money } from "../data";
 import MaxOfferBar from "../MaxOfferBar";
@@ -44,7 +44,6 @@ export default function BuyBox() {
     sqftMin: show(p.sqft_min),
     sqftMax: show(p.sqft_max),
     yearMin: show(p.year_built_min),
-    offMarket: !!p.off_market,
     markets: (p.markets ?? []).join(", "),
   });
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
@@ -69,7 +68,6 @@ export default function BuyBox() {
       sqft_min: int(f.sqftMin),
       sqft_max: int(f.sqftMax),
       year_built_min: int(f.yearMin),
-      off_market: f.offMarket,
       markets: f.markets.split(/[,\s]+/).filter((z) => /^\d{5}$/.test(z)),
     };
   }, [f, p]);
@@ -133,7 +131,6 @@ export default function BuyBox() {
       sqft_min: profile.sqft_min,
       sqft_max: profile.sqft_max,
       year_built_min: profile.year_built_min,
-      off_market: profile.off_market,
       markets: profile.markets,
     };
     const { data, error } = await supabase.from("profiles").update(patch).eq("id", p.id).select("*").single();
@@ -271,13 +268,6 @@ export default function BuyBox() {
                 <Text style={{ color: C.ink, fontSize: 14, lineHeight: 20 }}>
                   Offer up to = what fixed-up homes like it sell for − repairs for the condition you pick (move-in ready takes nothing off), never above your budget. You approve your offer range before any number goes out.
                 </Text>
-              </View>
-              <View style={[ui.between, { marginTop: 4 }]}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ color: C.ink, fontWeight: "700" }}>Include owners who haven't listed</Text>
-                  <Text style={ui.note}>Off by default. When on, Scout also finds homes from public records whose owners might sell.</Text>
-                </View>
-                <Switch value={f.offMarket} onValueChange={(v) => set({ offMarket: v })} trackColor={{ true: C.gold, false: C.line }} accessibilityLabel="Include off-market owners" />
               </View>
               <Text style={ui.note}>Talk to a lender about what you can borrow.</Text>
             </View>

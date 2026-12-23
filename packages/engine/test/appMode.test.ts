@@ -18,7 +18,7 @@ describe("the three versions of the app", () => {
     expect(versionOf("nonsense").mode).toBe("investor");
   });
   it("a homebuyer sees none of the investor's or wholesaler's tools", () => {
-    for (const k of ["messages", "bulk", "rentals", "learn", "site"] as const) expect(tabs("homebuyer")).not.toContain(k);
+    for (const k of ["messages", "bulk", "rentals", "learn"] as const) expect(tabs("homebuyer")).not.toContain(k);
     expect(Object.values(VERSIONS.homebuyer.tools).some(Boolean)).toBe(false);
     expect(VERSIONS.homebuyer.commandCenter).toBe(false);
     expect(VERSIONS.homebuyer.plans).toBe("homebuyer");
@@ -36,6 +36,12 @@ describe("the three versions of the app", () => {
     expect(VERSIONS.investor.tabs.find(([k]) => k === "buyers")?.[1]).toBe("Contacts");
     expect(VERSIONS.wholesaler.tools.gmail).toBe(true);
     expect(VERSIONS.investor.tools.gmail).toBe(false);
+  });
+  it("every version has the same homepage, first in the bar, and reloads on it", () => {
+    for (const m of VERSION_ORDER) {
+      expect(VERSIONS[m].tabs[0]).toEqual(["site", "Home"]);
+      expect(VERSIONS[m].reload).toBe("site");
+    }
   });
   it("every version starts and reloads on a screen it has", () => {
     for (const m of VERSION_ORDER) {

@@ -65,7 +65,10 @@ export interface Profile {
   sqft_min: number | null;
   sqft_max: number | null;
   year_built_min: number | null;
+  /** Unused since Dec 23, 2026: nothing ever read it, so its switch was removed. The column stays. */
   off_market: boolean;
+  /** The plan last paid for; only the server sets it. */
+  plan?: string | null;
   /** Agents stay on at no charge. Set by the server only. */
   comped?: boolean;
   /** The agents' last run on this desk; null until the first. */

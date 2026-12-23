@@ -351,7 +351,6 @@ function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; 
     if (justOnboarded) return setupLanding(profile.mode) === "analyze" ? { tab: "search" } : { tab: "first" };
     // Web: opening or reloading acqdesk.app lands on the Home tab (Elijah, Dec 22). Someone who just used the
     // sign-in screen, or followed a link that asks for the desk (?desk), goes straight to Command.
-    // The Homebuyer version has no homepage of its own yet, so it lands on its first screen.
     if (Platform.OS === "web" && !cameForDesk && !justChose) return { tab: app.reload };
     return { tab: app.start };
   });

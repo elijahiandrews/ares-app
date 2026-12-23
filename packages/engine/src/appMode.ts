@@ -65,9 +65,10 @@ export const VERSIONS: Record<AppMode, AppVersion> = {
     who: "I'm buying a home to live in.",
     points: ["See what a home is really worth", "See what the neighbors paid", "Know what to offer, inside your budget"],
     start: "search",
-    // the homepage and Learn are written for investors and wholesalers, so this version opens on its own first screen
-    reload: "search",
+    // the same homepage as the other two (Elijah, Dec 23: "use the same homepage"); Learn stays out, its guides are for investors and wholesalers
+    reload: "site",
     tabs: [
+      ["site", "Home"],
       ["search", "Check a home"],
       ["deals", "My homes"],
       ["home", "Today"],
@@ -150,7 +151,7 @@ export function inWords(v: AppVersion, text: string): string {
 
 /**
  * What to save when an account switches version in Settings. The buy box they had is kept; only what the new version's
- * max offer needs is filled in. Deals already in the pipeline keep their numbers, and the plan doesn't change.
+ * max offer max offer needs is filled in. Open deals are worked out again except approved ones (repriceSaved.ts), and the plan doesn't change.
  */
 export function switchPatch(p: { strategy?: string | null; min_fee?: number | null }, mode: AppMode): { mode: AppMode; strategy?: string; min_fee: number } {
   if (mode === "wholesaler") return { mode, strategy: "wholesale", min_fee: Number(p.min_fee) > 0 ? Number(p.min_fee) : 10000 };
