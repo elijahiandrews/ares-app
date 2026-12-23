@@ -51,7 +51,8 @@ const DARK: typeof LIGHT = {
 export const ON_LIGHT = { green: LIGHT.gold, ink: LIGHT.ink, red: LIGHT.red } as const;
 
 export type ThemeMode = "light" | "dark";
-const THEME_KEY = "acqdesk.theme";
+// the same key and values as the homepage (apps/site/index.html), so the site and the web app share one choice
+const THEME_KEY = "acq_theme";
 
 /** The choice saved in this browser, read before the first paint (storage can be missing or throw: then light). */
 function savedOnWeb(): ThemeMode {

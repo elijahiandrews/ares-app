@@ -136,7 +136,8 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 32, paddingBottom: 10, minHeight: 28 }}>
         <Pressable onPress={() => nav.go({ tab: "home" })} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }} accessibilityRole="button" accessibilityLabel="Latest agent activity">
-          {latest && (
+          {/* the command center shows the latest action itself, with the agent's mark */}
+          {latest && !(nav.route.tab === "home" && !nav.route.dealId) && (
             <>
               <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.green }} />
               <Text numberOfLines={1} style={{ flexShrink: 1, color: C.muted, fontSize: 13, fontWeight: "600" }}>{headline(latest.agent, latest.body)}</Text>
