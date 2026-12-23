@@ -67,6 +67,8 @@ export function boxFromProfile(p: BuyBoxProfile, level: "light" | "medium" | "he
   const rates = { light: p.rehab_light ?? 25, medium: p.rehab_medium ?? 40, heavy: p.rehab_heavy ?? 60 };
   const mode: Mode = p.mode === "homebuyer" || p.mode === "wholesaler" ? p.mode : "investor";
   const strategy = mode === "wholesaler" ? "wholesale" : p.strategy === "flip" || p.strategy === "rental" ? p.strategy : "flip";
+  // Homebuyers (Elijah, Dec 22): the lightest level is a move-in ready home, so nothing comes off for repairs.
+  if (mode === "homebuyer") rates.light = 0;
   return {
     strategy,
     mode,
@@ -279,6 +281,7 @@ export function closingChecklist(mode: Mode, state: string | null | undefined): 
       ...common.slice(0, 2),
       { key: "lender", body: "Send the accepted offer to your lender so they can start the appraisal and your loan file", dueInDays: 1 },
       ...common.slice(2),
+      { key: "rep", body: "Buying without an agent? Ask a real estate attorney or your title company to go through the purchase agreement with you before you sign anything", dueInDays: 0 },
       { key: "ask", body: "Questions to ask your agent or attorney: what can I still back out of, what does my inspection cover, and what happens if the appraisal comes in low?", dueInDays: 3 },
     ]);
   return byDay([

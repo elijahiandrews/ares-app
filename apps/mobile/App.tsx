@@ -42,6 +42,7 @@ import { heartbeat } from "./src/phoneLink";
 import { countAppOpen } from "./src/usage";
 import { deskPlan } from "./src/bulk";
 import { extraTabs } from "@ares/engine";
+import { setupLanding } from "@ares/engine/src/setup";
 import type { Outcome } from "./src/compose";
 
 type TabDef = { key: Tab; label: string; icon: keyof typeof Feather.glyphMap };
@@ -344,7 +345,8 @@ function Shell({ profile, setProfile, onSignIn }: { profile: Profile; setProfile
     if (Platform.OS === "web" && typeof window !== "undefined" && /[?&]gmail=/.test(window.location.search)) return { tab: "me" };
     const analyze = captureAnalyzeLink();
     if (analyze !== null) return analyze ? { tab: "search", address: analyze } : { tab: "search" };
-    if (justOnboarded) return { tab: "first" };
+    // homebuyers start on one address; everyone else on the agents' first run (engine setupLanding)
+    if (justOnboarded) return setupLanding(profile.mode) === "analyze" ? { tab: "search" } : { tab: "first" };
     // Web: opening or reloading acqdesk.app lands on the Home tab (Elijah, Dec 22). Someone who just used the
     // sign-in screen, or followed a link that asks for the desk (?desk), goes straight to Command.
     if (Platform.OS === "web" && !cameForDesk) return { tab: "site" };

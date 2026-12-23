@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { boxFromProfile, fitsBuyBox, quietLine } from "../src";
-import { bestLevel, boxExample, boxProblem, boxStart, setupLeft, coverageLines, firstDeal, parseZips, planNotice, searchAddress, setupProfile, zipLevel } from "../src/setup";
+import { homeExample, setupLanding, bestLevel, boxExample, boxProblem, boxStart, setupLeft, coverageLines, firstDeal, parseZips, planNotice, searchAddress, setupProfile, zipLevel } from "../src/setup";
 import { splitAddress } from "../src/markets";
+import { levelLabel } from "../src/rehabCondition";
+import { closingChecklist } from "../src/agents";
+import { maxOffer } from "../src/offer";
 
 describe("setup", () => {
   it("reads ZIPs however they're typed, each once, and ignores the rest", () => {
@@ -146,5 +149,48 @@ describe("a quiet home screen outside Detroit", () => {
     expect(quiet("43206").body).toMatch(/can't value/);
     expect(quiet("19134").body).toMatch(/pick a house/i);
     expect(quiet("48202").body).toMatch(/looking for deals/);
+  });
+
+  // Solo homebuyers (Elijah, Dec 22): the old homebuyer mode, improved
+  it("homebuyer setup saves the budget, no fee and no investor price limit", () => {
+    const p = setupProfile(["48202"], "homebuyer", { ...boxStart(), budget: "250000", priceMax: "90000" });
+    expect(p.mode).toBe("homebuyer");
+    expect(p.max_budget).toBe(250000);
+    expect(p.price_max).toBeNull();
+    expect(p.min_fee).toBe(0);
+    expect("max_budget" in setupProfile(["48202"], "investor")).toBe(false);
+    expect(boxProblem({ ...boxStart(), budget: "0" })).toMatch(/budget/);
+    expect(boxProblem({ ...boxStart(), budget: "" })).toBeNull();
+  });
+  it("a move-in ready home takes nothing off for repairs; investors still pay the light rate", () => {
+    const home = boxFromProfile(setupProfile([], "homebuyer"), "light");
+    expect(home.rehabPerSqft).toBe(0);
+    expect(maxOffer(200000, 0, home).maxOffer).toBe(200000);
+    expect(boxFromProfile(setupProfile([], "homebuyer"), "medium").rehabPerSqft).toBe(40);
+    expect(boxFromProfile(setupProfile([], "homebuyer")).rehabPerSqft).toBe(60);
+    expect(boxFromProfile(setupProfile([], "investor"), "light").rehabPerSqft).toBe(25);
+    expect(boxFromProfile(setupProfile([], "wholesaler"), "light").rehabPerSqft).toBe(25);
+  });
+  it("the homebuyer example uses the engine's math and never goes above the budget", () => {
+    expect(homeExample(boxStart())).toBe("Example: a 1,200 sq ft house where fixed-up homes sell for $200,000. Move-in ready: offer up to $200,000. Needs work: up to $152,000. Full gut: up to $128,000.");
+    const capped = boxExample("homebuyer", { ...boxStart(), budget: "140000" });
+    expect(capped).toContain("Move-in ready: offer up to $140,000.");
+    expect(capped).toContain("Full gut: up to $128,000.");
+    expect(capped).toContain("Never above your $140,000 budget.");
+  });
+  it("homebuyers land on one address after setup and see their own condition words", () => {
+    expect(setupLanding("homebuyer")).toBe("analyze");
+    expect(setupLanding("investor")).toBe("first");
+    expect(setupLanding(null)).toBe("first");
+    expect(levelLabel("light", "homebuyer")).toBe("Move-in ready");
+    expect(levelLabel("light", "investor")).toBe("Light");
+    expect(levelLabel("heavy", "homebuyer")).toBe("Full gut");
+  });
+  it("the homebuyer closing checklist covers buying without an agent and still drafts nothing", () => {
+    const list = closingChecklist("homebuyer", "MI");
+    expect(list.map((i) => i.key)).toContain("rep");
+    expect(list.find((i) => i.key === "rep")!.body).toMatch(/without an agent/);
+    expect(closingChecklist("investor", "MI").map((i) => i.key)).not.toContain("rep");
+    expect(closingChecklist("wholesaler", "MI").map((i) => i.key)).not.toContain("rep");
   });
 });

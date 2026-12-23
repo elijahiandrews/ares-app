@@ -123,9 +123,25 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
       ) : step === 2 ? (
         <>
           <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 28, lineHeight: 32, fontWeight: "800", letterSpacing: -0.8 }}>Which one are you?</Text>
-          <Text style={ui.note}>This sets how your max offer is worked out.</Text>
+          <Text style={ui.note}>This sets how your offer is worked out.</Text>
           {pick("investor", "Investor", "I buy houses to flip or rent.")}
           {pick("wholesaler", "Wholesaler", "I put houses under contract and assign them to cash buyers.")}
+          {pick("homebuyer", "Homebuyer", "I'm buying a home to live in, with or without an agent.")}
+        </>
+      ) : mode === "homebuyer" ? (
+        <>
+          <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 28, lineHeight: 32, fontWeight: "800", letterSpacing: -0.8 }}>Your budget</Text>
+          <Text style={ui.note}>Acq.Desk works out what a home is worth from county sales and keeps every offer at or under that, inside your budget. Leave anything blank for no limit.</Text>
+          <View style={[ui.card, { gap: 12, borderRadius: 22, padding: 20 }]}>
+            {field("The most you can spend", "budget", { hint: "No limit", before: "$" })}
+            <View style={row}>
+              {field("Smallest (sq ft)", "sqftMin", { hint: "Any" })}
+              {field("Largest (sq ft)", "sqftMax", { hint: "Any" })}
+            </View>
+            <Text style={ui.note}>On each home you pick what you saw: move-in ready, needs work or full gut.</Text>
+            {!boxProblem(box) && <Text style={ui.body}>{boxExample(mode, box)}</Text>}
+            <Text style={ui.note}>Talk to a lender about what you can borrow. Acq.Desk makes checklists, not contracts or loans.</Text>
+          </View>
         </>
       ) : (
         <>
@@ -163,7 +179,7 @@ export default function Onboarding({ userId, email, onDone }: { userId: string; 
         )}
         {step !== 2 && (
           <Pressable style={({ pressed }) => [ui.button, { paddingHorizontal: 28 }, (pressed || saving) && { opacity: 0.8 }]} onPress={step === 1 ? next : finish} disabled={saving} accessibilityRole="button">
-            {saving ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{step === 1 ? "Next" : bestLevel(zips) === "auto" ? "Start my agents" : "Find owners"}</Text>}
+            {saving ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{step === 1 ? "Next" : mode === "homebuyer" ? "Check a home" : bestLevel(zips) === "auto" ? "Start my agents" : "Find owners"}</Text>}
           </Pressable>
         )}
       </View>
