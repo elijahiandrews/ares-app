@@ -140,9 +140,10 @@ describe("Atlas loaders", () => {
       row({ document_number: "R5", line_8_current_use: "F" }),
       row({ document_number: "R6", line_1_zip_code: "000000000" }),
       row({ document_number: "R7", line_1_zip_code: "" }),
-      row({ document_number: "R8", date_recorded: "not a date" }),
+      row({ document_number: "R8", date_recorded: "not a date", line_4_instrument_date: "2026-05-01" }),
+      row({ document_number: "" }),
     ], "2026-12-24");
-    expect(out.returned).toBe(19);
+    expect(out.returned).toBe(20);
     expect(out.rows.map((r) => [r.deal_key, r.price, r.zip, (r.data as { armsLength: boolean }).armsLength])).toEqual([
       ["testone|R1", 149000, "61201", true],
       ["testone|R2", 150000, "61201", false],
@@ -152,7 +153,7 @@ describe("Atlas loaders", () => {
       ["testone|R7", 150000, null, true],
       ["testtwo|R1", 150000, "61201", true],
     ]);
-    expect(out.rows.every((r) => r.market === "il-mydec-other")).toBe(true);
+    expect(out.rows.every((r) => r.market === "il-mydec-other" && (r.data as { parcelId?: string }).parcelId === undefined)).toBe(true);
     expect(s.next(0, 1000)).toBe(1000);
     expect(s.next(1000, 999)).toBeNull();
     expect(s.read({ error: "x" }, "2026-12-24").rows).toEqual([]);

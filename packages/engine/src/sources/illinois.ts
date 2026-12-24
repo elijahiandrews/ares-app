@@ -83,7 +83,7 @@ export function mydecPageUrl(county: string, sinceIso: string, offset: number, l
 }
 
 /** A county name reduced to its letters, so "DuPage", "Du Page" and "DU PAGE COUNTY", or "St. Clair" and "Saint Clair", compare equal. */
-export const countyKey = (s: unknown) => clean(s).toLowerCase().replace(/\s+county$/, "").replace(/^saint\b/, "st").replace(/[^a-z]+/g, "");
+export const countyKey = (s: unknown) => clean(s).toLowerCase().replace(/ county$/, "").replace(/^saint\b/, "st").replace(/[^a-z]+/g, "");
 
 /**
  * One MyDec page for every county except the ones named (Cook and the counties that load on their own), since a date.
@@ -186,17 +186,19 @@ export const mydecHomeSales = (rows: Record<string, any>[]) => mydecToSales(rows
  * Home sales from a page that mixes counties. Document numbers are each county recorder's own, so the same number in two
  * counties is two sales: rows are read county by county. Rows of an excluded county (matched by `countyKey`) and
  * rows with no county are left out, so no sale already held from its own source is counted again.
+ * Only columns confirmed by name are used: a row needs its own recorded date and document number, and the parcel number
+ * is left blank until its column name has been read from the dataset (every row reloads weekly, so it can be added then).
  */
 export function mydecOtherHomeSales(rows: Record<string, any>[], exceptCounties: readonly string[]): MyDecSale[] {
   const skip = new Set(exceptCounties.map(countyKey));
   const byCounty = new Map<string, Record<string, any>[]>();
   for (const r of rows) {
     const k = countyKey(r.line_1_county);
-    if (!k || skip.has(k)) continue;
+    if (!k || skip.has(k) || !iso(r.date_recorded) || !clean(r.document_number)) continue;
     const list = byCounty.get(k);
     if (list) list.push(r); else byCounty.set(k, [r]);
   }
-  return [...byCounty.values()].flatMap(mydecHomeSales);
+  return [...byCounty.values()].flatMap(mydecHomeSales).map((s) => ({ ...s, parcelId: undefined }));
 }
 
 /**

@@ -109,7 +109,7 @@ const mydecOthers: AtlasLoadSource = {
       // the county is part of the key: recorders number their own documents
       rows: mydecOtherHomeSales(rows, MYDEC_HELD).map((s) => saleDealRow(
         "il-mydec-other", { ...s, zip: s.zip && zipFitsState(s.zip, "IL") ? s.zip : "" } as Sale,
-        `${countyKey(s.county)}|${s.documentNumber || `${s.parcelId}|${s.saleDate}|${Math.round(s.price)}`}`, mydecOtherLabel, asOf)),
+        `${countyKey(s.county)}|${s.documentNumber}`, mydecOtherLabel, asOf)),
     };
   },
   next: (o, n) => nextSodaOffset(o, n, ILLINOIS_PAGE.mydec),

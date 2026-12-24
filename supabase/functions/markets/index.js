@@ -1445,7 +1445,7 @@ function mydecPageUrl(county, sinceIso, offset, limit = ILLINOIS_PAGE.mydec) {
   });
   return `${ILLINOIS_SOURCES.mydec}?${p}`;
 }
-var countyKey = (s) => clean5(s).toLowerCase().replace(/\s+county$/, "").replace(/^saint\b/, "st").replace(/[^a-z]+/g, "");
+var countyKey = (s) => clean5(s).toLowerCase().replace(/ county$/, "").replace(/^saint\b/, "st").replace(/[^a-z]+/g, "");
 function mydecOthersPageUrl(exceptCounties, sinceIso, offset, limit = ILLINOIS_PAGE.mydec) {
   const p = new URLSearchParams({
     $where: `upper(line_1_county) not in (${exceptCounties.map((c) => `'${soql(c.toUpperCase())}'`).join(", ")}) AND date_recorded >= '${soql(sinceIso)}T00:00:00' AND status = 'Deed Recorded'`,
@@ -1512,12 +1512,12 @@ function mydecOtherHomeSales(rows, exceptCounties) {
   const byCounty = /* @__PURE__ */ new Map();
   for (const r of rows) {
     const k = countyKey(r.line_1_county);
-    if (!k || skip.has(k)) continue;
+    if (!k || skip.has(k) || !iso3(r.date_recorded) || !clean5(r.document_number)) continue;
     const list = byCounty.get(k);
     if (list) list.push(r);
     else byCounty.set(k, [r]);
   }
-  return [...byCounty.values()].flatMap(mydecHomeSales);
+  return [...byCounty.values()].flatMap(mydecHomeSales).map((s) => ({ ...s, parcelId: void 0 }));
 }
 function nextSodaOffset(offset, returned, asked) {
   if (returned <= 0 || returned < asked) return null;
@@ -2450,7 +2450,7 @@ var mydecOthers = {
       rows: mydecOtherHomeSales(rows, MYDEC_HELD).map((s) => saleDealRow(
         "il-mydec-other",
         { ...s, zip: s.zip && zipFitsState(s.zip, "IL") ? s.zip : "" },
-        `${countyKey(s.county)}|${s.documentNumber || `${s.parcelId}|${s.saleDate}|${Math.round(s.price)}`}`,
+        `${countyKey(s.county)}|${s.documentNumber}`,
         mydecOtherLabel,
         asOf
       ))
