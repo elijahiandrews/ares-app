@@ -133,6 +133,7 @@ describe("Atlas loaders", () => {
       row({ declaration_id: "2", line_13_net_consideration: "149000" }), // corrected declaration: same county, same number
       row({ line_1_county: "Test Two" }), // another recorder's R1 is another sale
       row({ line_1_county: "Cook" }), row({ line_1_county: "COOK " }), row({ line_1_county: "st clair" }), row({ line_1_county: "DuPage" }), row({ line_1_county: null }),
+      row({ line_1_county: "Cook County" }), row({ line_1_county: "DU PAGE" }), row({ line_1_county: "Saint Clair" }), row({ line_1_county: "Mc Henry" }),
       row({ document_number: "R2", line_2_total_parcels: "4" }),
       row({ document_number: "R3", line_13_net_consideration: "500" }),
       row({ document_number: "R4", line_10a: true }),
@@ -141,7 +142,7 @@ describe("Atlas loaders", () => {
       row({ document_number: "R7", line_1_zip_code: "" }),
       row({ document_number: "R8", date_recorded: "not a date" }),
     ], "2026-12-24");
-    expect(out.returned).toBe(15);
+    expect(out.returned).toBe(19);
     expect(out.rows.map((r) => [r.deal_key, r.price, r.zip, (r.data as { armsLength: boolean }).armsLength])).toEqual([
       ["testone|R1", 149000, "61201", true],
       ["testone|R2", 150000, "61201", false],
@@ -149,7 +150,7 @@ describe("Atlas loaders", () => {
       ["testone|R4", 150000, "61201", false],
       ["testone|R6", 150000, null, true],
       ["testone|R7", 150000, null, true],
-      ["test-two|R1", 150000, "61201", true],
+      ["testtwo|R1", 150000, "61201", true],
     ]);
     expect(out.rows.every((r) => r.market === "il-mydec-other")).toBe(true);
     expect(s.next(0, 1000)).toBe(1000);

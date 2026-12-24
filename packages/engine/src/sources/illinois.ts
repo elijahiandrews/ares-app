@@ -82,8 +82,8 @@ export function mydecPageUrl(county: string, sinceIso: string, offset: number, l
   return `${ILLINOIS_SOURCES.mydec}?${p}`;
 }
 
-/** A county name as letters only, so "ST. CLAIR", "St. Clair" and "St Clair " compare equal. */
-export const countyKey = (s: unknown) => clean(s).toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+/** A county name reduced to its letters, so "DuPage", "Du Page" and "DU PAGE COUNTY", or "St. Clair" and "Saint Clair", compare equal. */
+export const countyKey = (s: unknown) => clean(s).toLowerCase().replace(/\s+county$/, "").replace(/^saint\b/, "st").replace(/[^a-z]+/g, "");
 
 /**
  * One MyDec page for every county except the ones named (Cook and the counties that load on their own), since a date.
@@ -184,7 +184,7 @@ export const mydecHomeSales = (rows: Record<string, any>[]) => mydecToSales(rows
 
 /**
  * Home sales from a page that mixes counties. Document numbers are each county recorder's own, so the same number in two
- * counties is two sales: rows are read county by county. Rows of an excluded county (however its name is spelled) and
+ * counties is two sales: rows are read county by county. Rows of an excluded county (matched by `countyKey`) and
  * rows with no county are left out, so no sale already held from its own source is counted again.
  */
 export function mydecOtherHomeSales(rows: Record<string, any>[], exceptCounties: readonly string[]): MyDecSale[] {

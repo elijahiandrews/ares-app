@@ -1445,7 +1445,7 @@ function mydecPageUrl(county, sinceIso, offset, limit = ILLINOIS_PAGE.mydec) {
   });
   return `${ILLINOIS_SOURCES.mydec}?${p}`;
 }
-var countyKey = (s) => clean5(s).toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+var countyKey = (s) => clean5(s).toLowerCase().replace(/\s+county$/, "").replace(/^saint\b/, "st").replace(/[^a-z]+/g, "");
 function mydecOthersPageUrl(exceptCounties, sinceIso, offset, limit = ILLINOIS_PAGE.mydec) {
   const p = new URLSearchParams({
     $where: `upper(line_1_county) not in (${exceptCounties.map((c) => `'${soql(c.toUpperCase())}'`).join(", ")}) AND date_recorded >= '${soql(sinceIso)}T00:00:00' AND status = 'Deed Recorded'`,
