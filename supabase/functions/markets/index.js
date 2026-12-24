@@ -1815,6 +1815,7 @@ function dayOf(v, today = /* @__PURE__ */ new Date()) {
   if (v == null || v === "") return null;
   const s = text(v);
   const ymd = s.match(/^((?:19|20)\d\d)(\d\d)(\d\d)$/);
+  if (!ymd && typeof v !== "number" && !/(?:19|20)\d\d/.test(s)) return null;
   const t = ymd ? Date.parse(`${ymd[1]}-${ymd[2]}-${ymd[3]}`) : typeof v === "number" ? v : Date.parse(s);
   if (!Number.isFinite(t)) return null;
   const d = new Date(t);
