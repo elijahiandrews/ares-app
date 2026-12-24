@@ -129,6 +129,15 @@ describe("county layers as settings", () => {
     expect(u.searchParams.get("where")).toBe("(PropertyClassNum >= '510' AND PropertyClassNum < '560' AND (Confidential IS NULL OR Confidential = 0)) AND OBJECTID > 2000");
     expect(u.searchParams.get("outFields")).not.toContain("Confidential");
   });
+  it("Tennessee: Montgomery County (Clarksville) takes each house's ZIP from owner-occupied homes on its street", () => {
+    const M = ARC_COUNTIES.find((c) => c.id === "tn-montgomery")!;
+    const r = (o: Record<string, unknown>) => ({ objectid: 1, gislink: "TST001", propertyaddress: "100 TEST ST", propertycity: "TESTVILLE", owner: "TEST OWNER", owner2: "", mailingaddress: "100 TEST ST", mailcity: "TESTVILLE", mailstate: "TN", mailzip: "37040", landusedesc: "TEST USE", ...o });
+    const away = { mailingaddress: "9 PALM AVE", mailcity: "TAMPA", mailstate: "FL", mailzip: "33601" };
+    const out = arcCountyLeads(M, [r({}), r({ objectid: 2, gislink: "TST002", propertyaddress: "102 TEST ST", owner: "TEST HOLDINGS LLC", ...away }), r({ objectid: 3, gislink: "TST003", propertyaddress: "5 OTHER RD", owner: "SECOND TEST LLC", ...away })], at);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ parcelId: "TST002", address: "102 TEST ST", zip: "37040", owner: "TEST HOLDINGS LLC", mailing: "9 PALM AVE, TAMPA, FL, 33601", ownerState: "FL", market: "tn-montgomery", marketState: "TN", propertyClass: "" });
+    expect(new URL(arcCountyPageUrl(M, 2000)).searchParams.get("where")).toBe("(bldgmktvalue>0 AND owner IS NOT NULL AND propertyaddress IS NOT NULL) AND objectid > 2000");
+  });
   it("every configured layer is well formed and listed once", () => {
     expect(new Set(ARC_COUNTIES.map((c) => c.id)).size).toBe(ARC_COUNTIES.length);
     for (const c of ARC_COUNTIES) {
