@@ -2008,7 +2008,7 @@ function floridaSalesPageUrl(afterId, sinceIso) {
   return `${FL_SALES_LAYER}/query?${p}`;
 }
 function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date(), points = []) {
-  const text2 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+  const text3 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
   const num10 = (v) => {
     const n2 = Number(v);
     return Number.isFinite(n2) && n2 > 0 ? n2 : null;
@@ -2018,11 +2018,11 @@ function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date(), po
   const out = [];
   for (const [i, a] of rows.entries()) {
     const at = points[i] ?? null;
-    const style = FL_HOME[text2(a.DOR_UC)];
-    const parcelId = text2(a.STATE_PAR_);
-    const address = text2(a.PHY_ADDR1);
+    const style = FL_HOME[text3(a.DOR_UC)];
+    const parcelId = text3(a.STATE_PAR_);
+    const address = text3(a.PHY_ADDR1);
     if (!style || !parcelId || !address) continue;
-    const zip = /^\d{5}$/.test(text2(a.PHY_ZIPCD)) ? text2(a.PHY_ZIPCD) : "";
+    const zip = /^\d{5}$/.test(text3(a.PHY_ZIPCD)) ? text3(a.PHY_ZIPCD) : "";
     for (const n2 of [1, 2]) {
       const price = num10(a[`SALE_PRC${n2}`]);
       const year = num10(a[`SALE_YR${n2}`]);
@@ -2030,15 +2030,15 @@ function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date(), po
       if (!price || price < FL_SALE_MIN || price >= FL_SALE_MAX || !year || !month || !Number.isInteger(year) || !Number.isInteger(month) || month > 12) continue;
       const saleDate = `${year}-${String(month).padStart(2, "0")}-01`;
       if (saleDate < sinceIso || saleDate > until) continue;
-      if (text2(a[`VI_CD${n2}`]).toUpperCase() === "V") continue;
-      const qual = text2(a[`QUAL_CD${n2}`]).padStart(2, "0");
-      const bundled = /^[CD]$/i.test(text2(a[`M_PAR_SAL${n2}`])) || qual === "05";
-      const record = text2(a[`CLERK_NO${n2}`]) || [text2(a[`OR_BOOK${n2}`]), text2(a[`OR_PAGE${n2}`])].filter(Boolean).join("-");
-      const deedKey = bundled ? `deed:${text2(a.CO_NO)}:${record}` : void 0;
+      if (text3(a[`VI_CD${n2}`]).toUpperCase() === "V") continue;
+      const qual = text3(a[`QUAL_CD${n2}`]).padStart(2, "0");
+      const bundled = /^[CD]$/i.test(text3(a[`M_PAR_SAL${n2}`])) || qual === "05";
+      const record = text3(a[`CLERK_NO${n2}`]) || [text3(a[`OR_BOOK${n2}`]), text3(a[`OR_PAGE${n2}`])].filter(Boolean).join("-");
+      const deedKey = bundled ? `deed:${text3(a.CO_NO)}:${record}` : void 0;
       const key = `${deedKey ?? parcelId}|${saleDate}|${Math.round(price)}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const change = text2(a[`S_CHNG_CD${n2}`]);
+      const change = text3(a[`S_CHNG_CD${n2}`]);
       const resized = change !== "" && change !== "0" && change !== "7";
       out.push({
         address,
@@ -2059,6 +2059,83 @@ function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date(), po
     }
   }
   return out;
+}
+
+// packages/engine/src/sources/arcDistress.ts
+var ARC_DISTRESS_LIST = [];
+var PERSON_COLUMN = /owner|taxpayer|tax_payer|payer|defendant|plaintiff|violator|respondent|grantee|grantor|occupant|tenant|contact|mail|(^|_)name$|name\d*$/i;
+var text2 = (v) => v == null ? "" : String(v).replace(/\s+/g, " ").trim();
+function distressDate(v) {
+  if (v == null || v === "") return null;
+  let iso7 = null;
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) return null;
+    iso7 = new Date(v).toISOString().slice(0, 10);
+  } else {
+    const s = text2(v);
+    const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})/) ?? null;
+    const mdy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/) ?? null;
+    if (ymd) iso7 = `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+    else if (mdy) iso7 = `${mdy[3]}-${mdy[1].padStart(2, "0")}-${mdy[2].padStart(2, "0")}`;
+    else if (/^\d{11,14}$/.test(s)) iso7 = new Date(Number(s)).toISOString().slice(0, 10);
+    if (iso7 && Number.isNaN(Date.parse(`${iso7}T00:00:00Z`))) return null;
+  }
+  if (!iso7) return null;
+  const year = Number(iso7.slice(0, 4));
+  return year <= 1900 || year === 1970 || year > 2100 ? null : iso7;
+}
+function distressAmount(v) {
+  if (v == null || v === "") return null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  const s = text2(v).replace(/[$,\s]/g, "");
+  return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null;
+}
+function arcDistressPageUrl(c, after) {
+  const f = c.fields;
+  const cols = [c.order, f.key, f.parcel, f.address, f.zip, f.date, f.amount, f.status, ...c.keep ?? []].flat().filter((k) => !!k && (!PERSON_COLUMN.test(k) || k === c.order));
+  const p = new URLSearchParams({
+    where: c.byOffset ? c.where || "1=1" : `${c.where ? `(${c.where}) AND ` : ""}${c.order} > ${after}`,
+    ...c.byOffset ? { resultOffset: String(after) } : {},
+    outFields: [...new Set(cols)].join(","),
+    returnGeometry: "false",
+    orderByFields: c.order,
+    resultRecordCount: String(c.page),
+    f: "json"
+  });
+  return `${c.layer}/query?${p}`;
+}
+function arcDistressRecord(c, a) {
+  const f = c.fields;
+  const get = (k) => k ? text2(a[k]) : "";
+  const keyParts = [f.key].flat().map(get);
+  if (keyParts.some((k) => !k)) return null;
+  const parcel = get(f.parcel);
+  const zip = get(f.zip).match(/^\d{5}/)?.[0] ?? null;
+  const data = {};
+  for (const k of c.keep ?? []) {
+    if (PERSON_COLUMN.test(k)) continue;
+    const v = a[k];
+    if (v != null && text2(v) !== "") data[k] = typeof v === "string" ? text2(v) : v;
+  }
+  return {
+    kind: c.kind,
+    recordKey: keyParts.join("|"),
+    parcelId: parcel ? c.parcelRule ? c.parcelRule(parcel) : parcel : null,
+    address: [f.address ?? []].flat().map(get).filter(Boolean).join(" ") || null,
+    zip: zip === "00000" ? null : zip,
+    eventDate: distressDate(f.date ? a[f.date] : null),
+    amount: distressAmount(f.amount ? a[f.amount] : null),
+    status: get(f.status) || null,
+    data
+  };
+}
+function arcDistressRecords(c, rows) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const a of rows) {
+    const r = arcDistressRecord(c, a);
+    if (r) seen.set(r.recordKey, r);
+  }
+  return [...seen.values()];
 }
 
 // packages/engine/src/sources/pennsylvania.ts
@@ -2372,6 +2449,23 @@ function saleDealRow(market, s, key, source, asOf) {
     updated_at: now()
   };
 }
+function distressRow(market, source, r, asOf) {
+  return {
+    market,
+    kind: r.kind,
+    record_key: r.recordKey,
+    parcel_id: r.parcelId,
+    address: r.address,
+    zip: r.zip,
+    event_date: r.eventDate,
+    amount: r.amount,
+    status: r.status,
+    source,
+    data: r.data,
+    source_as_of: asOf,
+    updated_at: now()
+  };
+}
 var arcNext = (asked) => (offset, returned, exceeded) => nextOffset(offset, returned, exceeded ?? false, asked);
 function arcParcels(id, state, label, url, asked, map) {
   return {
@@ -2456,7 +2550,23 @@ var arcCountySource = (c) => ({
   // an empty page ends it; an id that doesn't move forward would loop forever, so it ends it too
   next: (o, returned, _exceeded, last) => c.byOffset ? returned > 0 ? o + returned : null : returned > 0 && last != null && last > o ? last : null
 });
-var LOAD_KEY = { market_parcels: "parcel_id", market_deals: "deal_key", market_sales: "sale_key" };
+var arcDistressSource = (c) => ({
+  id: c.id,
+  state: c.state,
+  table: "market_distress",
+  label: c.label,
+  restDays: 7,
+  pageUrl: (o) => arcDistressPageUrl(c, o),
+  read(page, asOf) {
+    const p = page;
+    const feats = p.features ?? [];
+    const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes[c.order]) || 0), 0);
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows: arcDistressRecords(c, feats.map((f) => f.attributes)).map((r) => distressRow(c.market, c.id, r, asOf)) };
+  },
+  next: (o, returned, _exceeded, last) => c.byOffset ? returned > 0 ? o + returned : null : returned > 0 && last != null && last > o ? last : null
+});
+var LOAD_KEY = { market_parcels: "parcel_id", market_deals: "deal_key", market_sales: "sale_key", market_distress: "kind,record_key" };
+var loadKeyOf = (table, row) => LOAD_KEY[table].split(",").map((k) => String(row[k])).join("|");
 var ARC_SALES = [
   "md-statewide",
   "ma-statewide",
@@ -2521,7 +2631,9 @@ var LOADS = [
   ...ARC_COUNTIES.map(arcCountySource),
   floridaSales,
   // the biggest sale source goes first
-  ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id)))
+  ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id))),
+  // distress records last: they wait behind parcels and sales, and nothing reads them yet
+  ...ARC_DISTRESS_LIST.map(arcDistressSource)
 ];
 var ATLAS_LOADS = LOADS.map((s) => s.table === "market_deals" ? s : {
   ...s,
@@ -2799,7 +2911,7 @@ async function atlasRefresh(only, at = /* @__PURE__ */ new Date()) {
       try {
         const page = s.read(await getPage(s.pageUrl(offset, sinceFor(s.months ?? 24, at))), asOf);
         const key = LOAD_KEY[s.table];
-        const seen = new Map(page.rows.map((r) => [String(r[key]), r]));
+        const seen = new Map(page.rows.map((r) => [loadKeyOf(s.table, r), r]));
         await saveBatches(s.table, [...seen.values()], `market,${key}`);
         state[s.id] = advance(p, s, page.returned, seen.size, page.exceeded, /* @__PURE__ */ new Date(), page.last);
       } catch (e) {
