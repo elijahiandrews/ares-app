@@ -8,7 +8,7 @@ import type { LandParcel } from "./land";
 import type { Sale } from "./types";
 import { nextOffset } from "./sources/georgia";
 import { michiganParcels, oaklandPageUrl, ottawaPageUrl, MICHIGAN_PAGE } from "./sources/michigan";
-import { mydecHomeSales, mydecPageUrl, nextSodaOffset, ILLINOIS_PAGE, type MyDecSale } from "./sources/illinois";
+import { countyKey, mydecHomeSales, mydecOtherHomeSales, mydecOthersPageUrl, mydecPageUrl, nextSodaOffset, ILLINOIS_PAGE, type MyDecSale } from "./sources/illinois";
 import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSalesPageUrl, OHIO_PAGE } from "./sources/ohio";
 import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountySales, arcPoint, type ArcCounty } from "./sources/arcCounties";
 import { floridaHomeSales, floridaSalesPageUrl } from "./sources/florida";
@@ -90,6 +90,30 @@ function mydecSource(county: string): AtlasLoadSource {
     next: (o, n) => nextSodaOffset(o, n, ILLINOIS_PAGE.mydec),
   };
 }
+
+/** Counties the statewide pass leaves out: Cook has its own sales feed, the rest load one by one above. */
+const MYDEC_HELD: readonly string[] = ["Cook", ...MYDEC_COUNTIES];
+const mydecOtherLabel = "Illinois Department of Revenue MyDec (PTAX-203), all other counties";
+
+/**
+ * Every other Illinois county in one pass, under one market, so no county name has to be guessed. A county moved into
+ * MYDEC_COUNTIES later must have its rows here deleted first, or its sales count twice.
+ */
+const mydecOthers: AtlasLoadSource = {
+  id: "il-mydec-other", state: "IL", table: "market_deals", label: mydecOtherLabel, restDays: 7, months: 24,
+  pageUrl: (o, since) => mydecOthersPageUrl(MYDEC_HELD, since, o),
+  read(page, asOf) {
+    const rows = Array.isArray(page) ? (page as Record<string, any>[]) : [];
+    return {
+      returned: rows.length,
+      // the county is part of the key: recorders number their own documents
+      rows: mydecOtherHomeSales(rows, MYDEC_HELD).map((s) => saleDealRow(
+        "il-mydec-other", { ...s, zip: s.zip && zipFitsState(s.zip, "IL") ? s.zip : "" } as Sale,
+        `${countyKey(s.county)}|${s.documentNumber}`, mydecOtherLabel, asOf)),
+    };
+  },
+  next: (o, n) => nextSodaOffset(o, n, ILLINOIS_PAGE.mydec),
+};
 
 const starkLabel = "Stark County Auditor sales (Canton, OH)";
 const stark: AtlasLoadSource = {
@@ -182,6 +206,7 @@ const LOADS: AtlasLoadSource[] = [
   phillyOpa,
   arcParcels("pa-montgomery", "PA", "Montgomery County (PA) parcels via PASDA", (o) => montgomeryPageUrl(o), PA_PAGE.montgomery, (f) => montgomeryParcels(f as never)),
   ...MYDEC_COUNTIES.map(mydecSource),
+  mydecOthers,
   stark,
   ...ARC_COUNTIES.map(arcCountySource),
   floridaSales, // the biggest sale source goes first
