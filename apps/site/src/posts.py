@@ -385,7 +385,7 @@ POSTS = [
         "description": "How Acq.Desk's open-source code makes a max offer wait for the user's approval, and why changing repairs on the deal screen cancels an earlier approval.",
         "tag": "Engineering",
         "date": "2026-12-24",
-        "minutes": 10,
+        "minutes": 11,
         "findings": [
             "In Acq.Desk, approving a max offer adds a dated line to the deal's activity log, and whether the deal is approved is worked out by reading that log.",
             "An approval counts only if no repairs change was logged after it; changing the repair level on the deal screen logs one, so the user approves the new max offer again.",
