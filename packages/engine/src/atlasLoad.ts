@@ -12,6 +12,7 @@ import { countyKey, mydecHomeSales, mydecOtherHomeSales, mydecOthersPageUrl, myd
 import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSalesPageUrl, OHIO_PAGE } from "./sources/ohio";
 import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountySales, arcPoint, type ArcCounty } from "./sources/arcCounties";
 import { floridaHomeSales, floridaSalesPageUrl } from "./sources/florida";
+import { ARC_DISTRESS_LIST, arcDistressPageUrl, arcDistressRecords, type ArcDistress, type DistressRecord } from "./sources/arcDistress";
 import { toMarketRows } from "./markets";
 import { montgomeryPageUrl, montgomeryParcels, nextCartoOffset, phillyOpaPageUrl, phillyParcels, PA_PAGE } from "./sources/pennsylvania";
 
@@ -23,7 +24,7 @@ export interface AtlasLoadSource {
   /** Market key in the shared tables, e.g. "mi-oakland" or "il-mydec-boone". */
   id: string;
   state: string;
-  table: "market_parcels" | "market_deals" | "market_sales";
+  table: "market_parcels" | "market_deals" | "market_sales" | "market_distress";
   /** Where the rows come from, shown in the data catalog. */
   label: string;
   /** Days to rest after a complete pass. */
@@ -53,6 +54,18 @@ export function saleDealRow(market: string, s: Sale, key: string, source: string
   return {
     market, deal_key: key, sale_date: s.saleDate, price: Math.round(s.price), buyer: s.buyer || "", zip: s.zip || null,
     data: { ...s, source }, source_as_of: asOf, updated_at: now(),
+  };
+}
+
+/**
+ * A distress record as a `market_distress` row (Beacon; project doc "Distress Sources"). One row per
+ * (market, kind, record_key). Amounts and dates stay as the source states them; a missing one is null.
+ * No names of people: a record joins to its house by (market, parcel_id).
+ */
+export function distressRow(market: string, source: string, r: DistressRecord, asOf: string): Record<string, unknown> {
+  return {
+    market, kind: r.kind, record_key: r.recordKey, parcel_id: r.parcelId, address: r.address, zip: r.zip,
+    event_date: r.eventDate, amount: r.amount, status: r.status, source, data: r.data, source_as_of: asOf, updated_at: now(),
   };
 }
 
@@ -152,8 +165,24 @@ const arcCountySource = (c: ArcCounty): AtlasLoadSource => ({
   next: (o, returned, _exceeded, last) => (c.byOffset ? (returned > 0 ? o + returned : null) : returned > 0 && last != null && last > o ? last : null),
 });
 
-/** The key column of each table, beside `market`. */
-export const LOAD_KEY = { market_parcels: "parcel_id", market_deals: "deal_key", market_sales: "sale_key" } as const;
+/** A distress layer described by settings (`sources/arcDistress.ts`): every record is saved, open or closed. */
+export const arcDistressSource = (c: ArcDistress): AtlasLoadSource => ({
+  id: c.id, state: c.state, table: "market_distress", label: c.label, restDays: 7,
+  pageUrl: (o) => arcDistressPageUrl(c, o),
+  read(page, asOf) {
+    const p = page as ArcPage;
+    const feats = p.features ?? [];
+    const last = feats.reduce((m, f) => Math.max(m, Number(f.attributes[c.order]) || 0), 0);
+    return { returned: feats.length, exceeded: p.exceededTransferLimit, last, rows: arcDistressRecords(c, feats.map((f) => f.attributes)).map((r) => distressRow(c.market, c.id, r, asOf)) };
+  },
+  next: (o, returned, _exceeded, last) => (c.byOffset ? (returned > 0 ? o + returned : null) : returned > 0 && last != null && last > o ? last : null),
+});
+
+/** The key columns of each table, beside `market` (comma-separated when there are two). */
+export const LOAD_KEY = { market_parcels: "parcel_id", market_deals: "deal_key", market_sales: "sale_key", market_distress: "kind,record_key" } as const;
+
+/** A row's key within its market: the table's key columns joined with "|", so a page never saves one row twice. */
+export const loadKeyOf = (table: keyof typeof LOAD_KEY, row: Record<string, unknown>): string => LOAD_KEY[table].split(",").map((k) => String(row[k])).join("|");
 
 /**
  * The same layers read a second time for their sales: every house with a recorded sale price in the last 24 months goes
@@ -211,6 +240,8 @@ const LOADS: AtlasLoadSource[] = [
   ...ARC_COUNTIES.map(arcCountySource),
   floridaSales, // the biggest sale source goes first
   ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id)!)),
+  // distress records last: they wait behind parcels and sales, and nothing reads them yet
+  ...ARC_DISTRESS_LIST.map(arcDistressSource),
 ];
 
 /** Every source the `atlas_refresh` action loads, in order. A home whose ZIP belongs to another state is never saved. */
