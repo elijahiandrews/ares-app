@@ -11,7 +11,7 @@ describe("Atlas loaders", () => {
     const ids = ATLAS_LOADS.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual(expect.arrayContaining(["mi-ottawa", "il-lake", "il-winnebago", "oh-franklin", "oh-stark", "il-mydec-boone", "il-mydec-st-clair"]));
-    expect(ids.filter((i) => i.startsWith("il-mydec-"))).toHaveLength(MYDEC_COUNTIES.length);
+    expect(ids.filter((i) => i.startsWith("il-mydec-"))).toHaveLength(MYDEC_COUNTIES.length + 1); // and one pass for every other county
     expect(ids.indexOf("il-mydec-boone")).toBeLessThan(ids.indexOf("il-mydec-lake"));
     expect(ATLAS_LOADS.every((s) => s.table === "market_deals" ? s.restDays === 7 : s.restDays === 30)).toBe(true);
   });
@@ -117,6 +117,45 @@ describe("Atlas loaders", () => {
     expect(out.rows[0]).toMatchObject({ market: "il-mydec-boone", price: 250000, zip: "61008", buyer: "TEST BUYER LLC" });
     expect((out.rows[0].data as { armsLength: boolean }).armsLength).toBe(true);
     expect((out.rows[1].data as { armsLength: boolean }).armsLength).toBe(false);
+  });
+
+  it("loads every other Illinois county in one pass and never a sale another source holds", () => {
+    const s = src("il-mydec-other");
+    const q = decodeURIComponent(new URL(s.pageUrl(3000, "2024-12-01")).searchParams.toString().replace(/\+/g, " "));
+    for (const c of ["COOK", ...MYDEC_COUNTIES.map((x) => x.toUpperCase())]) expect(q).toContain(`'${c}'`);
+    expect(q).toContain("upper(line_1_county) not in ('COOK', 'BOONE',");
+    expect(q).toContain("date_recorded >= '2024-12-01T00:00:00' AND status = 'Deed Recorded'");
+    expect(q).toContain("$order=:id");
+    expect(q).toContain("$offset=3000");
+    const row = (o: Record<string, unknown>) => ({ declaration_id: "1", status: "Deed Recorded", document_number: "R1", date_recorded: "2026-05-01T00:00:00.000", line_1_county: "Testone", line_1_street: "1 TEST RD", line_1_zip_code: "612010000", line_1_primary_pin: "05-01-100-001", line_2_total_parcels: "1", line_8_current_use: "B", line_11_full_consideration: "250000", line_13_net_consideration: "150000", step_4_buyer_name: "TEST BUYER LLC", step_4_seller_name: "TEST SELLER", ...o });
+    const out = s.read([
+      row({}),
+      row({ declaration_id: "2", line_13_net_consideration: "149000" }), // corrected declaration: same county, same number
+      row({ line_1_county: "Test Two" }), // another recorder's R1 is another sale
+      row({ line_1_county: "Cook" }), row({ line_1_county: "COOK " }), row({ line_1_county: "st clair" }), row({ line_1_county: "DuPage" }), row({ line_1_county: null }),
+      row({ document_number: "R2", line_2_total_parcels: "4" }),
+      row({ document_number: "R3", line_13_net_consideration: "500" }),
+      row({ document_number: "R4", line_10a: true }),
+      row({ document_number: "R5", line_8_current_use: "F" }),
+      row({ document_number: "R6", line_1_zip_code: "000000000" }),
+      row({ document_number: "R7", line_1_zip_code: "" }),
+      row({ document_number: "R8", date_recorded: "not a date" }),
+    ], "2026-12-24");
+    expect(out.returned).toBe(15);
+    expect(out.rows.map((r) => [r.deal_key, r.price, r.zip, (r.data as { armsLength: boolean }).armsLength])).toEqual([
+      ["testone|R1", 149000, "61201", true],
+      ["testone|R2", 150000, "61201", false],
+      ["testone|R3", 500, "61201", false],
+      ["testone|R4", 150000, "61201", false],
+      ["testone|R6", 150000, null, true],
+      ["testone|R7", 150000, null, true],
+      ["test-two|R1", 150000, "61201", true],
+    ]);
+    expect(out.rows.every((r) => r.market === "il-mydec-other")).toBe(true);
+    expect(s.next(0, 1000)).toBe(1000);
+    expect(s.next(1000, 999)).toBeNull();
+    expect(s.read({ error: "x" }, "2026-12-24").rows).toEqual([]);
+    expect(LIVE_MARKETS).not.toContain("il-mydec-other");
   });
 
   it("pages by rows returned and finishes on a short page", () => {

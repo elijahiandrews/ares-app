@@ -1445,6 +1445,16 @@ function mydecPageUrl(county, sinceIso, offset, limit = ILLINOIS_PAGE.mydec) {
   });
   return `${ILLINOIS_SOURCES.mydec}?${p}`;
 }
+var countyKey = (s) => clean5(s).toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+function mydecOthersPageUrl(exceptCounties, sinceIso, offset, limit = ILLINOIS_PAGE.mydec) {
+  const p = new URLSearchParams({
+    $where: `upper(line_1_county) not in (${exceptCounties.map((c) => `'${soql(c.toUpperCase())}'`).join(", ")}) AND date_recorded >= '${soql(sinceIso)}T00:00:00' AND status = 'Deed Recorded'`,
+    $order: ":id",
+    $limit: String(limit),
+    $offset: String(offset)
+  });
+  return `${ILLINOIS_SOURCES.mydec}?${p}`;
+}
 function mydecConditions(r) {
   const keys = Object.keys(r);
   return MYDEC_CONDITIONS.filter((c) => keys.some((k) => (k.toLowerCase() === c || k.toLowerCase().startsWith(`${c}_`)) && flag(r[k])));
@@ -1497,6 +1507,18 @@ function mydecToSales(rows) {
   return out;
 }
 var mydecHomeSales = (rows) => mydecToSales(rows).filter((s) => MYDEC_HOME_USES.has(s.use));
+function mydecOtherHomeSales(rows, exceptCounties) {
+  const skip = new Set(exceptCounties.map(countyKey));
+  const byCounty = /* @__PURE__ */ new Map();
+  for (const r of rows) {
+    const k = countyKey(r.line_1_county);
+    if (!k || skip.has(k)) continue;
+    const list = byCounty.get(k);
+    if (list) list.push(r);
+    else byCounty.set(k, [r]);
+  }
+  return [...byCounty.values()].flatMap(mydecHomeSales);
+}
 function nextSodaOffset(offset, returned, asked) {
   if (returned <= 0 || returned < asked) return null;
   return offset + returned;
@@ -2410,6 +2432,32 @@ function mydecSource(county) {
     next: (o, n2) => nextSodaOffset(o, n2, ILLINOIS_PAGE.mydec)
   };
 }
+var MYDEC_HELD = ["Cook", ...MYDEC_COUNTIES];
+var mydecOtherLabel = "Illinois Department of Revenue MyDec (PTAX-203), all other counties";
+var mydecOthers = {
+  id: "il-mydec-other",
+  state: "IL",
+  table: "market_deals",
+  label: mydecOtherLabel,
+  restDays: 7,
+  months: 24,
+  pageUrl: (o, since) => mydecOthersPageUrl(MYDEC_HELD, since, o),
+  read(page, asOf) {
+    const rows = Array.isArray(page) ? page : [];
+    return {
+      returned: rows.length,
+      // the county is part of the key: recorders number their own documents
+      rows: mydecOtherHomeSales(rows, MYDEC_HELD).map((s) => saleDealRow(
+        "il-mydec-other",
+        { ...s, zip: s.zip && zipFitsState(s.zip, "IL") ? s.zip : "" },
+        `${countyKey(s.county)}|${s.documentNumber || `${s.parcelId}|${s.saleDate}|${Math.round(s.price)}`}`,
+        mydecOtherLabel,
+        asOf
+      ))
+    };
+  },
+  next: (o, n2) => nextSodaOffset(o, n2, ILLINOIS_PAGE.mydec)
+};
 var starkLabel = "Stark County Auditor sales (Canton, OH)";
 var stark = {
   id: "oh-stark",
@@ -2517,6 +2565,7 @@ var LOADS = [
   phillyOpa,
   arcParcels("pa-montgomery", "PA", "Montgomery County (PA) parcels via PASDA", (o) => montgomeryPageUrl(o), PA_PAGE.montgomery, (f) => montgomeryParcels(f)),
   ...MYDEC_COUNTIES.map(mydecSource),
+  mydecOthers,
   stark,
   ...ARC_COUNTIES.map(arcCountySource),
   floridaSales,
