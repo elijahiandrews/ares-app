@@ -5,8 +5,28 @@
   <link href="https://acqdesk.app/blog/feed.xml" rel="self" />
   <link href="https://acqdesk.app/blog" />
   <id>https://acqdesk.app/blog</id>
-  <updated>2026-11-28T00:00:00Z</updated>
+  <updated>2026-12-24T00:00:00Z</updated>
   <author><name>Acq.Desk</name></author>
+  <entry>
+    <title>The Approval Gate Behind AI Real Estate Offers</title>
+    <link href="https://acqdesk.app/blog/the-approval-gate-behind-ai-real-estate-offers" />
+    <id>https://acqdesk.app/blog/the-approval-gate-behind-ai-real-estate-offers</id>
+    <published>2026-12-24T00:00:00Z</published>
+    <updated>2026-12-24T00:00:00Z</updated>
+    <author><name>Elijah Andrews</name></author>
+    <summary>How Acq.Desk&#x27;s open-source code makes a max offer wait for the user&#x27;s approval, and why changing repairs on the deal screen cancels an earlier approval.</summary>
+    <category term="Engineering" />
+  </entry>
+  <entry>
+    <title>The Math Behind AI Real Estate Pricing: Eight Nearby Sales</title>
+    <link href="https://acqdesk.app/blog/the-math-behind-ai-real-estate-pricing" />
+    <id>https://acqdesk.app/blog/the-math-behind-ai-real-estate-pricing</id>
+    <published>2026-12-23T00:00:00Z</published>
+    <updated>2026-12-23T00:00:00Z</updated>
+    <author><name>Elijah Andrews</name></author>
+    <summary>How Acq.Desk&#x27;s open-source code values a house: up to eight nearby renovated county sales, adjusted for size and date, give a low and a high value.</summary>
+    <category term="Engineering" />
+  </entry>
   <entry>
     <title>How to Calculate Your Maximum Allowable Offer (MAO) With the 70% Rule</title>
     <link href="https://acqdesk.app/blog/how-to-calculate-max-allowable-offer" />

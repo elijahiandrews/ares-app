@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The Approval Gate Behind AI Real Estate Offers · Acq.Desk | AI-native real estate software</title>
+<meta name="description" content="How Acq.Desk&#x27;s open-source code makes a max offer wait for the user&#x27;s approval, and why changing repairs on the deal screen cancels an earlier approval." />
+<meta name="theme-color" content="#366948" />
+<link rel="canonical" href="https://acqdesk.app/blog/the-approval-gate-behind-ai-real-estate-offers" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="Acq.Desk" />
+<meta property="og:title" content="The Approval Gate Behind AI Real Estate Offers · Acq.Desk" />
+<meta property="og:description" content="How Acq.Desk&#x27;s open-source code makes a max offer wait for the user&#x27;s approval, and why changing repairs on the deal screen cancels an earlier approval." />
+<meta property="og:url" content="https://acqdesk.app/blog/the-approval-gate-behind-ai-real-estate-offers" />
+<meta property="og:image" content="https://acqdesk.app/og.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="The Approval Gate Behind AI Real Estate Offers · Acq.Desk" />
+<meta name="twitter:description" content="How Acq.Desk&#x27;s open-source code makes a max offer wait for the user&#x27;s approval, and why changing repairs on the deal screen cancels an earlier approval." />
+<meta name="twitter:image" content="https://acqdesk.app/og.png" />
+<script src="/config.js"></script>
+<script src="/embed.js"></script>
+<script src="/analytics.js" defer></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/legal.css" />
+<link rel="alternate" type="application/atom+xml" title="The Acq.Desk Blog" href="https://acqdesk.app/blog/feed.xml" />
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Article", "@id": "https://acqdesk.app/blog/the-approval-gate-behind-ai-real-estate-offers#article", "headline": "The Approval Gate Behind AI Real Estate Offers", "description": "How Acq.Desk's open-source code makes a max offer wait for the user's approval, and why changing repairs on the deal screen cancels an earlier approval.", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "author": {"@type": "Person", "name": "Elijah Andrews", "jobTitle": "Founder", "worksFor": {"@type": "Organization", "name": "Acq.Desk", "url": "https://acqdesk.app"}}, "publisher": {"@type": "Organization", "name": "Acq.Desk", "url": "https://acqdesk.app", "logo": {"@type": "ImageObject", "url": "https://acqdesk.app/logo-512.png"}}, "mainEntityOfPage": "https://acqdesk.app/blog/the-approval-gate-behind-ai-real-estate-offers", "image": "https://acqdesk.app/og.png", "articleSection": "Engineering", "inLanguage": "en-US", "isAccessibleForFree": true, "wordCount": 2859, "timeRequired": "PT11M", "abstract": "In Acq.Desk, approving a max offer adds a dated line to the deal's activity log, and whether the deal is approved is worked out by reading that log. An approval counts only if no repairs change was logged after it; changing the repair level on the deal screen logs one, so the user approves the new max offer again. Deals the agents add are priced as a full gut, and on the deal screen a request for a lighter repair level is held until the deal has a photo or the user confirms they walked the house or have photos. A YES given by voice or text is checked again when it arrives and is cancelled if the deal's max offer is no longer the amount that was asked about.", "citation": [{"@type": "CreativeWork", "name": "MITRE, CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition", "url": "https://cwe.mitre.org/data/definitions/367.html"}, {"@type": "CreativeWork", "name": "Martin Fowler, Event Sourcing", "url": "https://martinfowler.com/eaaDev/EventSourcing.html"}, {"@type": "CreativeWork", "name": "GitHub Docs, About protected branches", "url": "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches"}, {"@type": "CreativeWork", "name": "LangChain Docs, Human-in-the-loop", "url": "https://docs.langchain.com/oss/python/langchain/human-in-the-loop"}]}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Blog", "item": "https://acqdesk.app/blog"}, {"@type": "ListItem", "position": 2, "name": "The Approval Gate Behind AI Real Estate Offers", "item": "https://acqdesk.app/blog/the-approval-gate-behind-ai-real-estate-offers"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does Acq.Desk send offers to sellers on its own?", "acceptedAnswer": {"@type": "Answer", "text": "No. The user makes the offer by phone and logs what they offered. Approving a max offer sets a ceiling for that conversation. Nothing is sent, signed or spent without the user's tap."}}, {"@type": "Question", "name": "What cancels an approved max offer?", "acceptedAnswer": {"@type": "Answer", "text": "Changing the repair level on the deal screen. The change is logged, and an approval made before it no longer counts, so the user approves the new number. Editing the buy box does not cancel it: an approved deal keeps its approved ceiling."}}, {"@type": "Question", "name": "Can I log an offer above my approved max offer?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. In the offer step, the first tap shows a warning; a second tap saves the offer and adds an alert to the deal's log. The ceiling warns; it does not lock."}}, {"@type": "Question", "name": "Is there a machine-learning model in this step?", "acceptedAnswer": {"@type": "Answer", "text": "No. The max offer is a formula on the user's own settings, and the approval check is a short function that reads the deal's activity log. The code is open source under Apache 2.0."}}]}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Main"><div class="wrap">
+  <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /></a>
+  <div class="navlinks"><a class="t" href="/pricing">Pricing</a><a class="t" href="/learn">Learn</a><a class="t signed-out" href="/?login">Log in</a><a class="pill" href="/home#waitlist">Join the waitlist</a></div>
+</div></nav>
+<main class="wrap" id="main">
+  <div class="crumbs"><a href="/learn">‹ Learn</a> · Engineering</div>
+  <article class="doc">
+    <h1>The Approval Gate Behind AI Real Estate Offers</h1>
+    <p class="meta">December 24, 2026 · 11 min read · Elijah Andrews</p>
+    <div class="formula" style="font-weight:500"><b>Key findings</b><ul><li>In Acq.Desk, approving a max offer adds a dated line to the deal&#x27;s activity log, and whether the deal is approved is worked out by reading that log.</li><li>An approval counts only if no repairs change was logged after it; changing the repair level on the deal screen logs one, so the user approves the new max offer again.</li><li>Deals the agents add are priced as a full gut, and on the deal screen a request for a lighter repair level is held until the deal has a photo or the user confirms they walked the house or have photos.</li><li>A YES given by voice or text is checked again when it arrives and is cancelled if the deal&#x27;s max offer is no longer the amount that was asked about.</li></ul></div>
+    
+<p>Software can work out the most you should pay for a house in a second. The number is only as good as what went into it, and the shakiest input is repairs: nobody knows what a house needs until someone has stood in it or seen photos. If you said yes to a max offer when repairs were priced one way, and the repair estimate later changes, your yes now sits on a number you never looked at.</p>
+<p>Acq.Desk's answer: an approval is a dated line in the deal's activity log, not a switch on the deal, and the newest approval counts only if no change to repairs was logged after it.</p>
+<p>The agents value houses and work out max offers in the background. This step, the gate between that number and an offer, is rules and arithmetic with no machine-learning model in it. It lives in a few short TypeScript files that anyone can read, because Acq.Desk's code is open source under Apache 2.0. This post walks through them as they stood on December 24, 2026.</p>
+
+<h2>The obvious way, and where it breaks</h2>
+<p>The obvious design is one column on the deal: <code>approved</code>, true or false.</p>
+<p>It breaks the first time a number changes. Several things can change a deal's max offer: the user sets a new repair level, edits the buy box (the percentage and repair prices the math uses), runs a fresh analysis of the address, or new county sales move the house's value. With a true-or-false column, each of those code paths has to remember to switch it back. Miss one and the deal says "approved" beside a number nobody approved.</p>
+<p>Security engineers have a name for the general shape of this bug: time-of-check to time-of-use. <a href="https://cwe.mitre.org/data/definitions/367.html">MITRE's entry for it</a> begins "The product checks the state of a resource before using that resource", and goes on to say the state can change in between, so the check no longer holds.</p>
+
+<h2>The whole path in one picture</h2>
+<svg viewBox="0 0 360 470" role="img" aria-label="The five steps from a valued house to a logged offer, and the loop back when repairs are changed on the deal screen" style="display:block;width:100%;max-width:520px;margin:18px auto 0;font-family:Inter,system-ui,sans-serif"><title>From a valued house to an offer, with the loop back when repairs are changed on the deal screen</title><rect x="0" y="0" width="360" height="470" rx="16" fill="#F8F8FF" /><rect x="16" y="14" width="284" height="52" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="158" y="36" text-anchor="middle" font-size="14" font-weight="700" fill="#1B1F1D">1. Work out the max offer</text><text x="158" y="54" text-anchor="middle" font-size="12" fill="#1B1F1D">low value, your %, repairs, fee</text><path d="M158 68 V84 M152 78 L158 85 L164 78" fill="none" stroke="#366948" stroke-width="2" /><rect x="16" y="86" width="284" height="52" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="158" y="108" text-anchor="middle" font-size="14" font-weight="700" fill="#1B1F1D">2. Repairs default to a full gut</text><text x="158" y="126" text-anchor="middle" font-size="12" fill="#1B1F1D">lighter on the deal once it is seen</text><path d="M158 140 V156 M152 150 L158 157 L164 150" fill="none" stroke="#366948" stroke-width="2" /><rect x="16" y="158" width="284" height="52" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="158" y="180" text-anchor="middle" font-size="14" font-weight="700" fill="#1B1F1D">3. Verdict: GO, VERIFY or PASS</text><text x="158" y="198" text-anchor="middle" font-size="12" fill="#1B1F1D">VERIFY waits until you have seen it</text><path d="M158 212 V228 M152 222 L158 229 L164 222" fill="none" stroke="#366948" stroke-width="2" /><rect x="16" y="230" width="284" height="52" rx="10" fill="#FFFFFF" stroke="#366948" stroke-width="2" /><text x="158" y="252" text-anchor="middle" font-size="14" font-weight="700" fill="#1B1F1D">4. You approve the max offer</text><text x="158" y="270" text-anchor="middle" font-size="12" fill="#1B1F1D">saved as a dated line in the log</text><path d="M158 284 V300 M152 294 L158 301 L164 294" fill="none" stroke="#366948" stroke-width="2" /><rect x="16" y="302" width="284" height="52" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="158" y="324" text-anchor="middle" font-size="14" font-weight="700" fill="#1B1F1D">5. You make the offer by phone</text><text x="158" y="342" text-anchor="middle" font-size="12" fill="#1B1F1D">and log it, under your ceiling</text><rect x="16" y="384" width="284" height="70" rx="10" fill="#FFFFFF" stroke="#CACDD2" stroke-dasharray="5 4" /><text x="158" y="406" text-anchor="middle" font-size="14" font-weight="700" fill="#1B1F1D">Repairs changed on the deal screen</text><text x="158" y="424" text-anchor="middle" font-size="12" fill="#1B1F1D">a "Repairs set to" line is logged;</text><text x="158" y="441" text-anchor="middle" font-size="12" fill="#1B1F1D">earlier approvals stop counting</text><path d="M300 419 H334 V256 H304 M311 250 L303 256 L311 262" fill="none" stroke="#366948" stroke-width="2" /><text x="348" y="338" text-anchor="middle" font-size="12" fill="#1B1F1D" transform="rotate(-90 348 338)">back to step 4</text></svg>
+
+<h2>Step 1: the number being approved</h2>
+<p>The max offer (investors call it MAO, for maximum allowable offer) starts from the low end of what the house should be worth fixed up, which an <a href="/blog/the-math-behind-ai-real-estate-pricing">earlier post</a> covers. From there it is one formula, with the user's own settings:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  const buyerMaxPrice = roundDown(lowArv * box.buyerPercentOfArv);
+  // only a wholesaler's assignment fee comes off; profiles.min_fee means nothing for investors any more
+  const wholesale = box.mode === "wholesaler" || (box.mode == null &amp;&amp; box.strategy === "wholesale");
+  const fee = wholesale ? Math.max(0, box.minFee || 0) : 0;
+  const max = Math.max(0, roundDown(buyerMaxPrice - rehab - fee));
+  const pct = Math.round(box.buyerPercentOfArv * 100);
+  return {
+    maxOffer: max,
+    buyerMaxPrice,
+    rehab,
+    fee,
+    math:
+      `${pct}% of ${$(lowArv)} = ${$(buyerMaxPrice)}` +
+      ` - rehab ${$(rehab)}` +
+      (fee ? ` - your assignment fee ${$(fee)}` : "") +
+      ` = ${$(max)}`,
+  };</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/offer.ts#L47-L63">offer.ts, lines 47 to 63</a></p>
+<p>An investor's max offer is the low fixed-up value times the user's percentage, minus repairs. A wholesaler's also takes off the assignment fee the user set. Homebuyers get a different branch a few lines up: the fair as-is value (fixed-up value minus repairs), never above their budget, and the screen turns it into an offer range from 90% of fair value up to fair value.</p>
+<p>Repairs are the user's price per square foot for the chosen level, times the house's size, with 15% added for a house built before 1950. Here is one made-up house (1,200 sq ft, built 1960, low fixed-up value $180,000) at the starting settings of 70% and $25, $40 and $60 per square foot:</p>
+<div class="scroll-x" role="region" aria-label="Table" tabindex="0">
+<table>
+  <tr><th>Repair level</th><th>Repairs</th><th>Investor max offer</th></tr>
+  <tr><td>Full gut ($60)</td><td>$72,000</td><td>$126,000 − $72,000 = <b>$54,000</b></td></tr>
+  <tr><td>Medium ($40)</td><td>$48,000</td><td>$126,000 − $48,000 = <b>$78,000</b></td></tr>
+  <tr><td>Light ($25)</td><td>$30,000</td><td>$126,000 − $30,000 = <b>$96,000</b></td></tr>
+</table>
+</div>
+<p>One detail in the first line of the excerpt: <code>roundDown</code>. A computer works out 70% of $180,000 as 125,999.99999999999, and a plain round-down to the nearest $100 turns that into $125,900. The helper <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/offer.ts#L3-L4">rounds to the nearest cent first</a>, then down, so the answer is $126,000.</p>
+
+<h2>Step 2: on the deal screen, a full gut until someone has seen the house</h2>
+<p>The engine's default repair level is the heaviest one, and it is what the agents use when they add a deal. On the deal screen the user can lower the level, but the request passes through this function first:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/** The level the deal may use: what the user picked once they've seen the house, a full gut until then. */
+export function allowedLevel(chosen: RepairLevel, seen: boolean): { level: RepairLevel; held: boolean; why: string } {
+  if (chosen === DEFAULT_REPAIR_LEVEL || seen) return { level: chosen, held: false, why: "" };
+  return { level: DEFAULT_REPAIR_LEVEL, held: true, why: "Add photos or walk the house first. Until then repairs stay priced as a full gut." };
+}</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/rehabCondition.ts#L28-L32">rehabCondition.ts, lines 28 to 32</a></p>
+<p><code>DEFAULT_REPAIR_LEVEL</code> is the full gut. <code>seen</code> comes from a <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/rehabCondition.ts#L20-L26">function beside it</a> that is true when the deal has at least one photo or the user has tapped "I walked it or have photos". Asking for light or medium on an unseen house returns the full gut, with a sentence saying why. So on the deal screen, a lighter repair level waits until someone has seen the house.</p>
+
+<h2>Step 3: a verdict before any approval</h2>
+<p>Each valued house gets one of three verdicts from <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/agents.ts#L338-L347"><code>analystVerdict</code></a>. With no renovated county sales behind the value, it is VERIFY. With a max offer of zero or less, it is PASS: repairs eat the whole value at the user's numbers. With only one or two renovated sales, or sales that disagree too much (the top quarter sold for more than 1.6 times the bottom quarter per square foot), it is VERIFY again. Otherwise it is GO.</p>
+<p>The <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/apps/mobile/src/screens/DealScreen.tsx#L543-L591">deal screen</a> reads the verdict first. On PASS it offers one button, to drop the deal. On VERIFY it shows one button, "I walked it or have photos", and no Approve button until that is tapped. On GO it goes straight to the approval.</p>
+
+<h2>Step 4: the approval is a line in a log</h2>
+<p>When the user taps Approve, the app adds one row to the deal's activity log: kind <code>offer</code>, text "Max offer approved: $54,000". Nothing on the deal itself is switched.</p>
+<p>When the user changes the repair level on the deal screen, the app reprices the deal from its own saved value (no new county lookup), saves the new repairs and max offer, and adds another row. For the house above, moved to medium, it reads: "Repairs set to medium (2 photos on the deal): $48,000. Max offer now $78,000; approve it again before any offer."</p>
+<p>Whether the deal is approved is then worked out fresh, every time, by this function:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/**
+ * The approval that still counts: the latest "Max offer approved" / "Offer range approved" made after the last
+ * repairs change. Null when there's none, so the MAO gate asks again.
+ */
+export function currentApproval&lt;E extends Ev&gt;(events: E[]): E | null {
+  const sorted = [...events].sort((x, y) =&gt; y.created_at.localeCompare(x.created_at));
+  for (const e of sorted) {
+    const b = e.body ?? "";
+    if (b.startsWith("Repairs set to")) return null;
+    if (e.kind === "offer" &amp;&amp; (b.startsWith("Max offer approved") || b.startsWith("Offer range approved"))) return e;
+  }
+  return null;
+}</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/rehabCondition.ts#L53-L65">rehabCondition.ts, lines 53 to 65</a></p>
+<p>It sorts the deal's events newest first and walks down. If it meets a repairs change before it meets an approval, the answer is "no approval". If it meets an approval first, that approval counts.</p>
+<p>The gain is that the code behind the repair buttons does not have to find and reset anything. Writing the "Repairs set to" line <em>is</em> the cancellation, and the rule lives in one function. The cost is the mirror image: the rule sees a repairs change only when that line is written. More on that below.</p>
+<p>The ceiling works the same way. The screen takes the dollar figure <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/apps/mobile/src/screens/DealScreen.tsx#L549-L553">out of the approval line itself</a>, so the ceiling is the number the user saw when they tapped, not whatever the deal shows today.</p>
+
+<h2>Step 5: three readers of the same function</h2>
+<p>Three parts of the product call that function.</p>
+<p><b>The deal screen.</b> The "I made this offer" step, which moves the deal to Offer sent, appears only once there is a current approval. Acq.Desk does not send the offer: the user makes it, by phone, and records what they said. If the amount typed in that step is above the approved ceiling, the first tap <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/apps/mobile/src/screens/DealScreen.tsx#L604-L615">shows a warning instead of saving</a>; a second tap saves it and adds an alert to the deal's log.</p>
+<p><b>The call script.</b> The script the user reads from on a call to an owner names a number <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/sellerOutreach.ts#L188">only when there is an approved max offer and the verdict isn't an unverified VERIFY</a>. Otherwise its answer to "what's your offer?" is a request to see the house. The seller emails the same file drafts carry no number at all; numbers go to sellers by phone only.</p>
+<p><b>Background repricing.</b> When the user edits the buy box, every saved deal in the early stages is run through the formula again, and the agents' weekly re-check does the same for a deal whose value hasn't moved. An approved deal is skipped:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/** Deals whose saved max offer isn't what the formula gives today, leaving out the ones the user approved. */
+export function repriceSaved(deals: SavedDeal[], events: Ev[], p: BuyBoxProfile): RepricedDeal[] {
+  const byDeal = new Map&lt;string, Ev[]&gt;();
+  for (const e of events) if (e.deal_id) byDeal.set(e.deal_id, [...(byDeal.get(e.deal_id) ?? []), e]);
+  const out: RepricedDeal[] = [];
+  for (const d of deals) {
+    const o = savedOffer(d, p);
+    if (!o || o.maxOffer === d.max_offer || currentApproval(byDeal.get(d.id) ?? [])) continue;
+    out.push({ id: d.id, max_offer: o.maxOffer, buyer_price: o.maxOffer + o.fee });
+  }
+  return out;
+}</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/repriceSaved.ts#L40-L51">repriceSaved.ts, lines 40 to 51</a></p>
+<p>The last check in that <code>if</code> is the point: when a deal has a current approval, the loop moves on without touching it. A max offer the user approved is the ceiling they agreed to, so this repricing pass leaves it alone.</p>
+
+<h2>Approving by voice or text</h2>
+<p>A user can also give the order in words, by voice, by text or in the app's Talk panel: "approve" and the street. That path has a gap in time built into it: the app reads back the number and waits up to 10 minutes for a YES. A <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/commands.ts#L95-L103">rule function</a> decides whether to ask at all: the deal must be in an early stage, valued, not already approved, and GO by a verdict it works out from the number of renovated sales and the max offer. Then, when the YES arrives, the server does not trust what it read back:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  const a = p.action;
+  const d = await oneDeal(userId, a.deal_id);
+  const check = d ? approvalCheck({ stage: d.stage, maxOffer: d.max_offer, comps: comps(d), alreadyApproved: await approvedAlready(userId, d.id) }) : { ok: false as const, why: "That deal is gone" };
+  if (!d || !check.ok || d.max_offer !== a.amount) {
+    await update("agent_commands", `id=${eq(p.id)}`, { status: "cancelled" });
+    return `Not approved: ${!d ? "that deal is gone" : !check.ok ? check.why : "its max offer changed since you asked"}. Ask again to see the new number.`;
+  }</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/supabase/functions/_shared/commands.ts#L141-L147">commands.ts, lines 141 to 147</a></p>
+<p>It loads the deal again, runs the same rule again, and compares today's max offer with the amount it asked about. If the deal no longer passes the rule, or its max offer is no longer the amount asked about, the approval is cancelled with the reason, and the user asks again to hear the new number. On success it writes a log line that starts with the same words as the one the Approve button writes, so everything above treats both the same way.</p>
+
+<h2>The edge cases, and the guard for each</h2>
+<ul>
+  <li><b>Repairs cost more than the house supports.</b> The formula floors the max offer at $0, never a negative number. When there are renovated sales behind the value, the verdict is then PASS.</li>
+  <li><b>A lighter level on an unseen house.</b> Held at a full gut on the deal screen, as in step 2.</li>
+  <li><b>A YES after the number moved.</b> Cancelled, as in the section above.</li>
+  <li><b>A homebuyer whose budget is under 90% of fair value.</b> The range collapses to one number at the budget, instead of a range that starts above it.</li>
+</ul>
+
+<h2>What the tests prove, and what they don't</h2>
+<p>The engine's test suite at this commit holds 608 tests, and all of them pass. The ones that cover this gate, by name: "drops an approval made before a change, so the MAO gate asks again" and "keeps an approval made after the last change"; "holds light and medium until the house has been seen"; "never touches a max offer the user approved, until repairs change"; "gives no number until the max offer is approved" and "holds the number on a VERIFY even with an approval"; "approves only the formula number on a GO deal in an early stage"; and, for the rounding, "70% of $180,000 is $126,000".</p>
+<p>What they don't prove: they test the rule functions on made-up deals. They don't drive the screen, so the wiring of buttons to those functions is not covered by them, and neither is the server step that handles a YES.</p>
+
+<h2>What is standard here, and what is our own choice</h2>
+<p>Keeping a history of events and working out the present from it is a well-known pattern. Martin Fowler's <a href="https://martinfowler.com/eaaDev/EventSourcing.html">description of event sourcing</a> opens with "Capture all changes to an application state as a sequence of events". We use a small piece of that idea. The deal's current numbers are still stored on the deal; only the question "is this approved?" is answered from the log.</p>
+<p>Cancelling an approval when the approved thing changes is also standard. Code review tools do it: GitHub's <a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches">protected branches</a> can dismiss a review when new commits arrive, after which "the pull request cannot be merged until someone approves the work again". And pausing an AI agent for a person's decision before it acts is a documented feature of agent frameworks; LangChain's <a href="https://docs.langchain.com/oss/python/langchain/human-in-the-loop">human-in-the-loop guide</a> describes pausing before a tool runs so a person can approve, edit or reject the call.</p>
+<p>Our own choices are narrower. What voids an approval is a repairs change made on the deal screen. A buy-box edit leaves an approved deal alone instead of voiding it. Deals the agents add start at the worst case for repairs, and the deal screen lowers the level once the house has been seen. And the approval sets a ceiling for the user's own conversation; it does not release an action by the software, because on this path the user makes the offer themselves, by phone.</p>
+
+<h2>What it costs, and what it doesn't do</h2>
+<ul>
+  <li><b>The log's wording is part of the code.</b> The function recognizes events by how their text starts. The same phrases appear in the query that fetches these events and in a database migration. Changing the wording means changing all of them together.</li>
+  <li><b>Only the deal screen's repair buttons write the line.</b> Other paths change a deal's repairs and max offer too: the weekly re-check, when new county sales move the value by 3% or more, and a fresh analysis of an address that is already a deal, from a search or a bulk list. They log different lines, and the approval check does not read those as a repairs change. The approved ceiling stays the figure in the approval line, and the code does not ask for a new approval.</li>
+  <li><b>The spoken path runs its own, simpler checks.</b> One example: its "already approved" test looks for any approval line on the deal, not the current one. So after a repairs change it answers that the deal is already approved, and the new number has to be approved on the deal screen. Its spoken summary of a deal likewise says "approved" whenever any approval line exists.</li>
+  <li><b>The ceiling warns; it doesn't lock.</b> In the offer step a second tap logs an offer above it, with an alert. The user is the one talking to the seller, and the software records what happened.</li>
+  <li><b>"Seen" is the user's word.</b> A photo on the deal or a tap counts. Nothing inspects the photo.</li>
+</ul>
+
+<h2>Why this matters if you buy houses</h2>
+<p>The expensive mistake in this business is rarely the arithmetic. It is saying a number out loud that was built on a guess about a house nobody had seen, or on an estimate that changed last week. The gate is there so the figure you carry into a call is one you looked at, at the repair level you chose.</p>
+<p>You set the percentage and the repair prices. You approve every max offer. Nothing is sent, signed or spent without your tap, and the number reaches a seller only when you say it.</p>
+
+<h2>Related reading</h2>
+<ul>
+  <li><a href="/blog/the-math-behind-ai-real-estate-pricing">The Math Behind AI Real Estate Pricing: Eight Nearby Sales</a>: where the low value in step 1 comes from.</li>
+  <li><a href="/blog/how-to-calculate-max-allowable-offer">How to Calculate Your Maximum Allowable Offer (MAO) With the 70% Rule</a>: the same formula worked by hand.</li>
+</ul>
+
+    <h2>Questions</h2><h3>Does Acq.Desk send offers to sellers on its own?</h3><p>No. The user makes the offer by phone and logs what they offered. Approving a max offer sets a ceiling for that conversation. Nothing is sent, signed or spent without the user&#x27;s tap.</p><h3>What cancels an approved max offer?</h3><p>Changing the repair level on the deal screen. The change is logged, and an approval made before it no longer counts, so the user approves the new number. Editing the buy box does not cancel it: an approved deal keeps its approved ceiling.</p><h3>Can I log an offer above my approved max offer?</h3><p>Yes. In the offer step, the first tap shows a warning; a second tap saves the offer and adds an alert to the deal&#x27;s log. The ceiling warns; it does not lock.</p><h3>Is there a machine-learning model in this step?</h3><p>No. The max offer is a formula on the user&#x27;s own settings, and the approval check is a short function that reads the deal&#x27;s activity log. The code is open source under Apache 2.0.</p>
+    <p style="margin-top:36px"><b>Elijah Andrews</b><br />Author and founder of Acq.Desk</p>
+    <div class="cta-box">
+  <h2 style="margin:0;color:#fff">Get your deal with just an address</h2>
+  <p>Acq.Desk is your AI acquisitions team: agents that find off-market houses, price them from county sales, set your max offer and keep sellers and buyers moving. Waitlist members can subscribe January 1, 2027. Public signup opens January 2.</p>
+  <a class="btn" href="/home#waitlist">Join the waitlist</a>
+</div>
+  </article>
+</main>
+<footer><div class="wrap">
+  <span>© 2026 Acq.Desk</span>
+  <span class="links"><a href="/?home">Home</a><a href="/pricing">Pricing</a><a href="/learn">Learn</a><a href="/laws">Wholesaling laws</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
+</div></footer>
+<script src="/topbar.js" defer></script>
+<script src="/waitlist.js" defer></script>
+</body>
+</html>

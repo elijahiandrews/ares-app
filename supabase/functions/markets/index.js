@@ -1445,6 +1445,16 @@ function mydecPageUrl(county, sinceIso, offset, limit = ILLINOIS_PAGE.mydec) {
   });
   return `${ILLINOIS_SOURCES.mydec}?${p}`;
 }
+var countyKey = (s) => clean5(s).toLowerCase().replace(/ county$/, "").replace(/^saint\b/, "st").replace(/[^a-z]+/g, "");
+function mydecOthersPageUrl(exceptCounties, sinceIso, offset, limit = ILLINOIS_PAGE.mydec) {
+  const p = new URLSearchParams({
+    $where: `upper(line_1_county) not in (${exceptCounties.map((c) => `'${soql(c.toUpperCase())}'`).join(", ")}) AND date_recorded >= '${soql(sinceIso)}T00:00:00' AND status = 'Deed Recorded'`,
+    $order: ":id",
+    $limit: String(limit),
+    $offset: String(offset)
+  });
+  return `${ILLINOIS_SOURCES.mydec}?${p}`;
+}
 function mydecConditions(r) {
   const keys = Object.keys(r);
   return MYDEC_CONDITIONS.filter((c) => keys.some((k) => (k.toLowerCase() === c || k.toLowerCase().startsWith(`${c}_`)) && flag(r[k])));
@@ -1497,6 +1507,18 @@ function mydecToSales(rows) {
   return out;
 }
 var mydecHomeSales = (rows) => mydecToSales(rows).filter((s) => MYDEC_HOME_USES.has(s.use));
+function mydecOtherHomeSales(rows, exceptCounties) {
+  const skip = new Set(exceptCounties.map(countyKey));
+  const byCounty = /* @__PURE__ */ new Map();
+  for (const r of rows) {
+    const k = countyKey(r.line_1_county);
+    if (!k || skip.has(k) || !iso3(r.date_recorded) || !clean5(r.document_number)) continue;
+    const list = byCounty.get(k);
+    if (list) list.push(r);
+    else byCounty.set(k, [r]);
+  }
+  return [...byCounty.values()].flatMap(mydecHomeSales).map((s) => ({ ...s, parcelId: void 0 }));
+}
 function nextSodaOffset(offset, returned, asked) {
   if (returned <= 0 || returned < asked) return null;
   return offset + returned;
@@ -1769,6 +1791,8 @@ var ARC_COUNTY_LIST = [
   { id: "wi-waukesha", state: "WI", label: "Waukesha County, WI", layer: "https://gis.waukeshacounty.gov/host/rest/services/Web_Tax_Parcel/FeatureServer/2", page: 3e3, where: "PROPCLASS='1' AND IMPVALUE>0 AND PSTLADRESSLINE1 IS NOT NULL AND ZIPCODE IS NOT NULL", order: "OBJECTID", fields: { id: "TAXKEY", address: "SITEADRESS", zip: "ZIPCODE", owner: ["OWNERNME1", "OWNERNME2"], mail: ["PSTLADRESSLINE1", "PSTLADRESSLINE2"], value: "ESTFMKVALUE", use: "PROPCLASS" }, terms: "None posted (copyright: Waukesha County LIS; service says it is for display and download). Fresher than the statewide V12 roll; no sales, sq ft or year built.", checked: "2026-12-22" },
   { id: "in-st-joseph", state: "IN", label: "St. Joseph County (South Bend), IN", layer: "https://gis.southbendin.gov/arcgis/rest/services/LandRecords/Parcels/FeatureServer/1", page: 1e3, where: "CLASSCODE BETWEEN '510' AND '534'", order: "OBJECTID", fields: { id: "PARCELID", address: "PROP_ADDR", zip: "PROP_ZIP", owner: ["NAME_1"], mail: ["MAILINGADD", "MAILINGCIT", "MAILINGSTA", "MAILINGZIP"], mailState: "MAILINGSTA", sqft: "Total_Fini", value: "REALIMPROV", saleDate: "TRANSFERDA", salePrice: "SALESPRICE", use: "PROPTYPE" }, terms: "None posted", checked: "2026-12-21" },
   { id: "tn-davidson", state: "TN", label: "Davidson County (Nashville), TN", layer: "https://maps.nashville.gov/arcgis/rest/services/Cadastral/Parcels/MapServer/0", page: 2e3, where: "LUCode IN ('011','012','013','014','016','081','082')", order: "OBJECTID", fields: { id: "STANPAR", address: "PropAddr", zip: "PropZip", owner: ["Owner"], mail: ["OwnAddr1", "OwnAddr2", "OwnAddr3", "OwnCity", "OwnState", "OwnZip"], mailState: "OwnState", value: "TotlAppr", saleDate: "OwnDate", salePrice: "SalePrice", use: "LUDesc" }, terms: "None posted", checked: "2026-12-21" },
+  // ---- researched Dec 24, 2026 (Atlas, Tennessee) ----
+  { id: "tn-montgomery", state: "TN", label: "Montgomery County (Clarksville), TN", layer: "https://apnsgis4.apsu.edu/arcgis/rest/services/CMCGIS/Parcels/MapServer/0", page: 2e3, where: "bldgmktvalue>0 AND owner IS NOT NULL AND propertyaddress IS NOT NULL", order: "objectid", fields: { id: "gislink", address: "propertyaddress", owner: ["owner", "owner2"], mail: ["mailingaddress", "mailcity", "mailstate", "mailzip"], mailState: "mailstate", yearBuilt: "yearbuilt", value: "appraisedvalue", saleDate: "salesdate", salePrice: "salesprice", use: "landusedesc" }, mixed: true, zipFromStreet: { street: ["propertyaddress"], town: "propertycity", mailZip: "mailzip", withNumber: true }, terms: "None posted (Clarksville-Montgomery County GIS, hosted by the APSU GIS Center; layer says last updated 2026-11-30). No site ZIP column. Land-use values weren't seen, so every building with a value is read and some leads are commercial.", checked: "2026-12-24" },
   { id: "mn-open-parcels", state: "MN", label: "Minnesota open parcels (44 counties: Ramsey, Dakota, Anoka, Washington, St. Louis and more; not Hennepin)", layer: "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/plan_parcels_open/FeatureServer/0", page: 2e3, where: "own_add_l1 IS NOT NULL AND zip IS NOT NULL AND emv_bldg>0 AND (homestead IS NULL OR homestead<>'Yes') AND ((UPPER(useclass1) LIKE '%RESID%' AND UPPER(useclass1) NOT LIKE '%SEASON%') OR (co_name='Washington' AND useclass1='100'))", order: "objectid", fields: { id: "state_pin", address: ["anumber", "anumbersuf", "st_pre_dir", "st_pre_typ", "st_name", "st_pos_typ", "st_pos_dir"], zip: "zip", owner: ["owner_name", "owner_more"], mail: ["own_add_l1", "own_add_l2", "own_add_l3", "own_add_l4"], sqft: "fin_sq_ft", yearBuilt: "year_built", value: "emv_total", saleDate: "sale_date", salePrice: "sale_value", use: "useclass1" }, terms: "None posted on the layer (copyright and description blank); state-compiled from counties that opted in to open data. The dataset's catalog page could not be rea", checked: "2026-12-21" },
   { id: "mn-hennepin", state: "MN", label: "Hennepin County (Minneapolis), MN: taxpayer mailing address", layer: "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/plan_parcels_open/FeatureServer/0", page: 2e3, where: "co_name='Hennepin' AND tax_add_l1 IS NOT NULL AND emv_bldg>0 AND homestead<>'Yes' AND useclass1 IN ('Residential','Residential Lake Shore','Residential-Zero Lot Line-DB','Double Bungalow','Triplex','Townhouse')", order: "objectid", fields: { id: "state_pin", address: ["anumber", "anumbersuf", "st_pre_dir", "st_pre_typ", "st_name", "st_pos_typ", "st_pos_dir"], zip: "zip", owner: ["owner_name"], mail: ["tax_add_l1", "tax_add_l2", "tax_add_l3", "tax_add_l4"], yearBuilt: "year_built", value: "emv_total", saleDate: "sale_date", salePrice: "sale_value", use: "useclass1" }, terms: "None posted on the layer (copyright and description blank); same state layer as mn-open-parcels, catalog terms not seen.", checked: "2026-12-21" },
   { id: "in-marion", state: "IN", label: "Marion County (Indianapolis), IN", layer: "https://gis.indy.gov/server/rest/services/MapIndy/MapIndyProperty/MapServer/10", page: 1e3, where: "PROPERTY_SUB_CLASS BETWEEN 510 AND 531", order: "OBJECTID", fields: { id: "STATEPARCELNUMBER", address: ["STNUMBER", "PRE_DIR", "FULL_STNAME", "SUF_DIR"], zip: "ZIPCODE", owner: ["FULLOWNERNAME"], mail: ["OWNERADDRESS", "OWNERADDRESS2", "OWNERCITY", "OWNERSTATE", "OWNERZIP"], mailState: "OWNERSTATE", value: "ASSESSORYEAR_TOTALAV", use: "PROPERTY_SUB_CLASS_DESCRIPTION" }, terms: "None posted (layer copyright blank; service copyright line names City of Indianapolis & Marion County)", checked: "2026-12-21" },
@@ -1813,6 +1837,7 @@ function dayOf(v, today = /* @__PURE__ */ new Date()) {
   if (v == null || v === "") return null;
   const s = text(v);
   const ymd = s.match(/^((?:19|20)\d\d)(\d\d)(\d\d)$/);
+  if (!ymd && typeof v !== "number" && !/(?:19|20)\d\d/.test(s)) return null;
   const t = ymd ? Date.parse(`${ymd[1]}-${ymd[2]}-${ymd[3]}`) : typeof v === "number" ? v : Date.parse(s);
   if (!Number.isFinite(t)) return null;
   const d = new Date(t);
@@ -2504,6 +2529,32 @@ function mydecSource(county) {
     next: (o, n2) => nextSodaOffset(o, n2, ILLINOIS_PAGE.mydec)
   };
 }
+var MYDEC_HELD = ["Cook", ...MYDEC_COUNTIES];
+var mydecOtherLabel = "Illinois Department of Revenue MyDec (PTAX-203), all other counties";
+var mydecOthers = {
+  id: "il-mydec-other",
+  state: "IL",
+  table: "market_deals",
+  label: mydecOtherLabel,
+  restDays: 7,
+  months: 24,
+  pageUrl: (o, since) => mydecOthersPageUrl(MYDEC_HELD, since, o),
+  read(page, asOf) {
+    const rows = Array.isArray(page) ? page : [];
+    return {
+      returned: rows.length,
+      // the county is part of the key: recorders number their own documents
+      rows: mydecOtherHomeSales(rows, MYDEC_HELD).map((s) => saleDealRow(
+        "il-mydec-other",
+        { ...s, zip: s.zip && zipFitsState(s.zip, "IL") ? s.zip : "" },
+        `${countyKey(s.county)}|${s.documentNumber}`,
+        mydecOtherLabel,
+        asOf
+      ))
+    };
+  },
+  next: (o, n2) => nextSodaOffset(o, n2, ILLINOIS_PAGE.mydec)
+};
 var starkLabel = "Stark County Auditor sales (Canton, OH)";
 var stark = {
   id: "oh-stark",
@@ -2627,6 +2678,7 @@ var LOADS = [
   phillyOpa,
   arcParcels("pa-montgomery", "PA", "Montgomery County (PA) parcels via PASDA", (o) => montgomeryPageUrl(o), PA_PAGE.montgomery, (f) => montgomeryParcels(f)),
   ...MYDEC_COUNTIES.map(mydecSource),
+  mydecOthers,
   stark,
   ...ARC_COUNTIES.map(arcCountySource),
   floridaSales,

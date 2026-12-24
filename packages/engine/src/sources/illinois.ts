@@ -82,6 +82,23 @@ export function mydecPageUrl(county: string, sinceIso: string, offset: number, l
   return `${ILLINOIS_SOURCES.mydec}?${p}`;
 }
 
+/** A county name reduced to its letters, so "DuPage", "Du Page" and "DU PAGE COUNTY", or "St. Clair" and "Saint Clair", compare equal. */
+export const countyKey = (s: unknown) => clean(s).toLowerCase().replace(/ county$/, "").replace(/^saint\b/, "st").replace(/[^a-z]+/g, "");
+
+/**
+ * One MyDec page for every county except the ones named (Cook and the counties that load on their own), since a date.
+ * Same dataset, columns and order as `mydecPageUrl`. A row with no county isn't returned: SoQL's NOT IN is null for it.
+ */
+export function mydecOthersPageUrl(exceptCounties: readonly string[], sinceIso: string, offset: number, limit: number = ILLINOIS_PAGE.mydec): string {
+  const p = new URLSearchParams({
+    $where: `upper(line_1_county) not in (${exceptCounties.map((c) => `'${soql(c.toUpperCase())}'`).join(", ")}) AND date_recorded >= '${soql(sinceIso)}T00:00:00' AND status = 'Deed Recorded'`,
+    $order: ":id",
+    $limit: String(limit),
+    $offset: String(offset),
+  });
+  return `${ILLINOIS_SOURCES.mydec}?${p}`;
+}
+
 /** Which Line 10 conditions a declaration has. Column names vary by export (line_10a or line_10a_<words>). */
 export function mydecConditions(r: Record<string, any>): string[] {
   const keys = Object.keys(r);
@@ -164,6 +181,25 @@ export function mydecToSales(rows: Record<string, any>[]): MyDecSale[] {
 
 /** Homes only (Line 8 B/C/D), for comps and the Buyer Engine. */
 export const mydecHomeSales = (rows: Record<string, any>[]) => mydecToSales(rows).filter((s) => MYDEC_HOME_USES.has(s.use));
+
+/**
+ * Home sales from a page that mixes counties. Document numbers are each county recorder's own, so the same number in two
+ * counties is two sales: rows are read county by county. Rows of an excluded county (matched by `countyKey`) and
+ * rows with no county are left out, so no sale already held from its own source is counted again.
+ * Only columns confirmed by name are used: a row needs its own recorded date and document number, and the parcel number
+ * is left blank until its column name has been read from the dataset (every row reloads weekly, so it can be added then).
+ */
+export function mydecOtherHomeSales(rows: Record<string, any>[], exceptCounties: readonly string[]): MyDecSale[] {
+  const skip = new Set(exceptCounties.map(countyKey));
+  const byCounty = new Map<string, Record<string, any>[]>();
+  for (const r of rows) {
+    const k = countyKey(r.line_1_county);
+    if (!k || skip.has(k) || !iso(r.date_recorded) || !clean(r.document_number)) continue;
+    const list = byCounty.get(k);
+    if (list) list.push(r); else byCounty.set(k, [r]);
+  }
+  return [...byCounty.values()].flatMap(mydecHomeSales).map((s) => ({ ...s, parcelId: undefined }));
+}
 
 /**
  * Next Socrata offset: stop on an empty or short page, otherwise move by the rows returned.
