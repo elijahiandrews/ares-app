@@ -22,26 +22,27 @@ const isRolling = (f: Due) => f.task_key === "reach-owners";
 const SHOW = 8;
 
 /**
- * PHONE HOME: the command center, with Your 3 deals today right below its visual (Elijah, Dec 6), then the
- * agents and system log, the stat tiles and what's due.
+ * PHONE HOME: the agents first (Elijah, Dec 23): the command center (its visual, the agents and the system log),
+ * then the day's headline and today's deals, the stat tiles and what's due. The homebuyer version has no
+ * command center: the headline and homes first, then its agents.
  */
 export default function Today() {
   const nav = useNav();
   const { events, stats } = useAgentFeed();
   return (
     <TodayBody
+      before={
+        nav.app.commandCenter ? (
+          <View style={{ gap: 16 }}>
+            <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4 }}>Command center</Text>
+            <PhoneCommand events={events} stats={stats} />
+          </View>
+        ) : undefined
+      }
       between={(focusCard) => (
-        // today's deals first, then the command center (redesign, Dec 22: the deals sit above the visual)
         <View style={{ gap: 16 }}>
           {focusCard}
-          {nav.app.commandCenter ? (
-            <>
-              <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4, marginTop: 6 }}>Command center</Text>
-              <PhoneCommand events={events} stats={stats} />
-            </>
-          ) : (
-            <AgentCards events={events} />
-          )}
+          {!nav.app.commandCenter && <AgentCards events={events} />}
         </View>
       )}
     />
@@ -49,7 +50,7 @@ export default function Today() {
 }
 
 /** TODAY: follow-ups with one-tap call/text. On the phone home and the web command center. */
-export function TodayBody({ showStats = true, heading = true, focus = true, between }: { showStats?: boolean; heading?: boolean; focus?: boolean; between?: React.ReactNode | ((focusCard: React.ReactNode) => React.ReactNode) }) {
+export function TodayBody({ showStats = true, heading = true, focus = true, before, between }: { showStats?: boolean; heading?: boolean; focus?: boolean; /** shown above the day's headline */ before?: React.ReactNode; between?: React.ReactNode | ((focusCard: React.ReactNode) => React.ReactNode) }) {
   const nav = useNav();
   const [deals, setDeals] = useState<DealRow[] | null>(null);
   const [due, setDue] = useState<Due[]>([]);
@@ -109,6 +110,7 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
 
   return (
     <View style={{ gap: 16 }}>
+      {before}
       {heading && (
         <View style={{ gap: 6 }}>
           <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</Text>
@@ -118,7 +120,7 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
         </View>
       )}
 
-      {/* a render-prop `between` places Your 3 deals today itself (below the command center visual) */}
+      {/* a render-prop `between` places Your 3 deals today itself */}
       {typeof between !== "function" && top}
 
       {typeof between === "function" ? between(top) : between}
