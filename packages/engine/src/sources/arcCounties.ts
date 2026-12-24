@@ -95,11 +95,13 @@ export function stateOfMailing(mailing: string): string | null {
   return text(mailing).toUpperCase().match(/\b([A-Z]{2})[ ,]+\d{5}(?:[- ]?\d{4})?$/)?.[1] ?? null;
 }
 
-/** A date column as YYYY-MM-DD: epoch milliseconds, "20190530", or a normal date. Anything else, or a placeholder year, is null. */
+/** A date column as YYYY-MM-DD: epoch milliseconds, "20190530", or a normal date with a four-digit year. Anything else, or a placeholder year, is null. */
 export function dayOf(v: unknown, today = new Date()): string | null {
   if (v == null || v === "") return null;
   const s = text(v);
   const ymd = s.match(/^((?:19|20)\d\d)(\d\d)(\d\d)$/);
+  // text with no four-digit year ("MAY-19") is not a date: Date.parse would guess one
+  if (!ymd && typeof v !== "number" && !/(?:19|20)\d\d/.test(s)) return null;
   const t = ymd ? Date.parse(`${ymd[1]}-${ymd[2]}-${ymd[3]}`) : typeof v === "number" ? v : Date.parse(s);
   if (!Number.isFinite(t)) return null;
   const d = new Date(t);
