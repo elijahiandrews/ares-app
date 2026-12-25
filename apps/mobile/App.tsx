@@ -47,6 +47,7 @@ import Brain from "./src/screens/Brain";
 import { heartbeat } from "./src/phoneLink";
 import { countAppOpen } from "./src/usage";
 import { deskPlan } from "./src/bulk";
+import { askedForPricing, useTabAddress } from "./src/tabAddress";
 import { extraTabs } from "@ares/engine";
 import { setupLanding } from "@ares/engine/src/setup";
 import type { Outcome } from "./src/compose";
@@ -347,6 +348,7 @@ function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; 
     if (Platform.OS === "web" && typeof window !== "undefined" && /[?&]gmail=/.test(window.location.search)) return { tab: "me" };
     const analyze = captureAnalyzeLink();
     if (analyze !== null) return analyze ? { tab: "search", address: analyze } : { tab: "search" };
+    if (askedForPricing()) return { tab: "pricing" }; // acqdesk.app/pricing reloaded from the tab
     // homebuyers start on one address; everyone else on the agents' first run (engine setupLanding)
     if (justOnboarded) return setupLanding(profile.mode) === "analyze" ? { tab: "search" } : { tab: "first" };
     // Web: opening or reloading acqdesk.app lands on the Home tab (Elijah, Dec 22). Someone who just used the
@@ -354,6 +356,7 @@ function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; 
     if (Platform.OS === "web" && !cameForDesk && !justChose) return { tab: app.reload };
     return { tab: app.start };
   });
+  useTabAddress(route, setRoute);
   const siteVisit = useRef(0);
   const lastRoute = useRef(route);
 
