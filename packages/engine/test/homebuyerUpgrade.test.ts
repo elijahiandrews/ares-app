@@ -11,7 +11,7 @@ type Row = Record<string, unknown>;
 const USER = "10000000-0000-4000-8000-000000000001";
 const DAY = 86_400;
 const secs = () => Math.floor(Date.now() / 1000);
-const CENTS: Record<string, number> = { home_monthly: 5000, standard_monthly: 10000, founder_monthly: 7500, desk_pro_monthly: 15000 };
+const CENTS: Record<string, number> = { home_monthly: 5000, standard_monthly: 15000, founder_monthly: 10000, desk_pro_monthly: 45000 };
 const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const token = `x.${enc({ sub: USER, role: "authenticated" })}.y`;
 
@@ -89,7 +89,7 @@ describe("moving up from Homebuyer", () => {
   it("shows the price first and changes nothing", async () => {
     const s = world();
     const r = await post(billing, { action: "upgrade", plan: "desk" });
-    expect(r.body).toMatchObject({ monthly: 10000, dueNow: 2650, exact: true, founder: false, trialing: false });
+    expect(r.body).toMatchObject({ monthly: 15000, dueNow: 2650, exact: true, founder: false, trialing: false });
     expect(changes(s)).toEqual([]);
     expect(s.plan).toBe("home");
   });
@@ -140,11 +140,11 @@ describe("moving up from Homebuyer", () => {
   });
   it("a Founder seat gives the Founder price; without one, or after letting one lapse, it's the full price; Pro never takes one", async () => {
     world({ seat: 4 });
-    expect((await post(billing, { action: "upgrade", plan: "desk" })).body).toMatchObject({ monthly: 7500, founder: true });
+    expect((await post(billing, { action: "upgrade", plan: "desk" })).body).toMatchObject({ monthly: 10000, founder: true });
     world({ seat: 4, lapsed: true });
-    expect((await post(billing, { action: "upgrade", plan: "desk" })).body).toMatchObject({ monthly: 10000, founder: false });
+    expect((await post(billing, { action: "upgrade", plan: "desk" })).body).toMatchObject({ monthly: 15000, founder: false });
     const s = world({ seat: 4 });
-    expect((await post(billing, { action: "upgrade", plan: "desk_pro" })).body).toMatchObject({ monthly: 15000, founder: false });
+    expect((await post(billing, { action: "upgrade", plan: "desk_pro" })).body).toMatchObject({ monthly: 45000, founder: false });
     expect(s.calls).not.toContain("hold_founder_seat");
   });
   it("the price moved since it was shown, or was shown long ago: asks again and charges nothing", async () => {
@@ -171,7 +171,7 @@ describe("moving up from Homebuyer", () => {
     world({ preview: false });
     const r = await post(billing, { action: "upgrade", plan: "desk" });
     expect(r.body.exact).toBe(false);
-    expect(Math.abs(Number(r.body.dueNow) - 2500)).toBeLessThan(2);
+    expect(Math.abs(Number(r.body.dueNow) - 5000)).toBeLessThan(2);
   });
   it("refuses other plans, other subscriptions, paused and past-due ones", async () => {
     world();
@@ -191,7 +191,7 @@ describe("moving up from Homebuyer", () => {
   it("the webhook takes the seat too, once", async () => {
     const s = world({ seat: 4 });
     s.seat = "held";
-    s.stripe.items.data[0].price = { lookup_key: "founder_monthly", unit_amount: 7500 };
+    s.stripe.items.data[0].price = { lookup_key: "founder_monthly", unit_amount: 10000 };
     s.stripe.metadata = { user_id: USER, seat_no: "4", upgraded_from: "home" };
     const raw = JSON.stringify({ id: "evt_1", type: "customer.subscription.updated", data: { object: s.stripe } });
     const t = secs();

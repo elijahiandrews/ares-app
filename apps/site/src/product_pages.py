@@ -94,7 +94,7 @@ FAQ = [
     ("When am I charged?", "Your card is taken at checkout and nothing is charged for 7 days. On day 8 your plan starts and renews every month until you cancel in Manage billing. Each account gets one free trial."),
     ("Which plan is for me?", "Starter is for buying a home to live in, with or without an agent: you check up to 7 addresses a day and see what each is worth and what to offer. Pro and Ultra are for investors and wholesalers, with all eight agents finding and working deals."),
     ("What's unlimited?", "On Pro and Ultra: ZIP codes, off-market leads, saved deals, address checks, max offers, call scripts, seller emails and closing checklists. There are no credits and no per-lead fees. What has a number: Starter checks 7 addresses a day in 3 ZIP codes; on Ultra, bulk analyze takes 500 addresses a list and 1,000 a day, buyer intros go to 100 buyers a day, and the plan has 5 seats."),
-    ("How does Founder pricing work?", "The first 100 monthly subscribers pay $75 a month instead of $100, for life, while the subscription stays active. The first 100 waitlist spots each hold a Founder seat until public signup opens. Founder is monthly only and covers the Pro plan."),
+    ("How does Founder pricing work?", "The first 100 monthly subscribers pay $100 a month instead of $150, for life, while the subscription stays active. The first 100 waitlist spots each hold a Founder seat until public signup opens. Founder is monthly only and covers the Pro plan."),
     ("When can I subscribe?", "Waitlist members can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then the full desk is free for waitlist members."),
     ("Can I pause or cancel?", "Yes. A paid plan can be paused for 1 to 3 months: billing and your agents stop, and your data, price and any Founder seat are kept. Cancel Pro or Ultra anytime in Manage billing, and the plan runs to the end of the month you paid for. Starter has a 3-month minimum; the terms have the details."),
     ("Are there refunds?", "Past charges aren't refunded except where the law requires it. If a charge looks wrong, email hello@acqdesk.app within 14 days."),
@@ -126,15 +126,15 @@ def pricing_body():
     <section class="tile plan sage" aria-label="Pro plan">
       <span class="badge">First 100 subscribers<span data-founder-left hidden></span></span>
       <h2>Pro</h2>
-      <div class="price"><s aria-label="Regular price $100">$100</s>$75 <small>/ month</small></div>
-      <p>The full eight-agent desk. $75 is the Founder price: yours for life while the subscription stays active. After the first 100, it's $100 a month.</p>
+      <div class="price"><s aria-label="Regular price $150">$150</s>$100 <small>/ month</small></div>
+      <p>The full eight-agent desk. $100 is the Founder price: yours for life while the subscription stays active. After the first 100, it's $150 a month.</p>
       <ul><li>Unlimited ZIP codes, in every market we cover</li><li>Unlimited off-market leads from public records</li><li>Unlimited address checks and saved deals</li><li>Unlimited max offers, each ready for you to approve</li><li>Unlimited call scripts, seller emails and closing checklists</li></ul>
       {button()}
     </section>
     <section class="tile plan" aria-label="Ultra plan">
       <span class="badge" style="background:var(--raise);color:var(--ink)">For teams and volume</span>
       <h2>Ultra</h2>
-      <div class="price">$150 <small>/ month</small></div>
+      <div class="price">$450 <small>/ month</small></div>
       <p>Everything unlimited in Pro, plus:</p>
       <ul><li>Bulk analyze: up to 500 addresses a list</li><li>Buyer intros in Wholesaler mode</li><li>Priority agent runs</li><li>Unlimited CSV exports</li><li>5 seats, with a role for each teammate</li></ul>
       {button(True)}

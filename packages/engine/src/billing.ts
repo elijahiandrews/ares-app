@@ -19,12 +19,12 @@ export type LookupKey = "founder_monthly" | "standard_monthly" | "home_monthly" 
  * standard_monthly stays the Desk price. founder_monthly stays Desk, monthly only.
  */
 export const PRICES: Record<LookupKey, number> = {
-  // Dec 23 (Elijah): Homebuyer $50 with a 3-month minimum, Acq.Desk $100, Founder $75 for the first 100, Pro $150.
-  founder_monthly: 7500,
-  standard_monthly: 10000,
+  // Dec 24 (Elijah): Starter $50 with a 3-month minimum, Pro $150, Founder $100 for the first 100, Ultra $450.
+  founder_monthly: 10000,
+  standard_monthly: 15000,
   home_monthly: 5000,
   starter_monthly: 4900,
-  desk_pro_monthly: 15000,
+  desk_pro_monthly: 45000,
   custom_annual: 600000,
 };
 

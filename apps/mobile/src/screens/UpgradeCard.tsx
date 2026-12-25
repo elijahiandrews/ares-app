@@ -83,7 +83,7 @@ export default function UpgradeCard({ s, done }: { s: BillingStatus; done: () =>
             {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>See the cost of Pro, {usd(s.prices[s.founderSeatsLeft > 0 ? "founder_monthly" : "standard_monthly"])} a month</Text>}
           </Pressable>
           <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => price("desk_pro")} disabled={busy} accessibilityRole="button">
-            <Text style={ui.ghostText}>See the cost of Ultra, {usd(s.prices.desk_pro_monthly ?? 15000)} a month</Text>
+            <Text style={ui.ghostText}>See the cost of Ultra, {usd(s.prices.desk_pro_monthly ?? 45000)} a month</Text>
           </Pressable>
         </>
       )}

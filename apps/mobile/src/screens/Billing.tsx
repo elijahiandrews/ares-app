@@ -41,7 +41,7 @@ const STATUS: Record<string, string> = {
 
 /**
  * PLAN & BILLING. Checkout is web only (Stripe Checkout; Stripe handles tax); the phone app has no buy button.
- * Dec 23: Desk ($100/mo, Founder $75/mo for the first 100) and Desk Pro ($150/mo), each with a 7-day free
+ * Dec 24: Pro ($150/mo, Founder $100/mo for the first 100) and Ultra ($450/mo), each with a 7-day free
  * trial (card at checkout, charged on day 8 unless cancelled; one trial per account). No free plan or Custom.
  * Homebuyer ($50/mo) has the same trial, then a 3-month minimum from the first charge: inside it, canceling is a button here, not the portal's.
  */
@@ -248,7 +248,7 @@ export default function Billing() {
                     {homebuyer ? (
                       <>Starter is for buying a home to live in: 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists. It starts with 7 days free: cancel before they end and you pay nothing. After that there is a {HOME_MIN_MONTHS}-month minimum: your card is charged {usd(s.prices.home_monthly ?? 5000)} on day 8 and every month after, for at least {HOME_MIN_MONTHS} months ({usd((s.prices.home_monthly ?? 5000) * HOME_MIN_MONTHS)} in all, plus tax), then until you cancel.</>
                     ) : (
-                      <>Pro is the full eight-agent desk. Ultra adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 15000)} a month. Both start with 7 days free: your card is charged when they end, unless you cancel first.</>
+                      <>Pro is the full eight-agent desk. Ultra adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 45000)} a month. Both start with 7 days free: your card is charged when they end, unless you cancel first.</>
                     )}
                   </Text>
                   {!homebuyer && <Text style={ui.note}>
@@ -271,7 +271,7 @@ export default function Billing() {
                       </Pressable>
                       {!homebuyer && (
                         <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: C.card }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
-                          <Text style={ui.ghostText}>Ultra, {usd(s.prices.desk_pro_monthly ?? 15000)} a month after 7 free days</Text>
+                          <Text style={ui.ghostText}>Ultra, {usd(s.prices.desk_pro_monthly ?? 45000)} a month after 7 free days</Text>
                         </Pressable>
                       )}
                     </View>
@@ -400,7 +400,7 @@ export default function Billing() {
             {homebuyer ? (
               <>Starter is for buying a home to live in: 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists. It starts with 7 days free: cancel before they end and you pay nothing. After that there is a {HOME_MIN_MONTHS}-month minimum: your card is charged {usd(s.prices.home_monthly ?? 5000)} on day 8 and every month after, for at least {HOME_MIN_MONTHS} months ({usd((s.prices.home_monthly ?? 5000) * HOME_MIN_MONTHS)} in all, plus tax), then until you cancel.</>
             ) : (
-              <>Pro is the full eight-agent desk. Ultra adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 15000)}/month. Both start with 7 days free: your card is taken at checkout and charged on day 8 unless you cancel.</>
+              <>Pro is the full eight-agent desk. Ultra adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 45000)}/month. Both start with 7 days free: your card is taken at checkout and charged on day 8 unless you cancel.</>
             )}
           </Text>
           {homebuyer ? null : founder ? (
@@ -426,7 +426,7 @@ export default function Billing() {
               </Pressable>
               {!homebuyer && (
                 <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
-                  <Text style={ui.ghostText}>Ultra · {usd(s.prices.desk_pro_monthly ?? 15000)}/mo after 7 free days</Text>
+                  <Text style={ui.ghostText}>Ultra · {usd(s.prices.desk_pro_monthly ?? 45000)}/mo after 7 free days</Text>
                 </Pressable>
               )}
               <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>

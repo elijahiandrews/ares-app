@@ -1,11 +1,11 @@
 // packages/engine/src/billing.ts
 var PRICES = {
-  // Dec 23 (Elijah): Homebuyer $50 with a 3-month minimum, Acq.Desk $100, Founder $75 for the first 100, Pro $150.
-  founder_monthly: 7500,
-  standard_monthly: 1e4,
+  // Dec 24 (Elijah): Starter $50 with a 3-month minimum, Pro $150, Founder $100 for the first 100, Ultra $450.
+  founder_monthly: 1e4,
+  standard_monthly: 15e3,
   home_monthly: 5e3,
   starter_monthly: 4900,
-  desk_pro_monthly: 15e3,
+  desk_pro_monthly: 45e3,
   custom_annual: 6e5
 };
 var dollars = (cents) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;

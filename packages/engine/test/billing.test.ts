@@ -29,12 +29,12 @@ describe("head start", () => {
 });
 
 describe("prices", () => {
-  it("is Founder $75/mo, Desk $100/mo, Pro $150/mo, Homebuyer $50/mo, Custom from $6,000/yr", () => {
-    expect(PRICES.founder_monthly).toBe(7500);
-    expect(PRICES.standard_monthly).toBe(10000);
+  it("is Founder $100/mo, Pro $150/mo, Ultra $450/mo, Starter $50/mo, Custom from $6,000/yr", () => {
+    expect(PRICES.founder_monthly).toBe(10000);
+    expect(PRICES.standard_monthly).toBe(15000);
     expect(PRICES.home_monthly).toBe(5000);
     expect(PRICES.starter_monthly).toBe(4900);
-    expect(PRICES.desk_pro_monthly).toBe(15000);
+    expect(PRICES.desk_pro_monthly).toBe(45000);
     expect(PRICES.custom_annual).toBe(600000);
     expect(CHECKOUT_KEYS).toEqual(["founder_monthly", "standard_monthly", "desk_pro_monthly", "home_monthly"]);
     expect(PRICES.home_monthly).toBe(5000);
