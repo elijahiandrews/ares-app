@@ -22,6 +22,7 @@ With no snapshot (first run, county down) only the tools are written, and nothin
 import html
 import json
 import pathlib
+import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -386,6 +387,8 @@ def main(argv):
     items = "".join(f"<url><loc>{BASE}{u}</loc></url>" for u in urls)
     write(out, "sitemap-markets.xml", f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{items}</urlset>\n')
     print(f"market pages: {len(urls)} pages" + ("" if snap else " (tools only: no snapshot)"))
+    # the pages just added get the same versioned scripts and styles as the rest of the site
+    subprocess.run(["node", str(pathlib.Path(__file__).with_name("stamp.mjs")), str(out)], check=True)
     return 0
 
 

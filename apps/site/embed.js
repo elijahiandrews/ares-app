@@ -31,6 +31,36 @@
     + "html:not(.signed-in) .signed-in-only{display:none!important}html.signed-in .signed-out{display:none!important}";
   document.head.appendChild(css);
 
+  // A page left open shows a new release by itself: once a minute, and when the visitor comes back to it, compare this
+  // page's build (<meta name="acq-build">, src/stamp.mjs) with the live one and reload in place. Never while someone is
+  // using the page or has something typed in it, and at most once per release, so it can't loop.
+  (function () {
+    var meta = document.querySelector('meta[name="acq-build"]'), mine = meta && meta.content;
+    if (!mine || !window.fetch) return;
+    var touched = Date.now(), busy = false;
+    ["pointerdown", "keydown", "wheel", "touchmove", "scroll"].forEach(function (n) { addEventListener(n, function () { touched = Date.now(); }, { passive: true, capture: true }); });
+    function typed() {
+      return [].some.call(document.querySelectorAll("input,textarea"), function (f) {
+        return f === document.activeElement || (f.type === "checkbox" || f.type === "radio" ? f.checked !== f.defaultChecked : f.value !== f.defaultValue);
+      });
+    }
+    function look(back) {
+      if (busy || document.hidden) return;
+      busy = true;
+      fetch("/version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
+        busy = false;
+        if (!v || !v.build || v.build === mine || typed() || (!back && Date.now() - touched < 5000)) return;
+        var key = "acq_shown:" + location.pathname;
+        if (sessionStorage.getItem(key) === v.build) return;
+        sessionStorage.setItem(key, v.build);
+        location.reload();
+      }).catch(function () { busy = false; });
+    }
+    setInterval(function () { look(false); }, 60000);
+    document.addEventListener("visibilitychange", function () { look(true); });
+    addEventListener("pageshow", function (e) { if (e.persisted) look(true); });
+  })();
+
   if (!/[?&]embed=1\b/.test(location.search) || window.top === window) return;
   root.classList.add("embed");
 
