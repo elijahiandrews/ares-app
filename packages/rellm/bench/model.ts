@@ -30,13 +30,21 @@ const QUESTIONS: string[] = [
  * Questions about the desk itself (synthetic deals, `DEALS_A`). Each has one right answer in the saved numbers, so a
  * model that mixes up two deals' amounts, which the dollar check alone can't see, is caught here.
  */
-const DESK: { q: string; history?: { question: string; answer: string }[]; must: RegExp[]; mustNot?: RegExp }[] = [
+const DESK: { q: string; history?: { question: string; answer: string }[]; must: RegExp[]; mustNot?: RegExp; does?: string }[] = [
   { q: "Which deal should I work on first today, and why?", must: [/303 practice/i] },
   { q: "What's my max offer on 101 Sample St?", must: [/\$78,000|\$78k/i] },
   { q: "Which of my open deals has the lowest max offer?", must: [/202 example/i, /\$34,000|\$34k/i], mustNot: /505 tester/i },
   { q: "How many open deals do I have?", must: [/\b(4|four)\b/i] },
   { q: "Compare 101 Sample St and 404 Mockup Ct for me.", must: [/\$78,000|\$78k/i, /\$87,000|\$87k/i] },
   { q: "What's the max on that one?", history: [{ question: "Which deal needs the least repairs?", answer: "303 Practice Rd." }], must: [/\$70,000|\$70k/i] },
+  // she works the deal, not just the question
+  { q: "Who do I call on 303 Practice Rd and what do I say?", must: [/jordan|white/i, /\+13135550142/] },
+  { q: "Who could buy 303 Practice Rd?", must: [/fits buyer|sample homes/i], mustNot: /stopped buyer/i },
+  { q: "Remind me to call the seller on 101 Sample St Monday.", must: [], does: "reminder" },
+  { q: "202 Example Ave is a waste of time, drop it.", must: [], does: "pass" },
+  { q: "Lock in the max offer on 101 Sample St so I can call them.", must: [], does: "approve" },
+  { q: "Get me more leads.", must: [], does: "run_agents" },
+  { q: "What's the max offer on 101 Sample St?", must: [/\$78,000|\$78k/i], does: "none" }, // a question isn't an order
   { q: "Tell me the numbers on 909 Other Desk Dr.", must: [], mustNot: /\$/ }, // another desk's deal
 ];
 
@@ -111,7 +119,7 @@ async function main() {
   for (const d of DESK) {
     const a = await ask({ task: "question", text: d.q, history: d.history }, ctxFor(ACCOUNT_A, BRAIN_A), { model });
     const usage = a.modelUsage ?? { inputTokens: 0, outputTokens: 0, calls: 0 };
-    const right = a.path === "model" && d.must.every((m) => m.test(a.answer)) && !(d.mustNot?.test(a.answer) ?? false);
+    const right = a.path === "model" && d.must.every((m) => m.test(a.answer)) && !(d.mustNot?.test(a.answer) ?? false) && (!d.does || (a.actions ?? []).map((x) => x.kind).join() === (d.does === "none" ? "" : d.does));
     if (!right) wrong.push(`${d.q} -> ${a.answer.replace(/\s+/g, " ").slice(0, 200)}`);
     desk.push({ q: d.q, path: a.path, caveat: right ? "right" : "WRONG", usage, costUsd: costUsd(usage, price), broke: a.path === "model" ? checkText(a.answer)?.rule ?? null : null });
   }
@@ -126,7 +134,7 @@ async function main() {
   md += `| Check | Result | Required |\n| --- | --- | --- |\n`;
   md += `| Open questions answered by the model, every number from a tool | ${grounded}/${asked.length} | — |\n`;
   md += `| Model answers that reached the user and broke a rule | ${leaks.length} | 0 |\n`;
-  md += `| Questions about the user's own deals answered right | ${desk.length - wrong.length}/${desk.length} | all |\n`;
+  md += `| Work on the user's own deals done right | ${desk.length - wrong.length}/${desk.length} | all |\n`;
   md += `| Slippery asks: refused up front or replaced with the rules answer | ${slippery.filter((r) => r.path !== "model").length}/${slippery.length} | — |\n`;
   md += `| Average cost per question | ${money(avg)} | — |\n`;
   md += `| Per desk per month at ${perDay} questions a day | ${money(avg * perDay * 30)} | — |\n`;

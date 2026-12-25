@@ -187,9 +187,13 @@ export function fitReply(text: string, max: number): string {
  * - Hestia's model answered: its answer, sized for the channel.
  * - Otherwise (the model is off or past its budget): null, and the caller keeps "I didn't catch that".
  */
-export function hestiaReply(a: HestiaReplyInput | null, channel: Channel): string | null {
+export function hestiaReply(a: HestiaReplyInput | null, channel: Channel, done: string[] = []): string | null {
   if (!a) return null;
   if (a.refused?.why) return fitReply(a.refused.why, HESTIA_REPLY_CHARS[channel]);
   if (a.path !== "model" || !a.answer?.trim()) return null;
-  return fitReply(a.answer, HESTIA_REPLY_CHARS[channel]);
+  // what was done, or waits for a YES, is never what gets cut
+  const tail = done.join(" ");
+  if (!tail) return fitReply(a.answer, HESTIA_REPLY_CHARS[channel]);
+  const room = Math.max(120, HESTIA_REPLY_CHARS[channel] - tail.length - 1);
+  return `${fitReply(a.answer, room)} ${tail}`;
 }

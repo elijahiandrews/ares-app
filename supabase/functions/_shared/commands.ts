@@ -1,7 +1,8 @@
 // Talk to your agents: run one plain-language order for one account and save it with the reply in agent_commands.
 // Used by `agents` (the command center's Talk panel), `telnyx-voice` (the user calling their own Acq.Desk number)
 // and `telnyx-hook` (the user texting it). The rules are in packages/engine/src/commands.ts (tested).
-// Nothing here sends, signs or spends. The only action is approving a formula max offer, and only after a YES.
+// Nothing here sends, signs or spends. Notes, reminders and a run of the agents happen on the user's word; approving a
+// formula max offer and passing on a deal wait for a YES.
 import {
   COMMAND_HELP,
   HESTIA_MEMORY,
@@ -18,6 +19,7 @@ import {
   worthAskingHestia,
   type Channel,
 } from "../../../packages/engine/src/commands";
+import type { DeskAction } from "../../../packages/rellm/src";
 import { askHestia } from "./hestia";
 import { dealUpside } from "../../../packages/engine/src/agents";
 import { pickFocus } from "../../../packages/engine/src/focus";
@@ -35,7 +37,7 @@ type Deal = {
   answer: { valuation?: { renovatedComps?: unknown[] } } | null;
   updated_at: string;
 };
-type Pending = { type: "approve"; deal_id: string; amount: number; address: string };
+type Pending = { type: "approve"; deal_id: string; amount: number; address: string } | { type: "pass"; deal_id: string; address: string; reason: string };
 type Row = { id: string; status: string; action: Pending | null; expires_at: string | null };
 export type CommandResult = { reply: string; awaitingYes: boolean; bye?: boolean };
 
@@ -122,8 +124,12 @@ async function dealLine(userId: string, q: string): Promise<string> {
 
 async function askApproval(userId: string, q: string, channel: Channel): Promise<{ reply: string; action?: Pending }> {
   const f = await find(userId, q);
-  if (!f.deal) return { reply: f.reply! };
-  const d = (await oneDeal(userId, f.deal.id))!;
+  return f.deal ? askApprovalOf(userId, f.deal.id, channel) : { reply: f.reply! };
+}
+
+async function askApprovalOf(userId: string, dealId: string, channel: Channel): Promise<{ reply: string; action?: Pending }> {
+  const d = await oneDeal(userId, dealId);
+  if (!d) return { reply: "That deal is gone." };
   const check = approvalCheck({ stage: d.stage, maxOffer: d.max_offer, comps: comps(d), alreadyApproved: await approvedAlready(userId, d.id) });
   if (!check.ok) return { reply: `${d.address}: ${check.why}.` };
   const how = channel === "app" ? "Tap YES" : "Say or text YES";
@@ -143,6 +149,18 @@ async function confirm(userId: string, channel: Channel): Promise<string> {
   }
   const a = p.action;
   const d = await oneDeal(userId, a.deal_id);
+  if (a.type === "pass") {
+    if (!d || !PASSABLE.includes(d.stage)) {
+      await update("agent_commands", `id=${eq(p.id)}`, { status: "cancelled" });
+      return `Not moved: ${d ? `${a.address} is at ${stageName(d.stage)} now` : "that deal is gone"}.`;
+    }
+    // the same change and log line the deal screen makes, so the desk's memory learns from it the same way
+    await update("deals", `id=${eq(d.id)}&user_id=${eq(userId)}`, { stage: "dead", next_step: null, updated_at: new Date().toISOString() });
+    await insert("deal_events", { user_id: userId, deal_id: d.id, kind: "stage", agent: "closer", body: "Moved to Dead" }, { returning: false });
+    if (a.reason) await insert("deal_events", { user_id: userId, deal_id: d.id, kind: "note", agent: "logger", body: `Passed: ${a.reason}` }, { returning: false });
+    await update("agent_commands", `id=${eq(p.id)}`, { status: "done" });
+    return `Done. ${d.address} is off your pipeline. You can move it back from the deal screen.`;
+  }
   const check = d ? approvalCheck({ stage: d.stage, maxOffer: d.max_offer, comps: comps(d), alreadyApproved: await approvedAlready(userId, d.id) }) : { ok: false as const, why: "That deal is gone" };
   if (!d || !check.ok || d.max_offer !== a.amount) {
     await update("agent_commands", `id=${eq(p.id)}`, { status: "cancelled" });
@@ -159,7 +177,7 @@ async function cancel(userId: string): Promise<string> {
   const [p] = await select<Row>(`agent_commands?user_id=${eq(userId)}&status=eq.awaiting_yes&select=id,status,action,expires_at&order=created_at.desc&limit=1`);
   if (!p) return "Nothing to cancel.";
   await update("agent_commands", `id=${eq(p.id)}`, { status: "cancelled" });
-  return "Cancelled. Nothing was approved.";
+  return "Cancelled. Nothing was changed.";
 }
 
 async function addNote(userId: string, q: string, text: string, channel: Channel): Promise<string> {
@@ -169,22 +187,67 @@ async function addNote(userId: string, q: string, text: string, channel: Channel
   return `Noted on ${f.deal.address}.`;
 }
 
+const PASSABLE = ["lead", "analyzing", "offer_sent"];
+const said = (channel: Channel) => (channel === "app" ? "from the Talk panel" : channel === "voice" ? "by voice" : "by text");
+
 /**
- * An order the rules didn't read goes to Hestia as an open question (Hestia Spec §6a). Its refusals always answer;
- * its model answers only when the model is on and under budget. Anything else, or any failure, returns null.
+ * Carry out what Hestia set in motion, after her answer passed every check (packages/rellm `act`). Reminders, notes and
+ * a run of the agents happen now; an approval or a pass waits for the user's YES. Each line says only what happened.
  */
-async function askHestiaFor(userId: string, text: string, channel: Channel): Promise<string | null> {
+async function carryOut(userId: string, actions: DeskAction[], channel: Channel): Promise<{ lines: string[]; action?: Pending }> {
+  const lines: string[] = [];
+  let action: Pending | undefined;
+  for (const a of actions) {
+    try {
+      if (a.kind === "run_agents") lines.push(await runAgents(userId));
+      else if (a.kind === "approve") {
+        const r = await askApprovalOf(userId, a.dealId, channel);
+        lines.push(r.reply);
+        action = r.action ?? action;
+      } else {
+        const d = await oneDeal(userId, a.dealId); // the desk's own deal, checked again before anything is written
+        if (!d) lines.push(`${a.address} is gone, so nothing was saved on it.`);
+        else if (a.kind === "note") {
+          await insert("deal_events", { user_id: userId, deal_id: d.id, kind: "note", agent: "logger", body: `${a.text} (${said(channel)})` }, { returning: false });
+          lines.push(`Noted on ${d.address}.`);
+        } else if (a.kind === "reminder") {
+          await insert("deal_events", { user_id: userId, deal_id: d.id, kind: "followup", agent: "envoy", body: a.text, due_at: a.due }, { returning: false });
+          const when = new Date(a.due).toLocaleDateString("en-US", { timeZone: "America/Detroit", weekday: "short", month: "short", day: "numeric" });
+          lines.push(`Reminder set for ${when} on ${d.address}.`);
+        } else if (PASSABLE.includes(d.stage)) {
+          action = { type: "pass", deal_id: d.id, address: d.address, reason: a.reason };
+          lines.push(`Pass on ${d.address} and move it to Dead? ${channel === "app" ? "Tap YES" : "Say or text YES"} within 10 minutes.`);
+        }
+      }
+    } catch (e) {
+      console.error("hestia action", a.kind, e instanceof Error ? e.message : String(e));
+      lines.push(`${a.kind === "run_agents" ? "The agents didn't start" : `That didn't save on ${a.address}`}. Try again in a minute.`);
+    }
+  }
+  return { lines, action };
+}
+
+/**
+ * An order the rules didn't read goes to Hestia (Hestia Spec §6a). Her refusals always answer; her model answers and
+ * acts only when it is on and under budget. Anything else, or any failure before she acts, returns null.
+ */
+async function askHestiaFor(userId: string, text: string, channel: Channel): Promise<{ reply: string; action?: Pending } | null> {
   if (!worthAskingHestia(text)) return null;
+  let a: Awaited<ReturnType<typeof askHestia>>;
   try {
     const since = new Date(Date.now() - HESTIA_MEMORY.ms).toISOString();
     const recent = await select<{ body: string; reply: string | null }>(
       `agent_commands?user_id=${eq(userId)}&channel=${eq(channel)}&created_at=gt.${since}&select=body,reply&order=created_at.desc&limit=${HESTIA_MEMORY.turns * 2}`,
     ).catch(() => []);
-    return hestiaReply(await askHestia(userId, { task: "question", text, history: conversation(recent) }), channel);
+    a = await askHestia(userId, { task: "question", text, history: conversation(recent) });
   } catch (e) {
     console.error("hestia for command", e instanceof Error ? e.message : String(e));
     return null;
   }
+  if (!hestiaReply(a, channel)) return null;
+  const did = a.path === "model" ? await carryOut(userId, a.actions ?? [], channel) : { lines: [] };
+  const reply = hestiaReply(a, channel, did.lines);
+  return reply ? { reply, action: "action" in did ? did.action : undefined } : null;
 }
 
 /** Run one order and save it, with the reply, in agent_commands. Never throws: a failure becomes a plain reply. */
@@ -195,7 +258,7 @@ export async function runCommand(userId: string, channel: Channel, text: string,
   let action: Pending | undefined;
   try {
     const first = hestiaFirst(body, intent) ? await askHestiaFor(userId, body, channel) : null;
-    if (first) reply = first;
+    if (first) ({ reply, action } = first);
     else switch (intent.kind) {
       case "help":
         reply = `I can read you your deals, run your agents, look up a deal, approve a max offer after your yes, and add notes. ${COMMAND_HELP}`;
@@ -230,8 +293,11 @@ export async function runCommand(userId: string, channel: Channel, text: string,
       case "bye":
         reply = "Talk soon. Your agents keep working.";
         break;
-      default:
-        reply = (await askHestiaFor(userId, body, channel)) ?? `I didn't catch that. ${COMMAND_HELP}`;
+      default: {
+        const h = await askHestiaFor(userId, body, channel);
+        reply = h?.reply ?? `I didn't catch that. ${COMMAND_HELP}`;
+        action = h?.action;
+      }
     }
   } catch (e) {
     console.error("command failed", intent.kind, e instanceof Error ? e.message : String(e));

@@ -82,3 +82,34 @@ export function numbersBacked(text: string, toolNumbers: number[]): { ok: boolea
   const unbacked = dollarsIn(text).filter((d) => !toolNumbers.some((n) => Math.abs(n - d) <= 1000));
   return { ok: unbacked.length === 0, unbacked };
 }
+
+/** Take people's names out before the rule check, in any order ("WHITE, JOHN" and "John White"): a surname isn't a fair-housing word. */
+export function withoutNames(text: string, names: string[]): string {
+  let t = text;
+  for (const name of names) {
+    const words = name.split(/[^A-Za-z']+/).filter((w) => w.length > 1).map((w) => w.replace(/'/g, "'?"));
+    if (words.length < 2) continue;
+    const one = `(?:${words.join("|")})`;
+    t = t.replace(new RegExp(`\\b${one}(?:[ ,.&]{1,3}(?:[A-Z]\\.? )?${one})+\\b`, "gi"), "the person");
+  }
+  return t;
+}
+
+const PHONE = /(?<!\d)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/g;
+const EMAIL = /[\w.+-]{1,64}@[\w-]{1,64}(?:\.[\w-]{1,24}){1,3}/g;
+const digits = (s: string) => s.replace(/\D/g, "").slice(-10);
+
+/** Phones and emails out of earlier turns, so they don't go back to the model. */
+export const hideContacts = (t: string) => t.replace(EMAIL, "[email on file]").replace(PHONE, "[phone on file]");
+
+/**
+ * Put the real phones and emails into her answer. Null when it holds one no tool gave her (and the user didn't type),
+ * or a placeholder that stands for nothing: a wrong number must never reach the user.
+ */
+export function fillContacts(text: string, contacts: Record<string, string>, typed = ""): string | null {
+  const known = digitsIn(typed);
+  if ([...text.matchAll(PHONE)].some((m) => !known.has(digits(m[0]))) || [...text.matchAll(EMAIL)].some((m) => !typed.toLowerCase().includes(m[0].toLowerCase()))) return null;
+  const filled = text.replace(/\[(?:phone|email)[^\]]{0,40}\]/g, (k) => contacts[k] ?? k);
+  return /\[(?:phone|email)/.test(filled) ? null : filled;
+}
+const digitsIn = (t: string) => new Set([...t.matchAll(PHONE)].map((m) => digits(m[0])));

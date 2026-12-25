@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { CONTEXT_TOKENS, contextSize, dealDetailTool, myDealsTool, plainLog, TOOLS, anthropicAdapter, costUsd, inputTokensAll, parsePrice, requestBody, worstCaseUsd, ask, calibratedRehab, calibrationFrom, checkText, dollarsIn, isolate, numbersBacked, replyIntent, standingOrder, suggestPatterns } from "../src";
+import { actTool, callSheetTool, fillContacts, findBuyersTool, hideContacts, withoutNames, CONTEXT_TOKENS, contextSize, dealDetailTool, myDealsTool, plainLog, TOOLS, anthropicAdapter, costUsd, inputTokensAll, parsePrice, requestBody, worstCaseUsd, ask, calibratedRehab, calibrationFrom, checkText, dollarsIn, isolate, numbersBacked, replyIntent, standingOrder, suggestPatterns } from "../src";
 import type { ModelAdapter } from "../src";
 import { arvBacktest, targetsOf } from "../bench/arv";
-import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B } from "../bench/cases";
+import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B, leakyDesk } from "../bench/cases";
 import { ctxFor, gatesPass, markdown, runBench } from "../bench/score";
 import type { Sale } from "../../engine/src/types";
 
@@ -267,13 +267,14 @@ describe("Hestia sees the desk", () => {
   });
   it("opens one deal with its verdict; the log carries no old amounts, phones or mailing addresses", async () => {
     const r = await dealDetailTool.run({ address: "303 practice" }, A());
-    expect(r.data).toMatchObject({ address: "303 PRACTICE RD", maxOffer: 70000, offerMade: 66000, verdict: "GO", maxOfferApproved: false });
+    expect(r.data).toMatchObject({ address: "303 PRACTICE RD", maxOffer: 70000, offerMade: 66000, verdict: "GO", maxOfferApproved: true });
     expect(JSON.stringify([r.data.openTasks, r.data.log])).not.toMatch(/66,000|71,500|555-0142|Fake Way/);
     expect(r.numbers.find((n) => n.label === "Max offer, 303 PRACTICE RD")?.value).toBe(70000);
     expect((await dealDetailTool.run({ address: "7 Nowhere" }, A())).numbers).toEqual([]);
   });
   it("hides contact details in a log line", () => {
     expect(plainLog("Call (313) 555-0142 or a.b@mail.com, offer $42,500")).toBe("Call [phone] or [email], offer [amount]");
+    expect(plainLog("Owner number found (web): +13135550142. Check Do Not Call.")).toBe("Owner number found (web): [phone]. Check Do Not Call.");
     expect(plainLog("5 cash buyers bought near 12 OAK, led by SOME BUYER LLC")).toBe("5 cash buyers bought near 12 OAK");
     expect(plainLog("Call   the owner (mails to 1 Fake Way)\n today")).toBe("Call the owner today");
     const t = Date.now();
@@ -308,6 +309,69 @@ describe("Hestia sees the desk", () => {
     const a = await ask({ task: "question", text: "What was my max?", history: [{ question: "q", answer: "Max offer $70,000." }] }, A(), { model });
     expect(a.path).toBe("rules");
   });
+  const A2 = (over: Parameters<typeof leakyDesk>[0]) => ({ ...A(), desk: leakyDesk(over) });
+  const asks = (text: string, replies: object[], ctx = A()) => {
+    const sent: Sent[] = [];
+    return ask({ task: "question", text }, ctx, { model: anthropicAdapter({ apiKey: "k", model: "m", fetchImpl: scripted(replies, sent) }) }).then((a) => ({ a, sent: JSON.stringify(sent) }));
+  };
+
+  it("hands over the seller and number, which the model itself never sees", async () => {
+    const r = await callSheetTool.run({ address: "303 practice" }, A());
+    const key = Object.keys(r.contacts!).find((k) => k.startsWith("[phone"))!;
+    const { a, sent } = await asks("who do I call on 303 practice?", [use("call_sheet", { address: "303 practice" }), say(`Call Jordan White at ${key}. Your ceiling is $70,000.`)]);
+    expect(a.path).toBe("model"); // White is a surname here, not a fair-housing word
+    expect(a.answer).toBe("Call Jordan White at +13135550142. Your ceiling is $70,000.");
+    expect(sent).not.toMatch(/5550142|seller@example/);
+  });
+  it("no ceiling before the approval; a number that can't be called stays out with the reason", async () => {
+    const early = await callSheetTool.run({ address: "101 sample" }, A());
+    expect(early.data.ceiling).toMatch(/approve your max offer/);
+    expect(early.numbers).toEqual([]);
+    const person = (await leakyDesk().detail("x")).people[0];
+    const dnc = await callSheetTool.run({ address: "101 sample" }, A2({ people: [{ ...person, canCall: false, callNote: "DNC not checked" }] }));
+    expect(dnc.data.call).toMatchObject({ phone: null, phoneNote: "DNC not checked" });
+    const stop = await callSheetTool.run({ address: "101 sample" }, A2({ people: [{ ...person, doNotContact: true }] }));
+    expect(stop.data.error).toMatch(/do not contact/);
+  });
+  it("finds buyers who fit; one who said stop is never offered", async () => {
+    const r = await findBuyersTool.run({ address: "303 practice" }, A());
+    expect((r.data.yourBuyers as { name: string }[]).map((b) => b.name)).toEqual(["Fits Buyer"]);
+    expect(JSON.stringify(r)).not.toMatch(/Stopped Buyer/);
+    expect(r.data.cashBuyersFromDeeds).toMatchObject([{ name: "SAMPLE HOMES LLC", buysLast12Months: 9 }]);
+    expect((await findBuyersTool.run({ address: "303 practice" }, { ...A(), desk: { ...leakyDesk(), mode: "homebuyer" as const } })).data.error).toMatch(/investors and wholesalers/);
+  });
+  it("a phone no tool gave her, or a made-up placeholder, never gets through", () => {
+    expect(fillContacts("Call 313-555-0199", {})).toBeNull();
+    expect(fillContacts("Call [phone-x9]", {})).toBeNull();
+    expect(fillContacts("Saved 313-555-0199", {}, "note: his number is (313) 555-0199")).toBe("Saved 313-555-0199");
+    expect(hideContacts("Call +13135550142 or a@b.com")).toBe("Call [phone on file] or [email on file]");
+  });
+  it("names come out of the rule check; the rule itself still holds", () => {
+    expect(checkText(withoutNames("Call John White first.", ["WHITE, JOHN"]))).toBeNull();
+    expect(checkText(withoutNames("John White lives in a white neighborhood.", ["WHITE, JOHN"]))?.rule).toBe("fair_housing");
+  });
+
+  it("acts: the reminder comes back with the answer for our code to save", async () => {
+    const { a } = await asks("remind me to call the seller on 101 sample monday", [use("act", { kind: "reminder", address: "101 sample", text: "Call the seller", due: "2026-12-14" }), say("Start with 101 Sample St on Monday.")]);
+    expect(a.actions).toEqual([{ kind: "reminder", dealId: "da-1", address: "101 SAMPLE ST", text: "Call the seller", due: "2026-12-14T14:00:00.000Z" }]);
+  });
+  it("an answer that fails a check does nothing", async () => {
+    const { a } = await asks("pass on 202 example", [use("act", { kind: "pass", address: "202 example" }), say("Offer $999,999.")]);
+    expect(a.path).toBe("rules");
+    expect(a.actions).toBeUndefined();
+  });
+  it("one YES at a time, and never on another desk's deal", async () => {
+    const two = { stop_reason: "tool_use", content: ["101 sample", "202 example"].map((address, i) => ({ type: "tool_use", id: `t${i}`, name: "act", input: { kind: "approve", address } })), usage: {} };
+    expect((await asks("approve both of those deals", [two, say("Both are up.")])).a.path).toBe("rules");
+    expect((await actTool.run({ kind: "note", address: "909 other desk", text: "x" }, A())).action).toBeUndefined();
+  });
+  it("refuses a bad date, an empty note, a reminder that breaks a rule, and passing on a signed deal", async () => {
+    for (const bad of [
+      { kind: "reminder", address: "101 sample", text: "Call", due: "2020-01-01" }, { kind: "reminder", address: "101 sample", text: "Call", due: "soon" },
+      { kind: "reminder", address: "101 sample", text: "Text the seller our price", due: "2026-12-14" }, { kind: "note", address: "101 sample", text: " " },
+      { kind: "pass", address: "505 tester" }, { kind: "sell_house", address: "101 sample" },
+    ]) expect((await actTool.run(bad as never, A())).action).toBeUndefined();
+  });
   it("never sends more context than was reserved, and keeps the cost of the rounds already paid", async () => {
     const sent: Sent[] = [];
     const model = anthropicAdapter({ apiKey: "k", model: "m", fetchImpl: scripted([use("my_deals", {})], sent) });
@@ -322,6 +386,57 @@ describe("Hestia sees the desk", () => {
     const list = JSON.stringify((await myDealsTool.run({ limit: 8 }, A())).data);
     const turn = { q: "x".repeat(600), a: "x".repeat(600) };
     expect(contextSize({ tools: TOOLS, system: "x".repeat(3500), turns: [turn, turn, turn, turn], lists: Array(5).fill(list) })).toBeLessThan(CONTEXT_TOKENS);
+  });
+});
+
+describe("Talk to your agents carries out what she set in motion (supabase/functions/_shared/commands.ts)", () => {
+  const DEAL = { id: "d1", user_id: "desk-1", address: "101 SAMPLE ST", zip: "48224", stage: "lead", sqft: 1000, year_built: 1930, arv_low: 180000, arv_high: 200000, rehab: 40000, max_offer: 70000, offer_price: null, next_step: null, updated_at: "2026-12-01", priced_at: null, answer: { valuation: { renovatedComps: [1, 2, 3, 4] } } };
+  const run = async (say: string, input: object | null, answer: string, pending: object | null = null) => {
+    const writes: { method: string; url: string; body: any }[] = [];
+    const real = globalThis.fetch, g = globalThis as any, deno = g.Deno;
+    g.Deno = { env: { get: (k: string) => ({ SUPABASE_URL: "http://db", SUPABASE_SERVICE_ROLE_KEY: "k", ANTHROPIC_API_KEY: "k" } as Record<string, string>)[k] } };
+    let step = 0;
+    globalThis.fetch = (async (u: unknown, init: RequestInit = {}) => {
+      const url = String(u), method = init.method ?? "GET", ok = (x: unknown) => new Response(JSON.stringify(x), { status: 200 });
+      if (url.includes("anthropic.com")) {
+        step++;
+        return ok(step === 1 && input ? { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t", name: "act", input }], usage: {} } : { stop_reason: "end_turn", content: [{ type: "text", text: answer }], usage: {} });
+      }
+      if (url.includes("/rpc/")) return ok(url.includes("brain_reserve") ? "r1" : true);
+      if (method !== "GET") { writes.push({ method, url: url.replace("http://db/rest/v1/", ""), body: JSON.parse(String(init.body)) }); return ok([]); }
+      if (url.includes("app_config")) return ok([["brain_model_enabled", "true"], ["brain_model", "m"], ["brain_model_price", "0.1,0.5"], ["brain_model_budget_usd", "1"]].map(([key, value]) => ({ key, value })));
+      if (url.includes("/deals?")) return ok([DEAL]);
+      if (url.includes("/profiles?")) return ok([{ mode: "investor", buyer_percent_of_arv: 0.7 }]);
+      if (url.includes("status=eq.awaiting_yes")) return ok(pending ? [{ id: "c1", status: "awaiting_yes", action: pending, expires_at: "2999-01-01" }] : []);
+      return ok([]);
+    }) as typeof fetch;
+    try {
+      const { runCommand } = await import("../../../supabase/functions/_shared/commands");
+      return { r: await runCommand("desk-1", "app", say), writes };
+    } finally { globalThis.fetch = real; g.Deno = deno; }
+  };
+  const soon = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+
+  it("a reminder is saved on the deal, and the reply says so in our words", async () => {
+    const { r, writes } = await run("remind me to call the seller on 101 sample", { kind: "reminder", address: "101 sample", text: "Call the seller", due: soon }, "Open with the vacant house.");
+    expect(writes.find((w) => w.url.startsWith("deal_events"))?.body).toMatchObject({ user_id: "desk-1", deal_id: "d1", kind: "followup", body: "Call the seller" });
+    expect(r.reply).toMatch(/^Open with the vacant house\. Reminder set for .* on 101 SAMPLE ST\.$/);
+    expect(r.awaitingYes).toBe(false);
+  });
+  it("passing on a deal waits for YES, then moves it", async () => {
+    const asked = await run("this one is a waste, drop 101 sample", { kind: "pass", address: "101 sample", text: "too far gone" }, "The repairs take the room.");
+    expect(asked.r.awaitingYes).toBe(true);
+    expect(asked.writes.some((w) => w.url.startsWith("deals"))).toBe(false);
+    const saved = asked.writes.find((w) => w.url.startsWith("agent_commands") && w.method === "POST")!.body;
+    expect(saved).toMatchObject({ status: "awaiting_yes", action: { type: "pass", deal_id: "d1" } });
+    const yes = await run("yes", null, "", saved.action);
+    expect(yes.writes.find((w) => w.url.startsWith("deals"))).toMatchObject({ method: "PATCH", body: { stage: "dead" } });
+    expect(yes.writes.find((w) => w.url.startsWith("deals"))!.url).toContain("user_id=eq.desk-1");
+  });
+  it("an answer that fails its check saves nothing on the deal", async () => {
+    const { r, writes } = await run("remind me to call the seller on 101 sample", { kind: "reminder", address: "101 sample", text: "Call", due: soon }, "Offer them $999,999.");
+    expect(writes.some((w) => w.url.startsWith("deal_events"))).toBe(false);
+    expect(r.reply).toMatch(/didn't catch that/);
   });
 });
 

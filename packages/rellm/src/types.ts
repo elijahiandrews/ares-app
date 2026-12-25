@@ -62,6 +62,8 @@ export interface BrainAnswer {
   suggestions: Suggestion[];
   /** Hestia's three deal principles, on deal answers (Hestia Spec §3a). */
   principles?: Principle[];
+  /** What to carry out now that the answer passed its checks. Empty on any answer that fell back to the rules. */
+  actions?: DeskAction[];
   refused?: Refusal;
   /** "rules" when the model switch is off (or the model's answer failed a check). */
   path: "rules" | "model";
@@ -121,7 +123,7 @@ export interface Suggestion {
 
 // ---------- what tools can reach ----------
 
-/** One of the user's own saved deals, as Hestia sees it. No owner, seller or buyer details: only the house and its numbers. */
+/** One of the user's own saved deals, as Hestia sees it: the house and its numbers. The people are in `DeskDealDetail` and `DeskBuyers`. */
 export interface DeskDeal {
   id: string;
   /** The desk it belongs to. Rows from any other desk are dropped before a tool answers. */
@@ -145,11 +147,74 @@ export interface DeskDeal {
   pricedAt: string | null;
 }
 
-/** What the log adds about one deal. */
+/** Someone saved on a deal under People (seller, title, attorney, lender...), or one of the user's own buyers. */
+export interface DeskPerson {
+  role: string;
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  /** Whether the user may call this number now, and why not (Do Not Call not checked, do not contact). */
+  canCall: boolean;
+  callNote: string;
+  /** Marked do-not-contact, or replied STOP. */
+  doNotContact: boolean;
+  /** The person agreed to texts, or texted first. */
+  textOk: boolean;
+}
+
+/** The county's owner record behind a deal. */
+export interface DeskOwner {
+  name: string | null;
+  mailing: string | null;
+  /** Scout's signals: out_of_state, absentee, long_held, blight, vacant. */
+  signals: string[];
+}
+
+export interface OwnBuyer extends DeskPerson {
+  zips: string[];
+  maxPrice: number | null;
+}
+
+/** An active cash buyer from recorded deeds. */
+export interface MarketBuyer {
+  name: string;
+  zips: string[];
+  priceLow: number;
+  priceHigh: number;
+  medianPrice: number;
+  buys12m: number;
+  lastBuy: string | null;
+  asOf: string | null;
+}
+
+export interface DeskBuyers {
+  own: OwnBuyer[];
+  market: MarketBuyer[];
+  /** Why the market list is empty when it isn't open to this desk. */
+  marketNote: string | null;
+}
+
+/**
+ * Something Hestia does for the user, checked by the tool that proposed it and carried out by our code only after
+ * her answer passes every check. `approve` and `pass` wait for the user's YES. None of them contacts anyone.
+ */
+export type DeskAction =
+  | { kind: "reminder"; dealId: string; address: string; text: string; due: string }
+  | { kind: "note"; dealId: string; address: string; text: string }
+  | { kind: "run_agents" }
+  | { kind: "approve"; dealId: string; address: string }
+  | { kind: "pass"; dealId: string; address: string; reason: string };
+
+/** What the log and the people add about one deal. */
 export interface DeskDealDetail {
+  owner: DeskOwner | null;
+  people: DeskPerson[];
+  /** The max offer the user approved, still standing (null once repairs changed). */
+  approvedMax: number | null;
+  /** The user walked it or has photos, so a VERIFY can carry a number. */
+  seen: boolean;
   /** Renovated sales behind the value; null when it isn't known. */
   comps: number | null;
-  approved: boolean;
   tasks: { text: string; due: string | null }[];
   /** Newest first. */
   history: { date: string; text: string }[];
@@ -159,6 +224,9 @@ export interface DeskDealDetail {
 export interface Desk {
   deals(): Promise<DeskDeal[]>;
   detail(dealId: string): Promise<DeskDealDetail>;
+  buyers(zip: string): Promise<DeskBuyers>;
+  mode: "investor" | "wholesaler" | "homebuyer";
+  callerName: string | null;
 }
 
 /** An earlier question and its answer in the same conversation. */
