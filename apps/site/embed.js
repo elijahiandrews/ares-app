@@ -5,6 +5,14 @@
 //  - inside the app (?embed=1 in a frame) the page drops its own nav, launch bar and cookie banner, since the app has
 //    them, and its links stay inside the app: same tab in the frame, another tab through the app.
 (function () {
+  // The app's Pricing tab has this page's address (apps/mobile/src/tabAddress.ts) and marks its history entry. When the
+  // browser loads that entry again (reload, Back), return to the tab; anyone else gets this page as it is.
+  try {
+    if (window.top === window && /^\/pricing\/?$/.test(location.pathname) && history.state && history.state.acqTab === "pricing") {
+      location.replace("/?tab=pricing");
+      return;
+    }
+  } catch (e) {}
   var root = document.documentElement;
   var SAMPLE_USER = "00000000-0000-4000-8000-000000000001"; // apps/mobile/src/sample/backend.ts
   try { if (localStorage.getItem("acq_theme") === "dark") root.classList.add("dark"); } catch (e) {}
