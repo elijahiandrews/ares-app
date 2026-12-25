@@ -71,7 +71,7 @@
   }
   html.dark { --night: #0A1113; }
   nav, .hero, .nums { color: var(--ink); }
-  body, nav, .deal, .mode, .plan, .marquee span, .signup input, .steps li { transition: background-color .28s ease, border-color .28s ease, color .28s ease; }
+  body, nav, .deal, .mode, .marquee span, .signup input, .steps li { transition: background-color .28s ease, border-color .28s ease, color .28s ease; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; scroll-padding-top: 80px; }
   body { background: var(--bg); color: var(--ink); font-family: var(--display); line-height: 1.5; -webkit-font-smoothing: antialiased; overflow-x: clip; }
@@ -528,40 +528,6 @@
   </div>
 </section>
 
-<!-- ───────── pricing ───────── -->
-<style>
-  .pricing { padding: 110px 0 20px; }
-  .pricing h2 { font-size: clamp(34px, 5vw, 64px); font-weight: 800; text-align: center; }
-  .pricing .sub { text-align: center; margin-top: 14px; font-size: 19px; color: var(--muted); }
-  .plans { margin: 36px auto 0; max-width: 1160px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  .plan { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 30px; }
-  .plan.feat { background: radial-gradient(80% 60% at 90% 0%, rgba(57,255,136,.2), transparent 70%), var(--night); color: var(--ice); border-color: var(--neon); box-shadow: 0 0 60px -18px rgba(57,255,136,.6); }
-  html.dark .cta { box-shadow: 0 0 0 1px var(--line); }
-  .plan .badge { position: absolute; top: 22px; right: 22px; font: 400 12px var(--mono); letter-spacing: .14em; background: var(--volt); color: var(--void); border-radius: 999px; padding: 4px 10px; }
-  .plan h3 { font-size: 22px; font-weight: 800; }
-  .plan .price { margin-top: 14px; font-size: 64px; font-weight: 800; letter-spacing: -.05em; line-height: 1; font-variant-numeric: tabular-nums; }
-  .plan .price s { font-size: 26px; font-weight: 600; opacity: .5; margin-right: 8px; }
-  .plan .price small { font-size: 16px; font-weight: 500; letter-spacing: 0; opacity: .7; }
-  .plan p { margin-top: 14px; font-size: 16px; opacity: .78; }
-  .plan .min { margin-top: 10px; font-size: 15px; font-weight: 600; opacity: 1; }
-  .plan .min a, .pricing .sub a { text-decoration: underline; }
-  .terms { max-width: 860px; margin: 18px auto 0; text-align: center; font-size: 14px; color: var(--muted); }
-  .terms a { text-decoration: underline; }
-  @media (max-width: 1000px) { .plans { grid-template-columns: 1fr; max-width: 560px; } }
-</style>
-<section class="pricing" id="pricing">
-  <div class="wrap">
-    <h2 class="rev">Simple pricing</h2>
-    <p class="sub">Every plan starts with 7 days free. Pause or cancel Pro or Ultra anytime. <a href="/pricing">See what each plan includes</a>.</p>
-    <div class="plans">
-      <div class="plan rev"><h3>Starter</h3><div class="price">$50 <small>/ month</small></div><p class="min">3-month minimum. <a href="/terms#billing">Terms</a></p><p>For buying a home to live in, with or without an agent. Check 7 homes a day against real county sales and see what to offer.</p></div>
-      <div class="plan feat rev"><span class="badge">FIRST 100</span><h3>Pro</h3><div class="price"><s>$150</s>$100 <small>/ month</small></div><p>The full eight-agent desk. Founder price for the first 100 monthly subscribers, for life while the subscription stays active.</p></div>
-      <div class="plan rev"><h3>Ultra</h3><div class="price">$450 <small>/ month</small></div><p>Everything in Pro, plus Bulk analyze, buyer intros, priority agent runs, CSV export and 5 team seats.</p></div>
-    </div>
-    <p class="terms">Your card is taken at checkout and charged on day 8 unless you cancel, then every month until you cancel in Manage billing. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms">Full billing terms</a></p>
-  </div>
-</section>
-
 <!-- ───────── FAQ ───────── -->
 <style>
   .faq { padding: 110px 0 20px; }
@@ -586,7 +552,7 @@
 <details><summary>Does Acq.Desk text or call people on its own?</summary><p>No. Envoy drafts messages, and you send them from your own phone. Nothing is sent, signed or spent until you say yes. Text only people who agreed to hear from you. When you paste a reply that says STOP, Acq.Desk records it.</p></details>
 <details><summary>How do calls work?</summary><p>Get an Acq.Desk number in the app. When you tap Call, we ring your phone first, then connect you from that number. Every call starts with a notice that it's recorded, and the transcript, a summary and the follow-up land on the deal. When you miss a call, an automated assistant answers: it says it's automated and recorded, takes the details and never talks price. It only calls back people who agreed to calls, between 9 AM and 8 PM their time, and anyone who says "stop calling" is never called again. Texts still go from your own phone; texting from your Acq.Desk number comes later.</p></details>
 <details><summary>When can I start using it?</summary><p>Waitlist members can create an account now with the email they joined with, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then, a new account has to be on the waitlist or invited. If you already have an account, log in.</p></details>
-<details><summary>What does it cost?</summary><p>Pro is $150 a month for the full eight-agent desk. The first 100 monthly subscribers keep Founder pricing: $100 a month for life while the subscription stays active. Founder is monthly only. Ultra is $450 a month and adds Bulk analyze for up to 500 addresses, buyer intros, priority agent runs, CSV export and 5 seats with roles. Both start with a 7-day free trial: your card is taken at checkout and charged on day 8 unless you cancel, and each account gets one trial. Stripe adds tax at checkout. Pause for 1 to 3 months in Settings and keep your price and any Founder seat, or cancel anytime from Manage billing; the plan runs through the end of the period you already paid.</p></details>
+<details><summary>What does it cost?</summary><p>Every plan starts with 7 days free. What each one costs and includes is on the <a href="/pricing">Pricing page</a>.</p></details>
   </div>
 </section>
 
@@ -595,6 +561,7 @@
   .cta { margin: 110px 24px 0; border-radius: 34px; background: var(--night); color: #fff; padding: 84px 24px; text-align: center; position: relative; overflow: hidden; }
   .cta::before { content: ""; position: absolute; inset: -40%; background: conic-gradient(from 0deg, transparent 0 8%, rgba(45,226,255,.24) 22%, transparent 36% 58%, rgba(57,255,136,.28) 74%, rgba(124,77,255,.2) 84%, transparent 94%); animation: sweep 14s linear infinite; }
   @keyframes sweep { to { transform: rotate(360deg); } }
+  html.dark .cta { box-shadow: 0 0 0 1px var(--line); }
   .cta > * { position: relative; }
   .cta h2 { font-size: clamp(36px, 6vw, 80px); font-weight: 800; max-width: 14ch; margin: 0 auto; }
   .cta .signup input { background: #0D1417; border-color: #23373A; color: #fff; }
