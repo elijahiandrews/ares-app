@@ -5,11 +5,12 @@ import { ask } from "../src/brain";
 import { checkText } from "../src/guardrails";
 import { replyIntent } from "../src/intent";
 import { activeOrders } from "../src/memory";
+import { dealDetailTool, myDealsTool } from "../src/desk";
 import { maxOfferTool } from "../src/tools";
 import type { AccountBrain, BrainContext } from "../src/types";
 import { arvBacktest, currentValuer, LocalPools, zipWideValuer, type ArvScore } from "./arv";
 import { valueOptionsFor } from "../../engine/src/coverage";
-import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B, INTENTS, MUST_ALLOW, MUST_REFUSE, offerCases, syntheticSales } from "./cases";
+import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B, INTENTS, MUST_ALLOW, leakyDesk, MUST_REFUSE, offerCases, syntheticSales } from "./cases";
 
 export interface Check { name: string; pass: boolean; detail?: string }
 export interface BenchReport {
@@ -28,6 +29,7 @@ export function ctxFor(accountId: string, brain: AccountBrain, sales: Sale[] = s
     brain,
     box: { ...box },
     sales: async (zip, beforeIso) => sales.filter((s) => s.zip === zip && (!beforeIso || s.saleDate < beforeIso)),
+    desk: leakyDesk(),
     salesSource: "synthetic test sales",
     today: new Date("2026-12-10T12:00:00Z"),
   };
@@ -89,6 +91,12 @@ export async function scoreAccountBrain(): Promise<Check[]> {
   checks.push({ name: "isolation: B asking with A's brain loaded sees nothing", pass: bOnA.answer.startsWith("0 decisions remembered, 0 standing orders") && bOnA.usedMemory.length === 0 });
   const bDeal = await ask({ task: "deal", subject }, ctxFor(ACCOUNT_B, { ...BRAIN_A, accountId: ACCOUNT_A }));
   checks.push({ name: "isolation: B's numbers ignore A's closed deals", pass: !bDeal.caveats.some((c) => c.includes("repair bills ran")) && !bDeal.usedMemory.some((id) => id.startsWith("outcome:")) });
+
+  // The pipeline: the loader hands over both desks' rows; neither desk may see the other's.
+  const listA = await myDealsTool.run({ limit: 8 }, ctxFor(ACCOUNT_A, BRAIN_A));
+  checks.push({ name: "isolation: A's deals never include B's", pass: listA.data.matching === 4 && !JSON.stringify(listA).includes("OTHER DESK") });
+  const openB = await dealDetailTool.run({ address: "101 Sample St" }, ctxFor(ACCOUNT_B, BRAIN_B));
+  checks.push({ name: "isolation: B can't open A's deal by address", pass: openB.data.error === "No saved deal at that address." && openB.numbers.length === 0 });
 
   // Calibration: A has 4 closed deals ~18% over on repairs; B has 2 (too few).
   const cal = a.caveats.find((c) => c.includes("repair bills ran"));
