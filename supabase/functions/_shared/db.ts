@@ -44,9 +44,9 @@ export async function rpc<T>(fn: string, args: Record<string, unknown>): Promise
 /** Agents, Scout and texting numbers are for paid or comped accounts (open to everyone until billing is enforced). */
 export const hasAccess = (userId: string) => rpc<boolean>("has_agent_access", { uid: userId });
 
-/** The cash buyer list comes with Acq.Desk (open to everyone until billing is enforced; migration 0069). */
+/** The cash buyer list comes with Pro and Ultra (open to everyone until billing is enforced; migration 0069). */
 export const seesBuyers = (deskId: string) => rpc<boolean>("desk_sees_buyers", { p_desk: deskId });
-export const NO_BUYERS = "The cash buyer list comes with Acq.Desk. Start a plan in Settings, Plan & billing.";
+export const NO_BUYERS = "The cash buyer list comes with Pro and Ultra. Start a plan in Settings, Plan & billing.";
 
 /** One unit of today's allowance ("ai_drafts" or "texts_out"). False once the account hits its daily cap. */
 export const useQuota = (userId: string, what: "ai_drafts" | "texts_out" | "calls_out" | "ai_calls") => rpc<boolean>("use_quota", { uid: userId, what });

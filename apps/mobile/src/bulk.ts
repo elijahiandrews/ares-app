@@ -1,4 +1,4 @@
-// Bulk analyze (Acq.Desk Pro, Dec 16; migration 0047). The list is read in the app (engine parseAddressList), started
+// Bulk analyze (Ultra, Dec 16; migration 0047). The list is read in the app (engine parseAddressList), started
 // with start_bulk, and valued in the background by the `lookup` bulk worker. Everything here reads the desk's own rows
 // under row-level security, so the owner and teammates see the same runs.
 import { Platform } from "react-native";

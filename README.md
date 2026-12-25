@@ -10,7 +10,7 @@ Acq.Desk is eight AI agents that run the acquisitions side of a real estate busi
 
 - Live at [acqdesk.app](https://acqdesk.app) (site at `/`, web app at `/app`). Public launch: **January 1, 2027** (waitlist first, everyone on Jan 2).
 - iPhone, Android and web from one Expo app. Phone builds ship by EAS update; no store build yet.
-- Plans: Acq.Desk and Acq.Desk Pro, with a 7-day free trial. Founder pricing for the first 100 subscribers.
+- Plans: Acq.Desk and Ultra, with a 7-day free trial. Founder pricing for the first 100 subscribers.
 
 > Internal names: this repo, the Supabase project, the Expo slug and the bundle id `com.ares.app` keep the old "ares" name on purpose (store ids can't change after the first release). The package `packages/rellm` is Hestia's code under its earlier name (the identifier stays; its bench workflow is "Hestia bench"). "A.R.E.S." and "RELLM" are retired and never appear in anything users see.
 

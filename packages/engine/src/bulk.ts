@@ -1,5 +1,5 @@
 /**
- * Bulk analyze (Acq.Desk Pro, 2026-12-16; migration 0047, `lookup` actions `bulk_work`). Paste or upload a list of
+ * Bulk analyze (Ultra, 2026-12-16; migration 0047, `lookup` actions `bulk_work`). Paste or upload a list of
  * addresses and every one gets the same answer as a single analysis: value range from dated county sales, repairs,
  * max offer and the Analyst's verdict. Pure helpers: reading the list the user pasted, and one result row per house.
  */
@@ -13,7 +13,7 @@ export interface BulkRow {
   zip: string | null;
 }
 
-/** Rows per run on Acq.Desk Pro. The database holds the same numbers (plan_entitlements.bulk_rows). */
+/** Rows per run on Ultra. The database holds the same numbers (plan_entitlements.bulk_rows). */
 export const PRO_BULK_ROWS = 500;
 
 const ZIP = /\b(\d{5})(?:-\d{4})?\b\s*$/;

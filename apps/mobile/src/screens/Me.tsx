@@ -203,7 +203,7 @@ export default function Me() {
             {!member && (
               <View style={[group, at === "Tools" && { borderColor: C.heroLine }]}>
                 <Text accessibilityRole="header" style={h2}>Tools</Text>
-                {nav.app.tools.bulk && <Row title="Bulk analyze" about="Value a whole list of addresses at once. Up to 500 on Acq.Desk Pro." right={<Act text="Open" onPress={() => nav.go({ tab: "bulk" })} />} />}
+                {nav.app.tools.bulk && <Row title="Bulk analyze" about="Value a whole list of addresses at once. Up to 500 on Ultra." right={<Act text="Open" onPress={() => nav.go({ tab: "bulk" })} />} />}
                 {nav.app.tools.rentals && <Row title="My rentals" about="What your rentals are worth today, from county sales." right={<Act text="Open" onPress={() => nav.go({ tab: "rentals" })} />} />}
                 <Row title="What Acq.Desk has learned" about="Your rules, decisions and real numbers. Edit or delete any of it." right={<Act text="See or edit" onPress={() => nav.go({ tab: "brain" })} />} />
               </View>

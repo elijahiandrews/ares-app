@@ -3,7 +3,7 @@ import type { Profile } from "../supabase";
 import { C } from "../theme";
 
 /**
- * One thin bar for a Viewer on an Acq.Desk Pro team (migration 0046): they see the whole desk and change nothing.
+ * One thin bar for a Viewer on an Ultra team (migration 0046): they see the whole desk and change nothing.
  * The database and the server refuse their changes too; this tells them why before they try.
  */
 export default function ViewOnlyBanner({ profile }: { profile: Profile }) {

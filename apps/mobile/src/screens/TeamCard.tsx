@@ -7,7 +7,7 @@ import { C, ui } from "../theme";
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
 
 /**
- * TEAM (Acq.Desk Pro seats, 2026-12-07; 5 seats and roles since 2026-12-16, migration 0046). The owner invites
+ * TEAM (Ultra seats, 2026-12-07; 5 seats and roles since 2026-12-16, migration 0046). The owner invites
  * teammates by email as Acquisitions (works the desk) or Viewer (sees it, changes nothing); each one signs in with
  * that email and works inside the owner's desk (same leads, deals, notes, follow-ups, contacts and conversations).
  * Only the owner changes the buy box, settings, billing and the team, and places calls from the desk's number.
