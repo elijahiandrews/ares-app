@@ -45,3 +45,6 @@ cat > "$OUT/_headers" <<'EOF'
 /hestia/*
   Cache-Control: no-cache
 EOF
+
+# A changed script or style gets a new address, so nobody needs a hard refresh.
+node "$(dirname "$0")/src/stamp.mjs" "$OUT"
