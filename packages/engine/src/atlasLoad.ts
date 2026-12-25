@@ -12,6 +12,7 @@ import { countyKey, mydecHomeSales, mydecOtherHomeSales, mydecOthersPageUrl, myd
 import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSalesPageUrl, OHIO_PAGE } from "./sources/ohio";
 import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountySales, arcPoint, type ArcCounty } from "./sources/arcCounties";
 import { floridaHomeSales, floridaSalesPageUrl } from "./sources/florida";
+import { NJ_SR1A, njHomeSales, njSalesPage, type NjPage } from "./sources/newJersey";
 import { ARC_DISTRESS_LIST, arcDistressPageUrl, arcDistressRecords, type ArcDistress, type DistressRecord } from "./sources/arcDistress";
 import { toMarketRows } from "./markets";
 import { montgomeryPageUrl, montgomeryParcels, nextCartoOffset, phillyOpaPageUrl, phillyParcels, PA_PAGE } from "./sources/pennsylvania";
@@ -32,6 +33,8 @@ export interface AtlasLoadSource {
   /** Months of sales to read (sales sources only). */
   months?: number;
   pageUrl(offset: number, sinceIso: string): string;
+  /** For a source that isn't a page of JSON at `pageUrl` (a zipped file, say): reads the page itself. */
+  getPage?(offset: number, at: Date): Promise<unknown>;
   /** Rows the source returned on a page (for paging) and the table rows to save. */
   read(page: unknown, asOf: string): { returned: number; exceeded?: boolean; last?: number; rows: Record<string, unknown>[] };
   /** Next offset, or null when done. Sources that page by record id get the page's last id and return it as the offset. */
@@ -188,10 +191,11 @@ export const loadKeyOf = (table: keyof typeof LOAD_KEY, row: Record<string, unkn
  * The same layers read a second time for their sales: every house with a recorded sale price in the last 24 months goes
  * to `market_sales`, not only the houses that are leads. Only layers whose filter keeps every house, whoever owns it:
  * Minnesota's leaves out owner-occupied homes, so its ZIP prices would be off. Cleveland is left out because its sales
- * already load through `markets.ts`, and St. Charles, MO because its server refuses us.
+ * already load through `markets.ts`, and St. Charles, MO because its server refuses us. New Jersey is left out because
+ * the state's own sales files (`njSales`) carry far more of them, with sizes and a usable / non-usable code.
  */
 export const ARC_SALES = [
-  "md-statewide", "ma-statewide", "ct-statewide", "nj-statewide", "sc-greenville", "ok-tulsa", "nv-washoe", "nv-clark",
+  "md-statewide", "ma-statewide", "ct-statewide", "sc-greenville", "ok-tulsa", "nv-washoe", "nv-clark",
   "oh-clermont", "in-st-joseph", "va-york", "tn-davidson", "dc-washington", "co-statewide",
 ] as const;
 
@@ -226,6 +230,24 @@ const floridaSales: AtlasLoadSource = {
   next: (o, returned, _exceeded, last) => (returned > 0 && last != null && last > o ? last : null),
 };
 
+/**
+ * New Jersey home sales from the state's SR1A files (`sources/newJersey.ts`). Same market and parcel ids as the parcel
+ * layer, so a sale both have is one row. The files have no ZIP and no location: those columns aren't sent, so a row that
+ * already has them keeps them, and a new one gets the table's own blanks.
+ */
+const njSales: AtlasLoadSource = {
+  id: "nj-sr1a-sales", state: "NJ", table: "market_sales", label: "New Jersey Division of Taxation SR1A sales files: home sales", restDays: 30, months: 24,
+  pageUrl: () => NJ_SR1A,
+  getPage: (o, at) => njSalesPage(o, at),
+  read(page, asOf) {
+    const p = page as NjPage;
+    const at = new Date(`${asOf}T12:00:00Z`);
+    const rows = toMarketRows("nj-statewide", njHomeSales(p.lines, sinceFor(24, at), at)).map(({ zip: _z, lat: _a, lng: _g, ...r }) => ({ ...r, loaded_at: now() }));
+    return { returned: p.returned, last: p.next ?? undefined, rows };
+  },
+  next: (o, _returned, _exceeded, last) => (last != null && last > o ? last : null),
+};
+
 const LOADS: AtlasLoadSource[] = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
@@ -242,6 +264,7 @@ const LOADS: AtlasLoadSource[] = [
   ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id)!)),
   // distress records last: they wait behind parcels and sales, and nothing reads them yet
   ...ARC_DISTRESS_LIST.map(arcDistressSource),
+  njSales, // the only source that unpacks a file: last, so if it ever runs out of compute nothing waits behind it
 ];
 
 /** Every source the `atlas_refresh` action loads, in order. A home whose ZIP belongs to another state is never saved. */

@@ -561,8 +561,8 @@ function readAddress(input) {
   const isNumber = HOUSE_NO.test(w[0] ?? "");
   let zip = null, market = null, unit = null, state = null, elsewhere = false;
   const zipOf = (x) => /^(\d{5})(?:-\d{4})?$/.exec(x ?? "")?.[1] ?? null;
-  for (const part of parts.slice(1)) {
-    let r = words(part);
+  for (const part2 of parts.slice(1)) {
+    let r = words(part2);
     if (zipOf(r[r.length - 1])) zip = zipOf(r.pop());
     const two = STATE_NAMES[r.slice(-2).join(" ")];
     const st = two ?? stateOf(r[r.length - 1]);
@@ -704,9 +704,9 @@ function matchScore(typed, house) {
   else if (/^\d+$/.test(an) || /^\d+$/.test(bn)) return 0;
   else {
     const e = edits(an, bn);
-    const part = an.length >= 4 && bn.length > an.length ? edits(an, bn.slice(0, an.length)) : 3;
+    const part2 = an.length >= 4 && bn.length > an.length ? edits(an, bn.slice(0, an.length)) : 3;
     if (e <= (an.length >= 7 ? 2 : an.length >= 4 ? 1 : 0)) s = 60 - e * 5;
-    else if (part <= 1) s = 45;
+    else if (part2 <= 1) s = 45;
     else return 0;
   }
   if (a.dir !== b.dir) s -= a.dir && b.dir ? 35 : 10;
@@ -2086,6 +2086,152 @@ function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date(), po
   return out;
 }
 
+// packages/engine/src/sources/newJersey.ts
+var NJ_SR1A = "https://www.nj.gov/treasury/taxation/lpt/statdata/";
+var NJ_LINE = 663;
+var STRIDE = NJ_LINE + 2;
+var NJ_PAGE = 1e4;
+var FILE_STEP = 1e7;
+var NJ_MIN_PRICE = 1e4;
+function njFiles(at) {
+  const month = at.getUTCMonth() + 1;
+  const open = at.getUTCFullYear() + (month >= 7 ? 1 : 0);
+  return [
+    { names: [`Sales${open - 2}`], optional: false },
+    { names: [`Sales${open - 1}`, `YTDSR1A${open - 1}`], optional: false },
+    { names: [`YTDSR1A${open}`], optional: month >= 7 && month < 12 }
+  ];
+}
+function zipEntry(b) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let e = b.length - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 101010256) e--;
+  if (e < 0) throw new Error("not a zip file");
+  if (v.getUint16(e + 10, true) !== 1) throw new Error("zip holds more than one file");
+  const c = v.getUint32(e + 16, true);
+  if (v.getUint32(c, true) !== 33639248 || v.getUint16(c + 10, true) !== 8) throw new Error("zip isn't in the expected form");
+  const local = v.getUint32(c + 42, true);
+  const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+  return { start, end: start + v.getUint32(c + 20, true), size: v.getUint32(c + 24, true) };
+}
+async function njLines(zip, from, count) {
+  const { start, end, size } = zipEntry(zip);
+  if (size % STRIDE !== 0) throw new Error("SR1A file isn't in 663-character lines");
+  const total = size / STRIDE;
+  const a = Math.min(from, total) * STRIDE;
+  const z = Math.min(from + count, total) * STRIDE;
+  if (a >= z) return { lines: [], total };
+  const buf = new Uint8Array(z - a);
+  const reader = new Blob([zip.subarray(start, end)]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  let at = 0;
+  while (at < z) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const lo = Math.max(a - at, 0);
+    const hi = Math.min(z - at, value.length);
+    if (hi > lo) buf.set(value.subarray(lo, hi), at + lo - a);
+    at += value.length;
+  }
+  await reader.cancel().catch(() => {
+  });
+  if (at < z) throw new Error("SR1A file ended early");
+  const text3 = new TextDecoder("latin1").decode(buf);
+  const lines = [];
+  for (let i = 0; i < text3.length; i += STRIDE) {
+    if (text3.slice(i + NJ_LINE, i + STRIDE) !== "\r\n") throw new Error("SR1A line isn't 663 characters");
+    lines.push(text3.slice(i, i + NJ_LINE));
+  }
+  return { lines, total };
+}
+var held = null;
+async function njSalesPage(offset, at, f = fetch) {
+  const files = njFiles(at);
+  const i = Math.floor(offset / FILE_STEP);
+  const file = files[i];
+  if (!file) return { lines: [], returned: 0, next: null };
+  const nextFile = i + 1 < files.length ? (i + 1) * FILE_STEP : null;
+  const line = offset % FILE_STEP;
+  if (line === 0 || !held || !file.names.includes(held.name)) {
+    held = null;
+    for (const name of file.names) {
+      const r = await f(`${NJ_SR1A}${name}.zip`, { signal: AbortSignal.timeout(6e4) });
+      if (r.status === 404) {
+        await r.body?.cancel();
+        continue;
+      }
+      if (!r.ok) throw new Error(`HTTP ${r.status} for ${name}`);
+      held = { name, zip: new Uint8Array(await r.arrayBuffer()) };
+      break;
+    }
+    if (!held) {
+      if (file.optional) return { lines: [], returned: 0, next: nextFile };
+      throw new Error(`HTTP 404 for ${file.names.join(" and ")}`);
+    }
+  }
+  const { lines, total } = await njLines(held.zip, line, NJ_PAGE);
+  const more = line + lines.length < total;
+  if (!more) held = null;
+  return { lines, returned: lines.length, next: more ? offset + lines.length : nextFile };
+}
+function day(v) {
+  const m = /^(\d\d)(\d\d)(\d\d)$/.exec(v);
+  if (!m) return null;
+  const iso7 = `20${m[1]}-${m[2]}-${m[3]}`;
+  const t = Date.parse(`${iso7}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === iso7 ? iso7 : null;
+}
+var part = (main, suffix) => {
+  const a = main.trim().replace(/^0+(?=.)/, "");
+  const b = suffix.trim();
+  return b ? `${a}.${b}` : a;
+};
+var moreLots = (s) => [0, 1, 2, 3, 4].some((n2) => s.slice(369 + n2 * 50, 387 + n2 * 50).trim() !== "");
+function njHomeSales(lines, sinceIso, today = /* @__PURE__ */ new Date()) {
+  const until = today.toISOString().slice(0, 10);
+  const byDeed = /* @__PURE__ */ new Map();
+  const several = /* @__PURE__ */ new Set();
+  for (const s of lines) {
+    const at = (a, b) => s.slice(a - 1, b);
+    if (at(627, 629).trim() !== "2") continue;
+    const price = Number(at(38, 46));
+    if (!Number.isInteger(price) || price < NJ_MIN_PRICE) continue;
+    const saleDate = day(at(339, 344));
+    if (!saleDate || saleDate < sinceIso || saleDate > until) continue;
+    const address = at(298, 322).replace(/ +/g, " ").trim();
+    const block = part(at(351, 355), at(356, 359));
+    const lot = part(at(360, 364), at(365, 368));
+    if (!address || !block || !lot) continue;
+    const qualifier = at(620, 624).trim();
+    const parcelId = [at(1, 4), block, lot, ...qualifier ? [qualifier] : []].join("_");
+    const deed = `${at(1, 2)}|${at(329, 338)}|${saleDate}|${price}`;
+    const prev = byDeed.get(deed);
+    byDeed.delete(deed);
+    if (prev && (several.has(deed) || prev.parcelId !== parcelId)) {
+      several.add(deed);
+      byDeed.set(deed, { ...prev, armsLength: false, sqft: null });
+      continue;
+    }
+    const bundled = moreLots(s);
+    const size = Number(at(657, 663));
+    const built = Number(at(653, 656));
+    byDeed.set(deed, {
+      address,
+      zip: "",
+      saleDate,
+      price,
+      buyer: "",
+      seller: "",
+      condition: "unknown",
+      parcelId,
+      // a few lines carry a size like 12 or 150000, or a year like 0195: blank, not guessed
+      sqft: !bundled && size >= 300 && size <= 15e3 ? size : null,
+      armsLength: !bundled && at(34, 34) === "U",
+      facts: { yearBuilt: built >= 1650 && built <= today.getUTCFullYear() ? built : null }
+    });
+  }
+  return [...new Map([...byDeed.values()].map((x) => [`${x.parcelId}|${x.saleDate}|${x.price}`, x])).values()];
+}
+
 // packages/engine/src/sources/arcDistress.ts
 var ARC_DISTRESS_LIST = [];
 var PERSON_COLUMN = /owner|taxpayer|tax_payer|payer|defendant|plaintiff|violator|respondent|grantee|grantor|occupant|tenant|contact|mail|(^|_)name$|name\d*$/i;
@@ -2622,7 +2768,6 @@ var ARC_SALES = [
   "md-statewide",
   "ma-statewide",
   "ct-statewide",
-  "nj-statewide",
   "sc-greenville",
   "ok-tulsa",
   "nv-washoe",
@@ -2669,6 +2814,23 @@ var floridaSales = {
   },
   next: (o, returned, _exceeded, last) => returned > 0 && last != null && last > o ? last : null
 };
+var njSales = {
+  id: "nj-sr1a-sales",
+  state: "NJ",
+  table: "market_sales",
+  label: "New Jersey Division of Taxation SR1A sales files: home sales",
+  restDays: 30,
+  months: 24,
+  pageUrl: () => NJ_SR1A,
+  getPage: (o, at) => njSalesPage(o, at),
+  read(page, asOf) {
+    const p = page;
+    const at = /* @__PURE__ */ new Date(`${asOf}T12:00:00Z`);
+    const rows = toMarketRows("nj-statewide", njHomeSales(p.lines, sinceFor(24, at), at)).map(({ zip: _z, lat: _a, lng: _g, ...r }) => ({ ...r, loaded_at: now() }));
+    return { returned: p.returned, last: p.next ?? void 0, rows };
+  },
+  next: (o, _returned, _exceeded, last) => last != null && last > o ? last : null
+};
 var LOADS = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
@@ -2685,7 +2847,9 @@ var LOADS = [
   // the biggest sale source goes first
   ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id))),
   // distress records last: they wait behind parcels and sales, and nothing reads them yet
-  ...ARC_DISTRESS_LIST.map(arcDistressSource)
+  ...ARC_DISTRESS_LIST.map(arcDistressSource),
+  njSales
+  // the only source that unpacks a file: last, so if it ever runs out of compute nothing waits behind it
 ];
 var ATLAS_LOADS = LOADS.map((s) => s.table === "market_deals" ? s : {
   ...s,
@@ -2961,7 +3125,7 @@ async function atlasRefresh(only, at = /* @__PURE__ */ new Date()) {
       const p = state[s.id];
       const offset = p && !p.finished ? p.offset : 0;
       try {
-        const page = s.read(await getPage(s.pageUrl(offset, sinceFor(s.months ?? 24, at))), asOf);
+        const page = s.read(s.getPage ? await s.getPage(offset, at) : await getPage(s.pageUrl(offset, sinceFor(s.months ?? 24, at))), asOf);
         const key = LOAD_KEY[s.table];
         const seen = new Map(page.rows.map((r) => [loadKeyOf(s.table, r), r]));
         await saveBatches(s.table, [...seen.values()], `market,${key}`);
