@@ -13,7 +13,8 @@ describe("Atlas loaders", () => {
     expect(ids).toEqual(expect.arrayContaining(["mi-ottawa", "il-lake", "il-winnebago", "oh-franklin", "oh-stark", "il-mydec-boone", "il-mydec-st-clair"]));
     expect(ids.filter((i) => i.startsWith("il-mydec-"))).toHaveLength(MYDEC_COUNTIES.length + 1); // and one pass for every other county
     expect(ids.indexOf("il-mydec-boone")).toBeLessThan(ids.indexOf("il-mydec-lake"));
-    expect(ATLAS_LOADS.every((s) => s.table === "market_deals" ? s.restDays === 7 : s.restDays === 30)).toBe(true);
+    // deeds and distress records are read again weekly, parcels and sales monthly
+    expect(ATLAS_LOADS.every((s) => s.table === "market_deals" || s.table === "market_distress" ? s.restDays === 7 : s.restDays === 30)).toBe(true);
   });
 
   it("pages Kansas City by position: its server can't filter on the row id", () => {

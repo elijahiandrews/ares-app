@@ -2129,6 +2129,10 @@ function arcDistressPageUrl(c, after) {
   });
   return `${c.layer}/query?${p}`;
 }
+function distressColumns(c) {
+  const f = c.fields;
+  return [...new Set([f.key, f.parcel, f.address, f.zip, f.date, f.amount, f.status, ...c.keep ?? []].flat().filter((k) => !!k && !PERSON_COLUMN.test(k)))];
+}
 function arcDistressRecord(c, a) {
   const f = c.fields;
   const get = (k) => k ? text2(a[k]) : "";
@@ -2161,6 +2165,36 @@ function arcDistressRecords(c, rows) {
     if (r) seen.set(r.recordKey, r);
   }
   return [...seen.values()];
+}
+
+// packages/engine/src/sources/sodaDistress.ts
+var cookPin = (id) => {
+  const digits = id.replace(/\D/g, "");
+  return digits.length === 14 ? digits : id;
+};
+var SODA_DISTRESS_LIST = [
+  {
+    // Read Dec 25, 2026 from the dataset's own page: 20,786 rows, one per PIN (id and pin both unique), updated daily.
+    // Land the City of Chicago owns, leases, has sold or no longer owns, with its status: sold and "Not City Owned"
+    // rows are kept with that status. No column holds a person's name. ZIP is "0" on some rows (saved as null).
+    id: "cook-chicago-city-land",
+    market: "cook",
+    state: "IL",
+    kind: "land_bank",
+    label: "City of Chicago City-Owned Land Inventory (Chicago Data Portal aksk-kvfp)",
+    resource: "https://data.cityofchicago.org/resource/aksk-kvfp.json",
+    page: 1e3,
+    fields: { key: "id", parcel: "pin", address: "address", zip: "zip_code", date: "date_of_acquisition", status: "property_status" },
+    keep: ["managing_organization", "date_of_disposition", "sales_status", "sale_offering_status", "sale_offering_reason", "times_listed", "last_listed", "sq_ft", "land_value", "valuation_date", "zoning_classification", "grouped_parcels", "last_update"],
+    parcelRule: cookPin,
+    terms: "City of Chicago Data Terms of Use (chicago.gov/city/en/narr/foia/data_disclaimer.html): provided as is; no limit on automated or commercial use; an application that shows the data must carry the City's disclaimer; the user indemnifies the City",
+    checked: "2026-12-25"
+  }
+];
+function sodaDistressPageUrl(c, offset) {
+  const p = new URLSearchParams({ $select: distressColumns(c).join(","), $order: ":id", $limit: String(c.page), $offset: String(offset) });
+  if (c.where) p.set("$where", c.where);
+  return `${c.resource}?${p}`;
 }
 
 // packages/engine/src/sources/pennsylvania.ts
@@ -2616,6 +2650,20 @@ var arcDistressSource = (c) => ({
   },
   next: (o, returned, _exceeded, last) => c.byOffset ? returned > 0 ? o + returned : null : returned > 0 && last != null && last > o ? last : null
 });
+var sodaDistressSource = (c) => ({
+  id: c.id,
+  state: c.state,
+  table: "market_distress",
+  label: c.label,
+  restDays: 7,
+  pageUrl: (o) => sodaDistressPageUrl(c, o),
+  read(page, asOf) {
+    const rows = Array.isArray(page) ? page : [];
+    return { returned: rows.length, rows: arcDistressRecords(c, rows).map((r) => distressRow(c.market, c.id, r, asOf)) };
+  },
+  // a short or empty page ends it
+  next: (o, returned) => returned >= c.page ? o + returned : null
+});
 var LOAD_KEY = { market_parcels: "parcel_id", market_deals: "deal_key", market_sales: "sale_key", market_distress: "kind,record_key" };
 var loadKeyOf = (table, row) => LOAD_KEY[table].split(",").map((k) => String(row[k])).join("|");
 var ARC_SALES = [
@@ -2685,7 +2733,8 @@ var LOADS = [
   // the biggest sale source goes first
   ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id))),
   // distress records last: they wait behind parcels and sales, and nothing reads them yet
-  ...ARC_DISTRESS_LIST.map(arcDistressSource)
+  ...ARC_DISTRESS_LIST.map(arcDistressSource),
+  ...SODA_DISTRESS_LIST.map(sodaDistressSource)
 ];
 var ATLAS_LOADS = LOADS.map((s) => s.table === "market_deals" ? s : {
   ...s,

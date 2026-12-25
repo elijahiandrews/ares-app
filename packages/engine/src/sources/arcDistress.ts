@@ -30,23 +30,9 @@ export interface DistressRecord {
   data: Record<string, unknown>;
 }
 
-export interface ArcDistress {
-  /** Loader source id, saved in `market_distress.source`: "<market>-<what>", e.g. "oh-franklin-code-cases". */
-  id: string;
-  /** The key the market's parcels or sales use, so records join to houses. */
-  market: string;
-  state: string;
+/** Which of a source's columns hold what: shared by every kind of distress source (ArcGIS layers here, Socrata datasets in `sodaDistress.ts`). */
+export interface DistressColumns {
   kind: DistressKind;
-  label: string;
-  /** Layer URL without /query, ending in the layer number. */
-  layer: string;
-  /** The layer's maxRecordCount. */
-  page: number;
-  where?: string;
-  /** The layer's numeric object id column: pages ask for ids above the last one read. */
-  order: string;
-  /** The server can't filter on its object id: page by position instead, sorted by `order`. */
-  byOffset?: boolean;
   fields: {
     /** The record's own id; several columns are joined with "|" (a case number and a line, a parcel and a bill year). */
     key: string | string[];
@@ -62,6 +48,24 @@ export interface ArcDistress {
   keep?: string[];
   /** Rewrites the source's parcel id into the form the market's parcels use, when the two differ. */
   parcelRule?: (id: string) => string;
+}
+
+export interface ArcDistress extends DistressColumns {
+  /** Loader source id, saved in `market_distress.source`: "<market>-<what>", e.g. "oh-franklin-code-cases". */
+  id: string;
+  /** The key the market's parcels or sales use, so records join to houses. */
+  market: string;
+  state: string;
+  label: string;
+  /** Layer URL without /query, ending in the layer number. */
+  layer: string;
+  /** The layer's maxRecordCount. */
+  page: number;
+  where?: string;
+  /** The layer's numeric object id column: pages ask for ids above the last one read. */
+  order: string;
+  /** The server can't filter on its object id: page by position instead, sorted by `order`. */
+  byOffset?: boolean;
   terms: string;
   /** The day the columns and terms were read from the layer's own page. */
   checked: string;
@@ -117,8 +121,14 @@ export function arcDistressPageUrl(c: ArcDistress, after: number): string {
   return `${c.layer}/query?${p}`;
 }
 
-/** One row of a distress layer, or null when it has no id of its own. */
-export function arcDistressRecord(c: ArcDistress, a: Attrs): DistressRecord | null {
+/** The columns a source is asked for: the ones its entry names, never one whose name says it holds a person. */
+export function distressColumns(c: DistressColumns): string[] {
+  const f = c.fields;
+  return [...new Set([f.key, f.parcel, f.address, f.zip, f.date, f.amount, f.status, ...(c.keep ?? [])].flat().filter((k): k is string => !!k && !PERSON_COLUMN.test(k)))];
+}
+
+/** One row of a distress source, or null when it has no id of its own. */
+export function arcDistressRecord(c: DistressColumns, a: Attrs): DistressRecord | null {
   const f = c.fields;
   const get = (k?: string) => (k ? text(a[k]) : "");
   const keyParts = [f.key].flat().map(get);
@@ -142,7 +152,7 @@ export function arcDistressRecord(c: ArcDistress, a: Attrs): DistressRecord | nu
 }
 
 /** The records on a page. A case repeated on the page is kept once (the last row), so one case is one record. */
-export function arcDistressRecords(c: ArcDistress, rows: Attrs[]): DistressRecord[] {
+export function arcDistressRecords(c: DistressColumns, rows: Attrs[]): DistressRecord[] {
   const seen = new Map<string, DistressRecord>();
   for (const a of rows) {
     const r = arcDistressRecord(c, a);
