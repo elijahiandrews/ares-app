@@ -85,7 +85,7 @@ function SampleBanner() {
         {nav.wide ? `Sample ${name} desk: every house, owner and number here is made up, and every search shows the same sample house.` : `Sample ${name} desk: all made up.`}
       </Text>
       <Pressable onPress={() => nav.go({ tab: "site", hash: "waitlist" })} accessibilityRole="link">
-        <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>Join the waitlist for your own →</Text>
+        <Text style={{ color: C.gold, fontSize: 13, fontWeight: "700" }}>Start your own, free →</Text>
       </Pressable>
     </View>
   );
@@ -399,7 +399,7 @@ function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; 
   // the sample desk: say once, plainly, when a tap would have saved or sent something on a real desk
   useEffect(() => {
     if (!sample) return;
-    onSampleBlocked(() => setToastMsg(`${SAMPLE_NOTE} Join the waitlist to run your own.`));
+    onSampleBlocked(() => setToastMsg(`${SAMPLE_NOTE} Start free to run your own.`));
     return () => onSampleBlocked(null);
   }, [sample]);
   useEffect(() => {

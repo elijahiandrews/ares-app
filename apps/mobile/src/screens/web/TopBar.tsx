@@ -182,7 +182,7 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
                 <Text numberOfLines={1} style={{ color: NIGHT.ink, fontSize: 14, fontWeight: "600" }}>Log in</Text>
               </Pressable>
               <Pressable onPress={() => nav.go({ tab: "site", hash: "waitlist" })} accessibilityRole="button" style={{ height: 44, borderRadius: 22, paddingHorizontal: step >= 2 ? 13 : 18, justifyContent: "center", backgroundColor: NIGHT.fill }}>
-                <Text numberOfLines={1} style={{ color: NIGHT.onFill, fontSize: 14, fontWeight: "700" }}>Join the waitlist</Text>
+                <Text numberOfLines={1} style={{ color: NIGHT.onFill, fontSize: 14, fontWeight: "700" }}>Start free today</Text>
               </Pressable>
             </>
           ) : (

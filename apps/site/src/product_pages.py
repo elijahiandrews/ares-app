@@ -42,6 +42,8 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 .qa details p { margin: 0 2px 18px; color: var(--muted); max-width: 65ch; }
 .words { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 40px; margin-top: 16px; }
 .words div { border-top: 1px solid var(--line); padding: 18px 0; } .words dt { font-weight: 700; font-size: 17px; } .words dd { margin: 4px 0 0; color: var(--muted); font-size: 16px; line-height: 1.55; }
+.top + .fo { margin: 20px 0 24px; } .sec > .cta-box { margin-top: 0; }
+@media (max-width: 860px) { .top + .fo { gap: 8px; padding: 16px 20px; margin: 16px 0; } .top + .fo .fo-c, .top + .fo .fo-s i { display: none; } }
 .fine { font-size: 15px; color: var(--muted); }
 @media (max-width: 860px) { .g3 { grid-template-columns: 1fr; } }
 @media (max-width: 720px) { .top { padding-top: 32px; } .g2, .words { grid-template-columns: 1fr; } .tile { padding: 22px; border-radius: 24px; } .sec { margin-top: 48px; } .plan .price { font-size: 50px; } .cmp { min-width: 0; font-size: 15px; } .cmp th, .cmp td { padding: 12px 6px; } }
@@ -49,11 +51,30 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 </style>"""
 
 
+# The Founder offer: the numbers are the terms' own ($100 instead of $150 for the first 100, while subscribed).
+# topbar.js fills in the real seats left and the clock, and hides it once the seats are gone.
+OFFER = """<div class="fo founder-only" role="group" aria-label="Founder price">
+    <div class="fo-t"><b>33% off Pro. <em>For life.</em></b><span>For the first 100 subscribers, as long as they stay subscribed.</span></div>
+    <div class="fo-s" data-seats-box hidden><b data-seats-n></b> of 100 Founder seats left<i aria-hidden="true"><u data-seats-bar></u></i></div>
+    <div class="fo-c pre-only" data-count-box hidden>Founder seats open in<b data-count></b></div>
+  </div>"""
+
+
+def cta_box(title="Your next deal won't find itself.", text="Eight AI agents find off-market owners, price the house from dated county sales and set your max offer. You approve it."):
+    """The closing ask on every guide, law, tool and market page."""
+    return f"""<div class="cta-box">
+  <h2 style="margin:0;color:#fff">{title}</h2>
+  <p>{text} <b class="pre-only" style="color:#F1FFF9">Free until January 1. No card needed.</b><b class="live-only" style="color:#F1FFF9">Every plan starts with 7 days free.</b></p>
+  <p class="founder-only"><b style="color:#39FF88">33% off Pro for life</b> for the first 100 subscribers, as long as they stay subscribed.<span data-seats-box hidden> <b style="color:#F1FFF9"><span data-seats-n></span> seats left.</b></span></p>
+  <a class="btn pre-only" href="/home#waitlist">Start free today</a><a class="btn live-only" href="/?signup">Start 7 days free</a>
+</div>"""
+
+
 def button(quiet=False):
     """One button per plan: the waitlist before launch, sign-up after, the plan screen for a signed-in customer."""
     q = " quiet" if quiet else ""
     return (
-        f'<a class="btn2{q} signed-out pre-only" href="/home#waitlist">Join the waitlist</a>'
+        f'<a class="btn2{q} signed-out pre-only" href="/home#waitlist">Start free today</a>'
         f'<a class="btn2{q} signed-out live-only" href="/?signup">Start 7 days free</a>'
         f'<a class="btn2{q} signed-in-only" href="/?desk=billing" data-app-tab="billing">See your plan</a>'
     )
@@ -112,6 +133,7 @@ def pricing_body():
     <h1>Pricing</h1>
     <p class="lede"><b style="color:var(--ink)">Every plan starts with 7 days free.</b> No credits, no per-lead fees. Pause or cancel Pro or Ultra anytime.</p>
   </header>
+  {OFFER}
   <div class="grid g3 plans">
     <section class="tile plan" aria-label="Starter plan">
       <span class="badge" style="background:var(--raise);color:var(--ink)">Buying a home to live in</span>
@@ -119,26 +141,26 @@ def pricing_body():
       <div class="price">$50 <small>/ month</small></div>
       <p class="deal">7 days free,<br>then a 3-month minimum. <a href="/terms#billing">Terms</a></p>
       {button(True)}
-      <p>Walk into every offer knowing what the home is really worth. For one buyer and one home, with or without an agent.</p>
+      <p><b>Don't overpay for your home.</b> Walk into every offer knowing what it's really worth, with or without an agent.</p>
       <ul><li>Check 7 homes a day against real county sales</li><li>See what the neighbors paid, sale by sale</li><li>An offer range that never tops the home's value or your budget</li><li>Scout watches 3 ZIP codes, with a brief every morning</li><li>Unlimited saved homes and a closing checklist, agent or no agent</li></ul>
       <p class="fine">Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
     </section>
     <section class="tile plan sage" aria-label="Pro plan">
-      <span class="badge">First 100 subscribers<span data-founder-left hidden></span></span>
+      <span class="badge"><span class="founder-only">33% off for life<span data-founder-left hidden></span></span><span class="gone-only">For investors and wholesalers</span></span>
       <h2>Pro</h2>
-      <div class="price"><s aria-label="Regular price $150">$150</s>$100 <small>/ month</small></div>
-      <p class="deal">7 days free.<br>Founders save $600 a year.</p>
+      <div class="price"><span class="founder-only"><s aria-label="Regular price $150">$150</s>$100</span><span class="gone-only">$150</span> <small>/ month</small></div>
+      <p class="deal">7 days free.<br><span class="founder-only">Founders save $600 every year.</span></p>
       {button()}
-      <p>The full eight-agent desk. $100 is the Founder price: yours for life while the subscription stays active. After the first 100, it's $150 a month.</p>
+      <p><b>Eight agents working your deals every day.</b> <span class="founder-only">$100 is the Founder price: yours for life while the subscription stays active. After the first 100, it's $150 a month.</span></p>
       <ul><li>Unlimited ZIP codes, in every market we cover</li><li>Unlimited off-market leads from public records</li><li>Unlimited address checks and saved deals</li><li>Unlimited max offers, each ready for you to approve</li><li>Unlimited call scripts, seller emails and closing checklists</li></ul>
     </section>
     <section class="tile plan" aria-label="Ultra plan">
       <span class="badge" style="background:var(--raise);color:var(--ink)">For teams and volume</span>
       <h2>Ultra</h2>
       <div class="price">$450 <small>/ month</small></div>
-      <p class="deal">7 days free.<br>5 seats included.</p>
+      <p class="deal">7 days free.<br>5 seats: $90 each when full.</p>
       {button(True)}
-      <p>One desk for your whole team, and whole lists priced at once. Everything unlimited in Pro, plus:</p>
+      <p><b>Drop in 500 addresses. Get back the best deals first.</b> One desk for your whole team. Everything unlimited in Pro, plus:</p>
       <ul><li><b>5 seats:</b> you and 4 teammates, each set to work deals or view only</li><li><b>Bulk analyze:</b> 500 addresses a list, 1,000 a day, with the best deals sorted to the top</li><li><b>Buyer intros</b> in Wholesaler mode: your buyers ranked for the deal and an email drafted to each, sent only when you approve</li><li><b>Priority agent runs</b></li><li><b>Unlimited CSV exports</b></li></ul>
     </section>
   </div>
@@ -152,6 +174,7 @@ def pricing_body():
   <section class="sec qa" style="margin-bottom:56px"><h2>Pricing questions</h2>
 {faq}
   </section>
+  <section class="sec" style="margin-bottom:56px">{cta_box()}</section>
 </main>"""
 
 
@@ -219,4 +242,5 @@ def learn_body(posts):
   <section class="sec" id="guides" style="margin-bottom:56px"><h2>Guides</h2><p>Read them in order if you're new.</p><div class="grid g2">
 {guides}
   </div></section>
+  <section class="sec" style="margin-bottom:56px">{cta_box()}</section>
 </main>"""
