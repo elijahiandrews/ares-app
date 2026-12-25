@@ -10,7 +10,7 @@ nav .wrap { display: flex; align-items: center; justify-content: space-between; 
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
 .brand img { width: 32px; height: 32px; }
 .brand b { color: var(--green); }
-.pill { background: var(--ink); color: var(--bg); text-decoration: none; font-weight: 700; font-size: 15px; padding: 10px 18px; border-radius: 999px; }
+.pill { background: #39FF88; color: #05080A; text-decoration: none; font-weight: 700; font-size: 15px; padding: 10px 18px; border-radius: 999px; }
 .doc { background: var(--card); border: 1px solid var(--line); border-radius: 28px; padding: 48px 48px 56px; margin-top: 24px; margin-bottom: 24px; }
 h1 { font-size: 40px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 800; }
 .date { color: var(--muted); margin-top: 8px; margin-bottom: 24px; font-size: 16px; }
@@ -59,6 +59,16 @@ footer a { color: var(--muted); text-decoration: none; }
 @media (max-width: 600px) { .kit { grid-template-columns: 1fr 1fr; } .navlinks a.t { display: none; } }
 
 .ai { font-style: normal; font-size: 0.58em; font-weight: 800; letter-spacing: 0.02em; color: var(--green); background: rgba(57,255,136,0.16); border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; position: relative; top: -0.1em; }
+
+/* the Founder offer, filled by topbar.js (home.html carries the same rules) */
+.fo { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 14px 32px; align-items: center; background: #05080A; color: #F1FFF9; border-radius: 24px; padding: 22px 28px; box-shadow: 0 0 0 1px rgba(57,255,136,.45), 0 24px 60px -34px rgba(57,255,136,.7); text-align: left; }
+.fo-t b { display: block; font-size: clamp(24px, 2.6vw, 32px); font-weight: 800; letter-spacing: -.03em; line-height: 1.1; } .fo-t b em { font-style: normal; color: #39FF88; }
+.fo-t span { display: block; margin-top: 6px; font-size: 15px; line-height: 1.45; color: #A9C2BA; }
+.fo-s { font-size: 15px; font-weight: 600; } .fo-s b { font-size: 20px; font-weight: 800; color: #39FF88; font-variant-numeric: tabular-nums; }
+.fo-s i { display: block; height: 8px; margin-top: 8px; border-radius: 8px; background: rgba(241,255,249,.14); overflow: hidden; } .fo-s i u { display: block; height: 100%; width: 100%; border-radius: 8px; background: #39FF88; }
+.fo-c { font-size: 13px; font-weight: 600; color: #A9C2BA; } .fo-c b { display: block; font-size: 24px; font-weight: 800; letter-spacing: -.02em; color: #F1FFF9; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 7.2em; }
+.founder-gone .founder-only, html:not(.founder-gone) .gone-only { display: none !important; }
+@media (max-width: 860px) { .fo { grid-template-columns: minmax(0, 1fr); padding: 22px; } }
 
 /* keyboard and screen-reader access */
 .skip { position: absolute; left: -9999px; }

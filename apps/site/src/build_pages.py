@@ -9,7 +9,7 @@ import pathlib
 import re
 
 from posts import POSTS
-from product_pages import learn_body, pricing_body
+from product_pages import cta_box, learn_body, pricing_body
 
 SITE = pathlib.Path(__file__).resolve().parent.parent
 ROOT = SITE.parent.parent
@@ -62,7 +62,7 @@ def page(path, title, description, body, ld=None, og_type="website", head_extra=
 <a class="skip" href="#main">Skip to content</a>
 <nav aria-label="Main"><div class="wrap">
   <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /></a>
-  <div class="navlinks"><a class="t" href="/pricing">Pricing</a><a class="t" href="/learn">Learn</a><a class="t signed-out" href="/?login">Log in</a><a class="pill" href="/home#waitlist">Join the waitlist</a></div>
+  <div class="navlinks"><a class="t" href="/pricing">Pricing</a><a class="t" href="/learn">Learn</a><a class="t signed-out" href="/?login">Log in</a><a class="pill" href="/home#waitlist">Start free today</a></div>
 </div></nav>
 {body}
 <footer><div class="wrap">
@@ -76,11 +76,7 @@ def page(path, title, description, body, ld=None, og_type="website", head_extra=
 """
 
 
-CTA = """<div class="cta-box">
-  <h2 style="margin:0;color:#fff">Get your deal with just an address</h2>
-  <p>Acq.Desk is your AI acquisitions team: agents that find off-market houses, price them from county sales, set your max offer and keep sellers and buyers moving. Waitlist members can subscribe January 1, 2027. Public signup opens January 2.</p>
-  <a class="btn" href="/home#waitlist">Join the waitlist</a>
-</div>"""
+CTA = cta_box()
 
 
 
