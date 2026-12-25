@@ -2189,6 +2189,7 @@ var moreLots = (s) => [0, 1, 2, 3, 4].some((n2) => s.slice(369 + n2 * 50, 387 + 
 function njHomeSales(lines, sinceIso, today = /* @__PURE__ */ new Date()) {
   const until = today.toISOString().slice(0, 10);
   const byDeed = /* @__PURE__ */ new Map();
+  const several = /* @__PURE__ */ new Set();
   for (const s of lines) {
     const at = (a, b) => s.slice(a - 1, b);
     if (at(627, 629).trim() !== "2") continue;
@@ -2205,7 +2206,8 @@ function njHomeSales(lines, sinceIso, today = /* @__PURE__ */ new Date()) {
     const deed = `${at(1, 2)}|${at(329, 338)}|${saleDate}|${price}`;
     const prev = byDeed.get(deed);
     byDeed.delete(deed);
-    if (prev && prev.parcelId !== parcelId) {
+    if (prev && (several.has(deed) || prev.parcelId !== parcelId)) {
+      several.add(deed);
       byDeed.set(deed, { ...prev, armsLength: false, sqft: null });
       continue;
     }

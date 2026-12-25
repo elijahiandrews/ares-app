@@ -192,7 +192,7 @@ export const loadKeyOf = (table: keyof typeof LOAD_KEY, row: Record<string, unkn
  * to `market_sales`, not only the houses that are leads. Only layers whose filter keeps every house, whoever owns it:
  * Minnesota's leaves out owner-occupied homes, so its ZIP prices would be off. Cleveland is left out because its sales
  * already load through `markets.ts`, and St. Charles, MO because its server refuses us. New Jersey is left out because
- * the state's own sales files (`njSales`) carry every sale, with sizes and a usable / non-usable code.
+ * the state's own sales files (`njSales`) carry far more of them, with sizes and a usable / non-usable code.
  */
 export const ARC_SALES = [
   "md-statewide", "ma-statewide", "ct-statewide", "sc-greenville", "ok-tulsa", "nv-washoe", "nv-clark",

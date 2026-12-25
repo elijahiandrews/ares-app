@@ -63,6 +63,8 @@ describe("New Jersey SR1A home sales", () => {
     const written = njHomeSales([line(), line({ 360: "00003" })], "2024-12-01", today);
     expect(written).toHaveLength(1);
     expect(written[0]).toMatchObject({ parcelId: "9901_85_2", armsLength: false, sqft: null });
+    // and it stays that way when its first parcel comes up again
+    expect(njHomeSales([line(), line({ 360: "00003" }), line()], "2024-12-01", today)).toMatchObject([{ parcelId: "9901_85_2", armsLength: false, sqft: null }]);
     // the same line twice is a repeat; another deed, price or county is another sale
     expect(njHomeSales([line(), line()], "2024-12-01", today)).toMatchObject([{ armsLength: true, sqft: 1500 }]);
     expect(njHomeSales([line(), line({ 334: "00057", 360: "00003" }), line({ 1: "9801" })], "2024-12-01", today)).toHaveLength(3);

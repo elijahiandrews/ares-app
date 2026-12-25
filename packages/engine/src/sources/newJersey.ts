@@ -148,6 +148,7 @@ const moreLots = (s: string) => [0, 1, 2, 3, 4].some((n) => s.slice(369 + n * 50
 export function njHomeSales(lines: string[], sinceIso: string, today = new Date()): Sale[] {
   const until = today.toISOString().slice(0, 10);
   const byDeed = new Map<string, Sale>();
+  const several = new Set<string>(); // deeds seen with a second parcel: marked for good, whatever line comes next
   for (const s of lines) {
     const at = (a: number, b: number) => s.slice(a - 1, b); // the layout's own positions, first is 1
     if (at(627, 629).trim() !== "2") continue;
@@ -164,7 +165,8 @@ export function njHomeSales(lines: string[], sinceIso: string, today = new Date(
     const deed = `${at(1, 2)}|${at(329, 338)}|${saleDate}|${price}`;
     const prev = byDeed.get(deed);
     byDeed.delete(deed); // so the deed takes its last line's place in the order
-    if (prev && prev.parcelId !== parcelId) {
+    if (prev && (several.has(deed) || prev.parcelId !== parcelId)) {
+      several.add(deed);
       byDeed.set(deed, { ...prev, armsLength: false, sqft: null });
       continue;
     }
