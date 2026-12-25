@@ -69,7 +69,7 @@ export default function UpgradeCard({ s, done }: { s: BillingStatus; done: () =>
           <Text style={ui.body}>Move up to {q.plan === "desk_pro" ? "Ultra" : "Pro"}, in the {VERSIONS[who].name} version.</Text>
           {upgradeLines(q).map((t) => <Text key={t} style={{ color: C.ink, fontSize: 15, lineHeight: 22 }}>{t}</Text>)}
           <Pressable style={[ui.button, { paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={confirm} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{q.trialing ? "Move up, nothing due today" : `Move up and pay ${q.exact ? usd(q.dueNow) : `about ${usd(q.dueNow)} plus tax`} today`}</Text>}
+            {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{q.trialing ? "Move up, nothing due today" : `Move up and pay ${q.exact ? usd(q.dueNow) : `about ${usd(q.dueNow)} plus tax`} today`}</Text>}
           </Pressable>
           <Pressable style={ui.ghost} onPress={() => setQ(null)} disabled={busy} accessibilityRole="button">
             <Text style={ui.ghostText}>Stay on Starter</Text>
@@ -80,7 +80,7 @@ export default function UpgradeCard({ s, done }: { s: BillingStatus; done: () =>
           <Text style={ui.note}>Move your plan up to Pro: all eight agents, your max offer on every house, and the cash buyer list. Pick a plan to see the exact cost first.</Text>
           <Segmented options={[["investor", VERSIONS.investor.name], ["wholesaler", VERSIONS.wholesaler.name]] as const} value={who} onChange={setWho} />
           <Pressable style={[ui.button, { paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => price("desk")} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>See the cost of Pro, {usd(s.prices[s.founderSeatsLeft > 0 ? "founder_monthly" : "standard_monthly"])} a month</Text>}
+            {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>See the cost of Pro, {usd(s.prices[s.founderSeatsLeft > 0 ? "founder_monthly" : "standard_monthly"])} a month</Text>}
           </Pressable>
           <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => price("desk_pro")} disabled={busy} accessibilityRole="button">
             <Text style={ui.ghostText}>See the cost of Ultra, {usd(s.prices.desk_pro_monthly ?? 45000)} a month</Text>

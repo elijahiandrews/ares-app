@@ -152,7 +152,7 @@ export default function Me() {
                           </Pressable>
                         )}
                         {!heldNote(held, next) && <Pressable style={[ui.button, { paddingVertical: 12, paddingHorizontal: 22 }]} onPress={() => switchTo(next)} disabled={switching} accessibilityRole="button">
-                          {switching ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Switch to {VERSIONS[next].name}</Text>}
+                          {switching ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Switch to {VERSIONS[next].name}</Text>}
                         </Pressable>}
                         <Pressable style={[ui.ghost, { paddingVertical: 11 }]} onPress={() => setNext(null)} disabled={switching} accessibilityRole="button">
                           <Text style={ui.ghostText}>Keep {nav.app.name}</Text>
@@ -194,7 +194,7 @@ export default function Me() {
                   {hide && <Text style={ui.note}>Name and phone are hidden while screenshot mode is on.</Text>}
                   {msg && <Text style={[ui.note, { color: msg.startsWith("Saved") ? C.green : C.red }]}>{msg}</Text>}
                   <Pressable style={[ui.button, { alignSelf: "flex-start", paddingHorizontal: 28 }]} onPress={save} disabled={busy} accessibilityRole="button">
-                    {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save</Text>}
+                    {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Save</Text>}
                   </Pressable>
                 </Row>
               </View>
@@ -244,7 +244,7 @@ export default function Me() {
               <Row
                 title="Screenshot mode"
                 about="Hides owner names, mailing addresses and your name and phone on this device, so you can show or record the app."
-                right={<Switch value={hide} onValueChange={(v) => setScreenshotMode(v)} trackColor={{ true: C.gold, false: C.line }} accessibilityLabel="Screenshot mode" />}
+                right={<Switch value={hide} onValueChange={(v) => setScreenshotMode(v)} trackColor={{ true: C.fill, false: C.line }} accessibilityLabel="Screenshot mode" />}
               />
               <Row title="The homepage" about="acqdesk.app, as visitors see it." right={<Act text="View the homepage" onPress={() => (Platform.OS === "web" ? (window.location.href = "/?home") : Linking.openURL("https://acqdesk.app/?home"))} />} />
               <Row title="Sign out" about={hide ? undefined : p.email ?? undefined} right={<Act text="Sign out" onPress={() => signOutHere()} />} />

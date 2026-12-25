@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 import { money } from "./data";
-import { C } from "./theme";
+import { C, NIGHT } from "./theme";
 
 /**
  * The max offer as a bar (redesign, Dec 22): the fixed-up value split into the max offer, the repairs and
@@ -13,8 +13,8 @@ export default function MaxOfferBar({ arv, repairs, maxOffer, heldLabel, compact
   const held = arv - repairs - maxOffer;
   if (held < 0) return null;
   const parts = [
-    { key: "offer", value: maxOffer, label: "max offer", style: { backgroundColor: C.gold } },
-    { key: "repairs", value: repairs, label: "repairs", style: { backgroundColor: C.heroLine } },
+    { key: "offer", value: maxOffer, label: "max offer", style: { backgroundColor: C.fill } },
+    { key: "repairs", value: repairs, label: "repairs", style: { backgroundColor: NIGHT.cyan } },
     { key: "held", value: held, label: heldLabel, style: { backgroundColor: C.card, borderWidth: 1, borderColor: C.heroLine } },
   ].filter((p) => p.value > 0);
   return (

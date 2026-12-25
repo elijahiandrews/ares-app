@@ -113,7 +113,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
           }
           accessibilityRole="button"
         >
-          {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save</Text>}
+          {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Save</Text>}
         </Pressable>
         {err && <Text style={ui.error}>{err}</Text>}
       </View>
@@ -194,7 +194,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
                   accessibilityState={{ checked: on }}
                   style={[ui.row, { alignItems: "flex-start" }]}
                 >
-                  <View style={{ width: 20, height: 20, borderRadius: 4, borderWidth: 1, borderColor: on ? C.gold : C.line, backgroundColor: on ? C.gold : "transparent", marginTop: 2 }} />
+                  <View style={{ width: 20, height: 20, borderRadius: 4, borderWidth: 1, borderColor: on ? C.gold : C.line, backgroundColor: on ? C.fill : "transparent", marginTop: 2 }} />
                   <View style={{ flex: 1 }}>
                     <Text style={ui.body}>{hide ? "Buyer hidden" : r.contact.name}</Text>
                     <Text style={ui.note}>{r.why}</Text>
@@ -237,7 +237,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
                 }
                 accessibilityRole="button"
               >
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Approve {drafts.length} intro{drafts.length === 1 ? "" : "S"}</Text>}
+                {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Approve {drafts.length} intro{drafts.length === 1 ? "" : "S"}</Text>}
               </Pressable>
               <Pressable onPress={() => setReview(false)} accessibilityRole="button" style={{ alignSelf: "center" }}>
                 <Text style={ui.note}>Back</Text>

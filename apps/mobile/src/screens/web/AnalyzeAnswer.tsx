@@ -47,8 +47,8 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
               ? `Saved county data · ${new Date(result.countyAsOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
               : `Live · county records${pulledAt ? ` · ${pulledAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : ""}`}
           </Text>
-          <View accessibilityLabel={`Analyst's verdict: ${verdict}`} style={[{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 }, verdict === "GO" ? { backgroundColor: C.gold, borderColor: C.gold } : { borderColor: verdict === "PASS" ? C.red : C.steel }]}>
-            <Text style={{ color: verdict === "GO" ? C.bg : verdict === "PASS" ? C.red : C.ink, fontSize: 12, fontWeight: "800", letterSpacing: 0.6 }}>{verdict}</Text>
+          <View accessibilityLabel={`Analyst's verdict: ${verdict}`} style={[{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 }, verdict === "GO" ? { backgroundColor: C.fill, borderColor: C.gold } : { borderColor: verdict === "PASS" ? C.red : C.steel }]}>
+            <Text style={{ color: verdict === "GO" ? C.onFill : verdict === "PASS" ? C.red : C.ink, fontSize: 12, fontWeight: "800", letterSpacing: 0.6 }}>{verdict}</Text>
           </View>
         </View>
       </View>
@@ -73,7 +73,7 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
           <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>Repairs: {result.offer.rehabMath ?? money(result.offer.rehab)}. Priced as a full gut until you walk it or add photos.</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 }}>
             <Pressable style={({ pressed }) => [ui.button, { paddingHorizontal: 24 }, small && { flexGrow: 1 }, pressed && { opacity: 0.85 }]} onPress={onStart} disabled={starting} accessibilityRole="button">
-              {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{existing ? "Open this deal" : "Start this deal"}</Text>}
+              {starting ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{existing ? "Open this deal" : "Start this deal"}</Text>}
             </Pressable>
             <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: "transparent", borderColor: C.heroLine }]} onPress={onAnother} accessibilityRole="button">
               <Text style={ui.ghostText}>Analyze another</Text>

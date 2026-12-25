@@ -62,8 +62,8 @@ export function DayHeader({ total, done, quiet, counts }: { total: number; done:
       </Text>
       {!!sub && <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26, maxWidth: 680 }}>{sub}</Text>}
       {quiet && (
-        <Pressable onPress={() => nav.go({ tab: quiet.tab })} accessibilityRole="button" style={{ alignSelf: "flex-start", height: 48, paddingHorizontal: 22, borderRadius: 24, backgroundColor: C.gold, justifyContent: "center", marginTop: 4 }}>
-          <Text style={{ color: C.bg, fontSize: 15, fontWeight: "700" }}>{cap(quiet.button.toLowerCase())}</Text>
+        <Pressable onPress={() => nav.go({ tab: quiet.tab })} accessibilityRole="button" style={{ alignSelf: "flex-start", height: 48, paddingHorizontal: 22, borderRadius: 24, backgroundColor: C.fill, justifyContent: "center", marginTop: 4 }}>
+          <Text style={{ color: C.onFill, fontSize: 15, fontWeight: "700" }}>{cap(quiet.button.toLowerCase())}</Text>
         </Pressable>
       )}
     </Rise>
@@ -77,7 +77,7 @@ function StageBar({ stage, mode }: { stage: string; mode: Mode }) {
   return (
     <View aria-hidden style={{ flexDirection: "row", gap: 4 }}>
       {list.map((s, i) => (
-        <View key={s.key} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= at ? C.gold : C.line }} />
+        <View key={s.key} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= at ? C.fill : C.line }} />
       ))}
     </View>
   );
@@ -158,8 +158,8 @@ export function DealCards({ picks, worked }: { picks: Pick[]; worked: Set<string
                   )}
                 </View>
                 <View style={{ marginTop: "auto", paddingTop: 4, flexDirection: "row" }}>
-                  <View style={[{ height: 48, paddingHorizontal: 22, borderRadius: 24, justifyContent: "center", flexGrow: 1, alignItems: "center" }, hero ? { backgroundColor: C.gold } : { backgroundColor: C.sunk, borderColor: C.line, borderWidth: 1 }]}>
-                    <Text numberOfLines={1} style={{ color: hero ? C.bg : C.ink, fontSize: 15, fontWeight: hero ? "700" : "600" }}>{next || (nav.app.commandCenter ? "Open deal" : "Open home")}</Text>
+                  <View style={[{ height: 48, paddingHorizontal: 22, borderRadius: 24, justifyContent: "center", flexGrow: 1, alignItems: "center" }, hero ? { backgroundColor: C.fill } : { backgroundColor: C.sunk, borderColor: C.line, borderWidth: 1 }]}>
+                    <Text numberOfLines={1} style={{ color: hero ? C.onFill : C.ink, fontSize: 15, fontWeight: hero ? "700" : "600" }}>{next || (nav.app.commandCenter ? "Open deal" : "Open home")}</Text>
                   </View>
                 </View>
               </View>
@@ -209,7 +209,7 @@ export interface FunnelStep {
 export function FunnelTile({ steps }: { steps: FunnelStep[] }) {
   return (
     <Rise style={{ flexDirection: "row", flexWrap: "wrap", backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: TILE, paddingVertical: 8, paddingHorizontal: 12 }}>
-      {steps.map((f) => (
+      {steps.map((f, i) => (
         <Pressable
           key={f.label}
           onPress={f.go}
@@ -217,7 +217,7 @@ export function FunnelTile({ steps }: { steps: FunnelStep[] }) {
           accessibilityLabel={`${f.label}: ${f.value.toLocaleString("en-US")}. ${f.sub}`}
           style={(state) => ({ flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 0, paddingVertical: 18, paddingHorizontal: 16, gap: 4, borderRadius: 18, backgroundColor: hoveredOf(state) ? C.sunk : "transparent" })}
         >
-          <CountNumber value={f.value} style={{ color: f.value ? C.ink : C.muted, fontSize: 30, fontWeight: "800", letterSpacing: -0.8 }} />
+          <CountNumber value={f.value} style={{ color: f.value ? [C.cyan, C.violet, C.gold][i] ?? C.ink : C.muted, fontSize: 30, fontWeight: "800", letterSpacing: -0.8 }} />
           <Text numberOfLines={1} style={{ color: C.ink, fontSize: 13, fontWeight: "600" }}>{f.label}</Text>
           <Text numberOfLines={2} style={{ color: C.muted, fontSize: 12 }}>{f.sub}</Text>
         </Pressable>
