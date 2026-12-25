@@ -213,7 +213,7 @@ function GetNumber({ onDone }: { onDone: () => void }) {
         <TextInput style={[ui.input, { maxWidth: 160 }]} value={area} onChangeText={(t) => setArea(t.replace(/\D/g, "").slice(0, 3))} keyboardType="number-pad" placeholder="313" placeholderTextColor={C.muted} accessibilityLabel="Area code" />
         {err && <Text style={ui.error}>{err}</Text>}
         <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go("new")} disabled={busy} accessibilityRole="button">
-          {busy && more === "none" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Get my number</Text>}
+          {busy && more === "none" ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Get my number</Text>}
         </Pressable>
         <Text style={ui.note}>Included with Acq.Desk. If that area code is sold out, you get another US number.</Text>
       </View>
@@ -267,7 +267,7 @@ function Connect({ onDone }: { onDone: () => void }) {
       <TextInput style={ui.input} placeholder="Your Dialpad number, like (313) 555-0100" placeholderTextColor={C.muted} value={num} onChangeText={setNum} keyboardType="phone-pad" accessibilityLabel="Your Dialpad number" />
       {err && <Text style={ui.error}>{err}</Text>}
       <Pressable style={[ui.button, (busy || !key || !num) && { opacity: 0.6 }]} onPress={go} disabled={busy || !key || !num} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Connect</Text>}
+        {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Connect</Text>}
       </Pressable>
       <Text style={ui.note}>Your key is stored on the server only. It never shows in the app again.</Text>
     </View>
@@ -331,8 +331,8 @@ function Inbox({ phone = false, onWaiting, composeTick = 0, onOpen }: { phone?: 
               {t.opted_out ? "Opted out (STOP)" : t.last_preview || ""}
             </Text>
             {t.unread > 0 && (
-              <View style={{ backgroundColor: C.gold, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1 }}>
-                <Text style={{ color: C.bg, fontSize: 11, fontWeight: "800" }}>{t.unread}</Text>
+              <View style={{ backgroundColor: C.volt, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1 }}>
+                <Text style={{ color: C.onFill, fontSize: 11, fontWeight: "800" }}>{t.unread}</Text>
               </View>
             )}
           </View>
@@ -373,7 +373,7 @@ function Inbox({ phone = false, onWaiting, composeTick = 0, onOpen }: { phone?: 
 function TextOkBox({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return (
     <Pressable onPress={() => onChange(!on)} style={[ui.row, { alignItems: "flex-start", gap: 10 }]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-      <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: on ? C.gold : C.silver, backgroundColor: on ? C.gold : "transparent", marginTop: 1 }} />
+      <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: on ? C.gold : C.silver, backgroundColor: on ? C.fill : "transparent", marginTop: 1 }} />
       <Text style={[ui.note, { flex: 1 }]}>They agreed to get texts from me (for example, they gave me this number and said texting is OK). Texting people who didn't agree breaks carrier rules and can get your number blocked.</Text>
     </Pressable>
   );
@@ -469,7 +469,7 @@ function NewText({
       {needsOk && <TextOkBox on={ok} onChange={setOk} />}
       {err && <Text style={ui.error}>{err}</Text>}
       <Pressable style={[ui.button, (!ready || busy) && { opacity: 0.6 }]} onPress={go} disabled={!ready || busy} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Send</Text>}
+        {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Send</Text>}
       </Pressable>
     </View>
   );
@@ -650,8 +650,8 @@ function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread;
       <View style={{ gap: 8 }}>
         {shown.map((m) => (
           <View key={m.id} style={{ alignSelf: m.direction === "in" ? "flex-start" : "flex-end", maxWidth: "85%", gap: 2 }}>
-            <View style={{ backgroundColor: m.direction === "in" ? C.sunk : wide ? C.gold : C.tint, borderColor: m.status === "failed" ? C.red : m.direction === "in" ? C.line : C.gold, borderWidth: 1, borderRadius: 18, ...(m.direction === "in" ? { borderBottomLeftRadius: 6 } : { borderBottomRightRadius: 6 }), paddingHorizontal: 12, paddingVertical: 8, gap: 4 }}>
-              {!!m.body && <Text style={[ui.body, wide && m.direction === "out" && { color: C.bg }]}>{m.body}</Text>}
+            <View style={{ backgroundColor: m.direction === "in" ? C.sunk : wide ? C.fill : C.tint, borderColor: m.status === "failed" ? C.red : m.direction === "in" ? C.line : C.gold, borderWidth: 1, borderRadius: 18, ...(m.direction === "in" ? { borderBottomLeftRadius: 6 } : { borderBottomRightRadius: 6 }), paddingHorizontal: 12, paddingVertical: 8, gap: 4 }}>
+              {!!m.body && <Text style={[ui.body, wide && m.direction === "out" && { color: C.onFill }]}>{m.body}</Text>}
               {(m.media ?? []).map((x, i) => (
                 <Pressable key={i} onPress={() => Linking.openURL(x.url).catch(() => null)} accessibilityRole="link">
                   <Text style={[ui.note, { color: C.gold, textDecorationLine: "underline" }]}>{/video/.test(x.type ?? "") ? "Open video" : "Open photo"}</Text>
@@ -709,7 +709,7 @@ function Conversation({ thread, onBack, tick, phone = false }: { thread: Thread;
           {info && <Text style={[ui.note, { color: C.green }]}>{info}</Text>}
           <View style={[ui.row, wide && { flexDirection: "row-reverse", alignItems: "center", flexWrap: "wrap" }]}>
             <Pressable style={[ui.button, wide ? { paddingHorizontal: 24 } : { flex: 2 }, (!text.trim() || busy !== null || (askOk && !ok)) && { opacity: 0.6 }]} onPress={send} disabled={!text.trim() || busy !== null || (askOk && !ok)} accessibilityRole="button">
-              {busy === "send" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{phone ? "Send from my phone" : "Send"}</Text>}
+              {busy === "send" ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{phone ? "Send from my phone" : "Send"}</Text>}
             </Pressable>
             <Pressable style={[ui.ghost, wide ? { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: C.card } : { flex: 1 }]} onPress={envoy} disabled={busy !== null} accessibilityRole="button">
               {busy === "envoy" ? <ActivityIndicator color={C.gold} /> : <Text style={ui.ghostText}>{wide && hasDraft ? "Draft again" : "Envoy draft"}</Text>}
@@ -953,7 +953,7 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
                 {deal && !fits(b) ? " · outside their ZIPs or price" : ""}
               </Text>
             </View>
-            <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: on ? C.gold : C.silver, backgroundColor: on ? C.gold : "transparent" }} />
+            <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: on ? C.gold : C.silver, backgroundColor: on ? C.fill : "transparent" }} />
           </Pressable>
         );
       })}
@@ -1000,7 +1000,7 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
           </Text>
           <View style={ui.row}>
             <Pressable style={[ui.button, { flex: 2 }]} onPress={approve} disabled={busy} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Yes, send it</Text>}
+              {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Yes, send it</Text>}
             </Pressable>
             <Pressable style={[ui.ghost, { flex: 1 }]} onPress={() => setConfirm(false)} accessibilityRole="button">
               <Text style={ui.ghostText}>Not yet</Text>

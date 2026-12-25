@@ -177,9 +177,9 @@ export default function DealScreen({ id }: { id: string }) {
               {verdict && (
                 <View
                   accessibilityLabel={`Analyst's verdict: ${verdict}`}
-                  style={[{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 }, verdict === "GO" ? { backgroundColor: C.gold, borderColor: C.gold } : { borderColor: verdict === "PASS" ? C.red : C.steel }]}
+                  style={[{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 }, verdict === "GO" ? { backgroundColor: C.fill, borderColor: C.gold } : { borderColor: verdict === "PASS" ? C.red : C.steel }]}
                 >
-                  <Text style={{ color: verdict === "GO" ? C.bg : verdict === "PASS" ? C.red : C.ink, fontSize: 12, fontWeight: "800", letterSpacing: 0.6 }}>{verdict}</Text>
+                  <Text style={{ color: verdict === "GO" ? C.onFill : verdict === "PASS" ? C.red : C.ink, fontSize: 12, fontWeight: "800", letterSpacing: 0.6 }}>{verdict}</Text>
                 </View>
               )}
             </View>
@@ -192,8 +192,8 @@ export default function DealScreen({ id }: { id: string }) {
                 const now = !dead && i === stageIndex;
                 const done = !dead && i < stageIndex;
                 return (
-                  <View key={s.key} style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: "center", borderWidth: 1, backgroundColor: now ? C.gold : done ? C.tint : "transparent", borderColor: now ? C.gold : C.line }}>
-                    <Text style={{ color: now ? C.bg : done ? C.gold : C.muted, fontSize: 13, fontWeight: "600" }}>{s.label}</Text>
+                  <View key={s.key} style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: "center", borderWidth: 1, backgroundColor: now ? C.fill : done ? C.tint : "transparent", borderColor: now ? C.gold : C.line }}>
+                    <Text style={{ color: now ? C.onFill : done ? C.gold : C.muted, fontSize: 13, fontWeight: "600" }}>{s.label}</Text>
                   </View>
                 );
               })}
@@ -463,7 +463,7 @@ export function NextAction({
     );
   const Btn = ({ text, onPress }: { text: string; onPress: () => void }) => (
     <Pressable style={[ui.button, { marginTop: 6 }, nav.wide && { alignSelf: "flex-start", minWidth: 260, paddingHorizontal: 28 }, busy && { opacity: 0.6 }]} onPress={onPress} disabled={busy} accessibilityRole="button">
-      {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{text}</Text>}
+      {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{text}</Text>}
     </Pressable>
   );
   const Amount = ({ placeholder }: { placeholder: string }) => (
@@ -815,8 +815,8 @@ function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[
     <View style={{ gap: 4, marginTop: 4 }}>
       <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
         {(["light", "medium", "heavy"] as const).map((l) => (
-          <Pressable key={l} onPress={() => pick(l)} style={[ui.chip, current === l && { backgroundColor: C.gold }, !seen.seen && l !== "heavy" && { opacity: 0.5 }]} accessibilityRole="button" accessibilityState={{ selected: current === l }}>
-            <Text style={[ui.chipText, current === l && { color: C.bg }]}>{levelLabel(l, nav.profile.mode)}</Text>
+          <Pressable key={l} onPress={() => pick(l)} style={[ui.chip, current === l && { backgroundColor: C.fill }, !seen.seen && l !== "heavy" && { opacity: 0.5 }]} accessibilityRole="button" accessibilityState={{ selected: current === l }}>
+            <Text style={[ui.chipText, current === l && { color: C.onFill }]}>{levelLabel(l, nav.profile.mode)}</Text>
           </Pressable>
         ))}
       </View>
@@ -882,7 +882,7 @@ function OutcomeForm({ deal }: { deal: DealRow }) {
       {field("What did it sell for? (skip if not sold yet)", "resale", deal.arv_low ? `we estimated ${money(deal.arv_low)}` : "e.g. 185000")}
       {!deal.contract_price && field("What did you pay?", "paid", "e.g. 62000")}
       <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={save} disabled={busy || (!f.rehab && !f.resale && !f.paid)} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save</Text>}
+        {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Save</Text>}
       </Pressable>
       {msg && <Text style={ui.note}>{msg}</Text>}
     </View>

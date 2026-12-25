@@ -52,8 +52,8 @@ export default function ChooseVersion({ onPick, onSignIn }: { onPick: (m: AppMod
                   ]}
                 >
                   <View style={{ flexDirection: wide ? "column" : "row", alignItems: wide ? "flex-start" : "center", gap: wide ? 16 : 14 }}>
-                    <View style={{ width: wide ? 60 : 46, height: wide ? 60 : 46, borderRadius: 30, alignItems: "center", justifyContent: "center", backgroundColor: on ? C.gold : C.hero }}>
-                      <Feather name={VERSION_ICON[m]} size={wide ? 26 : 20} color={on ? C.bg : C.gold} />
+                    <View style={{ width: wide ? 60 : 46, height: wide ? 60 : 46, borderRadius: 30, alignItems: "center", justifyContent: "center", backgroundColor: on ? C.fill : C.hero }}>
+                      <Feather name={VERSION_ICON[m]} size={wide ? 26 : 20} color={on ? C.onFill : C.gold} />
                     </View>
                     <View style={{ gap: 4, flexShrink: 1 }}>
                       <Text style={{ color: C.ink, fontSize: wide ? 34 : 23, lineHeight: wide ? 38 : 27, fontWeight: "800", letterSpacing: wide ? -1.1 : -0.6 }}>{v.name}</Text>
@@ -73,8 +73,8 @@ export default function ChooseVersion({ onPick, onSignIn }: { onPick: (m: AppMod
                     </View>
                   )}
                   {wide && (
-                    <View style={{ marginTop: "auto", height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, backgroundColor: on ? C.gold : C.sunk, borderColor: on ? C.gold : C.line }}>
-                      <Text style={{ color: on ? C.bg : C.ink, fontSize: 15, fontWeight: "700" }}>Open {v.name}</Text>
+                    <View style={{ marginTop: "auto", height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, backgroundColor: on ? C.fill : C.sunk, borderColor: on ? C.gold : C.line }}>
+                      <Text style={{ color: on ? C.onFill : C.ink, fontSize: 15, fontWeight: "700" }}>Open {v.name}</Text>
                     </View>
                   )}
                 </Pressable>

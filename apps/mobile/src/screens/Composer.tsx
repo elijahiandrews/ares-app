@@ -128,12 +128,12 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
             <>
               {askOk && (
                 <Pressable onPress={() => setOk(!ok)} style={[ui.row, { alignItems: "flex-start", gap: 10 }]} accessibilityRole="checkbox" accessibilityState={{ checked: ok }}>
-                  <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: ok ? C.gold : C.silver, backgroundColor: ok ? C.gold : "transparent", marginTop: 1 }} />
+                  <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: ok ? C.gold : C.silver, backgroundColor: ok ? C.fill : "transparent", marginTop: 1 }} />
                   <Text style={[ui.note, { flex: 1 }]}>They agreed to get texts from me. Texting people who didn't agree breaks carrier rules and can get your number blocked.</Text>
                 </Pressable>
               )}
               <Pressable style={[ui.button, (busy || !body.trim() || (askOk && !ok)) && { opacity: 0.5 }]} disabled={busy || !body.trim() || (askOk && !ok)} onPress={viaLine} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Send from {nicePhone(line.from_number)}</Text>}
+                {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Send from {nicePhone(line.from_number)}</Text>}
               </Pressable>
               <Text style={[ui.note, { textAlign: "center" }]}>or</Text>
             </>
@@ -143,7 +143,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
             <>
               <Text style={[ui.note, { color: phone ? C.green : C.muted }]}>{phoneLine}</Text>
               <Pressable style={[ui.button, (!phone || busy) && { opacity: 0.5 }]} disabled={!phone || busy} onPress={viaPhone} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{req.channel === "call" ? "Call from my phone" : `Send from my phone`}</Text>}
+                {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{req.channel === "call" ? "Call from my phone" : `Send from my phone`}</Text>}
               </Pressable>
               {req.channel === "email" && (
                 <Pressable style={ui.ghost} onPress={here} accessibilityRole="button">
@@ -153,7 +153,7 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
             </>
           ) : (
             <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={here} disabled={busy} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{req.channel === "text" ? "Open in messages" : req.channel === "email" ? "Open in mail" : `Call ${req.toName}`}</Text>}
+              {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{req.channel === "text" ? "Open in messages" : req.channel === "email" ? "Open in mail" : `Call ${req.toName}`}</Text>}
             </Pressable>
           )}
           <Pressable style={{ alignItems: "center", padding: 8 }} onPress={() => onDone({ ok: false, status: "cancelled" })} accessibilityRole="button">

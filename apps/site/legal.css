@@ -1,6 +1,6 @@
 /* Colors are the app's own (apps/mobile/src/theme.ts). html.dark is set by /embed.js on the pages the app shows. */
-:root { color-scheme: light; --bg: #F8F8FF; --card: #FFFFFF; --raise: #EFF0F5; --ink: #121513; --text: #2B302D; --muted: #5C625F; --green: #366948; --deep: #24503A; --on-green: #FFFFFF; --line: #DCDBD5; --nav: rgba(248,248,255,0.9); --sage: #E3EADB; --sage-line: #C7D3BB; --field: #CACDD2; --red: #8B1A1F; --tint: rgba(54,105,72,0.08); }
-html.dark { color-scheme: dark; --bg: #0B0D0C; --card: #151917; --raise: #1C211E; --ink: #F4F3EE; --text: #D9DCD7; --muted: #A3ACA6; --green: #3DBE7F; --deep: #5FD08A; --on-green: #0B0D0C; --line: #262C28; --nav: rgba(11,13,12,0.9); --sage: #1F271C; --sage-line: #3B4835; --field: #3A423D; --red: #FF8A8F; --tint: rgba(61,190,127,0.14); }
+:root { color-scheme: light; --bg: #F6FFFC; --card: #FFFFFF; --raise: #E9F7F2; --ink: #07110D; --text: #24322C; --muted: #4E5F58; --green: #08713F; --deep: #075F35; --on-green: #FFFFFF; --line: #D3E8DF; --nav: rgba(246,255,252,0.92); --sage: #D5FFE6; --sage-line: #8EF5B8; --field: #B9D3C8; --red: #8B1A1F; --tint: rgba(57,255,136,0.12); }
+html.dark { color-scheme: dark; --bg: #05080A; --card: #0D1417; --raise: #131D20; --ink: #F1FFF9; --text: #D6E8E0; --muted: #9DB3AC; --green: #39FF88; --deep: #6BFFA8; --on-green: #05080A; --line: #1D2C2D; --nav: rgba(5,8,10,0.92); --sage: #0C2A1A; --sage-line: #1F7A48; --field: #2C4042; --red: #FF8A8F; --tint: rgba(57,255,136,0.13); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { background: var(--bg); color: var(--ink); font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; -webkit-font-smoothing: antialiased; line-height: 1.65; }
 a { color: var(--green); }
@@ -50,15 +50,15 @@ footer a { color: var(--muted); text-decoration: none; }
 .doc th { background: var(--raise); font-weight: 700; }
 .doc ol { margin: 10px 0 0 22px; color: var(--text); font-size: 17px; line-height: 1.65; }
 .formula { background: var(--raise); border-left: 4px solid var(--green); border-radius: 10px; padding: 14px 18px; margin-top: 14px; font-weight: 700; }
-.cta-box { margin-top: 36px; background: #366948; color: #fff; border-radius: 22px; padding: 28px; }
-.cta-box p { color: #D7E4DB; }
-.cta-box a.btn { display: inline-block; margin-top: 16px; background: #fff; color: #121513; text-decoration: none; font-weight: 700; padding: 12px 22px; border-radius: 999px; }
+.cta-box { margin-top: 36px; background: #05080A; color: #F1FFF9; box-shadow: 0 0 0 1px rgba(57,255,136,0.45); border-radius: 22px; padding: 28px; }
+.cta-box p { color: #A9C2BA; }
+.cta-box a.btn { display: inline-block; margin-top: 16px; background: #39FF88; color: #05080A; text-decoration: none; font-weight: 700; padding: 12px 22px; border-radius: 999px; }
 .kit { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
 .kit a { display: flex; flex-direction: column; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 18px; padding: 18px; text-decoration: none; color: var(--ink); font-weight: 600; font-size: 15px; background: var(--bg); }
 .kit img { width: 100%; max-width: 140px; border-radius: 12px; }
 @media (max-width: 600px) { .kit { grid-template-columns: 1fr 1fr; } .navlinks a.t { display: none; } }
 
-.ai { font-style: normal; font-size: 0.58em; font-weight: 800; letter-spacing: 0.02em; color: var(--green); background: rgba(54,105,72,0.12); border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; position: relative; top: -0.1em; }
+.ai { font-style: normal; font-size: 0.58em; font-weight: 800; letter-spacing: 0.02em; color: var(--green); background: rgba(57,255,136,0.16); border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; position: relative; top: -0.1em; }
 
 /* keyboard and screen-reader access */
 .skip { position: absolute; left: -9999px; }
@@ -66,3 +66,6 @@ footer a { color: var(--muted); text-decoration: none; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px; }
 .cta-box a:focus-visible { outline-color: #fff; }
 .scroll-x { overflow-x: auto; }
+
+/* neon buttons and badges on the product pages (Dec 24): the fill is neon in both themes, with near-black text */
+a.btn2:not(.quiet), main .badge { background: #39FF88; color: #05080A; }

@@ -174,7 +174,7 @@ export function TodayBody({ showStats = true, heading = true, focus = true, betw
                 {phone ? (
                   <>
                     <Pressable accessibilityRole="button" style={[ui.button, ui.small, { flex: 1, flexDirection: "row", gap: 6 }]} onPress={() => act(f, "call")}>
-                      <Feather name="phone" size={14} color={C.bg} />
+                      <Feather name="phone" size={14} color={C.onFill} />
                       <Text style={ui.buttonText}>Call</Text>
                     </Pressable>
                     <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, { flex: 1, flexDirection: "row", gap: 6 }]} onPress={() => act(f, "text")}>

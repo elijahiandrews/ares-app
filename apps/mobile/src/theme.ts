@@ -4,8 +4,12 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /**
  * Light is the default; dark is the user's choice, kept on this device (redesign, Dec 22).
- * Light: ghost-white paper, logo green for money and actions, quiet lines, dark red only for alerts.
- * Dark: near-black with the same roles, greens brightened so they read on it.
+ * Neon palette (Elijah, Dec 24: "Neon green, neon white etc etc… make the site look more futuristic"), the same
+ * values as the homepage (apps/site/home.html). Neon can't be read as text on a light page, so:
+ *   - `fill` is the neon green for buttons, bars and picked chips, always with `onFill` (near black) on it;
+ *   - `gold`, `hot`, `green`, `cyan`, `violet` are for TEXT, icons and thin lines: deep on light, neon on dark.
+ * Jobs: green = money and action, cyan = records and data, violet = homebuyers and the third accent,
+ * `volt` = needs you (a fill, with `onFill` on it). Red is for alerts only, with `onRed` on it.
  * (Key names are kept from the first palette so every screen picks up the colors.)
  *
  * `C` is one object whose values change with the theme, and `ui` is rebuilt with it. Read both while
@@ -13,42 +17,58 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
  * keeps the old theme. For file-level style sheets use `themed(() => StyleSheet.create({...}))`.
  */
 const LIGHT = {
-  bg: "#F8F8FF", // ghost white page (Elijah, Dec 5; was #ECEBE6)
+  bg: "#F6FFFC", // neon white page (was ghost white #F8F8FF until Dec 24)
   card: "#FFFFFF",
-  sunk: "#EFF0F5", // table headers, quiet panels, the current tab
-  line: "#E1E4E9", // hairlines
-  silver: "#8A9097",
-  steel: "#4A5057", // section labels
-  gold: "#366948", // primary: logo green (buttons, links, active)
-  hot: "#24503A", // big numbers: deep green
-  ink: "#1B1F1D",
-  muted: "#5F666D",
-  red: "#8B1A1F", // dark red accents and alerts
-  green: "#2F7D4E", // success
-  tint: "rgba(54,105,72,0.10)", // selected chips and rows
-  hero: "#E3EADB", // pastel sage panels (Elijah, Dec 22)
-  heroLine: "#C7D3BB",
+  sunk: "#E9F7F2", // table headers, quiet panels, the current tab
+  line: "#D3E8DF", // hairlines
+  silver: "#7C8F88",
+  steel: "#40504A", // section labels
+  gold: "#08713F", // green as text: links, active labels
+  hot: "#075F35", // big numbers
+  ink: "#07110D",
+  muted: "#4E5F58",
+  red: "#8B1A1F", // alerts
+  onRed: "#FFFFFF",
+  green: "#08713F", // success
+  fill: "#39FF88", // neon green: buttons, bars, picked chips
+  onFill: "#05080A",
+  cyan: "#006880",
+  violet: "#6330C9",
+  volt: "#E4FF3C",
+  tint: "rgba(57,255,136,0.16)", // selected chips and rows
+  hero: "#D5FFE6", // the one tile that matters most
+  heroLine: "#8EF5B8",
 };
 const DARK: typeof LIGHT = {
-  bg: "#0B0D0C",
-  card: "#151917",
-  sunk: "#1C211E",
-  line: "#262C28",
-  silver: "#6B746E",
-  steel: "#9AA39D",
-  gold: "#3DBE7F", // on dark, text on a green button is C.bg (near black), same as light's ghost white
-  hot: "#5FD08A",
-  ink: "#F4F3EE",
-  muted: "#A3ACA6",
+  bg: "#05080A",
+  card: "#0D1417",
+  sunk: "#131D20",
+  line: "#1D2C2D",
+  silver: "#6B7F79",
+  steel: "#9DB3AC",
+  gold: "#39FF88",
+  hot: "#6BFFA8",
+  ink: "#F1FFF9",
+  muted: "#9DB3AC",
   red: "#FF8A8F",
-  green: "#5FD08A",
-  tint: "rgba(61,190,127,0.14)",
-  hero: "#1F271C",
-  heroLine: "#3B4835",
+  onRed: "#05080A",
+  green: "#39FF88",
+  fill: "#39FF88",
+  onFill: "#05080A",
+  cyan: "#2DE2FF",
+  violet: "#B08CFF",
+  volt: "#E4FF3C",
+  tint: "rgba(57,255,136,0.13)",
+  hero: "#0C2A1A",
+  heroLine: "#1F7A48",
 };
 
-/** For text and edges drawn on a surface that is light in both themes (the command center visual, the map HUD). */
-export const ON_LIGHT = { green: LIGHT.gold, ink: LIGHT.ink, red: LIGHT.red } as const;
+/** The top bar and the phone header are night in both themes, like the homepage's nav. */
+export const NIGHT = DARK;
+
+/** For text and edges drawn on a surface that is light in both themes (the command center visual, the map HUD).
+ *  These stay the visual's own colors: it doesn't change with the palette. */
+export const ON_LIGHT = { green: "#366948", ink: "#1B1F1D", red: "#8B1A1F" } as const;
 
 export type ThemeMode = "light" | "dark";
 // the same key and values as the homepage (apps/site/index.html), so the site and the web app share one choice
@@ -156,8 +176,8 @@ const makeUi = () => StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 14,
   },
-  button: { backgroundColor: C.gold, paddingVertical: 15, paddingHorizontal: 22, alignItems: "center", borderRadius: 999 },
-  buttonText: { color: C.bg, fontSize: 15, fontWeight: "700" },
+  button: { backgroundColor: C.fill, paddingVertical: 15, paddingHorizontal: 22, alignItems: "center", borderRadius: 999, boxShadow: "0 8px 22px -12px rgba(57,255,136,0.9)" },
+  buttonText: { color: C.onFill, fontSize: 15, fontWeight: "700" },
   ghost: { paddingVertical: 13, paddingHorizontal: 20, alignItems: "center", borderColor: C.line, borderWidth: 1, borderRadius: 999, backgroundColor: C.sunk },
   ghostText: { color: C.ink, fontSize: 15, fontWeight: "600" },
   card: { backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: 22, padding: 20, gap: 6 },

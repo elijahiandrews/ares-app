@@ -60,7 +60,7 @@ export default function NewPassword({ onDone }: { onDone: () => void }) {
           />
           {err && <Text style={ui.error}>{err}</Text>}
           <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={save} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Save password</Text>}
+            {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Save password</Text>}
           </Pressable>
         </View>
       </View>

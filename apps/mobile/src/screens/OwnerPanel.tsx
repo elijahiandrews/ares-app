@@ -70,13 +70,13 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
     }
   };
   const Tab = ({ k, label }: { k: "call" | "email" | "find"; label: string }) => (
-    <Pressable onPress={() => setTab(k)} style={[ui.chip, tab === k && { backgroundColor: C.gold }]} accessibilityRole="button">
-      <Text style={[ui.chipText, tab === k && { color: C.bg }]}>{label}</Text>
+    <Pressable onPress={() => setTab(k)} style={[ui.chip, tab === k && { backgroundColor: C.fill }]} accessibilityRole="button">
+      <Text style={[ui.chipText, tab === k && { color: C.onFill }]}>{label}</Text>
     </Pressable>
   );
   const Btn = ({ text, onPress, quiet }: { text: string; onPress: () => void; quiet?: boolean }) => (
     <Pressable style={quiet ? { padding: 6 } : [ui.button, { marginTop: 6 }, busy && { opacity: 0.6 }]} onPress={onPress} disabled={busy} accessibilityRole="button">
-      {busy && !quiet ? <ActivityIndicator color={C.bg} /> : <Text style={quiet ? [ui.note, { color: C.gold }] : ui.buttonText}>{text}</Text>}
+      {busy && !quiet ? <ActivityIndicator color={C.onFill} /> : <Text style={quiet ? [ui.note, { color: C.gold }] : ui.buttonText}>{text}</Text>}
     </Pressable>
   );
 

@@ -92,7 +92,7 @@ export default function Onboarding({ userId, email, chosen, onDone }: { userId: 
       )}
       <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>Question {at} of {steps}</Text>
       <View style={{ height: 4, borderRadius: 2, backgroundColor: C.line, overflow: "hidden" }}>
-        <View style={{ height: 4, borderRadius: 2, width: `${Math.round((at / steps) * 100)}%`, backgroundColor: C.gold }} />
+        <View style={{ height: 4, borderRadius: 2, width: `${Math.round((at / steps) * 100)}%`, backgroundColor: C.fill }} />
       </View>
 
       {!asked && (
@@ -193,7 +193,7 @@ export default function Onboarding({ userId, email, chosen, onDone }: { userId: 
         )}
         {step !== 2 && (
           <Pressable style={({ pressed }) => [ui.button, { paddingHorizontal: 28 }, (pressed || saving) && { opacity: 0.8 }]} onPress={step === 1 ? next : finish} disabled={saving} accessibilityRole="button">
-            {saving ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{step === 1 ? "Next" : mode === "homebuyer" ? "Check a home" : bestLevel(zips) === "auto" ? "Start my agents" : "Find owners"}</Text>}
+            {saving ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{step === 1 ? "Next" : mode === "homebuyer" ? "Check a home" : bestLevel(zips) === "auto" ? "Start my agents" : "Find owners"}</Text>}
           </Pressable>
         )}
       </View>

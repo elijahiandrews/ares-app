@@ -273,7 +273,7 @@ function SignIn({ start, onBack }: { start: "signup" | "signin"; onBack: () => v
         </Text>
       )}
       <Pressable style={({ pressed }) => [ui.button, pressed && { opacity: 0.8 }]} onPress={submit} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{mode === "signup" ? "Create account" : "Sign in"}</Text>}
+        {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{mode === "signup" ? "Create account" : "Sign in"}</Text>}
       </Pressable>
       <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         {mode === "signin" ? (

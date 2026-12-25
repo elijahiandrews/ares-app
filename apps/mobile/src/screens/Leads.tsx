@@ -108,7 +108,7 @@ export default function Leads() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <AgentTag agent="scout" />
             <Pressable style={[ui.button, busy && { opacity: 0.7 }, { paddingHorizontal: 24 }]} onPress={scout} disabled={busy} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Run Scout now</Text>}
+              {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Run Scout now</Text>}
             </Pressable>
           </View>
         </View>
@@ -126,7 +126,7 @@ export default function Leads() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <AgentMark agent="scout" size={40} />
             <Pressable style={[ui.button, { flex: 1 }, busy && { opacity: 0.7 }]} onPress={scout} disabled={busy} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Run Scout now</Text>}
+              {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Run Scout now</Text>}
             </Pressable>
           </View>
         </>

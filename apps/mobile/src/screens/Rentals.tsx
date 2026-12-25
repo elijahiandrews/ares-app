@@ -102,7 +102,7 @@ export default function Rentals() {
               <TextInput accessibilityLabel="ZIP (needed outside Detroit)" style={ui.input} placeholder="Needed outside Detroit" placeholderTextColor={C.muted} value={zip} onChangeText={(t) => setZip(t.replace(/\D/g, "").slice(0, 5))} keyboardType="number-pad" editable={!busy && !full} />
             </View>
             <Pressable style={[ui.button, { paddingHorizontal: 24 }, (busy || full || !address.trim()) && { opacity: 0.6 }]} onPress={add} disabled={busy || full || !address.trim()} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Add rental</Text>}
+              {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Add rental</Text>}
             </Pressable>
           </View>
           {full && <Text style={ui.note}>The free plan keeps up to {res!.limit.cap} rentals. A paid plan keeps as many as you own.</Text>}
@@ -214,7 +214,7 @@ export default function Rentals() {
             editable={!busy && !full}
           />
           <Pressable style={[ui.button, ui.small, { flex: 1 }]} onPress={add} disabled={busy || full || !address.trim()} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Add</Text>}
+            {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Add</Text>}
           </Pressable>
         </View>
         {full && <Text style={ui.note}>The free plan keeps up to {res!.limit.cap} rentals. Desk keeps as many as you own.</Text>}

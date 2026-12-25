@@ -106,7 +106,7 @@ export default function TalkCard() {
           accessibilityLabel="Order for your agents"
         />
         <Pressable style={[ui.button, ui.small, { opacity: text.trim() ? 1 : 0.5 }]} onPress={() => send(text)} disabled={busy || !text.trim()} accessibilityRole="button" accessibilityLabel="Send to your agents">
-          {busy ? <ActivityIndicator color={C.bg} /> : <Feather name="send" size={16} color={C.bg} />}
+          {busy ? <ActivityIndicator color={C.onFill} /> : <Feather name="send" size={16} color={C.onFill} />}
         </Pressable>
       </View>
       {err && <Text style={ui.error}>{err}</Text>}

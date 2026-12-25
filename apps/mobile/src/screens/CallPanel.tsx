@@ -99,7 +99,7 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
             }}
             accessibilityRole="button"
           >
-            <Text style={ui.buttonText}>Hang up</Text>
+            <Text style={[ui.buttonText, { color: C.onRed }]}>Hang up</Text>
           </Pressable>
         )}
       </View>
@@ -109,7 +109,7 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
   const consentReady = !!how && !consentProblem({ how, words, business: biz, recordingUrl: recUrl.trim() || null });
   const box = (on: boolean, set: (v: boolean) => void, label: string) => (
     <Pressable onPress={() => set(!on)} style={[ui.row, { alignItems: "flex-start", gap: 10 }]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-      <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: on ? C.gold : C.silver, backgroundColor: on ? C.gold : "transparent", marginTop: 1 }} />
+      <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: on ? C.gold : C.silver, backgroundColor: on ? C.fill : "transparent", marginTop: 1 }} />
       <Text style={[ui.note, { flex: 1 }]}>{label}</Text>
     </Pressable>
   );
@@ -117,7 +117,7 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
   return (
     <View style={{ gap: 8 }}>
       <Pressable style={[ui.button, (busy !== null || (canOverride && !override)) && { opacity: 0.5 }]} disabled={busy !== null || (canOverride && !override)} onPress={go} accessibilityRole="button">
-        {busy === "call" ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Call from {nicePhone(s.line!.from_number)}</Text>}
+        {busy === "call" ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Call from {nicePhone(s.line!.from_number)}</Text>}
       </Pressable>
       <Text style={ui.note}>
         We ring {s.line?.my_phone ? nicePhone(s.line.my_phone) : "your phone"} first. Answer and press 1, and we connect you. They see your Acq.Desk number. The call is recorded (both sides hear a notice), and the summary goes on the deal.
@@ -132,8 +132,8 @@ export default function CallPanel({ req, onDone, onLive }: { req: { toName: stri
           <Text style={ui.note}>An automated voice needs their agreement to calls from your business. Record how they agreed and their exact words. The assistant says it's automated, never talks price, and stops if they ask.</Text>
           <View style={[ui.row, { flexWrap: "wrap", gap: 6 }]}>
             {(Object.keys(CONSENT_HOW_LABEL) as ConsentHow[]).map((k) => (
-              <Pressable key={k} onPress={() => setHow(k)} style={[ui.ghost, { paddingVertical: 6, paddingHorizontal: 10 }, how === k && { borderColor: C.green, backgroundColor: C.green }]} accessibilityRole="radio" accessibilityState={{ selected: how === k }}>
-                <Text style={[ui.ghostText, how === k && { color: C.bg }]}>{CONSENT_HOW_LABEL[k]}</Text>
+              <Pressable key={k} onPress={() => setHow(k)} style={[ui.ghost, { paddingVertical: 6, paddingHorizontal: 10 }, how === k && { borderColor: C.green, backgroundColor: C.fill }]} accessibilityRole="radio" accessibilityState={{ selected: how === k }}>
+                <Text style={[ui.ghostText, how === k && { color: C.onFill }]}>{CONSENT_HOW_LABEL[k]}</Text>
               </Pressable>
             ))}
           </View>
