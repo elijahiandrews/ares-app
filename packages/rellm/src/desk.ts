@@ -36,13 +36,17 @@ function cited(d: DeskDeal, tool: string): CitedNumber[] {
  * current ones), and contact details never go to the model.
  */
 export function plainLog(text: string): string {
+  // short and single-spaced first, so no pattern below can run slow on a long note
   return text
-    .replace(/\s*\(mails to [^)]*\)/gi, "")
+    .slice(0, 1000)
+    .split(/\s/)
+    .filter(Boolean)
+    .join(" ")
+    .replace(/ ?\(mails to [^()]*\)/gi, "")
     .replace(/, led by .*$/i, "")
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]")
     .replace(/(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, "[phone]")
     .replace(/\$\s?\d[\d,]*(?:\.\d+)?\s?(?:k|m)?\b/gi, "[amount]")
-    .replace(/\s+/g, " ")
     .trim()
     .slice(0, 200);
 }

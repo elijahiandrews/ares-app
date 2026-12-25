@@ -786,7 +786,7 @@ function cited(d, tool) {
   return [...n("Fixed-up value (low)", d.arvLow), ...n("Fixed-up value (high)", d.arvHigh), ...n("Repairs", d.rehab), ...n("Max offer", d.maxOffer), ...n("Offer made", d.offerPrice)];
 }
 function plainLog(text) {
-  return text.replace(/\s*\(mails to [^)]*\)/gi, "").replace(/, led by .*$/i, "").replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]").replace(/(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, "[phone]").replace(/\$\s?\d[\d,]*(?:\.\d+)?\s?(?:k|m)?\b/gi, "[amount]").replace(/\s+/g, " ").trim().slice(0, 200);
+  return text.slice(0, 1e3).split(/\s/).filter(Boolean).join(" ").replace(/ ?\(mails to [^()]*\)/gi, "").replace(/, led by .*$/i, "").replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]").replace(/(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, "[phone]").replace(/\$\s?\d[\d,]*(?:\.\d+)?\s?(?:k|m)?\b/gi, "[amount]").trim().slice(0, 200);
 }
 var nullsLast = (key, dir) => (a, b) => {
   const x = key(a), y = key(b);

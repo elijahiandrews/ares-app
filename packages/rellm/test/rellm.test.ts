@@ -275,6 +275,10 @@ describe("Hestia sees the desk", () => {
   it("hides contact details in a log line", () => {
     expect(plainLog("Call (313) 555-0142 or a.b@mail.com, offer $42,500")).toBe("Call [phone] or [email], offer [amount]");
     expect(plainLog("5 cash buyers bought near 12 OAK, led by SOME BUYER LLC")).toBe("5 cash buyers bought near 12 OAK");
+    expect(plainLog("Call   the owner (mails to 1 Fake Way)\n today")).toBe("Call the owner today");
+    const t = Date.now();
+    plainLog("(mails to ".repeat(50000) + " ".repeat(200000));
+    expect(Date.now() - t).toBeLessThan(200);
   });
   it("says so where there is no desk", async () => {
     expect((await myDealsTool.run({}, { ...A(), desk: undefined })).data.error).toMatch(/can't be read/);
