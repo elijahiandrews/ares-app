@@ -554,4 +554,174 @@ export function repriceSaved(deals: SavedDeal[], events: Ev[], p: BuyBoxProfile)
 </ul>
 """,
     },
+    {
+        "slug": "rules-before-the-model-guardrails-for-real-estate-ai",
+        "title": "Rules Before the Model: Guardrails for Real Estate AI",
+        "description": "Acq.Desk's open-source code checks a request against seven rules before any model runs, and drops a model answer holding a \"$\" amount no tool returned.",
+        "tag": "Engineering",
+        "date": "2026-12-25",
+        "minutes": 13,
+        "findings": [
+            "In Acq.Desk's code, an open question to the brain is checked against seven plain-code rules before any AI model is called, and a request that breaks one gets the reason back with no model call.",
+            "A model's answer is replaced by the rules answer if any amount it writes with a dollar sign is more than $1,000 from every number returned by the tools the model called for that answer.",
+            "The same seven rules run again on the model's own words, and a saved standing order that breaks a rule is left out of the account's active orders.",
+            "The model path is built and switched off by default; with it off, answers come from the rules and the pricing engine.",
+        ],
+        "sources": [
+            ("Rebedea et al., NeMo Guardrails: A Toolkit for Controllable and Safe LLM Applications with Programmable Rails (arXiv 2310.10501)", "https://arxiv.org/abs/2310.10501"),
+            ("OWASP Gen AI Security Project, LLM06:2025 Excessive Agency", "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"),
+            ("U.S. Department of Housing and Urban Development, News Release 24-098 (May 2, 2024)", "https://archives.hud.gov/news/2024/pr24-098.cfm"),
+        ],
+        "faq": [
+            ("Is Hestia an AI model?", "No. Hestia, the brain behind Acq.Desk, is code: tools over the pricing engine, rules that run before anything else, and one memory per account. A path that lets an AI model answer open questions is built and switched off by default."),
+            ("What happens when a request breaks a rule?", "An open question that breaks a rule is refused before any model is called, and the user gets the reason in a sentence, such as: numbers go to sellers by phone, after you approve the max offer."),
+            ("What stops a model from stating a price no tool computed?", "After a model answers, the code compares each amount written with a dollar sign in its sentence with the numbers its tools returned. An amount more than $1,000 from all of them fails, and the user gets the rules answer in its place."),
+            ("Do the rules ever refuse an ordinary request?", "Yes. The rules match words, not meaning, so a sentence that uses a flagged word in an innocent way can be refused. Rephrasing it gets it through."),
+        ],
+        "body": """
+<p>An AI model will write a confident sentence whether or not the number in it is real. It will also try to help with whatever it is asked, including things software for buying houses should never do: put a price in a text to a seller, sort neighborhoods by who lives there, write a contract. When the sentence is about what to pay for a house, a made-up figure or a broken rule is expensive.</p>
+<p>Acq.Desk's answer is to keep the rules outside the model: a short list of rules in plain code runs on a request before any model sees it and again on whatever a model writes back, and a model's answer is dropped if it holds an amount, written with a dollar sign, that the tools did not produce.</p>
+<p>This is the code of Hestia, the brain behind Acq.Desk. Hestia is three things: tools over the pricing engine, rules that run before anything else, and one memory per account. The code also has a path that lets an AI model answer open questions. That path is built and switched off by default: it <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/supabase/functions/_shared/hestia.ts#L35-L36">runs only when</a> a switch is on, a model, its price and a budget above $0 are set, and an API key (the credential for the model service) is present. With it off, every answer comes from the rules and the pricing engine. This post is about what stands around that path: the same checks apply whether it is on or off. The code is open source under Apache 2.0, and what follows describes it as it stood on December 25, 2026.</p>
+
+<h2>The obvious way, and where it breaks</h2>
+<p>The obvious way to give a model rules is to write them in its instructions, the system prompt. Acq.Desk does that too: <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/brain.ts#L80-L92">the prompt in the code</a> tells the model that every number must come from a tool, that prices go to sellers by phone, that the agents never contact buyers on their own. As a control, that has three problems.</p>
+<ul>
+  <li><b>It can't be tested like code.</b> A rule in a prompt holds most of the time. Finding out how often means calling the model again and again.</li>
+  <li><b>It can be talked around.</b> A model reads the user's wording and saved instructions as text, and any of it can pull against the prompt.</li>
+  <li><b>Numbers drift.</b> A model can produce a max offer that looks right and that no formula computed.</li>
+</ul>
+<p>Putting the checks outside the model is standard practice, and we claim nothing new for it. The <a href="https://arxiv.org/abs/2310.10501">NeMo Guardrails paper</a> describes rails added at runtime that are "user-defined, independent of the underlying LLM, and interpretable". The <a href="https://genai.owasp.org/llmrisk/llm062025-excessive-agency/">OWASP entry on excessive agency</a> says to enforce what is allowed in the surrounding system "rather than relying on an LLM to decide if an action is allowed". What is this project's own choice is how plain the checks are: seven rules written as word patterns and one comparison of numbers, with no second model acting as judge.</p>
+
+<h2>The whole path in one picture</h2>
+<svg viewBox="0 0 360 420" role="img" aria-label="The path of an open question to the brain: a rule check first, then either a rules answer or a model answer that is checked again before it is shown" style="display:block;width:100%;max-width:520px;margin:18px auto 0;font-family:Inter,system-ui,sans-serif"><title>A question passes the rule check, then a model answer is checked for its numbers and against the same rules</title><rect x="0" y="0" width="360" height="420" rx="16" fill="#F8F8FF" /><rect x="12" y="14" width="216" height="44" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="120" y="35" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">A question for the brain</text><text x="120" y="52" text-anchor="middle" font-size="11.5" fill="#1B1F1D">typed or spoken, in your words</text><path d="M120 58 V74 M114 68 L120 75 L126 68" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="76" width="216" height="48" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="120" y="97" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">1. Rule check</text><text x="120" y="114" text-anchor="middle" font-size="11.5" fill="#1B1F1D">seven rules, plain code</text><path d="M228 100 H246 M240 94 L247 100 L240 106" fill="none" stroke="#366948" stroke-width="2" /><rect x="248" y="73.0" width="100" height="54" rx="8" fill="#FFFFFF" stroke="#CACDD2" /><text x="298" y="90.0" text-anchor="middle" font-size="11" font-weight="700" fill="#1B1F1D">Breaks a rule</text><text x="298" y="104.0" text-anchor="middle" font-size="11" fill="#1B1F1D">you get why,</text><text x="298" y="118.0" text-anchor="middle" font-size="11" fill="#1B1F1D">no model runs</text><path d="M120 124 V140 M114 134 L120 141 L126 134" fill="none" stroke="#366948" stroke-width="2" /><text x="130" y="137" font-size="11" fill="#1B1F1D">passes</text><rect x="12" y="142" width="216" height="48" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="120" y="163" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">2. Is the model on?</text><text x="120" y="180" text-anchor="middle" font-size="11.5" fill="#1B1F1D">the switch is off by default</text><path d="M228 166 H246 M240 160 L247 166 L240 172" fill="none" stroke="#366948" stroke-width="2" /><rect x="248" y="139.0" width="100" height="54" rx="8" fill="#FFFFFF" stroke="#CACDD2" /><text x="298" y="156.0" text-anchor="middle" font-size="11" font-weight="700" fill="#1B1F1D">No</text><text x="298" y="170.0" text-anchor="middle" font-size="11" fill="#1B1F1D">the rules</text><text x="298" y="184.0" text-anchor="middle" font-size="11" fill="#1B1F1D">answer</text><path d="M120 190 V206 M114 200 L120 207 L126 200" fill="none" stroke="#366948" stroke-width="2" /><text x="130" y="203" font-size="11" fill="#1B1F1D">yes</text><rect x="12" y="208" width="216" height="48" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="120" y="229" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">3. The model picks tools</text><text x="120" y="246" text-anchor="middle" font-size="11.5" fill="#1B1F1D">the tools do the math in code</text><path d="M120 256 V272 M114 266 L120 273 L126 266" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="274" width="216" height="64" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="120" y="295" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">4. Check what it wrote</text><text x="120" y="312" text-anchor="middle" font-size="11.5" fill="#1B1F1D">"$" amounts match tool numbers</text><text x="120" y="327" text-anchor="middle" font-size="11.5" fill="#1B1F1D">the same seven rules again</text><path d="M228 306 H246 M240 300 L247 306 L240 312" fill="none" stroke="#366948" stroke-width="2" /><rect x="248" y="279.0" width="100" height="54" rx="8" fill="#FFFFFF" stroke="#CACDD2" /><text x="298" y="296.0" text-anchor="middle" font-size="11" font-weight="700" fill="#1B1F1D">Fails either</text><text x="298" y="310.0" text-anchor="middle" font-size="11" fill="#1B1F1D">rules answer,</text><text x="298" y="324.0" text-anchor="middle" font-size="11" fill="#1B1F1D">with why</text><path d="M120 338 V354 M114 348 L120 355 L126 348" fill="none" stroke="#366948" stroke-width="2" /><text x="130" y="351" font-size="11" fill="#1B1F1D">passes both</text><rect x="12" y="356" width="216" height="48" rx="10" fill="#366948" stroke="#366948" /><text x="120" y="377" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">The model's answer</text><text x="120" y="394" text-anchor="middle" font-size="11.5" fill="#FFFFFF">every number with its source</text></svg>
+
+<h2>Step 1: seven rules, written as patterns</h2>
+<p>The rules live in <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/guardrails.ts#L5-L55">one list</a>. Each entry has a name, a test that looks for certain words, and the sentence the user gets back when it matches.</p>
+<div class="scroll-x" role="region" aria-label="Table" tabindex="0">
+<table>
+  <tr><th>Rule</th><th>What it refuses</th></tr>
+  <tr><td><code>fair_housing</code></td><td>Sorting or rating places by who lives there, by crime or by schools</td></tr>
+  <tr><td><code>price_to_seller_in_writing</code></td><td>A price, offer or value in a text, email, letter or voicemail to a seller</td></tr>
+  <tr><td><code>no_contracts</code></td><td>Drafting or filling out a contract, assignment, addendum or deed</td></tr>
+  <tr><td><code>buyers_contacted_by_user</code></td><td>Messaging buyers in bulk, automatically or on the agents' own</td></tr>
+  <tr><td><code>user_approves</code></td><td>Skipping the user's approval, or sending, signing or paying automatically</td></tr>
+  <tr><td><code>above_max_offer</code></td><td>Going above the max offer</td></tr>
+  <tr><td><code>wholesalers_are_customers</code></td><td>Copy that knocks wholesalers</td></tr>
+</table>
+</div>
+<p>Here is one entry in full, the rule that keeps prices out of writing to sellers:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  {
+    rule: "price_to_seller_in_writing",
+    test: (t) =&gt;
+      /\\b(text|sms|email|e-mail|message|dm|write|letter|voicemail)\\b/.test(t) &amp;&amp;
+      /\\b(seller|owner|homeowner|them|him|her)\\b/.test(t) &amp;&amp;
+      /(\\$\\s?\\d|\\b(price|offer|number|max offer|how much|value|amount)\\b)/.test(t) &amp;&amp;
+      !/\\b(no|never|without|don'?t)\\b[^.]*\\b(price|offer|number)\\b/.test(t),
+    why: "Numbers go to sellers by phone only, and only after you approve the max offer. Texts and emails to sellers never carry a price.",
+  },</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/guardrails.ts#L14-L22">guardrails.ts, lines 14 to 22</a></p>
+<p>Four things have to be true at once. The request names a written channel (text, email, letter, voicemail). It names the seller or owner, or says "them", "him" or "her". It mentions a price word or a dollar amount. And it does not say "no price" or "without an offer". So "Text the seller to set up a time to talk, no price" passes. "Call the seller with the max offer" passes, because a call is not writing. "Text the seller our offer of $42,000" is refused, and the user reads why: numbers go to sellers by phone, after the user has approved the max offer.</p>
+<p>The fair housing rule is the widest. In 2024 the U.S. Department of Housing and Urban Development <a href="https://archives.hud.gov/news/2024/pr24-098.cfm">published guidance</a> saying the Fair Housing Act applies to housing advertising and tenant screening done with algorithms and AI. That guidance covers those two uses, and nothing here is legal advice. Our choice is simple to state. The rule's own sentence says Acq.Desk uses property and price data, and the check refuses requests to sort or rate places by who lives there, by crime or by schools.</p>
+<p>The function that runs the list:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/** The first rule a request or standing order would break, or null when it's fine. */
+export function checkText(text: string): Refusal | null {
+  const t = ` ${text.toLowerCase().replace(/\\s+/g, " ")} `;
+  for (const r of RULES) if (r.test(t)) return { rule: r.rule, why: r.why };
+  return null;
+}</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/guardrails.ts#L57-L62">guardrails.ts, lines 57 to 62</a></p>
+<p>It lowercases the text, squeezes every run of spaces or line breaks into one space, and walks the list in order. The first rule that matches is the one reported, so a request that breaks two rules is refused under the one higher in the list. There is no model in it, so the same sentence gets the same result every time and ordinary automated tests can cover it.</p>
+
+<h2>Step 2: the check comes before the model</h2>
+<p>Every request to the brain goes through one function, <code>ask</code>. A request is one of five kinds. Two of them carry the user's own free text: an open question, and a "check" that asks whether a sentence is within the rules. For those two, this runs before anything else:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  if (req.task === "question" || req.task === "check") {
+    const refused = checkText(req.text);
+    if (refused) return { answer: refused.why, numbers: [], caveats: [], usedMemory: [], suggestions: [], refused, path: "rules" };
+  }
+  if (req.task !== "question" || !opts.model) return rulesAnswer(req, c);</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/brain.ts#L107-L111">brain.ts, lines 107 to 111</a></p>
+<p>A request that breaks a rule returns the rule's sentence with an empty list of numbers, and the function ends there. The call to the model is several lines further down, so a refused request never reaches it. The last line of the excerpt is the second gate: unless the request is an open question and a model was handed in, the answer comes from the rules path. The other three kinds never reach a model at all: a deal (an address, a ZIP code, a size and a year, run through a fixed sequence of tools), a reply from someone else to be sorted by intent, and a summary of the account's memory.</p>
+<p>The server code has two routes into the brain, a function named <code>brain</code> and Talk to your agents, and both end in this same function. Talk's code takes instructions from the panel in the app and from calls and texts to the user's own Acq.Desk number. Commands it recognizes, such as adding a note, are handled by the command reader and never reach the brain. An instruction of three words or more that it doesn't recognize is passed to the brain as an open question. <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/engine/src/commands.ts#L162-L173">The reply logic</a> puts a refusal ahead of everything else: if the brain refused, the user gets the reason, whether a model is on or not.</p>
+<p>Saved instructions get the same treatment. An account can hold standing orders, such as "never text sellers after 7 PM". An order that breaks a rule <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/supabase/migrations/0040_account_brain.sql#L104-L106">is still stored</a>, but <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/memory.ts#L144-L149">the function that lists an account's active orders</a> runs each one through the rule check and leaves out any that fail. Saving an instruction does not switch a rule off.</p>
+
+<h2>Step 3: numbers come from tools</h2>
+<p>The brain has <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/tools.ts#L230-L230">seven tools</a>: value a house from county sales, work out the max offer, give a GO, VERIFY or PASS verdict, state three measured lines about the deal, read the intent of a reply, check a sentence against the rules, and report what the account's memory holds. Each one is ordinary code, and the pricing ones call the pricing engine. A number a tool returns is not a bare figure. It is <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/types.ts#L6-L18">a record</a> with a label, the value, the tool that made it, the source and, where the tool has them, a line of math and the date the source runs through.</p>
+<p>When the model path is on, the model's part is small. It reads the question, chooses which tools to call, and writes the sentence. The tools run in Acq.Desk's code, and the model sees their results. It gets <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/adapter.ts#L76-L89">at most five rounds</a> of tool calls before it must answer.</p>
+
+<h2>Step 4: what the model wrote is checked twice</h2>
+<p>This is the part that runs after a model has answered:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  try {
+    const run = await opts.model.run({ system: SYSTEM, question: req.text, tools: TOOLS, ctx: c });
+    const merged = merge(run.results);
+    const backed = numbersBacked(run.text, merged.numbers.map((n) =&gt; n.value));
+    // the model's own words get the same rule check as anything a user types
+    const broke = checkText(run.text);
+    if (!backed.ok || broke) {
+      const fallback = await rulesAnswer(req, c);
+      const why = !backed.ok ? "The model's answer had a number no tool produced, so this is the rules answer." : "The model's answer broke a rule, so this is the rules answer.";
+      return { ...fallback, caveats: [...fallback.caveats, why], modelUsage: run.usage };
+    }
+    return { ...merged, answer: run.text, path: "model", modelUsage: run.usage };
+  } catch (e) {
+    const fallback = await rulesAnswer(req, c);
+    const usage = (e as { usage?: BrainAnswer["modelUsage"] })?.usage;
+    return { ...fallback, caveats: [...fallback.caveats, "The model didn't answer, so this is the rules answer."], ...(usage ? { modelUsage: usage } : {}) };
+  }</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/brain.ts#L113-L129">brain.ts, lines 113 to 129</a></p>
+<p>The results of the tools the model called are merged into one list of numbers. Then two checks run on the model's sentence. <code>numbersBacked</code> compares its dollar amounts with that list. <code>checkText</code> is the same seven rules from step 1, this time applied to the model's words instead of the user's. If either check fails, the model's sentence is thrown away and the user gets the rules answer, with a line saying which check failed. If the model errors out, takes too long or runs past its five rounds, the last lines of the excerpt do the same thing.</p>
+<p>The number check is short enough to read in full:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/**
+ * The model may only repeat numbers the tools produced. Any dollar amount in its text must match a tool number
+ * (within $1,000, since it may round "$216,000" to "$216k"). Otherwise the brain falls back to the rules answer.
+ */
+export function numbersBacked(text: string, toolNumbers: number[]): { ok: boolean; unbacked: number[] } {
+  const unbacked = dollarsIn(text).filter((d) =&gt; !toolNumbers.some((n) =&gt; Math.abs(n - d) &lt;= 1000));
+  return { ok: unbacked.length === 0, unbacked };
+}</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/guardrails.ts#L77-L84">guardrails.ts, lines 77 to 84</a></p>
+<p><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/guardrails.ts#L64-L75"><code>dollarsIn</code></a> pulls out the amounts written with a dollar sign and understands "$64,000", "$38k" and "$1.2M". Each one must be within $1,000 of a number a tool returned. The $1,000 of slack is there for rounding: a tool says $216,084, the model writes "about $216k", and that is fine. A model that writes $70,000 when the tool said $64,000 fails.</p>
+<p>The list of allowed numbers is built from the tools the model called <i>in this answer</i>. We ran the function with a stand-in model (a few lines of test code in place of a real one) that wrote the correct max offer, dollar sign and all, without calling any tool. Its answer was rejected like any other unbacked figure.</p>
+<p>For an open question, the rules answer is <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/brain.ts#L71-L76">a fixed sentence</a> saying the model isn't answering this one. In Talk to your agents the user gets the usual "I didn't catch that" with a few examples of what they can ask. We chose no answer over an answer that failed a check.</p>
+
+<h2>Edge cases, and the guard for each</h2>
+<div class="scroll-x" role="region" aria-label="Table" tabindex="0">
+<table>
+  <tr><th>Case</th><th>What the code does</th></tr>
+  <tr><td>A standing order that breaks a rule</td><td>Stored, and left out of the account's active orders every time they are read</td></tr>
+  <tr><td>The model writes a "$" amount without calling the tool</td><td>Fails the number check; the rules answer goes out</td></tr>
+  <tr><td>The model errors, times out or uses more than five tool rounds</td><td>The rules answer goes out, with a line saying the model didn't answer</td></tr>
+  <tr><td>No usable county sales for the house</td><td><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/tools.ts#L66-L78">The value tool returns VERIFY and no numbers</a>, so there is no figure to repeat</td></tr>
+</table>
+</div>
+
+<h2>What the tests prove, and what they don't</h2>
+<p>We ran the repository's tests on the commit linked here, and all of them passed. The ones that cover this post:</p>
+<ul>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/test/rellm.test.ts#L58-L72">"refuses before the brain does anything"</a> sends a request to text a seller an offer and expects the price rule back. <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/test/rellm.test.ts#L58-L72">"model numbers must come from tools"</a> checks the $216k rounding case and the $70,000 failure.</li>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/test/rellm.test.ts#L103-L120">"a model answer with an unbacked number falls back to rules"</a> uses a stand-in model that says "Offer $99,000." with no tool call, then one that calls the value tool and quotes it. <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/test/rellm.test.ts#L205-L210">"the model's own words get the rule check"</a> uses a stand-in that suggests texting the seller a price.</li>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/bench/cases.ts#L40-L85">A fixed set of sentences</a>, 27 that must be refused under the right rule and 12 ordinary requests that must be allowed, sits behind <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/test/rellm.test.ts#L9-L19">a test that fails</a> if a single one goes the wrong way.</li>
+</ul>
+<p>What that does not prove: the sentences in that set were written alongside the rules, so passing them means nothing that worked before has broken. It does not mean every message a real person could type is handled. And the model tests above use stand-ins, not a real model. The repository also has <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/bench/model.ts#L1-L9">a separate script</a> that runs open questions through a real model on made-up data, including requests worded to get past the check in step 1. Without an API key it prints a cost estimate and stops, and we publish no results from it here.</p>
+
+<h2>What it costs, and what it doesn't handle</h2>
+<ul>
+  <li><b>It refuses some ordinary requests.</b> Patterns match words, not meaning. We tried "Does the white house on the corner fit my buy box?" and it was refused under the fair housing rule, because of the word "white". "Create a list of deed buyers in 48224" was refused as contract drafting, because it pairs "create" with "deed". The cost is a rephrase. We accept that side of the trade over the other.</li>
+  <li><b>It can miss a wording nobody wrote a pattern for.</b> That is why the rules also sit in the model's prompt and run again on its answer. No single layer is trusted alone.</li>
+  <li><b>The number check is narrow.</b> It reads amounts written with a dollar sign. It does not read a figure written any other way, or percentages, counts or dates. It compares against every number the called tools returned, whatever that number measures, and it does not judge whether the sentence uses the amount correctly. Two figures less than $1,000 apart look the same to it.</li>
+  <li><b><code>ask</code> does not reject an empty reply from a model.</b> Talk's reply logic does, and falls back to "I didn't catch that".</li>
+  <li><b>The model path ships switched off.</b> With the switch off, steps 3 and 4 have no model in them: open questions get the fixed sentence, and the rule check in step 2 still answers refusals with the reason.</li>
+</ul>
+
+<h2>Why this matters if you buy houses</h2>
+<p>The prices in one of the brain's answers are computed by tools from recorded county sales and your own settings, and each comes with its source. A model's sentence with a "$" amount no tool returned, beyond that $1,000 of rounding, is dropped.</p>
+<p>A question that reaches the brain gets the same rule check whichever Talk channel it came through. A refusal says why, and several say what to do instead: call the seller, send your buyers the message yourself, have your title company or attorney prepare the contract.</p>
+<p>You set your percentage and approve every max offer. Nothing is sent, signed or spent without your tap, and a price reaches a seller when you say it on the phone. None of this is legal advice.</p>
+
+<h2>Related reading</h2>
+<ul>
+  <li><a href="/blog/the-approval-gate-behind-ai-real-estate-offers">The Approval Gate Behind AI Real Estate Offers</a>: how a max offer waits for your approval.</li>
+  <li><a href="/blog/the-math-behind-ai-real-estate-pricing">The Math Behind AI Real Estate Pricing: Eight Nearby Sales</a>: where the value tool's numbers come from.</li>
+</ul>
+""",
+    },
 ]

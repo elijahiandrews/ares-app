@@ -5,6 +5,7 @@
 Articles on the blog may be quoted with a link to the page they come from. Each article names its sources and the date range of its data.
 
 ## Blog
+- [Rules Before the Model: Guardrails for Real Estate AI](https://acqdesk.app/blog/rules-before-the-model-guardrails-for-real-estate-ai): Acq.Desk's open-source code checks a request against seven rules before any model runs, and drops a model answer holding a "$" amount no tool returned.
 - [The Approval Gate Behind AI Real Estate Offers](https://acqdesk.app/blog/the-approval-gate-behind-ai-real-estate-offers): How Acq.Desk's open-source code makes a max offer wait for the user's approval, and why changing repairs on the deal screen cancels an earlier approval.
 - [The Math Behind AI Real Estate Pricing: Eight Nearby Sales](https://acqdesk.app/blog/the-math-behind-ai-real-estate-pricing): How Acq.Desk's open-source code values a house: up to eight nearby renovated county sales, adjusted for size and date, give a low and a high value.
 - [How to Calculate Your Maximum Allowable Offer (MAO) With the 70% Rule](https://acqdesk.app/blog/how-to-calculate-max-allowable-offer): The maximum allowable offer formula for wholesalers and flippers, step by step, with a worked example and the mistakes that kill deals.
