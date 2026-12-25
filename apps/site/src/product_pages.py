@@ -30,7 +30,7 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 .btn2 { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border-radius: 999px; background: var(--green); color: var(--on-green); font-weight: 700; font-size: 16px; text-decoration: none; }
 .btn2.quiet { background: transparent; color: var(--ink); border: 1px solid var(--field); }
 .plan .price + p { margin-top: 14px; }
-.plan .btn2 { margin-top: auto; }
+.plan .btn2 { margin-top: 18px; } .plan .deal { color: var(--ink); font-weight: 600; min-height: 3.1em; } .plan .btn2 + p { margin-top: 22px; } .plan ul { margin-bottom: 0; } .plan ul + .fine { margin-top: 18px; }
 .plans .price { font-size: 52px; white-space: nowrap; } .plans .price s { font-size: 26px; margin-right: 6px; } .plans .btn2 { padding: 0 16px; }
 @media (max-width: 1040px) and (min-width: 861px) { .plans .price { font-size: 42px; } .plans .price s { font-size: 22px; } .plans .price small { font-size: 15px; } }
 .cmp { width: 100%; border-collapse: collapse; font-size: 16px; min-width: 480px; }
@@ -110,34 +110,36 @@ def pricing_body():
 <main class="wrap wide" id="main">
   <header class="top">
     <h1>Pricing</h1>
-    <p class="lede">No credits, no per-lead fees. Pause or cancel Pro or Ultra anytime.</p>
+    <p class="lede"><b style="color:var(--ink)">Every plan starts with 7 days free.</b> No credits, no per-lead fees. Pause or cancel Pro or Ultra anytime.</p>
   </header>
   <div class="grid g3 plans">
-  <section class="tile plan" aria-label="Starter plan">
-    <span class="badge" style="background:var(--raise);color:var(--ink)">Buying a home to live in</span>
-    <h2>Starter</h2>
-    <div class="price">$50 <small>/ month</small></div>
-    <p style="color:var(--ink);font-weight:600;margin-bottom:0">3-month minimum. <a href="/terms#billing">Terms</a></p>
-    <p>Walk into every offer knowing what the home is really worth. For one buyer and one home, with or without an agent.</p>
-    <ul><li>Check 7 homes a day against real county sales</li><li>See what the neighbors paid, sale by sale</li><li>An offer range that never tops the home's value or your budget</li><li>Scout watches 3 ZIP codes, with a brief every morning</li><li>Unlimited saved homes and a closing checklist, agent or no agent</li></ul>
-    <p class="fine" style="margin-bottom:16px">Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
-    <a class="btn2 quiet signed-out pre-only" href="/home#waitlist">Join the waitlist</a><a class="btn2 quiet signed-out live-only" href="/?signup">Start 7 days free</a><a class="btn2 quiet signed-in-only" href="/?desk" data-app-tab="billing">See your plan</a>
-  </section>
+    <section class="tile plan" aria-label="Starter plan">
+      <span class="badge" style="background:var(--raise);color:var(--ink)">Buying a home to live in</span>
+      <h2>Starter</h2>
+      <div class="price">$50 <small>/ month</small></div>
+      <p class="deal">7 days free,<br>then a 3-month minimum. <a href="/terms#billing">Terms</a></p>
+      {button(True)}
+      <p>Walk into every offer knowing what the home is really worth. For one buyer and one home, with or without an agent.</p>
+      <ul><li>Check 7 homes a day against real county sales</li><li>See what the neighbors paid, sale by sale</li><li>An offer range that never tops the home's value or your budget</li><li>Scout watches 3 ZIP codes, with a brief every morning</li><li>Unlimited saved homes and a closing checklist, agent or no agent</li></ul>
+      <p class="fine">Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
+    </section>
     <section class="tile plan sage" aria-label="Pro plan">
       <span class="badge">First 100 subscribers<span data-founder-left hidden></span></span>
       <h2>Pro</h2>
       <div class="price"><s aria-label="Regular price $150">$150</s>$100 <small>/ month</small></div>
+      <p class="deal">7 days free.<br>Founders save $600 a year.</p>
+      {button()}
       <p>The full eight-agent desk. $100 is the Founder price: yours for life while the subscription stays active. After the first 100, it's $150 a month.</p>
       <ul><li>Unlimited ZIP codes, in every market we cover</li><li>Unlimited off-market leads from public records</li><li>Unlimited address checks and saved deals</li><li>Unlimited max offers, each ready for you to approve</li><li>Unlimited call scripts, seller emails and closing checklists</li></ul>
-      {button()}
     </section>
     <section class="tile plan" aria-label="Ultra plan">
       <span class="badge" style="background:var(--raise);color:var(--ink)">For teams and volume</span>
       <h2>Ultra</h2>
       <div class="price">$450 <small>/ month</small></div>
-      <p>Everything unlimited in Pro, plus:</p>
-      <ul><li>Bulk analyze: up to 500 addresses a list</li><li>Buyer intros in Wholesaler mode</li><li>Priority agent runs</li><li>Unlimited CSV exports</li><li>5 seats, with a role for each teammate</li></ul>
+      <p class="deal">7 days free.<br>5 seats included.</p>
       {button(True)}
+      <p>One desk for your whole team, and whole lists priced at once. Everything unlimited in Pro, plus:</p>
+      <ul><li><b>5 seats:</b> you and 4 teammates, each set to work deals or view only</li><li><b>Bulk analyze:</b> 500 addresses a list, 1,000 a day, with the best deals sorted to the top</li><li><b>Buyer intros</b> in Wholesaler mode: your buyers ranked for the deal and an email drafted to each, sent only when you approve</li><li><b>Priority agent runs</b></li><li><b>Unlimited CSV exports</b></li></ul>
     </section>
   </div>
   <p class="fine" style="margin-top:18px">Your card is taken at checkout and charged on day 8 unless you cancel, then every month until you cancel. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
