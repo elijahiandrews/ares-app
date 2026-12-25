@@ -121,6 +121,52 @@ export interface Suggestion {
 
 // ---------- what tools can reach ----------
 
+/** One of the user's own saved deals, as Hestia sees it. No owner, seller or buyer details: only the house and its numbers. */
+export interface DeskDeal {
+  id: string;
+  /** The desk it belongs to. Rows from any other desk are dropped before a tool answers. */
+  accountId: string;
+  address: string;
+  zip: string | null;
+  stage: string;
+  sqft: number | null;
+  yearBuilt: number | null;
+  arvLow: number | null;
+  arvHigh: number | null;
+  rehab: number | null;
+  maxOffer: number | null;
+  /** The offer the user logged, once there is one. */
+  offerPrice: number | null;
+  /** What the deal is worth to the user at today's price (engine `dealUpside`). Ranks today's deals; not shown. */
+  upside: number | null;
+  nextStep: string | null;
+  updatedAt: string;
+  /** When Analyst last valued it. */
+  pricedAt: string | null;
+}
+
+/** What the log adds about one deal. */
+export interface DeskDealDetail {
+  /** Renovated sales behind the value; null when it isn't known. */
+  comps: number | null;
+  approved: boolean;
+  tasks: { text: string; due: string | null }[];
+  /** Newest first. */
+  history: { date: string; text: string }[];
+}
+
+/** The asking desk's own pipeline. Read-only. */
+export interface Desk {
+  deals(): Promise<DeskDeal[]>;
+  detail(dealId: string): Promise<DeskDealDetail>;
+}
+
+/** An earlier question and its answer in the same conversation. */
+export interface Turn {
+  question: string;
+  answer: string;
+}
+
 export interface BrainContext {
   /** The account asking. Its brain is the only one loaded. */
   accountId: string;
@@ -134,6 +180,8 @@ export interface BrainContext {
   sourceFor?(zip: string): string;
   /** Active cash buyers whose buy box covers a ZIP, from deed records (Buyer Engine). Leave out where there are none loaded. */
   buyersNear?(zip: string): Promise<{ active: number; source: string } | null>;
+  /** The user's own deals. Leave out where there is no desk (benches, the public check). */
+  desk?: Desk;
   /** Plain name of the sales source for citations. */
   salesSource: string;
   today: Date;
@@ -145,4 +193,4 @@ export type BrainRequest =
   | { task: "reply"; text: string }
   | { task: "check"; text: string }
   | { task: "brain" }
-  | { task: "question"; text: string };
+  | { task: "question"; text: string; /** Earlier turns, oldest first, so "why?" has something to point at. */ history?: Turn[] };

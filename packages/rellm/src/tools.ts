@@ -7,6 +7,7 @@ import type { Sale } from "../../engine/src/types";
 import { arvNote, calibratedRehab, calibrationFrom, activeOrders, suggestPatterns } from "./memory";
 import { replyIntent, INTENT_LABEL } from "./intent";
 import { checkText } from "./guardrails";
+import { dealDetailTool, myDealsTool } from "./desk";
 import type { BrainContext, CitedNumber, Principle, Suggestion, Verdict } from "./types";
 
 export interface ToolResult {
@@ -17,6 +18,8 @@ export interface ToolResult {
   suggestions?: Suggestion[];
   verdict?: Verdict;
   principles?: Principle[];
+  /** The amounts are already in `data`: keep `numbers` for the check on the answer and don't send them to the model twice. */
+  numbersInData?: boolean;
 }
 
 export interface Tool<I = Record<string, unknown>> {
@@ -227,4 +230,4 @@ export const accountBrainTool: Tool<Record<string, never>> = {
   },
 };
 
-export const TOOLS = [valueHouse, maxOfferTool, verdictTool, principlesTool, replyIntentTool, checkRules, accountBrainTool] as Tool<any>[];
+export const TOOLS = [valueHouse, maxOfferTool, verdictTool, principlesTool, replyIntentTool, checkRules, accountBrainTool, myDealsTool, dealDetailTool] as Tool<any>[];

@@ -138,6 +138,28 @@ export function worthAskingHestia(raw: string): boolean {
   return words.length >= 3;
 }
 
+/**
+ * A question that only looks like a short order: "show me my cheapest deals" isn't an address, and "how many deals in
+ * 48224 have an offer out" isn't the pipeline count. Hestia gets the first try; the rules reply stands if she can't.
+ */
+export function hestiaFirst(raw: string, intent: Intent): boolean {
+  const words = clean(raw ?? "").split(" ").filter(Boolean);
+  if (intent.kind === "deal") return !/\d/.test(intent.q) && words.length >= 4;
+  return (intent.kind === "today" || intent.kind === "pipeline") && words.length >= 7;
+}
+
+/** How far back a conversation reaches: the last few turns on the same channel within half an hour. */
+export const HESTIA_MEMORY = { turns: 4, ms: 30 * 60_000, chars: 600 };
+
+/** Saved orders (newest first) as the conversation so far, oldest first. Orders nobody understood teach nothing. */
+export function conversation(rows: { body: string; reply: string | null }[]): { question: string; answer: string }[] {
+  return rows
+    .filter((r) => r.body?.trim() && r.reply?.trim() && !r.reply.startsWith("I didn't catch that"))
+    .slice(0, HESTIA_MEMORY.turns)
+    .reverse()
+    .map((r) => ({ question: fitReply(r.body, HESTIA_MEMORY.chars), answer: fitReply(r.reply!, HESTIA_MEMORY.chars) }));
+}
+
 /** The part of a Hestia answer Talk to your agents needs. Kept here so the engine doesn't depend on the brain. */
 export interface HestiaReplyInput {
   answer: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anthropicAdapter, costUsd, inputTokensAll, parsePrice, requestBody, worstCaseUsd, ask, calibratedRehab, calibrationFrom, checkText, dollarsIn, isolate, numbersBacked, replyIntent, standingOrder, suggestPatterns } from "../src";
+import { CONTEXT_TOKENS, contextSize, dealDetailTool, myDealsTool, plainLog, TOOLS, anthropicAdapter, costUsd, inputTokensAll, parsePrice, requestBody, worstCaseUsd, ask, calibratedRehab, calibrationFrom, checkText, dollarsIn, isolate, numbersBacked, replyIntent, standingOrder, suggestPatterns } from "../src";
 import type { ModelAdapter } from "../src";
 import { arvBacktest, targetsOf } from "../bench/arv";
 import { ACCOUNT_A, ACCOUNT_B, BRAIN_A, BRAIN_B } from "../bench/cases";
@@ -179,7 +179,7 @@ describe("model cost meter (Phase 2 groundwork)", () => {
     const p = { inputPerMTok: 2, outputPerMTok: 10 };
     expect(costUsd({ inputTokens: 1_000_000, outputTokens: 100_000, calls: 3 }, p)).toBeCloseTo(3, 6);
     // context priced at the cache-write price (1.25x input), so caching can never push real spend past the cap
-    expect(worstCaseUsd(p, { maxSteps: 5, maxTokens: 800 })).toBeCloseTo((6 * 8000 * 2.5 + 6 * 800 * 10) / 1e6, 9);
+    expect(worstCaseUsd(p, { maxSteps: 5, maxTokens: 800 })).toBeCloseTo((6 * CONTEXT_TOKENS * 2.5 + 6 * 800 * 10) / 1e6, 9);
   });
   it("reads cache prices when given, and defaults them from the input price", () => {
     expect(parsePrice("2,10,2.5,0.1")).toEqual({ inputPerMTok: 2, outputPerMTok: 10, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.1 });
@@ -246,5 +246,106 @@ describe("model cost meter (Phase 2 groundwork)", () => {
     const a = await ask({ task: "question", text: "How do I follow up?" }, ctxFor(ACCOUNT_B, BRAIN_B), { model: pusher });
     expect(a.path).toBe("rules");
     expect(a.caveats.join(" ")).toMatch(/broke a rule/);
+  });
+});
+
+describe("Hestia sees the desk", () => {
+  const A = () => ctxFor(ACCOUNT_A, BRAIN_A);
+  const addresses = (r: { data: Record<string, unknown> }) => (r.data.deals as { address: string }[]).map((d) => d.address);
+  it("lists open deals in the app's own order for today, closest to money first", async () => {
+    const r = await myDealsTool.run({}, A());
+    expect(r.data.matching).toBe(4); // the dead one isn't open
+    expect(addresses(r)[0]).toBe("303 PRACTICE RD");
+    expect(r.data.byStage).toEqual({ Lead: 2, "Offer sent": 1, Analyzing: 1 });
+  });
+  it("filters and sorts, and ignores a sort it doesn't know", async () => {
+    expect(addresses(await myDealsTool.run({ sort: "max_offer_low" }, A()))[0]).toBe("202 EXAMPLE AVE");
+    expect(addresses(await myDealsTool.run({ zip: "48213" }, A()))).toEqual(["202 EXAMPLE AVE"]);
+    expect(addresses(await myDealsTool.run({ maxOfferAtLeast: 75000, sort: "max_offer_high" }, A()))).toEqual(["404 MOCKUP CT", "101 SAMPLE ST"]);
+    expect(addresses(await myDealsTool.run({ stage: "dead", sort: "newest" }, A()))).toEqual(["505 TESTER LN"]);
+    expect((await myDealsTool.run({ sort: "toString" as never }, A())).data.sortedBy).toBe("today");
+  });
+  it("opens one deal with its verdict; the log carries no old amounts, phones or mailing addresses", async () => {
+    const r = await dealDetailTool.run({ address: "303 practice" }, A());
+    expect(r.data).toMatchObject({ address: "303 PRACTICE RD", maxOffer: 70000, offerMade: 66000, verdict: "GO", maxOfferApproved: false });
+    expect(JSON.stringify([r.data.openTasks, r.data.log])).not.toMatch(/66,000|71,500|555-0142|Fake Way/);
+    expect(r.numbers.find((n) => n.label === "Max offer, 303 PRACTICE RD")?.value).toBe(70000);
+    expect((await dealDetailTool.run({ address: "7 Nowhere" }, A())).numbers).toEqual([]);
+  });
+  it("hides contact details in a log line", () => {
+    expect(plainLog("Call (313) 555-0142 or a.b@mail.com, offer $42,500")).toBe("Call [phone] or [email], offer [amount]");
+    expect(plainLog("5 cash buyers bought near 12 OAK, led by SOME BUYER LLC")).toBe("5 cash buyers bought near 12 OAK");
+  });
+  it("says so where there is no desk", async () => {
+    expect((await myDealsTool.run({}, { ...A(), desk: undefined })).data.error).toMatch(/can't be read/);
+  });
+
+  type Sent = { messages: { role: string; content: any }[] };
+  const scripted = (replies: object[], sent: Sent[]) => (async (_u: unknown, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify(replies[sent.length - 1]), { status: 200 });
+  }) as typeof fetch;
+  const use = (name: string, input: object) => ({ stop_reason: "tool_use", content: [{ type: "tool_use", id: "t", name, input }], usage: { input_tokens: 100, output_tokens: 10 } });
+  const say = (text: string) => ({ stop_reason: "end_turn", content: [{ type: "text", text }], usage: { input_tokens: 100, output_tokens: 10 } });
+
+  it("answers about the user's own deal through the real adapter, with the conversation so far", async () => {
+    const sent: Sent[] = [];
+    const model = anthropicAdapter({ apiKey: "k", model: "m", fetchImpl: scripted([use("my_deals", { limit: 1 }), say("Call on 303 Practice Rd first. Your offer of $66,000 is out and your max is $70,000.")], sent) });
+    const a = await ask({ task: "question", text: "Which one first?", history: [{ question: "my deals today", answer: "Your 3 deals today." }] }, A(), { model });
+    expect(a.path).toBe("model");
+    expect(a.answer).toMatch(/303 Practice/);
+    expect(sent[0].messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    const result = JSON.parse(sent[1].messages.at(-1)!.content[0].content);
+    expect(result.deals[0].maxOffer).toBe(70000);
+    expect(result.numbers).toBeUndefined(); // not sent twice
+  });
+  it("an amount remembered from an earlier turn but not looked up again doesn't get through", async () => {
+    const model = anthropicAdapter({ apiKey: "k", model: "m", fetchImpl: scripted([say("Your max is $70,000.")], []) });
+    const a = await ask({ task: "question", text: "What was my max?", history: [{ question: "q", answer: "Max offer $70,000." }] }, A(), { model });
+    expect(a.path).toBe("rules");
+  });
+  it("never sends more context than was reserved, and keeps the cost of the rounds already paid", async () => {
+    const sent: Sent[] = [];
+    const model = anthropicAdapter({ apiKey: "k", model: "m", fetchImpl: scripted([use("my_deals", {})], sent) });
+    const ctx = A();
+    const huge = { ...ctx, desk: { ...ctx.desk!, deals: async () => (await ctx.desk!.deals()).map((d) => ({ ...d, address: d.address + "X".repeat(20000) })) } };
+    const a = await ask({ task: "question", text: "Which one first?" }, huge, { model });
+    expect(sent.length).toBe(1);
+    expect(a.path).toBe("rules");
+    expect(a.modelUsage?.inputTokens).toBe(100);
+  });
+  it("a normal answer fits: rules, tools, 4 turns and 5 full deal lists", async () => {
+    const list = JSON.stringify((await myDealsTool.run({ limit: 8 }, A())).data);
+    const turn = { q: "x".repeat(600), a: "x".repeat(600) };
+    expect(contextSize({ tools: TOOLS, system: "x".repeat(3500), turns: [turn, turn, turn, turn], lists: Array(5).fill(list) })).toBeLessThan(CONTEXT_TOKENS);
+  });
+});
+
+describe("the desk reader (supabase/functions/_shared/hestia.ts)", () => {
+  it("reads past the database's 1,000-row page, once per answer, and only this desk", async () => {
+    const urls: string[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (u: unknown) => {
+      const url = String(u);
+      urls.push(url);
+      const offset = Number(url.match(/offset=(\d+)/)?.[1] ?? 0);
+      const rows = Array.from({ length: Math.min(1000, 2500 - offset) }, (_, i) => ({
+        id: `d${offset + i}`, user_id: "desk-1", address: `${offset + i} TEST ST`, zip: "48224", stage: "lead", sqft: 1000, year_built: 1930,
+        arv_low: 100000, arv_high: 120000, rehab: 30000, max_offer: 40000, offer_price: null, next_step: "Reach the owner: offer up to $99,000", updated_at: "2026-12-01", priced_at: null,
+      }));
+      return new Response(JSON.stringify(rows), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const { deskReader } = await import("../../../supabase/functions/_shared/hestia");
+      const desk = deskReader("desk-1", { mode: "investor", buyer_percent_of_arv: 0.7 });
+      const [a, b] = await Promise.all([desk.deals(), desk.deals()]);
+      expect(a.length).toBe(2500);
+      expect(b).toBe(a);
+      expect(urls.length).toBe(3);
+      expect(urls.every((u) => u.includes("user_id=eq.desk-1"))).toBe(true);
+      expect(a[0].nextStep).toBe("Reach the owner"); // the outdated amount is dropped
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 });

@@ -4,8 +4,11 @@
 // Nothing here sends, signs or spends. The only action is approving a formula max offer, and only after a YES.
 import {
   COMMAND_HELP,
+  HESTIA_MEMORY,
   YES_WINDOW_MS,
   approvalCheck,
+  conversation,
+  hestiaFirst,
   hestiaReply,
   matchDeal,
   money,
@@ -173,7 +176,11 @@ async function addNote(userId: string, q: string, text: string, channel: Channel
 async function askHestiaFor(userId: string, text: string, channel: Channel): Promise<string | null> {
   if (!worthAskingHestia(text)) return null;
   try {
-    return hestiaReply(await askHestia(userId, { task: "question", text }), channel);
+    const since = new Date(Date.now() - HESTIA_MEMORY.ms).toISOString();
+    const recent = await select<{ body: string; reply: string | null }>(
+      `agent_commands?user_id=${eq(userId)}&channel=${eq(channel)}&created_at=gt.${since}&select=body,reply&order=created_at.desc&limit=${HESTIA_MEMORY.turns * 2}`,
+    ).catch(() => []);
+    return hestiaReply(await askHestia(userId, { task: "question", text, history: conversation(recent) }), channel);
   } catch (e) {
     console.error("hestia for command", e instanceof Error ? e.message : String(e));
     return null;
@@ -187,7 +194,9 @@ export async function runCommand(userId: string, channel: Channel, text: string,
   let reply = "";
   let action: Pending | undefined;
   try {
-    switch (intent.kind) {
+    const first = hestiaFirst(body, intent) ? await askHestiaFor(userId, body, channel) : null;
+    if (first) reply = first;
+    else switch (intent.kind) {
       case "help":
         reply = `I can read you your deals, run your agents, look up a deal, approve a max offer after your yes, and add notes. ${COMMAND_HELP}`;
         break;

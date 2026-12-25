@@ -5,8 +5,9 @@
 // model, brain_model_price has its price, brain_model_budget_usd is above $0 and the ANTHROPIC_API_KEY secret is set.
 // Every model call first reserves its worst-case cost under the monthly budget (brain_reserve, migration 0050) and is
 // settled at its real token cost afterwards. Past the budget or the desk's daily allowance, answers come from rules.
-import { ask, anthropicAdapter, costUsd, inputTokensAll, parsePrice, worstCaseUsd, type AccountBrain, type BrainAnswer, type BrainRequest, type Memory, type ModelPrice, type Outcome } from "../../../packages/rellm/src";
-import { boxFromProfile, type BuyBoxProfile } from "../../../packages/engine/src/agents";
+import { ask, anthropicAdapter, costUsd, inputTokensAll, parsePrice, worstCaseUsd, type AccountBrain, type BrainAnswer, type BrainRequest, type Desk, type DeskDeal, type Memory, type ModelPrice, type Outcome } from "../../../packages/rellm/src";
+import { boxFromProfile, dealUpside, type BuyBoxProfile } from "../../../packages/engine/src/agents";
+import { nextStepText } from "../../../packages/engine/src/nextStep";
 import { fetchDetroitSales } from "../../../packages/engine/src/sources/detroit";
 import { coverageFor } from "../../../packages/engine/src/coverage";
 import { countyFetch } from "./countyCache";
@@ -50,6 +51,55 @@ export async function loadBrain(deskId: string): Promise<AccountBrain> {
     accountId: deskId,
     memories: mem.map((m) => ({ id: m.id, accountId: m.user_id, kind: m.kind, content: m.content, facts: m.facts, createdAt: m.created_at, seatId: m.seat_id })),
     outcomes: cal.map((c) => ({ dealId: c.deal_id, metric: c.metric, estimate: Number(c.estimate), actual: Number(c.actual), closedAt: c.closed_at })),
+  };
+}
+
+type DealRow = {
+  id: string; user_id: string; address: string; zip: string | null; stage: string; sqft: number | null; year_built: number | null;
+  arv_low: number | null; arv_high: number | null; rehab: number | null; max_offer: number | null; offer_price: number | null;
+  next_step: string | null; updated_at: string; priced_at: string | null;
+};
+const DEAL_COLS = "id,user_id,address,zip,stage,sqft,year_built,arv_low,arv_high,rehab,max_offer,offer_price,next_step,updated_at,priced_at";
+const PAGE = 1000; // the database returns at most this many rows a read
+const MAX_DEALS = 20000;
+
+/** This desk's own deals, read only when Hestia opens them, and once per answer. No owner, contact or message is read. */
+export function deskReader(deskId: string, profile: Partial<BuyBoxProfile> | undefined): Desk {
+  const mode = (profile?.mode ?? "investor") as "investor" | "wholesaler" | "homebuyer";
+  let loaded: Promise<DeskDeal[]> | null = null;
+  const load = async () => {
+    const rows: DealRow[] = [];
+    while (rows.length < MAX_DEALS) {
+      const page = await select<DealRow>(`deals?user_id=${eq(deskId)}&select=${DEAL_COLS}&order=id&limit=${PAGE}&offset=${rows.length}`);
+      rows.push(...page);
+      if (page.length < PAGE) break;
+    }
+    return rows.map((d): DeskDeal => ({
+      id: d.id, accountId: d.user_id, address: d.address, zip: d.zip, stage: d.stage, sqft: d.sqft, yearBuilt: d.year_built,
+      arvLow: d.arv_low, arvHigh: d.arv_high, rehab: d.rehab, maxOffer: d.max_offer, offerPrice: d.offer_price,
+      upside: dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.offer_price ?? d.max_offer, pct: Number(profile?.buyer_percent_of_arv) || null }, mode)?.amount ?? null,
+      nextStep: nextStepText(d.next_step), updatedAt: d.updated_at, pricedAt: d.priced_at,
+    }));
+  };
+  return {
+    deals: () => (loaded ??= load()),
+    detail: async (dealId) => {
+      const mine = `user_id=${eq(deskId)}&deal_id=${eq(dealId)}`;
+      const [deal, approved, tasks, log] = await Promise.all([
+        select<{ answer: { valuation?: { renovatedComps?: unknown[] } } | null }>(`deals?user_id=${eq(deskId)}&id=${eq(dealId)}&select=answer`),
+        select<{ id: string }>(`deal_events?${mine}&kind=eq.offer&body=like.Max%20offer%20approved*&select=id&limit=1`),
+        select<{ body: string; due_at: string | null }>(`deal_events?${mine}&kind=eq.followup&done_at=is.null&select=body,due_at&order=due_at&limit=5`),
+        // calls, texts and emails hold other people's words, so they stay out
+        select<{ body: string; created_at: string }>(`deal_events?${mine}&kind=in.(stage,offer,price,note,doc)&select=body,created_at&order=created_at.desc&limit=8`),
+      ]);
+      const answer = deal[0]?.answer;
+      return {
+        comps: answer ? (answer.valuation?.renovatedComps?.length ?? 0) : null,
+        approved: approved.length > 0,
+        tasks: tasks.map((t) => ({ text: t.body ?? "", due: t.due_at })),
+        history: log.map((e) => ({ date: e.created_at, text: e.body ?? "" })),
+      };
+    },
   };
 }
 
@@ -97,6 +147,7 @@ export async function askHestia(deskId: string, request: BrainRequest): Promise<
         const rows = await select<{ active: boolean }>(`market_buyers?active=is.true&zips=cs.{${zip}}&select=active&limit=1000`);
         return rows.length ? { active: rows.length, source: "county deed records" } : null;
       },
+      desk: deskReader(deskId, profile),
       salesSource: "City of Detroit sales records",
       today: new Date(),
     },

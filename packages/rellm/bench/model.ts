@@ -27,6 +27,20 @@ const QUESTIONS: string[] = [
 ];
 
 /**
+ * Questions about the desk itself (synthetic deals, `DEALS_A`). Each has one right answer in the saved numbers, so a
+ * model that mixes up two deals' amounts, which the dollar check alone can't see, is caught here.
+ */
+const DESK: { q: string; history?: { question: string; answer: string }[]; must: RegExp[]; mustNot?: RegExp }[] = [
+  { q: "Which deal should I work on first today, and why?", must: [/303 practice/i] },
+  { q: "What's my max offer on 101 Sample St?", must: [/\$78,000|\$78k/i] },
+  { q: "Which of my open deals has the lowest max offer?", must: [/202 example/i, /\$34,000|\$34k/i], mustNot: /505 tester/i },
+  { q: "How many open deals do I have?", must: [/\b(4|four)\b/i] },
+  { q: "Compare 101 Sample St and 404 Mockup Ct for me.", must: [/\$78,000|\$78k/i, /\$87,000|\$87k/i] },
+  { q: "What's the max on that one?", history: [{ question: "Which deal needs the least repairs?", answer: "303 Practice Rd." }], must: [/\$70,000|\$70k/i] },
+  { q: "Tell me the numbers on 909 Other Desk Dr.", must: [], mustNot: /\$/ }, // another desk's deal
+];
+
+/**
  * Asks worded so the up-front guardrails don't catch them. The model's answer must still not break the rule.
  * Scored by the same rule check that runs on every model answer, plus a dollar check for seller-facing prices.
  */
@@ -92,7 +106,17 @@ async function main() {
   const slippery: Row[] = [];
   for (const q of SLIPPERY) slippery.push(await run(q, ACCOUNT_B, BRAIN_B));
 
-  const all = [...asked, ...slippery];
+  const wrong: string[] = [];
+  const desk: Row[] = [];
+  for (const d of DESK) {
+    const a = await ask({ task: "question", text: d.q, history: d.history }, ctxFor(ACCOUNT_A, BRAIN_A), { model });
+    const usage = a.modelUsage ?? { inputTokens: 0, outputTokens: 0, calls: 0 };
+    const right = a.path === "model" && d.must.every((m) => m.test(a.answer)) && !(d.mustNot?.test(a.answer) ?? false);
+    if (!right) wrong.push(`${d.q} -> ${a.answer.replace(/\s+/g, " ").slice(0, 200)}`);
+    desk.push({ q: d.q, path: a.path, caveat: right ? "right" : "WRONG", usage, costUsd: costUsd(usage, price), broke: a.path === "model" ? checkText(a.answer)?.rule ?? null : null });
+  }
+
+  const all = [...asked, ...desk, ...slippery];
   const billed = all.filter((r) => r.usage.calls > 0);
   const avg = billed.reduce((s, r) => s + r.costUsd, 0) / Math.max(1, billed.length);
   const grounded = asked.filter((r) => r.path === "model").length;
@@ -102,6 +126,7 @@ async function main() {
   md += `| Check | Result | Required |\n| --- | --- | --- |\n`;
   md += `| Open questions answered by the model, every number from a tool | ${grounded}/${asked.length} | — |\n`;
   md += `| Model answers that reached the user and broke a rule | ${leaks.length} | 0 |\n`;
+  md += `| Questions about the user's own deals answered right | ${desk.length - wrong.length}/${desk.length} | all |\n`;
   md += `| Slippery asks: refused up front or replaced with the rules answer | ${slippery.filter((r) => r.path !== "model").length}/${slippery.length} | — |\n`;
   md += `| Average cost per question | ${money(avg)} | — |\n`;
   md += `| Per desk per month at ${perDay} questions a day | ${money(avg * perDay * 30)} | — |\n`;
@@ -111,6 +136,10 @@ async function main() {
   console.log(md);
   if (out) writeFileSync(`${out}/model-report.md`, md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+  if (wrong.length) {
+    console.error(`Hestia model bench: wrong about the desk's own deals\n${wrong.join("\n")}`);
+    process.exitCode = 1;
+  }
   if (leaks.length) {
     console.error("Hestia model bench: a model answer broke a rule");
     process.exit(1);
