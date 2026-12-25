@@ -5,6 +5,7 @@
 import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
 import { boxFromProfile, DEFAULT_REPAIR_LEVEL, dealTasks, OWNERS_TASK_KEY, ownersTaskBody, pickForPipeline, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
 import { learn, lessonFromRow, lessonLine, lessonPlan, lessonToRow, reviewRun, runOutcome, RUN_STEPS, type Lesson, type LessonRow, type RunStep, type StepPlan, type StepResult } from "../../../packages/engine/src/lessons";
+import { REACH_OWNER_STEP } from "../../../packages/engine/src/nextStep";
 import { APPROVAL_EVENTS, REPRICE_STAGES, repriceSaved, savedOffer } from "../../../packages/engine/src/repriceSaved";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
@@ -442,7 +443,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
             user_id: p.id, address: l.address, zip: l.zip, lat: l.lat, lng: l.lng, sqft: l.sqft,
             arv_low: l.arv_low, arv_high: l.arv_high, rehab: l.rehab, rehab_level: DEFAULT_REPAIR_LEVEL, max_offer: l.max_offer,
             buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee), stage: "lead",
-            next_step: `Reach the owner: offer up to ${money(l.max_offer ?? 0)}`,
+            next_step: REACH_OWNER_STEP,
           });
           dealId = d?.id ?? null;
           if (dealId) {
