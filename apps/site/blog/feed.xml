@@ -14,7 +14,7 @@
     <published>2026-12-25T00:00:00Z</published>
     <updated>2026-12-25T00:00:00Z</updated>
     <author><name>Elijah Andrews</name></author>
-    <summary>Acq.Desk&#x27;s open-source code checks a request against seven rules before any model runs, and drops a model answer with a dollar figure no tool produced.</summary>
+    <summary>Acq.Desk&#x27;s open-source code checks a request against seven rules before any model runs, and drops a model answer holding a &quot;$&quot; amount no tool returned.</summary>
     <category term="Engineering" />
   </entry>
   <entry>
