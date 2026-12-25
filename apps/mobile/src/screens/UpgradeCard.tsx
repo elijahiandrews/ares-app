@@ -13,17 +13,17 @@ const on = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-U
 
 /** What a quote means, in words. Everything the card will be charged is said before the button that charges it. */
 export function upgradeLines(q: UpgradeQuote): string[] {
-  const name = q.plan === "desk_pro" ? "Acq.Desk Pro" : q.founder ? "Acq.Desk at the Founder price" : "Acq.Desk";
+  const name = q.plan === "desk_pro" ? "Ultra" : q.founder ? "Pro at the Founder price" : "Pro";
   return [
     q.trialing
       ? `Today: nothing. Your free trial keeps going until ${on(q.nextChargeAt)}.`
       : `Today: ${q.exact ? usd(q.dueNow) : `about ${usd(q.dueNow)} plus tax`}. That's the difference for the rest of the month you've already paid for.`,
     `${q.trialing ? "Then" : `From ${on(q.nextChargeAt)}`}: ${usd(q.monthly)} a month, plus tax, for ${name}, until you cancel.${q.founder ? " The Founder price is yours for as long as the subscription stays active." : ""}`,
-    "Your 3-month Homebuyer minimum ends when you move up. Your saved homes and settings come with you.",
+    "Your 3-month Starter minimum ends when you move up. Your saved homes and settings come with you.",
   ];
 }
 
-/** Homebuyer moving up to Acq.Desk (Dec 23): pick who you are, see the exact charge, then confirm. Web only, like every purchase. */
+/** Starter (homebuyers) moving up to Pro or Ultra (Dec 23): pick who you are, see the exact charge, then confirm. Web only, like every purchase. */
 export default function UpgradeCard({ s, done }: { s: BillingStatus; done: () => void }) {
   const nav = useNav();
   const [who, setWho] = useState<"investor" | "wholesaler">("investor");
@@ -66,24 +66,24 @@ export default function UpgradeCard({ s, done }: { s: BillingStatus; done: () =>
       <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 20, fontWeight: "700" }}>Buying to flip, rent or wholesale?</Text>
       {q ? (
         <>
-          <Text style={ui.body}>Move up to {q.plan === "desk_pro" ? "Acq.Desk Pro" : "Acq.Desk"}, in the {VERSIONS[who].name} version.</Text>
+          <Text style={ui.body}>Move up to {q.plan === "desk_pro" ? "Ultra" : "Pro"}, in the {VERSIONS[who].name} version.</Text>
           {upgradeLines(q).map((t) => <Text key={t} style={{ color: C.ink, fontSize: 15, lineHeight: 22 }}>{t}</Text>)}
           <Pressable style={[ui.button, { paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={confirm} disabled={busy} accessibilityRole="button">
             {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{q.trialing ? "Move up, nothing due today" : `Move up and pay ${q.exact ? usd(q.dueNow) : `about ${usd(q.dueNow)} plus tax`} today`}</Text>}
           </Pressable>
           <Pressable style={ui.ghost} onPress={() => setQ(null)} disabled={busy} accessibilityRole="button">
-            <Text style={ui.ghostText}>Stay on Homebuyer</Text>
+            <Text style={ui.ghostText}>Stay on Starter</Text>
           </Pressable>
         </>
       ) : (
         <>
-          <Text style={ui.note}>Move your plan up to Acq.Desk: all eight agents, your max offer on every house, and the cash buyer list. Pick a plan to see the exact cost first.</Text>
+          <Text style={ui.note}>Move your plan up to Pro: all eight agents, your max offer on every house, and the cash buyer list. Pick a plan to see the exact cost first.</Text>
           <Segmented options={[["investor", VERSIONS.investor.name], ["wholesaler", VERSIONS.wholesaler.name]] as const} value={who} onChange={setWho} />
           <Pressable style={[ui.button, { paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => price("desk")} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>See the cost of Acq.Desk, {usd(s.prices[s.founderSeatsLeft > 0 ? "founder_monthly" : "standard_monthly"])} a month</Text>}
+            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>See the cost of Pro, {usd(s.prices[s.founderSeatsLeft > 0 ? "founder_monthly" : "standard_monthly"])} a month</Text>}
           </Pressable>
           <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => price("desk_pro")} disabled={busy} accessibilityRole="button">
-            <Text style={ui.ghostText}>See the cost of Acq.Desk Pro, {usd(s.prices.desk_pro_monthly ?? 15000)} a month</Text>
+            <Text style={ui.ghostText}>See the cost of Ultra, {usd(s.prices.desk_pro_monthly ?? 45000)} a month</Text>
           </Pressable>
         </>
       )}

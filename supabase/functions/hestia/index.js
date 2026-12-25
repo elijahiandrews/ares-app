@@ -1433,7 +1433,7 @@ async function rpc(fn, args) {
   return text ? JSON.parse(text) : null;
 }
 var seesBuyers = (deskId) => rpc("desk_sees_buyers", { p_desk: deskId });
-var NO_BUYERS = "The cash buyer list comes with Acq.Desk. Start a plan in Settings, Plan & billing.";
+var NO_BUYERS = "The cash buyer list comes with Pro and Ultra. Start a plan in Settings, Plan & billing.";
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
 // supabase/functions/_shared/markets.ts

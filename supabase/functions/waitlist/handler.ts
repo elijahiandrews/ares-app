@@ -43,8 +43,8 @@ function welcome(email: string, token: string, spot: number | null = null, reser
     "Waitlist members can create an account with this email, and can subscribe on January 1, 2027.",
     "Public signup and subscriptions open January 2, 2027.",
     "",
-    `Founder pricing is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only.`,
-    `Acq.Desk is ${standard} a month. Acq.Desk Pro is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export, bulk analyze and 5 seats. Homebuyer, for buying a home to live in, is ${dollars(PRICES.home_monthly)} a month with a 3-month minimum. Every plan starts with 7 days free, then billed monthly.`,
+    `Founder pricing is the Pro plan at ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only.`,
+    `Pro is ${standard} a month. Ultra is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export, bulk analyze and 5 seats. Starter, for buying a home to live in, is ${dollars(PRICES.home_monthly)} a month with a 3-month minimum. Every plan starts with 7 days free, then billed monthly.`,
     `Custom markets start from ${custom} a year. Reply to this email or write hello@acqdesk.app.`,
     "",
     "Nothing is sent, signed, or spent until you say yes.",
@@ -56,7 +56,7 @@ function welcome(email: string, token: string, spot: number | null = null, reser
   const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#121513;line-height:1.5;max-width:560px">
 <p>${spotLine(spot)}${reserved ? ` ${seatLine()}` : ""}</p>
 <p>Waitlist members can create an account with this email, and can subscribe on January 1, 2027. Public signup and subscriptions open January 2, 2027.</p>
-<p><b>Founder</b> is ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. <b>Acq.Desk</b> is ${standard} a month. <b>Acq.Desk Pro</b> is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export, bulk analyze and 5 seats. Homebuyer, for buying a home to live in, is ${dollars(PRICES.home_monthly)} a month with a 3-month minimum. Every plan starts with 7 days free, then billed monthly. <b>Custom</b> markets start from ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
+<p><b>Founder</b> is the Pro plan at ${founder} a month for the first 100 monthly subscribers, locked for life while that subscription stays active. It is monthly only. <b>Pro</b> is ${standard} a month. <b>Ultra</b> is ${dollars(PRICES.desk_pro_monthly)} a month and adds priority agent runs, CSV export, bulk analyze and 5 seats. Starter, for buying a home to live in, is ${dollars(PRICES.home_monthly)} a month with a 3-month minimum. Every plan starts with 7 days free, then billed monthly. <b>Custom</b> markets start from ${custom} a year. Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
 <p>Nothing is sent, signed, or spent until you say yes.</p>${spot ? `\n<p>${referLine(spot).replace(referUrl(spot), `<a href="${referUrl(spot)}">${referUrl(spot).replace("https://", "")}</a>`)}</p>` : ""}
 <p style="color:#5C625F;font-size:14px">You're receiving this because ${email} joined the waitlist at acqdesk.app. <a href="${unsub}">Unsubscribe</a>.</p>
 </div>`;

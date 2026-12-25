@@ -12,7 +12,7 @@ const RETURN_NOTE: Record<string, { ok: boolean; text: string }> = {
 };
 
 /**
- * GMAIL FOR BUYER INTROS (Acq.Desk Pro, Phase 2b). Each person connects their own Gmail once; approved intros then send
+ * GMAIL FOR BUYER INTROS (Ultra, Phase 2b). Each person connects their own Gmail once; approved intros then send
  * from their address, one every 10 seconds, at most 100 a day, and buyers' replies come back into the deal.
  * Acq.Desk opens only the threads of intros it sent.
  */

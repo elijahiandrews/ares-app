@@ -197,7 +197,7 @@ describe("a quiet home screen outside Detroit", () => {
     const off = planNotice({ agentsOn: false, enforceAt: null, subscribed: false, comped: false, status: null, mode: "homebuyer" })!;
     expect(off.body).toMatch(/7-day free trial/);
     const soon = planNotice({ agentsOn: true, enforceAt: "2027-01-01T06:00:00Z", subscribed: false, comped: false, status: null, mode: "homebuyer" }, new Date("2026-12-23T00:00:00Z"))!;
-    expect(soon.body).toMatch(/Homebuyer plan.*7-day free trial/);
+    expect(soon.body).toMatch(/Starter plan.*7-day free trial/);
     const inv = planNotice({ agentsOn: false, enforceAt: null, subscribed: false, comped: false, status: null, mode: "investor" })!;
     expect(inv.button).toBe("START FREE TRIAL");
   });

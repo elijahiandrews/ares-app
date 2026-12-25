@@ -19,12 +19,12 @@ export type LookupKey = "founder_monthly" | "standard_monthly" | "home_monthly" 
  * standard_monthly stays the Desk price. founder_monthly stays Desk, monthly only.
  */
 export const PRICES: Record<LookupKey, number> = {
-  // Dec 23 (Elijah): Homebuyer $50 with a 3-month minimum, Acq.Desk $100, Founder $75 for the first 100, Pro $150.
-  founder_monthly: 7500,
-  standard_monthly: 10000,
+  // Dec 24 (Elijah): Starter $50 with a 3-month minimum, Pro $150, Founder $100 for the first 100, Ultra $450.
+  founder_monthly: 10000,
+  standard_monthly: 15000,
   home_monthly: 5000,
   starter_monthly: 4900,
-  desk_pro_monthly: 15000,
+  desk_pro_monthly: 45000,
   custom_annual: 600000,
 };
 
@@ -192,7 +192,7 @@ export const isUpgradePlan = (p: unknown): p is UpgradePlan => p === "desk" || p
  * so there has to be a live Homebuyer one with nothing owed on it.
  */
 export function upgradeProblem(p: { lookupKey: string | null | undefined; status: string | null | undefined; pausedUntil?: string | null }, now: Date): string | null {
-  if (p.lookupKey !== "home_monthly" || !isLiveStatus(p.status)) return "There's no Homebuyer plan to move up from.";
+  if (p.lookupKey !== "home_monthly" || !isLiveStatus(p.status)) return "There's no Starter plan to move up from.";
   if (p.status === "past_due") return "Update your card in Manage billing first. Your last payment didn't go through.";
   if (p.pausedUntil && Date.parse(p.pausedUntil) > now.getTime()) return "Your plan is paused. Resume it first.";
   return null;

@@ -276,7 +276,7 @@
       + '<img src="/logo-512.png" alt="" />'
       + '<div class="wlm-brand">Acq.<b>Desk</b></div>'
       + '<div class="wlm-eyebrow">Free until January 1</div>'
-      + '<h2 id="wlm-title">Lock in $75 a month for life</h2>'
+      + '<h2 id="wlm-title">Lock in $100 a month for life</h2>'
       + '<p class="sub">Join today and use Acq.Desk free until launch on January 1. Then the first 100 subscribers keep Founder pricing for as long as they stay subscribed, and every plan starts with 7 days free.</p>'
       + '<div class="wlm-seats"><i></i><span><b data-seats>—</b> of 100 Founder seats left</span></div>'
       + '<form class="wl-form" novalidate>'

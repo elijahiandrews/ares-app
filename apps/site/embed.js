@@ -32,7 +32,7 @@
   if (only && /^\/pricing\/?$/.test(location.pathname)) {
     root.classList.add("v-" + only);
     css.textContent +=
-      ".v-homebuyer .plans>:not([aria-label^='Homebuyer']),.v-desk .plans>[aria-label^='Homebuyer']{display:none}"
+      ".v-homebuyer .plans>:not([aria-label^='Starter']),.v-desk .plans>[aria-label^='Starter']{display:none}"
       + ".v-homebuyer .plans{grid-template-columns:minmax(0,560px)}.v-desk .plans{grid-template-columns:repeat(2,minmax(0,1fr))}"
       + "@media (max-width:860px){.v-homebuyer .plans,.v-desk .plans{grid-template-columns:1fr}}"
       + ".v-homebuyer .cmp tr>:nth-child(n+3),.v-desk .cmp tr>:nth-child(2){display:none}"

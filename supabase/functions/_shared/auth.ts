@@ -20,7 +20,7 @@ export function userIdFrom(req: Request): string | null {
 export type DeskRole = "owner" | "acquisitions" | "viewer";
 
 /**
- * The desk a signed-in person works in: the account owner whose team they joined (Acq.Desk Pro seats),
+ * The desk a signed-in person works in: the account owner whose team they joined (Ultra seats),
  * otherwise themselves, and their role on it (owner, acquisitions or viewer; migration 0046). Row-level
  * security uses the same rules (public.my_desk(), public.desk_can_write()), so the server and the app always
  * agree on whose leads and deals these are and who may change them.
