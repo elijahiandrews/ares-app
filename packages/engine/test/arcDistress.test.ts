@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ATLAS_LOADS, LOAD_KEY, arcDistressSource, distressRow, loadKeyOf } from "../src/atlasLoad";
+import { SODA_DISTRESS_LIST } from "../src/sources/sodaDistress";
 import { ARC_DISTRESS_LIST, DISTRESS_KINDS, PERSON_COLUMN, arcDistressPageUrl, arcDistressRecord, arcDistressRecords, distressAmount, distressDate, type ArcDistress } from "../src/sources/arcDistress";
 
 // A made-up layer: invented columns, streets and ids.
@@ -99,6 +100,6 @@ describe("distress records (Beacon)", () => {
 
   it("registers no distress layer until its columns were read from its own page", () => {
     expect(ARC_DISTRESS_LIST.every((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.checked) && c.terms.length > 0 && DISTRESS_KINDS.includes(c.kind))).toBe(true);
-    expect(ATLAS_LOADS.filter((s) => s.table === "market_distress").map((s) => s.id)).toEqual(ARC_DISTRESS_LIST.map((c) => c.id));
+    expect(ATLAS_LOADS.filter((s) => s.table === "market_distress").map((s) => s.id)).toEqual([...ARC_DISTRESS_LIST, ...SODA_DISTRESS_LIST].map((c) => c.id));
   });
 });

@@ -13,6 +13,7 @@ import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSale
 import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountySales, arcPoint, type ArcCounty } from "./sources/arcCounties";
 import { floridaHomeSales, floridaSalesPageUrl } from "./sources/florida";
 import { ARC_DISTRESS_LIST, arcDistressPageUrl, arcDistressRecords, type ArcDistress, type DistressRecord } from "./sources/arcDistress";
+import { SODA_DISTRESS_LIST, sodaDistressPageUrl, type SodaDistress } from "./sources/sodaDistress";
 import { toMarketRows } from "./markets";
 import { montgomeryPageUrl, montgomeryParcels, nextCartoOffset, phillyOpaPageUrl, phillyParcels, PA_PAGE } from "./sources/pennsylvania";
 
@@ -178,6 +179,18 @@ export const arcDistressSource = (c: ArcDistress): AtlasLoadSource => ({
   next: (o, returned, _exceeded, last) => (c.byOffset ? (returned > 0 ? o + returned : null) : returned > 0 && last != null && last > o ? last : null),
 });
 
+/** A Socrata distress dataset described by settings (`sources/sodaDistress.ts`): every record is saved, whatever its status. */
+export const sodaDistressSource = (c: SodaDistress): AtlasLoadSource => ({
+  id: c.id, state: c.state, table: "market_distress", label: c.label, restDays: 7,
+  pageUrl: (o) => sodaDistressPageUrl(c, o),
+  read(page, asOf) {
+    const rows = Array.isArray(page) ? (page as Record<string, unknown>[]) : [];
+    return { returned: rows.length, rows: arcDistressRecords(c, rows).map((r) => distressRow(c.market, c.id, r, asOf)) };
+  },
+  // a short or empty page ends it
+  next: (o, returned) => (returned >= c.page ? o + returned : null),
+});
+
 /** The key columns of each table, beside `market` (comma-separated when there are two). */
 export const LOAD_KEY = { market_parcels: "parcel_id", market_deals: "deal_key", market_sales: "sale_key", market_distress: "kind,record_key" } as const;
 
@@ -242,6 +255,7 @@ const LOADS: AtlasLoadSource[] = [
   ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id)!)),
   // distress records last: they wait behind parcels and sales, and nothing reads them yet
   ...ARC_DISTRESS_LIST.map(arcDistressSource),
+  ...SODA_DISTRESS_LIST.map(sodaDistressSource),
 ];
 
 /** Every source the `atlas_refresh` action loads, in order. A home whose ZIP belongs to another state is never saved. */
