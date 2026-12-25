@@ -1366,6 +1366,9 @@ function reviewRun(summary, results) {
 var lessonFromRow = (r) => RUN_STEPS.includes(r.step) && FAILURE_KINDS.includes(r.kind) ? { step: r.step, kind: r.kind, seen: Number(r.seen) || 1, streak: Number(r.streak) || 0, firstSeen: r.first_seen, lastSeen: r.last_seen } : null;
 var lessonToRow = (userId, l) => ({ user_id: userId, step: l.step, kind: l.kind, seen: l.seen, streak: l.streak, first_seen: l.firstSeen, last_seen: l.lastSeen });
 
+// packages/engine/src/nextStep.ts
+var REACH_OWNER_STEP = "Reach the owner";
+
 // packages/engine/src/sources/detroit.ts
 var DETROIT = {
   sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
@@ -2218,7 +2221,7 @@ async function runUser(p, deadline) {
             max_offer: l.max_offer,
             buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee),
             stage: "lead",
-            next_step: `Reach the owner: offer up to ${money4(l.max_offer ?? 0)}`
+            next_step: REACH_OWNER_STEP
           });
           dealId = d?.id ?? null;
           if (dealId) {

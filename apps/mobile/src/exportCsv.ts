@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 import { ENTITLEMENTS, effectivePlan, toCsv, csvFileName, type Plan } from "@ares/engine";
 import { supabase } from "./supabase";
 import { listDeals, listLeads } from "./data";
+import { nextStepText } from "@ares/engine/src/nextStep";
 
 const LIVE = new Set(["active", "trialing", "past_due"]);
 
@@ -76,7 +77,7 @@ export async function exportDealsCsv(): Promise<number> {
       { label: "Contract price", value: (d) => d.contract_price },
       { label: "Assigned buyer", value: (d) => d.assigned_buyer },
       { label: "Assignment price", value: (d) => d.assignment_price },
-      { label: "Next step", value: (d) => d.next_step },
+      { label: "Next step", value: (d) => nextStepText(d.next_step) },
       { label: "Next step date", value: (d) => (d.next_step_at ? String(d.next_step_at).slice(0, 10) : "") },
       { label: "Sq ft", value: (d) => d.sqft },
       { label: "Year built", value: (d) => d.year_built },
