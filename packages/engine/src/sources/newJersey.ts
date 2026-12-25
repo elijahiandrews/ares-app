@@ -7,7 +7,8 @@ import type { Sale } from "../types";
  * `YTDSR1A<year>.zip` for the one in progress. No use terms are posted beside them.
  * Each zip holds one text file of fixed 663-character lines; positions are from the Division's own layout
  * (https://www.nj.gov/treasury/taxation/pdf/lpt/SR1Afilelayout.pdf), checked against the files.
- *  - Seller and buyer names and addresses are blank in the published files, so no party is known.
+ *  - Seller and buyer names and addresses are blank in the published files, so no party is known and a sale's
+ *    business flags say nothing.
  *  - There is no ZIP in the file. It stays unknown: the town is the first four digits of the parcel id.
  *  - U = usable in the state's sales ratio study, the state's own test of a market sale; N = not usable, with a reason.
  */
@@ -15,28 +16,28 @@ export const NJ_SR1A = "https://www.nj.gov/treasury/taxation/lpt/statdata/";
 export const NJ_LINE = 663;
 /** Each line ends in CR LF. */
 const STRIDE = NJ_LINE + 2;
-/** Lines read per page. A page saves only its home sales, at most about half of these. */
+/** Lines read per page. A page saves only its home sales. */
 export const NJ_PAGE = 10_000;
 /** A page's offset is its file's place in `njFiles` times this, plus the line. */
 const FILE_STEP = 10_000_000;
 /** Below this a recorded price is nominal ($1, $10, $100 family transfers), as for Florida. */
 export const NJ_MIN_PRICE = 10_000;
 
-export interface NjFile { name: string; /** May not be posted yet (or any more): a missing one is skipped, not a failure. */ optional: boolean }
+/** One stretch of the 24 months: the files that can cover it, best first. The first one posted is read. */
+export interface NjFile { names: string[]; /** None of them may be posted yet: skipped, not a failure. */ optional: boolean }
 
 /**
- * The files that cover the last 24 months, oldest first, so the newest version of a sale is saved last. A sampling year ends June 30; its
- * final file came out on October 1 in 2025 and 2026, so until December the newest finished year may be missing.
+ * The files that cover the last 24 months, oldest first. A sampling year ends June 30; its final file came out on
+ * October 1 in 2025 and 2026, and until then the year-to-date file stands in for it. The state leaves the old
+ * year-to-date file up afterwards, so it is read only when the final one is missing.
  */
 export function njFiles(at: Date): NjFile[] {
   const month = at.getUTCMonth() + 1;
   const open = at.getUTCFullYear() + (month >= 7 ? 1 : 0);
-  const early = month >= 7 && month < 12;
   return [
-    { name: `Sales${open - 2}`, optional: false },
-    { name: `YTDSR1A${open - 1}`, optional: true },
-    { name: `Sales${open - 1}`, optional: early },
-    { name: `YTDSR1A${open}`, optional: early },
+    { names: [`Sales${open - 2}`], optional: false },
+    { names: [`Sales${open - 1}`, `YTDSR1A${open - 1}`], optional: false },
+    { names: [`YTDSR1A${open}`], optional: month >= 7 && month < 12 },
   ];
 }
 
@@ -89,24 +90,29 @@ export async function njLines(zip: Uint8Array, from: number, count: number): Pro
 /** The last zip read, so the pages of one file don't download it again within a run. */
 let held: { name: string; zip: Uint8Array } | null = null;
 
-/** One page of the sales files. A file the state hasn't posted is skipped; any other failure is thrown, to be retried. */
+/** One page of the sales files. A stretch not posted yet is skipped if it may be; any other failure is thrown, to be retried. */
 export async function njSalesPage(offset: number, at: Date, f: typeof fetch = fetch): Promise<NjPage> {
   const files = njFiles(at);
   const i = Math.floor(offset / FILE_STEP);
   const file = files[i];
   if (!file) return { lines: [], returned: 0, next: null };
   const nextFile = i + 1 < files.length ? (i + 1) * FILE_STEP : null;
-  if (held?.name !== file.name) {
-    held = null;
-    const r = await f(`${NJ_SR1A}${file.name}.zip`, { signal: AbortSignal.timeout(60_000) });
-    if (r.status === 404 && file.optional) {
-      await r.body?.cancel();
-      return { lines: [], returned: 0, next: nextFile };
-    }
-    if (!r.ok) throw new Error(`HTTP ${r.status} for ${file.name}`);
-    held = { name: file.name, zip: new Uint8Array(await r.arrayBuffer()) };
-  }
   const line = offset % FILE_STEP;
+  // the first page of a file always downloads it, so a copy from an earlier pass is never reused
+  if (line === 0 || !held || !file.names.includes(held.name)) {
+    held = null;
+    for (const name of file.names) {
+      const r = await f(`${NJ_SR1A}${name}.zip`, { signal: AbortSignal.timeout(60_000) });
+      if (r.status === 404) { await r.body?.cancel(); continue; }
+      if (!r.ok) throw new Error(`HTTP ${r.status} for ${name}`);
+      held = { name, zip: new Uint8Array(await r.arrayBuffer()) };
+      break;
+    }
+    if (!held) {
+      if (file.optional) return { lines: [], returned: 0, next: nextFile };
+      throw new Error(`HTTP 404 for ${file.names.join(" and ")}`);
+    }
+  }
   const { lines, total } = await njLines(held.zip, line, NJ_PAGE);
   const more = line + lines.length < total;
   if (!more) held = null;
@@ -129,10 +135,15 @@ const part = (main: string, suffix: string) => {
   return b ? `${a}.${b}` : a;
 };
 
+/** Does the deed list more lots? The layout has room for five, 50 characters each, and the first isn't always the one used. */
+const moreLots = (s: string) => [0, 1, 2, 3, 4].some((n) => s.slice(369 + n * 50, 387 + n * 50).trim() !== "");
+
 /**
  * Home sales (class 2: houses of up to four families, and condos) on a page since a date, dated by the deed. Nominal
- * prices are left out. The parcel id is the state parcel layer's (town_block_lot_qualifier). A deed that lists more
- * lots, or is written up on several lines of a page, is one sale and never a market price for one house.
+ * prices and lines without an address are left out. The parcel id is the state parcel layer's (town_block_lot_qualifier).
+ * A deed that lists more lots, or is written up for several parcels on a page, is one sale and never a market price for
+ * one house. When a parcel, date and price come up again the last line wins, here and, since pages are saved in file
+ * order, across pages. A different price is kept as another sale: the file doesn't say which line corrects which.
  */
 export function njHomeSales(lines: string[], sinceIso: string, today = new Date()): Sale[] {
   const until = today.toISOString().slice(0, 10);
@@ -152,21 +163,21 @@ export function njHomeSales(lines: string[], sinceIso: string, today = new Date(
     const parcelId = [at(1, 4), block, lot, ...(qualifier ? [qualifier] : [])].join("_");
     const deed = `${at(1, 2)}|${at(329, 338)}|${saleDate}|${price}`;
     const prev = byDeed.get(deed);
-    if (prev) {
-      // the same parcel twice is a repeat of the line; another parcel means one price for several
-      if (prev.parcelId !== parcelId) byDeed.set(deed, { ...prev, armsLength: false, sqft: null });
+    byDeed.delete(deed); // so the deed takes its last line's place in the order
+    if (prev && prev.parcelId !== parcelId) {
+      byDeed.set(deed, { ...prev, armsLength: false, sqft: null });
       continue;
     }
-    const bundled = at(370, 387).trim() !== "";
+    const bundled = moreLots(s);
     const size = Number(at(657, 663));
     const built = Number(at(653, 656));
     byDeed.set(deed, {
       address, zip: "", saleDate, price, buyer: "", seller: "", condition: "unknown", parcelId,
-      // outside these a size or a year is a typing slip in the file (174 and 165 of 191,869 sales on Dec 25, 2026)
+      // a few lines carry a size like 12 or 150000, or a year like 0195: blank, not guessed
       sqft: !bundled && size >= 300 && size <= 15_000 ? size : null,
       armsLength: !bundled && at(34, 34) === "U",
       facts: { yearBuilt: built >= 1650 && built <= today.getUTCFullYear() ? built : null },
     });
   }
-  return [...byDeed.values()];
+  return [...new Map([...byDeed.values()].map((x) => [`${x.parcelId}|${x.saleDate}|${x.price}`, x] as const)).values()];
 }

@@ -58,6 +58,8 @@ describe("New Jersey SR1A home sales", () => {
     const lots = njHomeSales([line({ 370: "00085", 379: "00003" })], "2024-12-01", today);
     expect(lots).toHaveLength(1);
     expect(lots[0]).toMatchObject({ armsLength: false, sqft: null });
+    // the first slot can be blank with a later one used
+    for (const slot of [0, 1, 2, 3, 4]) expect(njHomeSales([line({ [379 + slot * 50]: "00003" })], "2024-12-01", today)[0], String(slot)).toMatchObject({ armsLength: false, sqft: null });
     const written = njHomeSales([line(), line({ 360: "00003" })], "2024-12-01", today);
     expect(written).toHaveLength(1);
     expect(written[0]).toMatchObject({ parcelId: "9901_85_2", armsLength: false, sqft: null });
@@ -66,11 +68,24 @@ describe("New Jersey SR1A home sales", () => {
     expect(njHomeSales([line(), line({ 334: "00057", 360: "00003" }), line({ 1: "9801" })], "2024-12-01", today)).toHaveLength(3);
   });
 
+  it("saves a parcel, date and price once, by its last line, wherever a page ends", () => {
+    const u = line({ 329: "00001" });
+    const n = line({ 329: "00002", 34: "N" });
+    const code = (pages: string[][]) => {
+      const m = new Map(pages.flatMap((p) => src.read({ lines: p, returned: p.length, next: null }, "2026-12-25").rows).map((r) => [r.sale_key, r.arms_length]));
+      return [...m.values()];
+    };
+    expect([code([[u, n]]), code([[u], [n]])]).toEqual([[false], [false]]);
+    expect([code([[n, u]]), code([[n], [u]])]).toEqual([[true], [true]]);
+    expect(njHomeSales([line(), line({ 34: "N" })], "2024-12-01", today)).toMatchObject([{ armsLength: false }]); // same deed too
+    expect(njHomeSales([u, line({ 329: "00002", 38: "000310000" })], "2024-12-01", today)).toHaveLength(2);
+  });
+
   it("picks the files that cover 24 months, and says which may not be posted yet", () => {
-    const names = (d: string) => njFiles(new Date(d)).map((f) => f.name + (f.optional ? "?" : ""));
-    expect(names("2026-12-25T00:00:00Z")).toEqual(["Sales2025", "YTDSR1A2026?", "Sales2026", "YTDSR1A2027"]);
-    expect(names("2027-03-01T00:00:00Z")).toEqual(["Sales2025", "YTDSR1A2026?", "Sales2026", "YTDSR1A2027"]);
-    expect(names("2027-08-01T00:00:00Z")).toEqual(["Sales2026", "YTDSR1A2027?", "Sales2027?", "YTDSR1A2028?"]);
+    const names = (d: string) => njFiles(new Date(d)).map((f) => f.names.join(" or ") + (f.optional ? "?" : ""));
+    expect(names("2026-12-25T00:00:00Z")).toEqual(["Sales2025", "Sales2026 or YTDSR1A2026", "YTDSR1A2027"]);
+    expect(names("2027-03-01T00:00:00Z")).toEqual(["Sales2025", "Sales2026 or YTDSR1A2026", "YTDSR1A2027"]);
+    expect(names("2027-08-01T00:00:00Z")).toEqual(["Sales2026", "Sales2027 or YTDSR1A2027", "YTDSR1A2028?"]);
   });
 
   it("unpacks only the lines asked for, and refuses a file in another shape", async () => {
@@ -83,10 +98,10 @@ describe("New Jersey SR1A home sales", () => {
     await expect(njLines(new Uint8Array(100), 0, 1)).rejects.toThrow("not a zip");
   });
 
-  it("walks every page of every file once, downloads each file once, and skips a file that isn't posted", async () => {
+  it("walks every page of every file once, downloads each file once, and leaves a superseded file alone", async () => {
     const files: Record<string, Uint8Array> = {
       Sales2025: zip(Array.from({ length: NJ_PAGE + 1 }, (_, i) => line({ 298: `${i} OLD ST   `, 360: String(i + 1).padStart(5, "0"), 329: String(i + 1).padStart(5, "0") }))),
-      Sales2026: zip([line({ 298: "8 TEST ST" })]), YTDSR1A2027: zip([line({ 298: "9 TEST ST" })]),
+      Sales2026: zip([line({ 298: "8 TEST ST" })]), YTDSR1A2026: zip([line({ 298: "7 TEST ST" })]), YTDSR1A2027: zip([line({ 298: "9 TEST ST" })]),
     };
     const asked: string[] = [];
     const f = (async (u: string) => {
@@ -102,8 +117,14 @@ describe("New Jersey SR1A home sales", () => {
       p = advance(p, src, got.returned, got.rows.length, got.exceeded, today, got.last);
     }
     expect(p?.finished).toBeTruthy();
-    expect([saved, p?.pages]).toEqual([NJ_PAGE + 3, 5]);
-    expect(asked).toEqual(["Sales2025", "YTDSR1A2026", "Sales2026", "YTDSR1A2027"]);
+    expect([saved, p?.pages]).toEqual([NJ_PAGE + 3, 4]);
+    expect(asked).toEqual(["Sales2025", "Sales2026", "YTDSR1A2027"]);
+    // the final file not posted: the year-to-date one stands in
+    const { Sales2026: _, ...early } = files;
+    const g = (async (u: string) => { const n = /([^/]+)\.zip$/.exec(u)![1] as keyof typeof early; return early[n] ? new Response(early[n] as BodyInit) : new Response("", { status: 404 }); }) as unknown as typeof fetch;
+    expect((await njSalesPage(10_000_000, today, g)).lines[0]).toContain("7 TEST ST");
+    // a stretch that may not be posted yet is passed over
+    expect(await njSalesPage(20_000_000, new Date("2027-08-01T00:00:00Z"), g)).toEqual({ lines: [], returned: 0, next: null });
     const gone = (async () => new Response("", { status: 404 })) as unknown as typeof fetch;
     await expect(njSalesPage(0, today, gone)).rejects.toThrow("HTTP 404 for Sales2025");
   });

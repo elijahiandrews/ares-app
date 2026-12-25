@@ -2096,12 +2096,10 @@ var NJ_MIN_PRICE = 1e4;
 function njFiles(at) {
   const month = at.getUTCMonth() + 1;
   const open = at.getUTCFullYear() + (month >= 7 ? 1 : 0);
-  const early = month >= 7 && month < 12;
   return [
-    { name: `Sales${open - 2}`, optional: false },
-    { name: `YTDSR1A${open - 1}`, optional: true },
-    { name: `Sales${open - 1}`, optional: early },
-    { name: `YTDSR1A${open}`, optional: early }
+    { names: [`Sales${open - 2}`], optional: false },
+    { names: [`Sales${open - 1}`, `YTDSR1A${open - 1}`], optional: false },
+    { names: [`YTDSR1A${open}`], optional: month >= 7 && month < 12 }
   ];
 }
 function zipEntry(b) {
@@ -2152,17 +2150,24 @@ async function njSalesPage(offset, at, f = fetch) {
   const file = files[i];
   if (!file) return { lines: [], returned: 0, next: null };
   const nextFile = i + 1 < files.length ? (i + 1) * FILE_STEP : null;
-  if (held?.name !== file.name) {
-    held = null;
-    const r = await f(`${NJ_SR1A}${file.name}.zip`, { signal: AbortSignal.timeout(6e4) });
-    if (r.status === 404 && file.optional) {
-      await r.body?.cancel();
-      return { lines: [], returned: 0, next: nextFile };
-    }
-    if (!r.ok) throw new Error(`HTTP ${r.status} for ${file.name}`);
-    held = { name: file.name, zip: new Uint8Array(await r.arrayBuffer()) };
-  }
   const line = offset % FILE_STEP;
+  if (line === 0 || !held || !file.names.includes(held.name)) {
+    held = null;
+    for (const name of file.names) {
+      const r = await f(`${NJ_SR1A}${name}.zip`, { signal: AbortSignal.timeout(6e4) });
+      if (r.status === 404) {
+        await r.body?.cancel();
+        continue;
+      }
+      if (!r.ok) throw new Error(`HTTP ${r.status} for ${name}`);
+      held = { name, zip: new Uint8Array(await r.arrayBuffer()) };
+      break;
+    }
+    if (!held) {
+      if (file.optional) return { lines: [], returned: 0, next: nextFile };
+      throw new Error(`HTTP 404 for ${file.names.join(" and ")}`);
+    }
+  }
   const { lines, total } = await njLines(held.zip, line, NJ_PAGE);
   const more = line + lines.length < total;
   if (!more) held = null;
@@ -2180,6 +2185,7 @@ var part = (main, suffix) => {
   const b = suffix.trim();
   return b ? `${a}.${b}` : a;
 };
+var moreLots = (s) => [0, 1, 2, 3, 4].some((n2) => s.slice(369 + n2 * 50, 387 + n2 * 50).trim() !== "");
 function njHomeSales(lines, sinceIso, today = /* @__PURE__ */ new Date()) {
   const until = today.toISOString().slice(0, 10);
   const byDeed = /* @__PURE__ */ new Map();
@@ -2198,11 +2204,12 @@ function njHomeSales(lines, sinceIso, today = /* @__PURE__ */ new Date()) {
     const parcelId = [at(1, 4), block, lot, ...qualifier ? [qualifier] : []].join("_");
     const deed = `${at(1, 2)}|${at(329, 338)}|${saleDate}|${price}`;
     const prev = byDeed.get(deed);
-    if (prev) {
-      if (prev.parcelId !== parcelId) byDeed.set(deed, { ...prev, armsLength: false, sqft: null });
+    byDeed.delete(deed);
+    if (prev && prev.parcelId !== parcelId) {
+      byDeed.set(deed, { ...prev, armsLength: false, sqft: null });
       continue;
     }
-    const bundled = at(370, 387).trim() !== "";
+    const bundled = moreLots(s);
     const size = Number(at(657, 663));
     const built = Number(at(653, 656));
     byDeed.set(deed, {
@@ -2214,13 +2221,13 @@ function njHomeSales(lines, sinceIso, today = /* @__PURE__ */ new Date()) {
       seller: "",
       condition: "unknown",
       parcelId,
-      // outside these a size or a year is a typing slip in the file (174 and 165 of 191,869 sales on Dec 25, 2026)
+      // a few lines carry a size like 12 or 150000, or a year like 0195: blank, not guessed
       sqft: !bundled && size >= 300 && size <= 15e3 ? size : null,
       armsLength: !bundled && at(34, 34) === "U",
       facts: { yearBuilt: built >= 1650 && built <= today.getUTCFullYear() ? built : null }
     });
   }
-  return [...byDeed.values()];
+  return [...new Map([...byDeed.values()].map((x) => [`${x.parcelId}|${x.saleDate}|${x.price}`, x])).values()];
 }
 
 // packages/engine/src/sources/arcDistress.ts
