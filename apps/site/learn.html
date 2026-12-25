@@ -59,7 +59,7 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 .btn2 { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border-radius: 999px; background: var(--green); color: var(--on-green); font-weight: 700; font-size: 16px; text-decoration: none; }
 .btn2.quiet { background: transparent; color: var(--ink); border: 1px solid var(--field); }
 .plan .price + p { margin-top: 14px; }
-.plan .btn2 { margin-top: auto; }
+.plan .btn2 { margin-top: 18px; } .plan .deal { color: var(--ink); font-weight: 600; min-height: 3.1em; } .plan .btn2 + p { margin-top: 22px; } .plan ul { margin-bottom: 0; } .plan ul + .fine { margin-top: 18px; }
 .plans .price { font-size: 52px; white-space: nowrap; } .plans .price s { font-size: 26px; margin-right: 6px; } .plans .btn2 { padding: 0 16px; }
 @media (max-width: 1040px) and (min-width: 861px) { .plans .price { font-size: 42px; } .plans .price s { font-size: 22px; } .plans .price small { font-size: 15px; } }
 .cmp { width: 100%; border-collapse: collapse; font-size: 16px; min-width: 480px; }
@@ -82,12 +82,12 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
     <p class="lede">Plain-English guides, free tools and a six-step tour, for wholesalers and investors.</p>
   </header>
   <section class="sec" id="desk"><h2>Your desk in six steps</h2><p>Each step opens the real screen. No account yet? You'll see it with sample data.</p><div class="grid g3">
-<a class="tile" href="/?desk" data-app-tab="buybox"><span class="k">Step 1</span><h3>Set your buy box</h3><p>Tell the agents where you buy, your top price, your MAO % and what repairs cost you. They only bring you houses that fit.</p><span class="go">Open Buy box</span></a>
-<a class="tile" href="/?desk" data-app-tab="home"><span class="k">Step 2</span><h3>Start with today&#x27;s deals</h3><p>Command opens on up to 3 deals worth your day, best first, with the next step on each one.</p><span class="go">Open Command</span></a>
-<a class="tile" href="/?desk" data-app-tab="deals"><span class="k">Step 3</span><h3>Check the number</h3><p>Open a deal and read the county sales behind its value. GO means they agree. VERIFY means see the house or get photos first.</p><span class="go">Open Deals</span></a>
-<a class="tile" href="/?desk" data-app-tab="deals"><span class="k">Step 4</span><h3>Approve the max offer</h3><p>Fixed-up value × your MAO % − repairs, and your assignment fee if you wholesale. No number goes out until you approve it.</p><span class="go">Open Deals</span></a>
-<a class="tile" href="/?desk" data-app-tab="deals"><span class="k">Step 5</span><h3>Reach the owner</h3><p>Use the call script on the deal. Prices are for the phone only, and never above the max offer you approved.</p><span class="go">Open Deals</span></a>
-<a class="tile" href="/?desk" data-app-tab="deals"><span class="k">Step 6</span><h3>Carry it to close</h3><p>Once an offer is accepted, Closer adds the checklist. Your title company or attorney prepares the contract.</p><span class="go">Open Deals</span></a>
+<a class="tile" href="/?desk=buybox" data-app-tab="buybox"><span class="k">Step 1</span><h3>Set your buy box</h3><p>Tell the agents where you buy, your top price, your MAO % and what repairs cost you. They only bring you houses that fit.</p><span class="go">Open Buy box</span></a>
+<a class="tile" href="/?desk=home" data-app-tab="home"><span class="k">Step 2</span><h3>Start with today&#x27;s deals</h3><p>Command opens on up to 3 deals worth your day, best first, with the next step on each one.</p><span class="go">Open Command</span></a>
+<a class="tile" href="/?desk=deals" data-app-tab="deals"><span class="k">Step 3</span><h3>Check the number</h3><p>Open a deal and read the county sales behind its value. GO means they agree. VERIFY means see the house or get photos first.</p><span class="go">Open Deals</span></a>
+<a class="tile" href="/?desk=deals" data-app-tab="deals"><span class="k">Step 4</span><h3>Approve the max offer</h3><p>Fixed-up value × your MAO % − repairs, and your assignment fee if you wholesale. No number goes out until you approve it.</p><span class="go">Open Deals</span></a>
+<a class="tile" href="/?desk=deals" data-app-tab="deals"><span class="k">Step 5</span><h3>Reach the owner</h3><p>Use the call script on the deal. Prices are for the phone only, and never above the max offer you approved.</p><span class="go">Open Deals</span></a>
+<a class="tile" href="/?desk=deals" data-app-tab="deals"><span class="k">Step 6</span><h3>Carry it to close</h3><p>Once an offer is accepted, Closer adds the checklist. Your title company or attorney prepares the contract.</p><span class="go">Open Deals</span></a>
   </div></section>
   <section class="sec" id="tools"><h2>Free tools</h2><p>No account needed.</p><div class="grid g3">
 <a class="tile sage" href="/check"><h3>Check a house</h3><p>Type an address: its fixed-up value and the county sales behind it. Detroit addresses for now.</p><span class="go">Open it free</span></a>
@@ -114,6 +114,8 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 <a class="tile" href="/blog/how-to-calculate-max-allowable-offer"><span class="k">6 min read</span><h3>How to Calculate Your Maximum Allowable Offer (MAO) With the 70% Rule</h3><p>The maximum allowable offer formula for wholesalers and flippers, step by step, with a worked example and the mistakes that kill deals.</p><span class="go">Read the guide</span></a>
 <a class="tile" href="/blog/find-cash-buyers-with-public-deed-records"><span class="k">6 min read</span><h3>How to Find Cash Buyers for Wholesale Deals Using Public Deed Records</h3><p>Stop blasting your whole buyer list. Here&#x27;s how to use public deeds to find the investors who are actually buying near your property.</p><span class="go">Read the guide</span></a>
 <a class="tile" href="/blog/what-is-an-ai-deal-desk"><span class="k">5 min read</span><h3>What Is an AI Deal Desk for Real Estate Investors?</h3><p>An AI deal desk turns one address into a value, an offer and a list of buyers. Here&#x27;s what it does, what it doesn&#x27;t, and how to judge one.</p><span class="go">Read the guide</span></a>
+<a class="tile" href="/blog/the-approval-gate-behind-ai-real-estate-offers"><span class="k">11 min read</span><h3>The Approval Gate Behind AI Real Estate Offers</h3><p>How Acq.Desk&#x27;s open-source code makes a max offer wait for the user&#x27;s approval, and why changing repairs on the deal screen cancels an earlier approval.</p><span class="go">Read the guide</span></a>
+<a class="tile" href="/blog/the-math-behind-ai-real-estate-pricing"><span class="k">13 min read</span><h3>The Math Behind AI Real Estate Pricing: Eight Nearby Sales</h3><p>How Acq.Desk&#x27;s open-source code values a house: up to eight nearby renovated county sales, adjusted for size and date, give a low and a high value.</p><span class="go">Read the guide</span></a>
   </div></section>
 </main>
 <footer><div class="wrap">

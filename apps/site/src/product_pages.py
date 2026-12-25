@@ -55,7 +55,7 @@ def button(quiet=False):
     return (
         f'<a class="btn2{q} signed-out pre-only" href="/home#waitlist">Join the waitlist</a>'
         f'<a class="btn2{q} signed-out live-only" href="/?signup">Start 7 days free</a>'
-        f'<a class="btn2{q} signed-in-only" href="/?desk" data-app-tab="billing">See your plan</a>'
+        f'<a class="btn2{q} signed-in-only" href="/?desk=billing" data-app-tab="billing">See your plan</a>'
     )
 
 
@@ -195,7 +195,7 @@ def learn_body(posts):
         for p in ranked
     )
     steps = "\n".join(
-        f'<a class="tile" href="/?desk" data-app-tab="{tab}"><span class="k">Step {n}</span><h3>{html.escape(t)}</h3><p>{html.escape(d)}</p><span class="go">{html.escape(go)}</span></a>'
+        f'<a class="tile" href="/?desk={tab}" data-app-tab="{tab}"><span class="k">Step {n}</span><h3>{html.escape(t)}</h3><p>{html.escape(d)}</p><span class="go">{html.escape(go)}</span></a>'
         for n, t, d, go, tab in STEPS
     )
     tools = "\n".join(f'<a class="tile sage" href="{u}"><h3>{html.escape(t)}</h3><p>{html.escape(d)}</p><span class="go">Open it free</span></a>' for t, d, u in TOOLS)
