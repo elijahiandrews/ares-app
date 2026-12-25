@@ -27,6 +27,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from build_pages import BASE, page  # noqa: E402
+from product_pages import cta_box  # noqa: E402
 
 ESC = html.escape
 
@@ -72,11 +73,7 @@ def source_line(z, snap):
     )
 
 
-CTA_INVESTOR = """<div class="cta-box">
-  <h2 style="margin:0;color:#fff">See the deals in this ZIP</h2>
-  <p>Acq.Desk's agents find off-market houses here every day, value each one from these county sales and set your max offer for you to approve. Waitlist members can subscribe January 1, 2027.</p>
-  <a class="btn" href="/home#waitlist">Join the waitlist</a>
-</div>"""
+CTA_INVESTOR = cta_box("See the deals in this ZIP", "Acq.Desk's agents find off-market houses here every day, value each one from these county sales and set your max offer for you to approve.")
 
 
 def stat_rows(z):

@@ -7,6 +7,8 @@ import { Rise, lift } from "../motion";
 import { C, ui } from "../theme";
 import { VERSION_ICON } from "./VersionSwitch";
 
+const LIVE_AT = new Date(process.env.EXPO_PUBLIC_LIVE_AT || "2027-01-01T00:00:00-06:00").getTime();
+
 /**
  * The first thing acqdesk.app asks: which version of the app do you want? (Elijah, Dec 23.) One tap, kept in this
  * browser, and from then on only that version shows. Someone with an account logs in from here and is never asked.
@@ -27,9 +29,11 @@ export default function ChooseVersion({ onPick, onSignIn }: { onPick: (m: AppMod
       <View role="main" style={{ flexGrow: 1, justifyContent: "flex-start", width: "100%", maxWidth: 1180, alignSelf: "center", gap: wide ? 28 : 20, paddingTop: wide ? 28 : 20 }}>
         <View style={{ gap: wide ? 14 : 8 }}>
           <Text accessibilityRole="header" aria-level={1} style={wide ? { color: C.ink, fontSize: 60, lineHeight: 62, fontWeight: "800", letterSpacing: -2.6 } : { color: C.ink, fontSize: 38, lineHeight: 41, fontWeight: "800", letterSpacing: -1.3 }}>
-            Which one are you?
+            Your next house starts with an address.
           </Text>
-          <Text style={{ color: C.muted, fontSize: wide ? 20 : 16, lineHeight: wide ? 28 : 23, maxWidth: 640 }}>Acq.Desk opens as the version you pick. You can switch later.</Text>
+          <Text style={{ color: C.muted, fontSize: wide ? 20 : 16, lineHeight: wide ? 28 : 23, maxWidth: 760 }}>
+            <Text style={{ color: C.ink, fontWeight: "700" }}>{Date.now() < LIVE_AT ? "Free until January 1. No card needed." : "Every plan starts with 7 days free."}</Text> Which one are you? You can switch later.
+          </Text>
         </View>
 
         <View style={{ flexDirection: wide ? "row" : "column", alignItems: "stretch", gap: wide ? 16 : 12 }}>
@@ -73,8 +77,8 @@ export default function ChooseVersion({ onPick, onSignIn }: { onPick: (m: AppMod
                     </View>
                   )}
                   {wide && (
-                    <View style={{ marginTop: "auto", height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, backgroundColor: on ? C.fill : C.sunk, borderColor: on ? C.gold : C.line }}>
-                      <Text style={{ color: on ? C.onFill : C.ink, fontSize: 15, fontWeight: "700" }}>Open {v.name}</Text>
+                    <View style={{ marginTop: "auto", height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, backgroundColor: C.fill, borderColor: C.fill }}>
+                      <Text style={{ color: C.onFill, fontSize: 15, fontWeight: "700" }}>Open {v.name}</Text>
                     </View>
                   )}
                 </Pressable>

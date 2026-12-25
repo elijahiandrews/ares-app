@@ -1,6 +1,7 @@
 // The site's shared header behavior. One thin launch bar at the top of every site page: the launch countdown and the real Founder seats left
-// (founder_seats_left(): paid Founder seats plus seats held by waitlist spots until public signup, migration 0044). It is the only urgency on the site.
-// It also makes the one main button say the same thing everywhere: "Join the waitlist" (→ /home#waitlist)
+// (founder_seats_left(): paid Founder seats plus seats held by waitlist spots until public signup, migration 0044). These two facts are the only urgency on the site, and the
+// Founder offer blocks (.fo, "33% off Pro. For life.") are filled from the same count and clock. At 0 seats every .founder-only part goes away.
+// It also makes the one main button say the same thing everywhere: "Start free today" (→ /home#waitlist)
 // before launch, "Open my desk" (→ /?signup) from window.ACQ.liveAt. ?live=1 previews the launch state.
 (function () {
   var SEATS = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/founder_seats_left";
@@ -57,7 +58,9 @@
       + ".topbar a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}"
       + ".topbar i{width:7px;height:7px;border-radius:50%;background:#39FF88;box-shadow:0 0 0 3px rgba(57,255,136,.25);flex:none}"
       + ".topbar b{color:#fff;font-weight:800;font-variant-numeric:tabular-nums}"
-      + ".topbar .sep{opacity:.45}";
+      + ".topbar .hot{color:#39FF88}.topbar .go{background:#39FF88;color:#05080A;border-radius:999px;padding:3px 12px;font-weight:800}"
+      + ".founder-gone .founder-only{display:none!important}"
+      + ".topbar .sep{opacity:.45}@media(max-width:620px){.topbar .go,.topbar .sep,html:not(.founder-gone) .topbar [data-tb-when]{display:none}}";
     document.head.appendChild(css);
 
     var bar = document.createElement("div");
@@ -66,7 +69,7 @@
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Launch");
     var href = live ? "/?signup" : document.getElementById("waitlist") ? "#waitlist" : "/home#waitlist";
-    bar.innerHTML = '<a href="' + href + '"><i></i><span data-tb-when></span><span class="sep" data-tb-sep hidden>·</span><span data-tb-seats hidden><b data-tb-n></b> of 100 Founder seats left</span></a>';
+    bar.innerHTML = '<a href="' + href + '"><i></i><span data-tb-when></span><span class="founder-only"><span class="sep">·</span> <b class="hot">33% off Pro for life</b><span data-tb-seats hidden>, <b data-tb-n></b> of 100 seats left</span></span><span class="go">' + (live ? "Open my desk" : "Start free today") + '</span></a>';
     var skip = document.querySelector("a.skip");
     document.body.insertBefore(bar, skip ? skip.nextSibling : document.body.firstChild);
 
@@ -81,6 +84,21 @@
     }
     tick();
 
+    // The clock on the Founder offer: the day waitlist members can subscribe (config.js liveAt). Gone once it has passed.
+    var clocks = [].slice.call(document.querySelectorAll("[data-count]"));
+    var calm = window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches;
+    function two(x) { return (x < 10 ? "0" : "") + x; }
+    function count() {
+      var s = Math.floor((at - Date.now()) / 1000);
+      clocks.forEach(function (c) {
+        c.textContent = s <= 0 ? "" : Math.floor(s / 86400) + "d " + two(Math.floor(s / 3600) % 24) + "h " + two(Math.floor(s / 60) % 60) + "m" + (calm ? "" : " " + two(s % 60) + "s");
+        var box = c.closest("[data-count-box]");
+        if (box) box.hidden = s <= 0;
+      });
+      if (s > 0) setTimeout(count, calm ? 60000 : 1000);
+    }
+    if (clocks.length && !live) count();
+
     // Real count or nothing: if the counter can't be read, the bar shows the countdown only.
     fetch(SEATS, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: "{}" })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -90,7 +108,10 @@
         [].forEach.call(document.querySelectorAll("[data-founder-left]"), function (el) { el.textContent = " · " + n + " seats left"; el.hidden = false; });
         bar.querySelector("[data-tb-n]").textContent = String(n);
         bar.querySelector("[data-tb-seats]").hidden = false;
-        bar.querySelector("[data-tb-sep]").hidden = false;
+        if (n <= 0) document.documentElement.classList.add("founder-gone");
+        [].forEach.call(document.querySelectorAll("[data-seats-n]"), function (el) { el.textContent = String(n); });
+        [].forEach.call(document.querySelectorAll("[data-seats-bar]"), function (el) { el.style.width = Math.max(0, Math.min(100, n)) + "%"; });
+        [].forEach.call(document.querySelectorAll("[data-seats-box]"), function (el) { el.hidden = false; });
       })
       .catch(function () {});
   });
