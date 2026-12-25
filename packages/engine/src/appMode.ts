@@ -30,8 +30,6 @@ export interface AppVersion {
   commandCenter: boolean;
   /** Selling tools and team features in Settings: Bulk analyze, My rentals, texting, Gmail for buyer intros, team, CSV export; and the share card on a deal. */
   tools: { bulk: boolean; rentals: boolean; messages: boolean; gmail: boolean; team: boolean; csv: boolean; share: boolean };
-  /** The plan on /pricing this version is shown. */
-  plans: "homebuyer" | "desk";
 }
 
 const DESK_TABS: AppVersion["tabs"] = [
@@ -89,7 +87,6 @@ export const VERSIONS: Record<AppMode, AppVersion> = {
     agents: ["scout", "analyst", "logger", "closer"],
     commandCenter: false,
     tools: { bulk: false, rentals: false, messages: false, gmail: false, team: false, csv: false, share: false },
-    plans: "homebuyer",
   },
   investor: {
     mode: "investor",
@@ -104,7 +101,6 @@ export const VERSIONS: Record<AppMode, AppVersion> = {
     commandCenter: true,
     // buyer intros are a wholesaler's tool, so the Gmail that sends them is too
     tools: { bulk: true, rentals: true, messages: true, gmail: false, team: true, csv: true, share: true },
-    plans: "desk",
   },
   wholesaler: {
     mode: "wholesaler",
@@ -118,7 +114,6 @@ export const VERSIONS: Record<AppMode, AppVersion> = {
     agents: null,
     commandCenter: true,
     tools: { bulk: true, rentals: false, messages: true, gmail: true, team: true, csv: true, share: true },
-    plans: "desk",
   },
 };
 
