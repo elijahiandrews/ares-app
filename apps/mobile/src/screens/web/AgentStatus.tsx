@@ -85,7 +85,7 @@ export default function AgentStatus({ panel = false }: { panel?: boolean }) {
       <View style={ui.between}>
         <Text style={[ui.label, { fontSize: 11 }]}>Your agents</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.green }} />
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.fill }} />
           <Text style={[ui.agent, { color: C.green, fontSize: 10 }]}>8 ONLINE</Text>
         </View>
       </View>
@@ -98,7 +98,7 @@ export default function AgentStatus({ panel = false }: { panel?: boolean }) {
         {ranAt && <Text style={[ui.note, { fontSize: 12 }]}>Last check-in {hhmm(ranAt)}</Text>}
       </View>
       <Pressable onPress={run} disabled={running} style={[ui.button, { paddingVertical: 11, flexDirection: "row", gap: 8, opacity: running ? 0.7 : 1 }]} accessibilityRole="button">
-        {running ? <ActivityIndicator size="small" color={C.bg} /> : <Feather name="play" size={13} color={C.bg} />}
+        {running ? <ActivityIndicator size="small" color={C.onFill} /> : <Feather name="play" size={13} color={C.onFill} />}
         <Text style={[ui.buttonText, { fontSize: 12 }]}>{running ? "Running…" : "Run agents now"}</Text>
       </Pressable>
     </View>

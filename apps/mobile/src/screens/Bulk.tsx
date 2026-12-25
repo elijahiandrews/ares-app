@@ -146,7 +146,7 @@ export default function Bulk() {
                 </View>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   <Pressable style={[ui.button, { paddingHorizontal: 22 }, (!parsed.rows.length || busy) && { opacity: 0.6 }]} onPress={start} disabled={busy || !parsed.rows.length} accessibilityRole="button">
-                    {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Analyze the list</Text>}
+                    {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Analyze the list</Text>}
                   </Pressable>
                   <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 22 }]} onPress={upload} disabled={busy} accessibilityRole="button">
                     <Text style={ui.ghostText}>Upload CSV</Text>
@@ -249,7 +249,7 @@ export default function Bulk() {
             ))}
           </View>
           <Pressable style={[ui.button, (!parsed.rows.length || busy) && { opacity: 0.6 }]} onPress={start} disabled={busy || !parsed.rows.length} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Analyze {parsed.rows.length ? parsed.rows.length.toLocaleString() : ""} addresses</Text>}
+            {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Analyze {parsed.rows.length ? parsed.rows.length.toLocaleString() : ""} addresses</Text>}
           </Pressable>
           <Text style={ui.note}>Max offers use your buy box. Nothing is sent to anyone.</Text>
         </View>
@@ -331,8 +331,8 @@ function RunView({ id, hide, onBack, canWrite, embedded = false }: { id: string;
 
   if (embedded) {
     const pill = (v: string) => (
-      <View style={[{ alignSelf: "flex-start", paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1 }, v === "GO" ? { backgroundColor: C.gold, borderColor: C.gold } : { borderColor: v === "PASS" ? C.line : C.steel, backgroundColor: v === "PASS" ? C.sunk : "transparent" }]}>
-        <Text style={{ color: v === "GO" ? C.bg : C.ink, fontSize: 11, fontWeight: "800", letterSpacing: 0.6 }}>{v}</Text>
+      <View style={[{ alignSelf: "flex-start", paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1 }, v === "GO" ? { backgroundColor: C.fill, borderColor: C.gold } : { borderColor: v === "PASS" ? C.line : C.steel, backgroundColor: v === "PASS" ? C.sunk : "transparent" }]}>
+        <Text style={{ color: v === "GO" ? C.onFill : C.ink, fontSize: 11, fontWeight: "800", letterSpacing: 0.6 }}>{v}</Text>
       </View>
     );
     return (
@@ -362,7 +362,7 @@ function RunView({ id, hide, onBack, canWrite, embedded = false }: { id: string;
         </View>
         {run.status !== "done" && (
           <View style={{ height: 6, backgroundColor: C.sunk, borderRadius: 3, overflow: "hidden" }}>
-            <View style={{ height: 6, width: `${Math.round((finished / Math.max(1, run.total)) * 100)}%`, backgroundColor: C.gold }} />
+            <View style={{ height: 6, width: `${Math.round((finished / Math.max(1, run.total)) * 100)}%`, backgroundColor: C.fill }} />
           </View>
         )}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -431,7 +431,7 @@ function RunView({ id, hide, onBack, canWrite, embedded = false }: { id: string;
         </Text>
         {run.status !== "done" && (
           <View style={{ height: 6, backgroundColor: C.sunk, borderRadius: 3, overflow: "hidden" }}>
-            <View style={{ height: 6, width: `${Math.round((finished / Math.max(1, run.total)) * 100)}%`, backgroundColor: C.gold }} />
+            <View style={{ height: 6, width: `${Math.round((finished / Math.max(1, run.total)) * 100)}%`, backgroundColor: C.fill }} />
           </View>
         )}
       </View>

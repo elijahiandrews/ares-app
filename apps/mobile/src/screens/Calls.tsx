@@ -129,7 +129,7 @@ function CallCard({ c, open, onToggle }: { c: Call; open: boolean; onToggle: () 
       </Pressable>
       {live && (
         <Pressable style={[ui.button, ui.small, { backgroundColor: C.red }]} onPress={() => hangupCall(c.id).catch(() => null)} accessibilityRole="button">
-          <Text style={ui.buttonText}>Hang up</Text>
+          <Text style={[ui.buttonText, { color: C.onRed }]}>Hang up</Text>
         </Pressable>
       )}
       {open && !live && (

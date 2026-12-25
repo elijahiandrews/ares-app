@@ -331,7 +331,7 @@ export default function BuyBox() {
           {msg && <Text style={[ui.note, { color: msg.startsWith("Saved.") ? C.green : C.red }]}>{msg}</Text>}
           {owner ? (
             <Pressable style={ui.button} onPress={save} disabled={busy} accessibilityRole="button">
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{f.mode === "homebuyer" ? "Save" : "Save buy box"}</Text>}
+              {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{f.mode === "homebuyer" ? "Save" : "Save buy box"}</Text>}
             </Pressable>
           ) : (
             <Text style={ui.note}>This is {p.team?.owner_email ?? "the account owner"}'s buy box. Only the owner changes it.</Text>

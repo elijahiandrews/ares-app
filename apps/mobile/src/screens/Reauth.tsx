@@ -40,7 +40,7 @@ export default function Reauth({ email, onDone, onSwitch }: { email: string; onD
           />
           {err && <Text style={ui.error}>{err}</Text>}
           <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={go} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Sign in</Text>}
+            {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Sign in</Text>}
           </Pressable>
           <Pressable onPress={onSwitch} style={{ alignItems: "center", padding: 6 }} accessibilityRole="button">
             <Text style={ui.note}>Use a different account</Text>

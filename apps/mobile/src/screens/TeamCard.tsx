@@ -158,7 +158,7 @@ export default function TeamCard() {
           />
           <RolePicker value={role} onChange={setRole} disabled={busy} />
           <Pressable style={ui.button} onPress={invite} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Invite teammate</Text>}
+            {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Invite teammate</Text>}
           </Pressable>
         </View>
       )}

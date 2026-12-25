@@ -8,7 +8,7 @@ import { isLeaving, joinTeam, signOutHere, supabase, type Profile } from "./src/
 import Reauth from "./src/screens/Reauth";
 import NewPassword from "./src/screens/NewPassword";
 import Guard from "./src/screens/Guard";
-import { C, loadSavedTheme, setTheme, ui, useTheme } from "./src/theme";
+import { C, NIGHT, loadSavedTheme, setTheme, ui, useTheme } from "./src/theme";
 import { isSiteTab, NavContext, type Nav, type Route, type SiteTab, type Tab } from "./src/nav";
 import { Segmented } from "./src/PageHeader";
 import Auth from "./src/screens/Auth";
@@ -465,7 +465,9 @@ function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; 
       </Pressable>
     );
   };
-  const phoneRound = { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center" } as const;
+  // on the web the phone header is night in both themes, like the site's nav; installed apps keep the theme under their status bar
+  const HEAD = Platform.OS === "web" ? NIGHT : C;
+  const phoneRound = { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: HEAD.line, backgroundColor: HEAD.sunk, alignItems: "center", justifyContent: "center" } as const;
   const phoneInitials = (profile.full_name ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]!.toUpperCase()).join("");
   // the sample desk keeps to the everyday tabs, so its Log in and waitlist buttons fit beside them
   const webTabs: TopTab[] = app.tabs
@@ -494,7 +496,7 @@ function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; 
           <ViewOnlyBanner profile={profile} />
             <AgentsOffBanner />
           {/* phone header: same on every tab, Analyze (type an address) always one tap away */}
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, borderBottomColor: HEAD.line, borderBottomWidth: 1, backgroundColor: HEAD.bg }}>
             <Pressable onPress={() => setRoute({ tab: app.start })} hitSlop={8} accessibilityRole="button" accessibilityLabel={app.commandCenter ? "Command center" : "Check a home"}>
               {/* web: the mark alone, as in the top bar, so the version switch fits beside it */}
               {Platform.OS === "web" ? <LogoMark size={32} /> : <Wordmark size={22} />}
@@ -502,19 +504,19 @@ function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; 
             {Platform.OS === "web" && <View style={{ flex: 1, flexDirection: "row", paddingHorizontal: 8 }}><VersionSwitch small /></View>}
             <View style={{ flexDirection: "row", gap: 8 }}>
               {/* redesign (Dec 22): three round buttons. Settings moved here from the bottom bar. */}
-              <Pressable onPress={() => setRoute({ tab: "search" })} hitSlop={6} accessibilityRole="button" accessibilityLabel="Search or analyze an address" style={[phoneRound, route.tab === "search" && { borderColor: C.gold }]}>
-                <Feather name="search" size={17} color={C.ink} />
+              <Pressable onPress={() => setRoute({ tab: "search" })} hitSlop={6} accessibilityRole="button" accessibilityLabel="Search or analyze an address" style={[phoneRound, route.tab === "search" && { borderColor: HEAD.gold }]}>
+                <Feather name="search" size={17} color={HEAD.ink} />
               </Pressable>
               <Pressable onPress={() => setTheme(theme === "dark" ? "light" : "dark")} hitSlop={6} accessibilityRole="button" accessibilityLabel={theme === "dark" ? "Switch to light" : "Switch to dark"} style={phoneRound}>
-                <Feather name={theme === "dark" ? "sun" : "moon"} size={17} color={C.ink} />
+                <Feather name={theme === "dark" ? "sun" : "moon"} size={17} color={HEAD.ink} />
               </Pressable>
               {sample ? (
-                <Pressable onPress={onSignIn} accessibilityRole="button" style={{ height: 40, borderRadius: 20, paddingHorizontal: 14, justifyContent: "center", backgroundColor: C.gold }}>
-                  <Text style={{ color: C.bg, fontSize: 13, fontWeight: "700" }}>Log in</Text>
+                <Pressable onPress={onSignIn} accessibilityRole="button" style={{ height: 40, borderRadius: 20, paddingHorizontal: 14, justifyContent: "center", backgroundColor: HEAD.fill }}>
+                  <Text style={{ color: HEAD.onFill, fontSize: 13, fontWeight: "700" }}>Log in</Text>
                 </Pressable>
               ) : (
-                <Pressable onPress={() => setRoute({ tab: "me" })} hitSlop={6} accessibilityRole="button" accessibilityLabel="Settings" style={[phoneRound, route.tab === "me" && { borderColor: C.gold }]}>
-                  {phoneInitials ? <Text style={{ color: C.ink, fontSize: 13, fontWeight: "800" }}>{phoneInitials}</Text> : <Feather name="user" size={17} color={C.ink} />}
+                <Pressable onPress={() => setRoute({ tab: "me" })} hitSlop={6} accessibilityRole="button" accessibilityLabel="Settings" style={[phoneRound, route.tab === "me" && { borderColor: HEAD.gold }]}>
+                  {phoneInitials ? <Text style={{ color: HEAD.ink, fontSize: 13, fontWeight: "800" }}>{phoneInitials}</Text> : <Feather name="user" size={17} color={HEAD.ink} />}
                 </Pressable>
               )}
             </View>

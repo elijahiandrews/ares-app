@@ -163,7 +163,7 @@ export default function FirstDeal() {
 function Line({ on, text }: { on: boolean; text: string }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-      {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.green, marginHorizontal: 5 }} /> : <ActivityIndicator size="small" color={C.gold} />}
+      {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.fill, marginHorizontal: 5 }} /> : <ActivityIndicator size="small" color={C.gold} />}
       <Text style={ui.body}>{text}</Text>
     </View>
   );

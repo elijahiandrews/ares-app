@@ -122,7 +122,7 @@ export default function Network() {
                 <Text style={ui.body}>Cash buyer</Text>
                 <Text style={ui.note}>On your buyer list: Matchmaker picks them for deals in their ZIPs and price.</Text>
               </View>
-              <Switch value={form.buyer} onValueChange={(v) => setForm({ ...form, buyer: v })} trackColor={{ true: C.gold, false: C.line }} />
+              <Switch value={form.buyer} onValueChange={(v) => setForm({ ...form, buyer: v })} trackColor={{ true: C.fill, false: C.line }} />
             </View>
           )}
           {wholesale && form.buyer && (
@@ -136,11 +136,11 @@ export default function Network() {
               <Text style={ui.body}>Agreed to get texts from you</Text>
               <Text style={ui.note}>Turn this on only after they said yes. A STOP reply turns it off on its own.</Text>
             </View>
-            <Switch value={form.optedIn && !form.doNotContact} disabled={form.doNotContact} onValueChange={(v) => setForm({ ...form, optedIn: v })} trackColor={{ true: C.gold, false: C.line }} />
+            <Switch value={form.optedIn && !form.doNotContact} disabled={form.doNotContact} onValueChange={(v) => setForm({ ...form, optedIn: v })} trackColor={{ true: C.fill, false: C.line }} />
           </View>
           <View style={ui.between}>
             <Text style={ui.body}>Asked not to be contacted</Text>
-            <Switch value={form.doNotContact} onValueChange={(v) => setForm({ ...form, doNotContact: v })} trackColor={{ true: C.gold, false: C.line }} />
+            <Switch value={form.doNotContact} onValueChange={(v) => setForm({ ...form, doNotContact: v })} trackColor={{ true: C.fill, false: C.line }} />
           </View>
           {err && <Text style={ui.error}>{err}</Text>}
           <View style={ui.row}>

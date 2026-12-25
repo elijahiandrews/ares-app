@@ -151,8 +151,8 @@ export default function Billing() {
             ? "Your agents stay on at no charge."
             : homebuyer ? `Homebuyer starts with 7 days free, then has a ${HOME_MIN_MONTHS}-month minimum. One free trial per account.` : "Start your 7-day free trial to turn your agents on. One free trial per account.";
     const badge = (t: string) => (
-      <View style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: C.gold }}>
-        <Text style={{ color: C.bg, fontSize: 11, fontWeight: "800", letterSpacing: 0.6 }}>{t}</Text>
+      <View style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: C.fill }}>
+        <Text style={{ color: C.onFill, fontSize: 11, fontWeight: "800", letterSpacing: 0.6 }}>{t}</Text>
       </View>
     );
     const terms = (
@@ -219,7 +219,7 @@ export default function Billing() {
                   </View>
                   {s.founder && <Text style={ui.note}>Your Founder price is locked for life as long as your subscription stays active.</Text>}
                   <Pressable style={[ui.button, { alignSelf: "flex-start", paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => go(openPortal)} disabled={busy} accessibilityRole="button">
-                    {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Manage billing</Text>}
+                    {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Manage billing</Text>}
                   </Pressable>
                   <Text style={ui.note}>{s.home?.inMinimum ? "Change your card in Manage billing." : "Change your card, switch plans, see invoices or cancel in Manage billing."}</Text>
                   {homeTerm}
@@ -230,7 +230,7 @@ export default function Billing() {
                   <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>Your plan is paused</Text>
                   <Text style={ui.body}>{s.pausedUntil ? pausedLine(s.pausedUntil, s.founder) : "Your plan is paused. Your agents are stopped and you aren't billed."}</Text>
                   <Pressable style={[ui.button, { alignSelf: "flex-start", paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => act(resumePlan)} disabled={busy} accessibilityRole="button">
-                    {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Resume now</Text>}
+                    {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Resume now</Text>}
                   </Pressable>
                 </View>
               )}
@@ -267,7 +267,7 @@ export default function Billing() {
                   ) : (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                       <Pressable style={[ui.button, { paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout(homebuyer ? "home" : "desk"))} disabled={busy} accessibilityRole="button">
-                        {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{homebuyer ? `Homebuyer, ${usd(s.prices.home_monthly ?? 5000)} a month after 7 free days, ${HOME_MIN_MONTHS}-month minimum` : founder ? `Acq.Desk Founder, ${usd(s.prices.founder_monthly)} a month after 7 free days` : `Acq.Desk, ${usd(price)} a month after 7 free days`}</Text>}
+                        {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{homebuyer ? `Homebuyer, ${usd(s.prices.home_monthly ?? 5000)} a month after 7 free days, ${HOME_MIN_MONTHS}-month minimum` : founder ? `Acq.Desk Founder, ${usd(s.prices.founder_monthly)} a month after 7 free days` : `Acq.Desk, ${usd(price)} a month after 7 free days`}</Text>}
                       </Pressable>
                       {!homebuyer && (
                         <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: C.card }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
@@ -359,14 +359,14 @@ export default function Billing() {
               <Text style={ui.note}>Pause for up to {PAUSE_MAX_MONTHS} months. You aren't billed and your agents stop; your {s.founder ? "Founder price and seat are" : "price is"} kept. Resume any time.</Text>
               <View style={[ui.row, { gap: 6 }]}>
                 {([1, 2, 3] as const).map((m) => (
-                  <Pressable key={m} onPress={() => setMonths(m)} style={[ui.ghost, ui.small, { flex: 1 }, months === m && { borderColor: C.green, backgroundColor: C.green }]} accessibilityRole="radio" accessibilityState={{ selected: months === m }}>
-                    <Text style={[ui.ghostText, months === m && { color: C.bg }]}>{m} month{m > 1 ? "s" : ""}</Text>
+                  <Pressable key={m} onPress={() => setMonths(m)} style={[ui.ghost, ui.small, { flex: 1 }, months === m && { borderColor: C.green, backgroundColor: C.fill }]} accessibilityRole="radio" accessibilityState={{ selected: months === m }}>
+                    <Text style={[ui.ghostText, months === m && { color: C.onFill }]}>{m} month{m > 1 ? "s" : ""}</Text>
                   </Pressable>
                 ))}
               </View>
               {months && (
                 <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => act(() => pausePlan(months))} disabled={busy} accessibilityRole="button">
-                  {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Pause for {months} month{months > 1 ? "s" : ""}</Text>}
+                  {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Pause for {months} month{months > 1 ? "s" : ""}</Text>}
                 </Pressable>
               )}
             </View>
@@ -381,7 +381,7 @@ export default function Billing() {
           <Text style={ui.label}>Your plan is paused</Text>
           <Text style={ui.body}>{s.pausedUntil ? pausedLine(s.pausedUntil, s.founder) : "Your plan is paused. Your agents are stopped and you aren't billed."}</Text>
           <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => act(resumePlan)} disabled={busy} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Resume now</Text>}
+            {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Resume now</Text>}
           </Pressable>
         </View>
       )}
@@ -422,7 +422,7 @@ export default function Billing() {
           ) : web ? (
             <View style={{ gap: 8 }}>
               <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout(homebuyer ? "home" : "desk"))} disabled={busy} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{homebuyer ? `Homebuyer · ${usd(s.prices.home_monthly ?? 5000)}/mo after 7 free days, ${HOME_MIN_MONTHS}-month minimum` : founder ? `Acq.Desk Founder · ${usd(s.prices.founder_monthly)}/mo after 7 free days` : `Acq.Desk · ${usd(price)}/mo after 7 free days`}</Text>}
+                {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{homebuyer ? `Homebuyer · ${usd(s.prices.home_monthly ?? 5000)}/mo after 7 free days, ${HOME_MIN_MONTHS}-month minimum` : founder ? `Acq.Desk Founder · ${usd(s.prices.founder_monthly)}/mo after 7 free days` : `Acq.Desk · ${usd(price)}/mo after 7 free days`}</Text>}
               </Pressable>
               {!homebuyer && (
                 <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">

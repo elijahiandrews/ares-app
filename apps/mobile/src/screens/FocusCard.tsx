@@ -125,7 +125,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
       {/* one segment per deal: filled when that deal was worked today */}
       <View style={{ flexDirection: "row", gap: 6 }}>
         {picks.map((p) => (
-          <View key={p.id} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: worked.has(p.id) ? C.green : C.sunk }} />
+          <View key={p.id} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: worked.has(p.id) ? C.fill : C.sunk }} />
         ))}
       </View>
 
@@ -142,7 +142,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
               pressed && { opacity: 0.85 },
             ]}
           >
-            <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: isDone ? C.green : C.card, borderWidth: isDone ? 0 : 1, borderColor: C.line }}>
+            <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: isDone ? C.fill : C.card, borderWidth: isDone ? 0 : 1, borderColor: C.line }}>
               {isDone ? <Feather name="check" size={15} color={C.card} /> : <Text style={{ color: C.hot, fontWeight: "800" }}>{i + 1}</Text>}
             </View>
             <View style={{ flex: 1, gap: 2 }}>

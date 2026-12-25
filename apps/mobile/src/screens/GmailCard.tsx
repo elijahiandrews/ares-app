@@ -60,7 +60,7 @@ export default function GmailCard() {
         <>
           <Text style={ui.note}>Send approved buyer intros from your own Gmail address instead of one at a time from your mail app, and get buyers' replies back in the deal.</Text>
           <Pressable style={ui.button} disabled={busy} onPress={() => go(connectGmail)} accessibilityRole="button">
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Connect Gmail</Text>}
+            {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Connect Gmail</Text>}
           </Pressable>
         </>
       )}

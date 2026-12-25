@@ -283,7 +283,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
           </View>
 
           <Pressable style={({ pressed }) => [ui.button, { paddingVertical: 18 }, pressed && { opacity: 0.85 }]} onPress={start} disabled={starting} accessibilityRole="button">
-            {starting ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>{home ? (existing ? "Open this home (numbers refreshed)" : "Save this home") : existing ? "Open this deal (numbers refreshed)" : "Start this deal"}</Text>}
+            {starting ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{home ? (existing ? "Open this home (numbers refreshed)" : "Save this home") : existing ? "Open this deal (numbers refreshed)" : "Start this deal"}</Text>}
           </Pressable>
           <Text style={[ui.note, { textAlign: "center" }]}>
             {home ? "Acq.Desk" : "The deal"} keeps these numbers and the county sales behind them. Next you'll log your offer. When the seller accepts, Closer lays out your closing checklist.
@@ -305,7 +305,7 @@ function heldLabel(r: LiveAnswer, p: Profile): string {
 const styles = themed(() => StyleSheet.create({
   live: { color: C.green, fontSize: 11, letterSpacing: 2 },
   liveRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.green },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.fill },
   searchRow: { flexDirection: "row", gap: 8, alignItems: "center", zIndex: 50 },
   found: { borderColor: C.gold, borderWidth: 1, borderRadius: 22, backgroundColor: C.card, padding: 18, gap: 4, alignItems: "center" },
   foundTitle: { color: C.hot, fontSize: 20, fontWeight: "900", letterSpacing: 2, textAlign: "center" },

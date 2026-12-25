@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Modal, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useNav, type Tab } from "../../nav";
-import { C, setTheme, useTheme } from "../../theme";
+import { C, NIGHT, setTheme, useTheme } from "../../theme";
 import { supabase } from "../../supabase";
 import { niceRuns } from "../../format";
 import { ago, linkedPhone, type Device } from "../../phoneLink";
@@ -101,10 +101,10 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
   const moreOn = hidden.some(isOn);
   const tabPad = step === 0 ? 13 : step < 3 ? 9 : 7;
 
-  const pill = { height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 } as const;
+  const pill = { height: 44, borderRadius: 22, borderWidth: 1, borderColor: NIGHT.line, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 } as const;
 
   return (
-    <View style={{ zIndex: 50, borderBottomColor: C.line, borderBottomWidth: 1, backgroundColor: C.bg }}>
+    <View style={{ zIndex: 50, borderBottomColor: NIGHT.line, borderBottomWidth: 1, backgroundColor: NIGHT.bg }}>
       <View style={{ flexDirection: "row", alignItems: "center", columnGap: 10, paddingHorizontal: step === 0 ? 32 : 20, paddingTop: 12, paddingBottom: 10 }}>
         {/* the mark alone, not a link (Elijah, Dec 22): the Home tab beside it opens the homepage */}
         <LogoMark size={34} />
@@ -119,9 +119,9 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={t.label}
-                style={{ height: 40, justifyContent: "center", paddingHorizontal: tabPad, borderRadius: 20, backgroundColor: on ? C.sunk : "transparent" }}
+                style={{ height: 40, justifyContent: "center", paddingHorizontal: tabPad, borderRadius: 20, backgroundColor: on ? NIGHT.sunk : "transparent" }}
               >
-                <Text numberOfLines={1} style={{ color: on ? C.ink : C.muted, fontSize: step >= 2 ? 13 : 14, fontWeight: on ? "700" : "500" }}>{t.label}</Text>
+                <Text numberOfLines={1} style={{ color: on ? NIGHT.ink : NIGHT.muted, fontSize: step >= 2 ? 13 : 14, fontWeight: on ? "700" : "500" }}>{t.label}</Text>
               </Pressable>
             );
           })}
@@ -132,10 +132,10 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
               accessibilityRole="button"
               accessibilityState={{ expanded: !!moreAt }}
               accessibilityLabel={`More: ${hidden.map((t) => t.label).join(", ")}`}
-              style={{ height: 40, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: tabPad, borderRadius: 20, backgroundColor: moreOn || moreAt ? C.sunk : "transparent" }}
+              style={{ height: 40, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: tabPad, borderRadius: 20, backgroundColor: moreOn || moreAt ? NIGHT.sunk : "transparent" }}
             >
-              <Text style={{ color: moreOn ? C.ink : C.muted, fontSize: 13, fontWeight: moreOn ? "700" : "500" }}>More</Text>
-              <Feather name="chevron-down" size={14} color={moreOn ? C.ink : C.muted} />
+              <Text style={{ color: moreOn ? NIGHT.ink : NIGHT.muted, fontSize: 13, fontWeight: moreOn ? "700" : "500" }}>More</Text>
+              <Feather name="chevron-down" size={14} color={moreOn ? NIGHT.ink : NIGHT.muted} />
             </Pressable>
           )}
         </View>
@@ -145,9 +145,9 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
               onPress={() => nav.go({ tab: "search" })}
               accessibilityRole="button"
               accessibilityLabel="Search or analyze an address"
-              style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: nav.route.tab === "search" ? C.gold : C.line, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center" }}
+              style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: nav.route.tab === "search" ? NIGHT.gold : NIGHT.line, backgroundColor: NIGHT.sunk, alignItems: "center", justifyContent: "center" }}
             >
-              <Feather name="search" size={16} color={C.ink} />
+              <Feather name="search" size={16} color={NIGHT.ink} />
             </Pressable>
           ) : (
             <View style={{ flexGrow: 0, flexShrink: 1, flexBasis: 320, minWidth: 140, zIndex: 60 }}>
@@ -161,28 +161,28 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
             accessibilityRole="button"
             accessibilityState={{ expanded: !!at }}
             accessibilityLabel={off ? `${off.title}. Open for details` : "8 agents on. Open for today's actions and Run agents now"}
-            style={[pill, shortAgents && { width: 44, paddingHorizontal: 0, gap: 4, justifyContent: "center" }, at && { backgroundColor: C.sunk }]}
+            style={[pill, shortAgents && { width: 44, paddingHorizontal: 0, gap: 4, justifyContent: "center" }, at && { backgroundColor: NIGHT.sunk }]}
           >
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: off ? C.silver : C.green }} />
-            <Text style={{ color: off ? C.muted : C.gold, fontSize: 13, fontWeight: "700" }}>{shortAgents ? (off ? "0" : "8") : off ? "Agents off" : "8 agents on"}</Text>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: off ? NIGHT.silver : NIGHT.green }} />
+            <Text style={{ color: off ? NIGHT.muted : NIGHT.gold, fontSize: 13, fontWeight: "700" }}>{shortAgents ? (off ? "0" : "8") : off ? "Agents off" : "8 agents on"}</Text>
           </Pressable>}
           <Pressable
             onPress={() => setTheme(dark ? "light" : "dark")}
             accessibilityRole="switch"
             accessibilityState={{ checked: dark }}
             accessibilityLabel="Dark mode"
-            style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center" }}
+            style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: NIGHT.line, backgroundColor: NIGHT.sunk, alignItems: "center", justifyContent: "center" }}
           >
-            <Feather name={dark ? "sun" : "moon"} size={16} color={C.ink} />
+            <Feather name={dark ? "sun" : "moon"} size={16} color={NIGHT.ink} />
           </Pressable>
           {nav.sample ? (
             // the sample desk has no account behind it: the way in, and the way to a real desk
             <>
-              <Pressable onPress={nav.signIn} accessibilityRole="button" style={{ height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, paddingHorizontal: step >= 2 ? 13 : 18, justifyContent: "center" }}>
-                <Text numberOfLines={1} style={{ color: C.ink, fontSize: 14, fontWeight: "600" }}>Log in</Text>
+              <Pressable onPress={nav.signIn} accessibilityRole="button" style={{ height: 44, borderRadius: 22, borderWidth: 1, borderColor: NIGHT.line, paddingHorizontal: step >= 2 ? 13 : 18, justifyContent: "center" }}>
+                <Text numberOfLines={1} style={{ color: NIGHT.ink, fontSize: 14, fontWeight: "600" }}>Log in</Text>
               </Pressable>
-              <Pressable onPress={() => nav.go({ tab: "site", hash: "waitlist" })} accessibilityRole="button" style={{ height: 44, borderRadius: 22, paddingHorizontal: step >= 2 ? 13 : 18, justifyContent: "center", backgroundColor: C.gold }}>
-                <Text numberOfLines={1} style={{ color: C.bg, fontSize: 14, fontWeight: "700" }}>Join the waitlist</Text>
+              <Pressable onPress={() => nav.go({ tab: "site", hash: "waitlist" })} accessibilityRole="button" style={{ height: 44, borderRadius: 22, paddingHorizontal: step >= 2 ? 13 : 18, justifyContent: "center", backgroundColor: NIGHT.fill }}>
+                <Text numberOfLines={1} style={{ color: NIGHT.onFill, fontSize: 14, fontWeight: "700" }}>Join the waitlist</Text>
               </Pressable>
             </>
           ) : (
@@ -190,9 +190,9 @@ export default function TopBar({ tabs }: { tabs: TopTab[] }) {
             onPress={() => nav.go({ tab: "me" })}
             accessibilityRole="button"
             accessibilityLabel="Settings"
-            style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: onSettings ? C.gold : C.line, backgroundColor: C.sunk, alignItems: "center", justifyContent: "center" }}
+            style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: onSettings ? NIGHT.gold : NIGHT.line, backgroundColor: NIGHT.sunk, alignItems: "center", justifyContent: "center" }}
           >
-            {initials ? <Text style={{ color: C.ink, fontSize: 13, fontWeight: "800" }}>{initials}</Text> : <Feather name="user" size={16} color={C.ink} />}
+            {initials ? <Text style={{ color: NIGHT.ink, fontSize: 13, fontWeight: "800" }}>{initials}</Text> : <Feather name="user" size={16} color={NIGHT.ink} />}
           </Pressable>
           )}
         </View>

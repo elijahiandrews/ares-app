@@ -21,7 +21,7 @@ export default class Guard extends Component<{ children: ReactNode }, { failed: 
         <Text style={ui.label}>This screen hit a snag</Text>
         <Text style={ui.body}>Your deals and data are safe. Tap to load it again.</Text>
         <Pressable style={ui.button} onPress={() => this.setState({ failed: false })} accessibilityRole="button">
-          <Text style={[ui.buttonText, { color: C.bg }]}>Reload this screen</Text>
+          <Text style={[ui.buttonText, { color: C.onFill }]}>Reload this screen</Text>
         </Pressable>
       </View>
     );

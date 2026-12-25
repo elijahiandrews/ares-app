@@ -129,7 +129,7 @@ export default function VersionSwitch({ small = false }: { small?: boolean }) {
                   </Pressable>
                 )}
                 {!heldNote(held, next) && <Pressable style={[ui.button, { paddingVertical: 13 }]} onPress={confirm} disabled={busy} accessibilityRole="button">
-                  {busy ? <ActivityIndicator color={C.bg} /> : <Text style={ui.buttonText}>Switch to {VERSIONS[next].name}</Text>}
+                  {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Switch to {VERSIONS[next].name}</Text>}
                 </Pressable>}
                 <Pressable style={[ui.ghost, { paddingVertical: 12 }]} onPress={close} disabled={busy} accessibilityRole="button">
                   <Text style={ui.ghostText}>Keep {VERSIONS[now].name}</Text>

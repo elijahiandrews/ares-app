@@ -198,7 +198,7 @@ export default function Brain() {
                     <Text style={{ color: C.ink, fontSize: 40, lineHeight: 44, fontWeight: "800", letterSpacing: -1.4 }}>{Math.min(closedDeals, MIN_OUTCOMES)} of {MIN_OUTCOMES}</Text>
                     <Text style={ui.body}>Close {MIN_OUTCOMES} deals and tap "What really happened" on each. Then you see how your real costs compare with our estimates.</Text>
                     <View style={{ height: 6, borderRadius: 3, backgroundColor: C.card, overflow: "hidden", marginVertical: 4 }}>
-                      <View style={{ height: 6, borderRadius: 3, backgroundColor: C.gold, width: `${Math.round((Math.min(closedDeals, MIN_OUTCOMES) / MIN_OUTCOMES) * 100)}%` }} />
+                      <View style={{ height: 6, borderRadius: 3, backgroundColor: C.fill, width: `${Math.round((Math.min(closedDeals, MIN_OUTCOMES) / MIN_OUTCOMES) * 100)}%` }} />
                     </View>
                   </>
                 ) : (
