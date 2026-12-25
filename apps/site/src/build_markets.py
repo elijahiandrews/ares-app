@@ -203,8 +203,9 @@ def seller_index(snap):
 
 
 TOOL_CSS = """<style>
-.calc{display:grid;gap:14px;max-width:520px;margin-top:24px}
+.calc{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:520px;margin-top:24px}
 .calc label{display:grid;gap:6px;font-weight:700;font-size:14px}
+.calc label{min-width:0}.calc select{width:100%;min-width:0}
 .calc input,.calc select{font:inherit;padding:12px;border:1px solid var(--field);border-radius:6px;background:var(--card);color:var(--ink)}
 .calc .out{background:var(--card);color:var(--ink);border:1px solid var(--field);border-radius:6px;padding:16px}
 .calc .big{font-size:32px;font-weight:800;color:var(--deep)}
@@ -256,6 +257,7 @@ def max_offer_tool():
     <h2>How to use it</h2>
     <p>Set the fixed-up value from renovated sales near the house, not from the asking price. Count repairs from a walkthrough or the <a href="/tools/rehab-estimator">rehab estimator</a>. The max offer is a ceiling: start below it, and never go above it.</p>
     <p>Want to see what investors pay in a ZIP? <a href="/markets/detroit">Detroit investor prices by ZIP</a>. More on the formula: <a href="/blog/how-to-calculate-max-allowable-offer">how to calculate max allowable offer</a>.</p>
+    {cta_box("That's one house. Put eight agents on the next one.")}
   </article>
 </main>
 <script src="/check.js" defer></script>
@@ -310,6 +312,7 @@ def check_page():
     <h2>How the value works</h2>
     <p>Acq.Desk prices each house from the nearest, most recent renovated sales in the county records, adjusted for size and date, and shows you every sale it used. When the sales nearby disagree, the verdict says so instead of guessing.</p>
     <p>Want to try your own numbers? Use the <a href="/tools/max-offer">max offer calculator</a> or the <a href="/tools/rehab-estimator">rehab estimator</a>.</p>
+    {cta_box("Stop checking houses one at a time.")}
   </article>
 </main>
 <script src="/check.js" defer></script>"""
@@ -325,11 +328,6 @@ def rehab_tool():
   <article class="doc">
     <h1>Rehab cost estimator</h1>
     <p class="lede">A quick repair budget from the house's size and condition. Use your own contractors' prices when you have them. Nothing you type leaves this page.</p>
-    <form class="ck-fill" id="fill" novalidate>
-      <label for="fill-addr">Fill the value from an address</label>
-      <div class="ck-row"><input id="fill-addr" name="address" autocomplete="street-address" placeholder="1234 Example St" /><button class="ck-btn" type="submit">Fill from county sales</button></div>
-      <div class="ck-ts" id="fill-ts"></div><p class="ck-msg" id="fill-msg" role="status" aria-live="polite"></p>
-    </form>
     <form class="calc" oninput="calc()" onsubmit="return false">
       <label>Square feet <input id="sqft" inputmode="numeric" placeholder="1,200" /></label>
       <label>Condition
@@ -340,6 +338,7 @@ def rehab_tool():
       <div class="out"><div>Estimated repairs</div><div class="big" id="est">$0</div></div>
     </form>
     <p>Then put the number in the <a href="/tools/max-offer">max offer calculator</a>. A walkthrough or photos beat any estimate: older houses hide surprises.</p>
+    {cta_box()}
   </article>
 </main>
 <script>

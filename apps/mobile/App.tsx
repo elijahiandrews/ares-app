@@ -47,7 +47,7 @@ import Brain from "./src/screens/Brain";
 import { heartbeat } from "./src/phoneLink";
 import { countAppOpen } from "./src/usage";
 import { deskPlan } from "./src/bulk";
-import { askedForPricing, useTabAddress } from "./src/tabAddress";
+import { askedForPricing, screenLeft, useTabAddress } from "./src/tabAddress";
 import { extraTabs } from "@ares/engine";
 import { setupLanding } from "@ares/engine/src/setup";
 import type { Outcome } from "./src/compose";
@@ -322,9 +322,13 @@ let cameForDesk =
   Platform.OS === "web" &&
   typeof window !== "undefined" &&
   (/[?&]desk\b/.test(window.location.search) || /[#&]access_token=/.test(window.location.hash));
+// ?desk=billing: a site page's link to one screen ("See your plan" on /pricing, the steps on /learn); others open the first screen
+const DESK_SCREENS: readonly Tab[] = ["home", "deals", "buybox", "billing"];
+let deskScreen: Tab | null = null;
 if (Platform.OS === "web" && typeof window !== "undefined" && /[?&]desk\b/.test(window.location.search)) {
   // taken once: a later reload opens on Home like any other
   const q = new URLSearchParams(window.location.search);
+  deskScreen = DESK_SCREENS.find((t) => t === q.get("desk")) ?? null;
   q.delete("desk");
   const rest = q.toString();
   window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
@@ -333,6 +337,7 @@ if (Platform.OS === "web" && typeof window !== "undefined" && /[?&]desk\b/.test(
 function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; setProfile: (p: Profile) => void; onSignIn: () => void; onSwitch: (m: AppMode) => void }) {
   const app = versionOf(profile.mode); // which app this is: its tabs, names and screens
   const sample = sampleOn();
+  const deskKey = `${profile.id}:${app.mode}`; // whose history entries these are (src/tabAddress.ts)
   const { width } = useWindowDimensions();
   const wide = width >= 900;
   useEffect(() => {
@@ -349,14 +354,18 @@ function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; 
     const analyze = captureAnalyzeLink();
     if (analyze !== null) return analyze ? { tab: "search", address: analyze } : { tab: "search" };
     if (askedForPricing()) return { tab: "pricing" }; // acqdesk.app/pricing reloaded from the tab
+    const back = screenLeft(deskKey);
+    if (back) return back; // the browser's Back, from a page outside the app
     // homebuyers start on one address; everyone else on the agents' first run (engine setupLanding)
     if (justOnboarded) return setupLanding(profile.mode) === "analyze" ? { tab: "search" } : { tab: "first" };
     // Web: opening or reloading acqdesk.app lands on the Home tab (Elijah, Dec 22). Someone who just used the
     // sign-in screen, or followed a link that asks for the desk (?desk), goes straight to Command.
     if (Platform.OS === "web" && !cameForDesk && !justChose) return { tab: app.reload };
+    // the sample desk has no plan behind it
+    if (deskScreen && !(deskScreen === "billing" && sample)) return { tab: deskScreen };
     return { tab: app.start };
   });
-  useTabAddress(route, setRoute);
+  useTabAddress(route, setRoute, deskKey, app.start);
   const siteVisit = useRef(0);
   const lastRoute = useRef(route);
 
@@ -380,6 +389,7 @@ function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; 
   useEffect(() => {
     justOnboarded = false;
     cameForDesk = false;
+    deskScreen = null;
     justChose = false;
     // web: mark this browser as active so the phone link knows the user is around
     if (Platform.OS === "web") heartbeat();
