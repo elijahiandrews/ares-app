@@ -398,7 +398,7 @@ describe("Talk to your agents carries out what she set in motion (supabase/funct
     let step = 0;
     globalThis.fetch = (async (u: unknown, init: RequestInit = {}) => {
       const url = String(u), method = init.method ?? "GET", ok = (x: unknown) => new Response(JSON.stringify(x), { status: 200 });
-      if (url.includes("anthropic.com")) {
+      if (url.startsWith("https://api.anthropic.com/")) {
         step++;
         return ok(step === 1 && input ? { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t", name: "act", input }], usage: {} } : { stop_reason: "end_turn", content: [{ type: "text", text: answer }], usage: {} });
       }
