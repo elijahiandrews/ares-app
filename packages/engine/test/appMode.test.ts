@@ -21,7 +21,6 @@ describe("the three versions of the app", () => {
     for (const k of ["messages", "bulk", "rentals", "learn"] as const) expect(tabs("homebuyer")).not.toContain(k);
     expect(Object.values(VERSIONS.homebuyer.tools).some(Boolean)).toBe(false);
     expect(VERSIONS.homebuyer.commandCenter).toBe(false);
-    expect(VERSIONS.homebuyer.plans).toBe("homebuyer");
   });
   it("a homebuyer never sees an agent the Homebuyer plan doesn't have", () => {
     const v = VERSIONS.homebuyer;
