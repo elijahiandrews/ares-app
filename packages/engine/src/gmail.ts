@@ -1,5 +1,5 @@
 /**
- * Connected Gmail for buyer intros (Buyer Engine Spec §5 Phase 2b; Acq.Desk Pro; 2026-12-16, migration 0049, function
+ * Connected Gmail for buyer intros (Buyer Engine Spec §5 Phase 2b; Ultra; 2026-12-16, migration 0049, function
  * `gmail`). Pure helpers: the RFC 2822 message Gmail's API takes, the pace that protects the user's sender reputation,
  * and finding a buyer's reply in a Gmail thread. Nothing here talks to Google.
  */

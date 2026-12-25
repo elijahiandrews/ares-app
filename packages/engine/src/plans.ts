@@ -13,7 +13,7 @@ export type Entitlements = {
   savedDeals: number | null;
   /** null = every ZIP in the account. 0 = no scan. */
   zipScans: number | null;
-  /** The eight-agent desk. Home (shown as "Homebuyer", $50 a month; Elijah, Dec 22) runs only the scout, the morning brief, and closing checklists, with 7 analyses a day and 3 ZIPs. */
+  /** The eight-agent desk. Home (shown as "Starter", $50 a month; Elijah, Dec 22) runs only the scout, the morning brief, and closing checklists, with 7 analyses a day and 3 ZIPs. */
   agents: boolean;
   scout: boolean;
   morningBrief: boolean;
@@ -89,15 +89,15 @@ export function effectivePlan(input: { plan: Plan; comped?: boolean; subscribed?
 /** Plans that start with the free trial: every plan sold (Homebuyer too since Dec 23, Elijah: "7 days free for homebuyers too"). Custom is sales-led. */
 export const planHasTrial = (plan: string | null | undefined): boolean => plan !== "custom";
 
-/** What customers call each plan. */
-export const PLAN_PUBLIC_NAME: Record<Plan, string> = { explore: "Explore", home: "Homebuyer", starter: "Starter", desk: "Acq.Desk", desk_pro: "Acq.Desk Pro", custom: "Custom" };
+/** What customers call each plan (Elijah, Dec 24: Starter, Pro, Ultra; were Homebuyer, Acq.Desk, Acq.Desk Pro). The keys never change, so the key `starter` is NOT the Starter plan: that one is `home`. "Homebuyer" is still the name of the version of the app. */
+export const PLAN_PUBLIC_NAME: Record<Plan, string> = { explore: "Explore", home: "Starter", starter: "Starter ($49, never sold)", desk: "Pro", desk_pro: "Ultra", custom: "Custom" };
 
 /** The plan a mode may subscribe to at checkout: homebuyers get Homebuyer and nothing else; nobody else gets it. */
 export const checkoutPlanProblem = (plan: string | undefined, mode: string | null | undefined): string | null => {
   const home = mode === "homebuyer";
   if (plan === "custom" || plan === "starter") return "That plan isn't offered.";
-  if (plan === "home" && !home) return "The Homebuyer plan is for accounts in Homebuyer mode. Switch your version in the top bar first.";
-  if (plan !== "home" && home) return "The Homebuyer version comes with the Homebuyer plan. Switch to Investor or Wholesaler in the top bar for Acq.Desk.";
+  if (plan === "home" && !home) return "The Starter plan is for accounts in Homebuyer mode. Switch your version in the top bar first.";
+  if (plan !== "home" && home) return "The Homebuyer version comes with the Starter plan. Switch to Investor or Wholesaler in the top bar for Pro or Ultra.";
   return null;
 };
 
@@ -114,8 +114,8 @@ export function planDecision(input: {
   const used = input.used ?? 0;
   let reason: string | null = null;
   const none = input.plan === "explore";
-  if (input.action === "agents" && !e.agents && !e.scout && !e.morningBrief && !e.closingChecklists) reason = none ? "Pick a plan to turn on the agents." : "The agents are on the Desk plans.";
-  if (input.action === "mao" && !e.maoTools) reason = none ? "Pick a plan to use the offer tools." : "Offer tools are on the Desk plans.";
+  if (input.action === "agents" && !e.agents && !e.scout && !e.morningBrief && !e.closingChecklists) reason = none ? "Pick a plan to turn on the agents." : "The agents are on Pro and Ultra.";
+  if (input.action === "mao" && !e.maoTools) reason = none ? "Pick a plan to use the offer tools." : "Offer tools are on Pro and Ultra.";
   if (input.action === "analysis" && e.analysesPerDay != null && used >= e.analysesPerDay) reason = none ? "Pick a plan to analyze addresses." : "You've used today's analyses on this plan.";
   if (input.action === "saved_deal" && e.savedDeals != null && used >= e.savedDeals) reason = none ? "Pick a plan to save deals." : "You've saved the deals included in this plan.";
   if (input.action === "zip_scan" && e.zipScans != null && used >= e.zipScans) reason = "Today's ZIP scans on this plan are used.";

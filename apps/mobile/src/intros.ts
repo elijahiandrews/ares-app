@@ -1,4 +1,4 @@
-// Buyer intros, Phase 2a (Acq.Desk Pro, Wholesaler mode; migration 0048). The app ranks the desk's buyers and drafts
+// Buyer intros, Phase 2a (Ultra, Wholesaler mode; migration 0048). The app ranks the desk's buyers and drafts
 // each email (engine intros.ts); approve_intros is the approval record; the user's mail app sends each one.
 import { buyerReplyKind, type BuyerPurchase, type BuyerReplyKind, type InferredBuyBox, type IntroContact } from "@ares/engine";
 import { supabase } from "./supabase";

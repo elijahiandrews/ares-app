@@ -257,6 +257,6 @@ export function planNotice(p: PlanState, now = new Date()): PlanNotice | null {
   const at = new Date(p.enforceAt);
   if (!(at.getTime() > now.getTime())) return null;
   const day = at.toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric" });
-  if (p.mode === "homebuyer") return { kind: "soon", title: `Free until ${day}`, body: `Everything works free until ${day}. After that, the Homebuyer plan keeps it on, starting with a 7-day free trial.`, button: "SEE THE PLAN" };
+  if (p.mode === "homebuyer") return { kind: "soon", title: `Free until ${day}`, body: `Everything works free until ${day}. After that, the Starter plan keeps it on, starting with a 7-day free trial.`, button: "SEE THE PLAN" };
   return { kind: "soon", title: `Free until ${day}`, body: `Your agents work free until ${day}. After that, a plan keeps them on, starting with a 7-day free trial.`, button: "SEE PLANS" };
 }

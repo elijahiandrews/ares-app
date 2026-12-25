@@ -90,7 +90,7 @@ async function homeTerm(userId: string): Promise<HomeTerm | null> {
 /** Cancel inside the minimum: the plan ends when the minimum is met, with no proration and no charge after it. */
 async function cancelHome(userId: string) {
   const t = await homeTerm(userId);
-  if (!t) return json({ error: "There's no Homebuyer plan to cancel." }, 400);
+  if (!t) return json({ error: "There's no Starter plan to cancel." }, 400);
   if (!t.inMinimum) return json({ error: `Your ${HOME_MIN_MONTHS}-month minimum is done. Cancel in Manage billing.` }, 400);
   await stripe("POST", `subscriptions/${t.id}`, { cancel_at: Math.floor(Date.parse(t.minimumEndsAt) / 1000), proration_behavior: "none" });
   return json({ ok: true, endsAt: t.minimumEndsAt });
@@ -226,7 +226,7 @@ async function pause(userId: string, months: number) {
   const why = pauseProblem(sub?.status, sub?.paused_until, now);
   if (why || !sub) return json({ error: why ?? "There's no active plan to pause." }, 400);
   const home = await homeTerm(userId);
-  if (home?.inMinimum) return json({ error: `Homebuyer can be paused after its ${HOME_MIN_MONTHS}-month minimum.` }, 400);
+  if (home?.inMinimum) return json({ error: `Starter can be paused after its ${HOME_MIN_MONTHS}-month minimum.` }, 400);
   const until = pauseEnd(now, months);
   if (!until) return json({ error: "Pick 1, 2 or 3 months." }, 400);
   await stripe("POST", `subscriptions/${sub.stripe_subscription_id}`, { pause_collection: { behavior: "void", resumes_at: Math.floor(until.getTime() / 1000) } });
@@ -259,13 +259,13 @@ type LiveSub = {
 type UpgradeQuote = { at?: unknown; key?: unknown };
 
 /**
- * A Homebuyer moves up to Acq.Desk or Acq.Desk Pro (Elijah, Dec 23). Two steps: without a quote it only says what it
+ * A Homebuyer moves up to Pro or Ultra (Elijah, Dec 23). Two steps: without a quote it only says what it
  * costs; with that quote it changes the price on the subscription they already have. There is never a second
  * subscription, so nobody is billed twice. Stripe charges the difference for the rest of the month now, and if the
  * card is declined nothing changes (`error_if_incomplete`). A free trial keeps its days. Founder works as at checkout.
  */
 async function upgrade(userId: string, plan: unknown, quote: UpgradeQuote | undefined) {
-  if (!isUpgradePlan(plan)) return json({ error: "Pick Acq.Desk or Acq.Desk Pro." }, 400);
+  if (!isUpgradePlan(plan)) return json({ error: "Pick Pro or Ultra." }, 400);
   const row = (await select<{ stripe_subscription_id: string; status: string; price_lookup_key: string | null; paused_until: string | null }>(
     `subscriptions?user_id=${eq(userId)}&status=in.(active,trialing,past_due)&select=stripe_subscription_id,status,price_lookup_key,paused_until&order=updated_at.desc&limit=1`,
   ))[0];

@@ -11,8 +11,8 @@ var planHasTrial = (plan) => plan !== "custom";
 var checkoutPlanProblem = (plan, mode) => {
   const home = mode === "homebuyer";
   if (plan === "custom" || plan === "starter") return "That plan isn't offered.";
-  if (plan === "home" && !home) return "The Homebuyer plan is for accounts in Homebuyer mode. Switch your version in the top bar first.";
-  if (plan !== "home" && home) return "The Homebuyer version comes with the Homebuyer plan. Switch to Investor or Wholesaler in the top bar for Acq.Desk.";
+  if (plan === "home" && !home) return "The Starter plan is for accounts in Homebuyer mode. Switch your version in the top bar first.";
+  if (plan !== "home" && home) return "The Homebuyer version comes with the Starter plan. Switch to Investor or Wholesaler in the top bar for Pro or Ultra.";
   return null;
 };
 
@@ -60,7 +60,7 @@ var homeMinimumEnd = (start) => addMonths(start, HOME_MIN_MONTHS);
 var inHomeMinimum = (start, now) => now.getTime() < homeMinimumEnd(start).getTime();
 var isUpgradePlan = (p) => p === "desk" || p === "desk_pro";
 function upgradeProblem(p, now) {
-  if (p.lookupKey !== "home_monthly" || !isLiveStatus(p.status)) return "There's no Homebuyer plan to move up from.";
+  if (p.lookupKey !== "home_monthly" || !isLiveStatus(p.status)) return "There's no Starter plan to move up from.";
   if (p.status === "past_due") return "Update your card in Manage billing first. Your last payment didn't go through.";
   if (p.pausedUntil && Date.parse(p.pausedUntil) > now.getTime()) return "Your plan is paused. Resume it first.";
   return null;
@@ -255,7 +255,7 @@ async function homeTerm(userId) {
 }
 async function cancelHome(userId) {
   const t2 = await homeTerm(userId);
-  if (!t2) return json({ error: "There's no Homebuyer plan to cancel." }, 400);
+  if (!t2) return json({ error: "There's no Starter plan to cancel." }, 400);
   if (!t2.inMinimum) return json({ error: `Your ${HOME_MIN_MONTHS}-month minimum is done. Cancel in Manage billing.` }, 400);
   await stripe("POST", `subscriptions/${t2.id}`, { cancel_at: Math.floor(Date.parse(t2.minimumEndsAt) / 1e3), proration_behavior: "none" });
   return json({ ok: true, endsAt: t2.minimumEndsAt });
@@ -370,7 +370,7 @@ async function pause(userId, months) {
   const why = pauseProblem(sub?.status, sub?.paused_until, now);
   if (why || !sub) return json({ error: why ?? "There's no active plan to pause." }, 400);
   const home = await homeTerm(userId);
-  if (home?.inMinimum) return json({ error: `Homebuyer can be paused after its ${HOME_MIN_MONTHS}-month minimum.` }, 400);
+  if (home?.inMinimum) return json({ error: `Starter can be paused after its ${HOME_MIN_MONTHS}-month minimum.` }, 400);
   const until = pauseEnd(now, months);
   if (!until) return json({ error: "Pick 1, 2 or 3 months." }, 400);
   await stripe("POST", `subscriptions/${sub.stripe_subscription_id}`, { pause_collection: { behavior: "void", resumes_at: Math.floor(until.getTime() / 1e3) } });
@@ -387,7 +387,7 @@ async function resume(userId) {
   return json({ ok: true });
 }
 async function upgrade(userId, plan, quote) {
-  if (!isUpgradePlan(plan)) return json({ error: "Pick Acq.Desk or Acq.Desk Pro." }, 400);
+  if (!isUpgradePlan(plan)) return json({ error: "Pick Pro or Ultra." }, 400);
   const row = (await select(
     `subscriptions?user_id=${eq(userId)}&status=in.(active,trialing,past_due)&select=stripe_subscription_id,status,price_lookup_key,paused_until&order=updated_at.desc&limit=1`
   ))[0];

@@ -218,16 +218,16 @@ describe("the rules", () => {
   });
   it("only a running Homebuyer plan moves up; once it ended, checkout takes an investor", () => {
     expect(upgradeProblem({ lookupKey: "home_monthly", status: "active" }, now)).toBeNull();
-    expect(upgradeProblem({ lookupKey: "home_monthly", status: "canceled" }, now)).toMatch(/no Homebuyer plan/);
+    expect(upgradeProblem({ lookupKey: "home_monthly", status: "canceled" }, now)).toMatch(/no Starter plan/);
     expect(checkoutPlanProblem("desk", "investor")).toBeNull();
   });
 });
 
 describe("the cash buyer list", () => {
-  it("answers a desk without Acq.Desk with what it comes with, and no buyers", async () => {
+  it("answers a desk without Pro or Ultra with what it comes with, and no buyers", async () => {
     world({ sees: false });
     const r = await post(buyers, { action: "list" });
     expect(r.body).toMatchObject({ buyers: [], needsPlan: true });
-    expect(r.body.note).toMatch(/comes with Acq\.Desk/);
+    expect(r.body.note).toMatch(/comes with Pro and Ultra/);
   });
 });
