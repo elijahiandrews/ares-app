@@ -53,9 +53,9 @@
 
     var css = document.createElement("style");
     css.textContent =
-      ".topbar{background:#121513;color:#E9ECEA;font:600 13px/1.4 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;text-align:center;padding:7px 16px;letter-spacing:.01em}"
+      ".topbar{background:#05080A;color:#F1FFF9;font:600 13px/1.4 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;text-align:center;padding:7px 16px;letter-spacing:.01em}"
       + ".topbar a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}"
-      + ".topbar i{width:7px;height:7px;border-radius:50%;background:#4FB27A;box-shadow:0 0 0 3px rgba(79,178,122,.22);flex:none}"
+      + ".topbar i{width:7px;height:7px;border-radius:50%;background:#39FF88;box-shadow:0 0 0 3px rgba(57,255,136,.25);flex:none}"
       + ".topbar b{color:#fff;font-weight:800;font-variant-numeric:tabular-nums}"
       + ".topbar .sep{opacity:.45}";
     document.head.appendChild(css);
