@@ -8,6 +8,7 @@ import Table, { Cell } from "./web/Table";
 import PipelineBoard from "./web/PipelineBoard";
 import ExportButton from "./ExportButton";
 import { exportDealsCsv } from "../exportCsv";
+import { nextStepText } from "@ares/engine/src/nextStep";
 
 /** Every deal, filtered by stage. Tap one to work it. */
 export default function Deals() {
@@ -118,7 +119,7 @@ export default function Deals() {
             { key: "worth", label: "Worth fixed up", flex: 1.6, sort: (d) => d.arv_low, render: (d) => <Cell>{money(d.arv_low)}–{money(d.arv_high)}</Cell> },
             { key: "max", label: home ? "Offer up to" : "Max offer", align: "right", sort: (d) => d.max_offer, render: (d) => <Cell strong>{money(d.max_offer)}</Cell> },
             { key: "price", label: "Your price", align: "right", sort: (d) => d.contract_price ?? d.offer_price, render: (d) => <Cell>{money(d.contract_price ?? d.offer_price)}</Cell> },
-            { key: "next", label: "Next step", flex: 2, render: (d) => <Cell>{stages.find((x) => x.key === stageKey(d.stage, mode))?.next ?? d.next_step ?? "—"}</Cell> },
+            { key: "next", label: "Next step", flex: 2, render: (d) => <Cell>{stages.find((x) => x.key === stageKey(d.stage, mode))?.next ?? nextStepText(d.next_step) ?? "—"}</Cell> },
             { key: "updated", label: "Updated", sort: (d) => d.updated_at, render: (d) => <Cell>{ago(d.updated_at)}</Cell> },
           ]}
         />
@@ -143,7 +144,7 @@ export default function Deals() {
                 Worth {money(d.arv_low)}–{money(d.arv_high)} · {home ? "offer up to" : "max offer"} {money(d.max_offer)}
                 {u ? ` · ${u}` : ""}
               </Text>
-              {d.next_step && <Text style={{ color: C.gold, fontSize: 13 }}>Next: {d.next_step}</Text>}
+              {nextStepText(d.next_step) && <Text style={{ color: C.gold, fontSize: 13 }}>Next: {nextStepText(d.next_step)}</Text>}
             </Pressable>
           );
         })}

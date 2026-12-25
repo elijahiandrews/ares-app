@@ -10,6 +10,7 @@ import { ago, modeOf, money, stageKey, stageLabel, stagesFor, upside, upsideLabe
 import { C } from "../../theme";
 import type { QuietDay } from "../FocusCard";
 import type { NetEvent } from "./AgentNetwork";
+import { nextStepText } from "@ares/engine/src/nextStep";
 
 // The command center's pieces (redesign, Dec 22; mockups: the "Acq.Desk app redesign" canvas, Command).
 // Every number and line here comes from the desk's own deals, leads and agent activity. Nothing is invented:
@@ -141,7 +142,7 @@ export function DealCards({ picks, worked }: { picks: Pick[]; worked: Set<string
                 </View>
                 <View style={{ gap: 4 }}>
                   <Text numberOfLines={2} style={{ color: C.ink, fontSize: hero ? 26 : 21, fontWeight: "700", letterSpacing: -0.4 }}>{p.address}</Text>
-                  <Text numberOfLines={2} style={{ color: C.muted, fontSize: 14 }}>{[p.zip, p.next_step].filter(Boolean).join(" · ")}</Text>
+                  <Text numberOfLines={2} style={{ color: C.muted, fontSize: 14 }}>{[p.zip, nextStepText(p.next_step)].filter(Boolean).join(" · ")}</Text>
                 </View>
                 <View>
                   <Text style={{ color: C.muted, fontSize: 13 }}>{!nav.app.commandCenter && num.label === "Max offer" ? "Offer up to" : num.label}</Text>
