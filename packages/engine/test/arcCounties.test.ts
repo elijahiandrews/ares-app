@@ -1,3 +1,4 @@
+import { ARC_SALES } from "../src/atlasLoad";
 import { describe, expect, it } from "vitest";
 import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountyParcel, arcCountySales, arcPoint, dayOf, stateOfMailing, yymmdd, NO_OWNER_NAME, type ArcCounty } from "../src/sources/arcCounties";
 
@@ -128,6 +129,21 @@ describe("county layers as settings", () => {
     const u = new URL(arcCountyPageUrl(D, 2000));
     expect(u.searchParams.get("where")).toBe("(PropertyClassNum >= '510' AND PropertyClassNum < '560' AND (Confidential IS NULL OR Confidential = 0)) AND OBJECTID > 2000");
     expect(u.searchParams.get("outFields")).not.toContain("Confidential");
+  });
+  it("North Carolina: Guilford County (Greensboro) joins the street parts, reads epoch sale dates, and the statewide layer skips Guilford", () => {
+    const G = ARC_COUNTIES.find((c) => c.id === "nc-guilford")!;
+    const r = { OBJECTID: 7, REID: "0000001", PHYADDR_STR_NUM: "100", PHYADDR_DIR_PFX: "", PHYADDR_STR: "TEST", PHYADDR_STR_TYPE: "ST", PHYADDR_STR_SFX: "", PHYADDR_ZIP: "12345", PROPERTY_OWNER: "TEST HOLDINGS LLC", OWNER_MAIL_1: "9 SAMPLE RD", OWNER_MAIL_2: "", OWNER_MAIL_3: "", OWNER_MAIL_CITY: "TAMPA", OWNER_MAIL_STATE: "FL", OWNER_MAIL_ZIP: "12346", HEATED_AREA: 1200, YEAR_BUILT: 1955, TOTAL_PROP_VALUE: 150000, PKG_SALE_DATE: Date.UTC(2019, 4, 30), PKG_SALE_PRICE: 85000, LAND_CLASS: "TEST CLASS" };
+    expect(arcCountyParcel(G, r)).toMatchObject({ parcelId: "0000001", address: "100 TEST ST", zip: "12345", owner: "TEST HOLDINGS LLC", mailing: "9 SAMPLE RD, TAMPA, FL, 12346", ownerState: "FL", improved: true, yearBuilt: 1955, lastSaleDate: "2019-05-30", lastSalePrice: 85000, market: "nc-guilford", marketState: "NC", propertyClass: "RESIDENTIAL" });
+    // a direction before the street is kept; a placeholder sale date (1900) and a $0 price are not sales
+    expect(arcCountyParcel(G, { ...r, PHYADDR_DIR_PFX: "N" })?.address).toBe("100 N TEST ST");
+    expect(arcCountyParcel(G, { ...r, PKG_SALE_DATE: Date.UTC(1900, 0, 1), PKG_SALE_PRICE: 0 })).toMatchObject({ lastSaleDate: null, lastSalePrice: null });
+    // a row with no ZIP never becomes a lead (the server is asked to leave those out too)
+    expect(arcCountyParcel(G, { ...r, PHYADDR_ZIP: "" })).toBeNull();
+    expect(new URL(arcCountyPageUrl(G, 2000)).searchParams.get("where")).toBe("(HEATED_AREA>0 AND BEDROOMS>0 AND PROPERTY_OWNER IS NOT NULL AND PHYADDR_STR IS NOT NULL AND PHYADDR_ZIP IS NOT NULL) AND OBJECTID > 2000");
+    const S = ARC_COUNTIES.find((c) => c.id === "nc-statewide")!;
+    expect(S.where?.startsWith("(cntyname IS NULL OR cntyname<>'Guilford') AND ")).toBe(true);
+    // Guilford's sale price is a deed package price that can span parcels: never read as house sales
+    expect((ARC_SALES as readonly string[]).includes("nc-guilford")).toBe(false);
   });
   it("Tennessee: Montgomery County (Clarksville) takes each house's ZIP from owner-occupied homes on its street", () => {
     const M = ARC_COUNTIES.find((c) => c.id === "tn-montgomery")!;
