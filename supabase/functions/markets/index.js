@@ -2431,7 +2431,7 @@ function arcDistressRecord(c, a) {
     zip: zip === "00000" ? null : zip,
     eventDate: distressDate(f.date ? a[f.date] : null),
     amount: distressAmount(f.amount ? a[f.amount] : null),
-    status: get(f.status) || null,
+    status: (c.statusWords?.[get(f.status)] ?? get(f.status)) || null,
     data
   };
 }
@@ -2466,6 +2466,30 @@ var SODA_DISTRESS_LIST = [
     parcelRule: cookPin,
     terms: "City of Chicago Data Terms of Use (chicago.gov/city/en/narr/foia/data_disclaimer.html): provided as is; no limit on automated or commercial use; an application that shows the data must carry the City's disclaimer; the user indemnifies the City",
     checked: "2026-12-25"
+  },
+  {
+    // Read Dec 26, 2026 from the dataset's own page: 200,915 rows, the Cook County Treasurer's Annual Tax Sale for tax
+    // years 2011 to 2014 (about 50,000 PINs a year), last changed Dec 6, 2016, so this is history, not a current list.
+    // One row per PIN and tax year; 6 pairs are written two or three times with the same figures (kept once).
+    // 64,534 rows sold at the sale, 136,381 not sold (those carry the amount forfeited). Every row has a PIN, with dashes.
+    // The amount is the taxes and penalty offered at the sale. The file gives no sale date, address or ZIP: those stay
+    // null, and the tax year is kept as stated in `data`. `classification` is the Assessor's property class (100 vacant
+    // land, 2xx homes, 5xx commercial): land and commercial rows are kept. Left out: `buyer_name` (the tax buyer) and
+    // `township_name` (a place, but its column name reads as a name).
+    id: "cook-annual-tax-sale",
+    market: "cook",
+    state: "IL",
+    kind: "tax_sale",
+    label: "Cook County Treasurer Annual Tax Sale, tax years 2011 to 2014 (Cook County Open Data 55ju-2fs9)",
+    resource: "https://datacatalog.cookcountyil.gov/resource/55ju-2fs9.json",
+    page: 2e3,
+    restDays: 180,
+    fields: { key: ["pin", "tax_sale_year"], parcel: "pin", amount: "total_tax_and_penalty_amount_offered", status: "sold_at_sale" },
+    statusWords: { true: "sold at sale", false: "not sold at sale" },
+    keep: ["tax_sale_year", "classification", "tax_amount_offered", "penalty_amount_offered", "cost", "total_amount_paid", "total_amount_forfeited", "winning_bid_percent"],
+    parcelRule: cookPin,
+    terms: "Cook County Terms of Use (cookcountyil.gov/terms-use): provided as is, no warranty; use must follow applicable laws and not violate third parties' rights; nothing forbids automated or commercial use of the data; the dataset states no license",
+    checked: "2026-12-26"
   }
 ];
 function sodaDistressPageUrl(c, offset) {
@@ -2932,7 +2956,7 @@ var sodaDistressSource = (c) => ({
   state: c.state,
   table: "market_distress",
   label: c.label,
-  restDays: 7,
+  restDays: c.restDays ?? 7,
   pageUrl: (o) => sodaDistressPageUrl(c, o),
   read(page, asOf) {
     const rows = Array.isArray(page) ? page : [];

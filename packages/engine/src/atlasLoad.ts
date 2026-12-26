@@ -187,7 +187,7 @@ export const arcDistressSource = (c: ArcDistress): AtlasLoadSource => ({
 
 /** A Socrata distress dataset described by settings (`sources/sodaDistress.ts`): every record is saved, whatever its status. */
 export const sodaDistressSource = (c: SodaDistress): AtlasLoadSource => ({
-  id: c.id, state: c.state, table: "market_distress", label: c.label, restDays: 7,
+  id: c.id, state: c.state, table: "market_distress", label: c.label, restDays: c.restDays ?? 7,
   pageUrl: (o) => sodaDistressPageUrl(c, o),
   read(page, asOf) {
     const rows = Array.isArray(page) ? (page as Record<string, unknown>[]) : [];

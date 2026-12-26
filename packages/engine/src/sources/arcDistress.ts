@@ -44,6 +44,8 @@ export interface DistressColumns {
     amount?: string;
     status?: string;
   };
+  /** Words for a status column that holds a yes/no or a code instead of words ("true" -> "sold at sale"). A value not listed stays as stated. */
+  statusWords?: Record<string, string>;
   /** Other columns kept in `data` (kind of property, violation code, sale date...). Never a column that holds a name. */
   keep?: string[];
   /** Rewrites the source's parcel id into the form the market's parcels use, when the two differ. */
@@ -147,7 +149,7 @@ export function arcDistressRecord(c: DistressColumns, a: Attrs): DistressRecord 
     address: [f.address ?? []].flat().map(get).filter(Boolean).join(" ") || null,
     zip: zip === "00000" ? null : zip,
     eventDate: distressDate(f.date ? a[f.date] : null), amount: distressAmount(f.amount ? a[f.amount] : null),
-    status: get(f.status) || null, data,
+    status: (c.statusWords?.[get(f.status)] ?? get(f.status)) || null, data,
   };
 }
 
