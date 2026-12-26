@@ -62,6 +62,8 @@ export interface BrainAnswer {
   suggestions: Suggestion[];
   /** Hestia's three deal principles, on deal answers (Hestia Spec §3a). */
   principles?: Principle[];
+  /** What to carry out now that the answer passed its checks. Empty on any answer that fell back to the rules. */
+  actions?: DeskAction[];
   refused?: Refusal;
   /** "rules" when the model switch is off (or the model's answer failed a check). */
   path: "rules" | "model";
@@ -121,6 +123,118 @@ export interface Suggestion {
 
 // ---------- what tools can reach ----------
 
+/** One of the user's own saved deals, as Hestia sees it: the house and its numbers. The people are in `DeskDealDetail` and `DeskBuyers`. */
+export interface DeskDeal {
+  id: string;
+  /** The desk it belongs to. Rows from any other desk are dropped before a tool answers. */
+  accountId: string;
+  address: string;
+  zip: string | null;
+  stage: string;
+  sqft: number | null;
+  yearBuilt: number | null;
+  arvLow: number | null;
+  arvHigh: number | null;
+  rehab: number | null;
+  maxOffer: number | null;
+  /** The offer the user logged, once there is one. */
+  offerPrice: number | null;
+  /** What the deal is worth to the user at today's price (engine `dealUpside`). Ranks today's deals; not shown. */
+  upside: number | null;
+  nextStep: string | null;
+  updatedAt: string;
+  /** When Analyst last valued it. */
+  pricedAt: string | null;
+}
+
+/** Someone saved on a deal under People (seller, title, attorney, lender...), or one of the user's own buyers. */
+export interface DeskPerson {
+  role: string;
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  /** Whether the user may call this number now, and why not (Do Not Call not checked, do not contact). */
+  canCall: boolean;
+  callNote: string;
+  /** Marked do-not-contact, or replied STOP. */
+  doNotContact: boolean;
+  /** The person agreed to texts, or texted first. */
+  textOk: boolean;
+}
+
+/** The county's owner record behind a deal. */
+export interface DeskOwner {
+  name: string | null;
+  mailing: string | null;
+  /** Scout's signals: out_of_state, absentee, long_held, blight, vacant. */
+  signals: string[];
+}
+
+export interface OwnBuyer extends DeskPerson {
+  zips: string[];
+  maxPrice: number | null;
+}
+
+/** An active cash buyer from recorded deeds. */
+export interface MarketBuyer {
+  name: string;
+  zips: string[];
+  priceLow: number;
+  priceHigh: number;
+  medianPrice: number;
+  buys12m: number;
+  lastBuy: string | null;
+  asOf: string | null;
+}
+
+export interface DeskBuyers {
+  own: OwnBuyer[];
+  market: MarketBuyer[];
+  /** Why the market list is empty when it isn't open to this desk. */
+  marketNote: string | null;
+}
+
+/**
+ * Something Hestia does for the user, checked by the tool that proposed it and carried out by our code only after
+ * her answer passes every check. `approve` and `pass` wait for the user's YES. None of them contacts anyone.
+ */
+export type DeskAction =
+  | { kind: "reminder"; dealId: string; address: string; text: string; due: string }
+  | { kind: "note"; dealId: string; address: string; text: string }
+  | { kind: "run_agents" }
+  | { kind: "approve"; dealId: string; address: string }
+  | { kind: "pass"; dealId: string; address: string; reason: string };
+
+/** What the log and the people add about one deal. */
+export interface DeskDealDetail {
+  owner: DeskOwner | null;
+  people: DeskPerson[];
+  /** The max offer the user approved, still standing (null once repairs changed). */
+  approvedMax: number | null;
+  /** The user walked it or has photos, so a VERIFY can carry a number. */
+  seen: boolean;
+  /** Renovated sales behind the value; null when it isn't known. */
+  comps: number | null;
+  tasks: { text: string; due: string | null }[];
+  /** Newest first. */
+  history: { date: string; text: string }[];
+}
+
+/** The asking desk's own pipeline. Read-only. */
+export interface Desk {
+  deals(): Promise<DeskDeal[]>;
+  detail(dealId: string): Promise<DeskDealDetail>;
+  buyers(zip: string): Promise<DeskBuyers>;
+  mode: "investor" | "wholesaler" | "homebuyer";
+  callerName: string | null;
+}
+
+/** An earlier question and its answer in the same conversation. */
+export interface Turn {
+  question: string;
+  answer: string;
+}
+
 export interface BrainContext {
   /** The account asking. Its brain is the only one loaded. */
   accountId: string;
@@ -134,6 +248,8 @@ export interface BrainContext {
   sourceFor?(zip: string): string;
   /** Active cash buyers whose buy box covers a ZIP, from deed records (Buyer Engine). Leave out where there are none loaded. */
   buyersNear?(zip: string): Promise<{ active: number; source: string } | null>;
+  /** The user's own deals. Leave out where there is no desk (benches, the public check). */
+  desk?: Desk;
   /** Plain name of the sales source for citations. */
   salesSource: string;
   today: Date;
@@ -145,4 +261,4 @@ export type BrainRequest =
   | { task: "reply"; text: string }
   | { task: "check"; text: string }
   | { task: "brain" }
-  | { task: "question"; text: string };
+  | { task: "question"; text: string; /** Earlier turns, oldest first, so "why?" has something to point at. */ history?: Turn[] };

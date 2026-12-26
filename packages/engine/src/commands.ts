@@ -138,6 +138,28 @@ export function worthAskingHestia(raw: string): boolean {
   return words.length >= 3;
 }
 
+/**
+ * A question that only looks like a short order: "show me my cheapest deals" isn't an address, and "how many deals in
+ * 48224 have an offer out" isn't the pipeline count. Hestia gets the first try; the rules reply stands if she can't.
+ */
+export function hestiaFirst(raw: string, intent: Intent): boolean {
+  const words = clean(raw ?? "").split(" ").filter(Boolean);
+  if (intent.kind === "deal") return !/\d/.test(intent.q) && words.length >= 4;
+  return (intent.kind === "today" || intent.kind === "pipeline") && words.length >= 7;
+}
+
+/** How far back a conversation reaches: the last few turns on the same channel within half an hour. */
+export const HESTIA_MEMORY = { turns: 4, ms: 30 * 60_000, chars: 600 };
+
+/** Saved orders (newest first) as the conversation so far, oldest first. Orders nobody understood teach nothing. */
+export function conversation(rows: { body: string; reply: string | null }[]): { question: string; answer: string }[] {
+  return rows
+    .filter((r) => r.body?.trim() && r.reply?.trim() && !r.reply.startsWith("I didn't catch that"))
+    .slice(0, HESTIA_MEMORY.turns)
+    .reverse()
+    .map((r) => ({ question: fitReply(r.body, HESTIA_MEMORY.chars), answer: fitReply(r.reply!, HESTIA_MEMORY.chars) }));
+}
+
 /** The part of a Hestia answer Talk to your agents needs. Kept here so the engine doesn't depend on the brain. */
 export interface HestiaReplyInput {
   answer: string;
@@ -165,9 +187,13 @@ export function fitReply(text: string, max: number): string {
  * - Hestia's model answered: its answer, sized for the channel.
  * - Otherwise (the model is off or past its budget): null, and the caller keeps "I didn't catch that".
  */
-export function hestiaReply(a: HestiaReplyInput | null, channel: Channel): string | null {
+export function hestiaReply(a: HestiaReplyInput | null, channel: Channel, done: string[] = []): string | null {
   if (!a) return null;
   if (a.refused?.why) return fitReply(a.refused.why, HESTIA_REPLY_CHARS[channel]);
   if (a.path !== "model" || !a.answer?.trim()) return null;
-  return fitReply(a.answer, HESTIA_REPLY_CHARS[channel]);
+  // what was done, or waits for a YES, is never what gets cut
+  const tail = done.join(" ");
+  if (!tail) return fitReply(a.answer, HESTIA_REPLY_CHARS[channel]);
+  const room = Math.max(120, HESTIA_REPLY_CHARS[channel] - tail.length - 1);
+  return `${fitReply(a.answer, room)} ${tail}`;
 }

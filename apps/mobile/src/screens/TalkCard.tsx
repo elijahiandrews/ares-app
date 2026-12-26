@@ -85,7 +85,7 @@ export default function TalkCard() {
       {waiting && (
         <View style={[ui.row, { flexWrap: "wrap" }]}>
           <Pressable style={[ui.button, ui.small, { flexGrow: 1 }]} onPress={() => send("yes")} disabled={busy} accessibilityRole="button">
-            <Text style={ui.buttonText}>Yes, approve</Text>
+            <Text style={ui.buttonText}>Yes</Text>
           </Pressable>
           <Pressable style={[ui.ghost, ui.small, { flexGrow: 1 }]} onPress={() => send("no")} disabled={busy} accessibilityRole="button">
             <Text style={ui.ghostText}>No</Text>

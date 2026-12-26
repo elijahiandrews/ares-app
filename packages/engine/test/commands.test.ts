@@ -110,3 +110,23 @@ describe("open questions to Hestia", () => {
     expect(r.endsWith("…")).toBe(true);
   });
 });
+
+import { conversation, hestiaFirst } from "../src/commands";
+
+describe("questions for Hestia", () => {
+  const first = (t: string) => hestiaFirst(t, parseCommand(t));
+  it("questions that only look like orders go to her first", () => {
+    expect(first("show me my cheapest deals")).toBe(true);
+    expect(first("how many deals in 48224 have an offer out")).toBe(true);
+    expect(first("which of my deals today should I call first and why")).toBe(true);
+  });
+  it("orders stay orders", () => {
+    for (const t of ["tell me about 1185 Seward", "what about seward", "pipeline", "my deals today", "What are my 3 deals today?", "how many deals", "approve 1185 Seward", "yes", "run my agents", "note 1185 Seward: show me the roof"]) expect(first(t)).toBe(false);
+  });
+  it("a conversation is the last 4 understood turns, oldest first, each kept short", () => {
+    const rows = [{ body: "e", reply: "5" }, { body: "x", reply: "I didn't catch that. Try..." }, { body: "d", reply: "4 ".repeat(900) }, { body: "c", reply: "3" }, { body: "n", reply: null }, { body: "b", reply: "2" }, { body: "a", reply: "1" }];
+    const c = conversation(rows);
+    expect(c.map((t) => t.question)).toEqual(["b", "c", "d", "e"]);
+    expect(c[2].answer.length).toBeLessThanOrEqual(601);
+  });
+});
