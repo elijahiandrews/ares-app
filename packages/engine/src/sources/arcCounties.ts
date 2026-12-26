@@ -46,8 +46,8 @@ export interface ArcCounty {
     /** Mailing state column; when there is none it is read from "CITY ST 12345" at the end of the mailing address. */
     mailState?: string;
     /**
-     * The one-line mailing address names a state only as ", CITY, ST, 12345" and leaves city and state out for local owners
-     * ("100 MAIN ST, 12345"): read the state only from that comma form, or a street suffix (ST, RD, DR) reads as a state.
+     * The one-line mailing address names a state only as "CITY, ST, 12345" and leaves city and state out for local owners
+     * ("100 MAIN ST, 12345"): read the state only from ", ST, 12345", or a street suffix (ST, RD, DR) reads as a state.
      */
     mailStateCommas?: boolean;
     sqft?: string;
@@ -107,9 +107,12 @@ export function stateOfMailing(mailing: string): string | null {
   return text(mailing).toUpperCase().match(/\b([A-Z]{2})[ ,]+\d{5}(?:[- ]?\d{4})?$/)?.[1] ?? null;
 }
 
-/** The state in "STREET, CITY, ST, 12345" only: a city and a comma must come before it. */
+const STATE_CODES = new Set([...Object.values(STATES), "PR", "VI", "GU"]);
+
+/** The state in "STREET CITY, ST, 12345" or "STREET, CITY, ST, 12345": a comma on both sides of a real state code. */
 export function stateAfterCity(mailing: string): string | null {
-  return text(mailing).toUpperCase().match(/,[^,]*[A-Z][^,]*,\s*([A-Z]{2})\s*,?\s*\d{5}(?:[- ]?\d{4})?$/)?.[1] ?? null;
+  const st = text(mailing).toUpperCase().match(/,\s*([A-Z]{2})\s*,\s*\d{5}(?:[- ]?\d{4})?$/)?.[1];
+  return st && STATE_CODES.has(st) ? st : null;
 }
 
 /** A date column as YYYY-MM-DD: epoch milliseconds, "20190530", or a normal date with a four-digit year. Anything else, or a placeholder year, is null. */

@@ -1834,8 +1834,10 @@ var TAX_SERVICE = /\bPO BOX 9202\b.*\bCOPPELL\b|\b901 CORPORATE CENTER DR\b.*\bP
 function stateOfMailing(mailing) {
   return text(mailing).toUpperCase().match(/\b([A-Z]{2})[ ,]+\d{5}(?:[- ]?\d{4})?$/)?.[1] ?? null;
 }
+var STATE_CODES2 = /* @__PURE__ */ new Set([...Object.values(STATES), "PR", "VI", "GU"]);
 function stateAfterCity(mailing) {
-  return text(mailing).toUpperCase().match(/,[^,]*[A-Z][^,]*,\s*([A-Z]{2})\s*,?\s*\d{5}(?:[- ]?\d{4})?$/)?.[1] ?? null;
+  const st = text(mailing).toUpperCase().match(/,\s*([A-Z]{2})\s*,\s*\d{5}(?:[- ]?\d{4})?$/)?.[1];
+  return st && STATE_CODES2.has(st) ? st : null;
 }
 function dayOf(v, today = /* @__PURE__ */ new Date()) {
   if (v == null || v === "") return null;

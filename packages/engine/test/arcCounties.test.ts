@@ -148,6 +148,9 @@ describe("county layers as settings", () => {
     expect(arcCountyParcel(B, r({ MAILTOADD: "100 TEST ST, 12345   " }))?.ownerState).toBeNull();
     expect(arcCountyParcel(B, r({ MAILTOADD: "9 SAMPLE CT, 12345" }))?.ownerState).toBeNull();
     expect(arcCountyParcel(B, r({ MAILTOADD: "9 SAMPLE RD, TESTVILLE, MD, 12345" }))?.ownerState).toBe("MD");
+    // most out-of-town lines have no comma between street and city
+    expect(arcCountyParcel(B, r({ MAILTOADD: "9 SAMPLE RD TESTVILLE, NY, 12346   " }))?.ownerState).toBe("NY");
+    expect(arcCountyParcel(B, r({ MAILTOADD: "9 SAMPLE RD TESTVILLE, ZZ, 12346" }))?.ownerState).toBeNull();
     // the county's blank date is no sale date, and a long-held absentee owner is a lead
     expect(arcCountyParcel(B, r({ SALEDATE: "00000000" }))?.lastSaleDate).toBeNull();
     const leads = arcCountyLeads(B, [r(), r({ OBJECTID: 4, BLOCKLOT: "0001 002", FULLADDR: "102 TEST ST", OWNER_1: "TEST OWNER", MAILTOADD: "102 TEST ST, 12345   " }), r({ OBJECTID: 5, BLOCKLOT: "0001 003", FULLADDR: "104 TEST RD", OWNER_1: "TEST OWNER", MAILTOADD: "104 TEST RD, 12345" })], at);
