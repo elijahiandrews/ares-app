@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>One Memory Per Account: Isolation in Real Estate AI · Acq.Desk | AI-native real estate software</title>
+<meta name="description" content="How Acq.Desk&#x27;s open-source code keeps one memory per account, checks whose it is on each route, and turns buying habits into questions." />
+<meta name="theme-color" content="#366948" />
+<link rel="canonical" href="https://acqdesk.app/blog/one-memory-per-account-isolation-in-real-estate-ai" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="Acq.Desk" />
+<meta property="og:title" content="One Memory Per Account: Isolation in Real Estate AI · Acq.Desk" />
+<meta property="og:description" content="How Acq.Desk&#x27;s open-source code keeps one memory per account, checks whose it is on each route, and turns buying habits into questions." />
+<meta property="og:url" content="https://acqdesk.app/blog/one-memory-per-account-isolation-in-real-estate-ai" />
+<meta property="og:image" content="https://acqdesk.app/og.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="One Memory Per Account: Isolation in Real Estate AI · Acq.Desk" />
+<meta name="twitter:description" content="How Acq.Desk&#x27;s open-source code keeps one memory per account, checks whose it is on each route, and turns buying habits into questions." />
+<meta name="twitter:image" content="https://acqdesk.app/og.png" />
+<script src="/config.js"></script>
+<script src="/embed.js"></script>
+<script src="/analytics.js" defer></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/legal.css" />
+<link rel="alternate" type="application/atom+xml" title="The Acq.Desk Blog" href="https://acqdesk.app/blog/feed.xml" />
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Article", "@id": "https://acqdesk.app/blog/one-memory-per-account-isolation-in-real-estate-ai#article", "headline": "One Memory Per Account: Isolation in Real Estate AI", "description": "How Acq.Desk's open-source code keeps one memory per account, checks whose it is on each route, and turns buying habits into questions.", "datePublished": "2026-12-26", "dateModified": "2026-12-26", "author": {"@type": "Person", "name": "Elijah Andrews", "jobTitle": "Founder", "worksFor": {"@type": "Organization", "name": "Acq.Desk", "url": "https://acqdesk.app"}}, "publisher": {"@type": "Organization", "name": "Acq.Desk", "url": "https://acqdesk.app", "logo": {"@type": "ImageObject", "url": "https://acqdesk.app/logo-512.png"}}, "mainEntityOfPage": "https://acqdesk.app/blog/one-memory-per-account-isolation-in-real-estate-ai", "image": "https://acqdesk.app/og.png", "articleSection": "Engineering", "inLanguage": "en-US", "isAccessibleForFree": true, "wordCount": 2749, "timeRequired": "PT12M", "abstract": "Acq.Desk's memory is one set of database rows per account, with separate checks on each route: the database checks what the app's screens read, and the server's query and the brain's own code check what the brain reads. The code looks for two buying habits, a house size you never go above and a ZIP code you always pass on, and offers each as a question. It never changes your buy box. Repair costs are compared with estimates only after three closed deals, using the middle result of the latest 10, so one disaster house does not set the number. Standing orders are saved and shown, but the agents' scheduled runs do not read them yet.", "citation": [{"@type": "CreativeWork", "name": "OWASP Gen AI Security Project, LLM09:2026 Vector and Embedding Weaknesses", "url": "https://genai.owasp.org/llm2026/llm092026-vector-and-embedding-weaknesses/"}, {"@type": "CreativeWork", "name": "Baig et al., The Stochastic Deputy: Structural Tenant Isolation for Tool-Using LLM Agents (arXiv 2609.14780)", "url": "https://arxiv.org/pdf/2609.14780"}, {"@type": "CreativeWork", "name": "Supabase documentation, Row Level Security", "url": "https://supabase.com/docs/guides/database/postgres/row-level-security"}]}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Blog", "item": "https://acqdesk.app/blog"}, {"@type": "ListItem", "position": 2, "name": "One Memory Per Account: Isolation in Real Estate AI", "item": "https://acqdesk.app/blog/one-memory-per-account-isolation-in-real-estate-ai"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Can another Acq.Desk user see what my account has learned?", "acceptedAnswer": {"@type": "Answer", "text": "The code is written so they can't. The app's screens get only your desk's rows from the database. On the server, the brain loads one desk's rows and drops any memory marked with another account. Teammates you invite to your desk share its memory."}}, {"@type": "Question", "name": "Does the memory change my max offer?", "acceptedAnswer": {"@type": "Answer", "text": "Not on the deal screen. Your track record on repairs shows as a line under the estimate, and the max offer stays as it was. You approve every max offer yourself."}}, {"@type": "Question", "name": "Is an AI model trained on my deals?", "acceptedAnswer": {"@type": "Answer", "text": "We found no code in the repository that trains a model on the memory. It is rows in a database, read by ordinary functions. The path that lets an AI model answer open questions is switched off by default."}}, {"@type": "Question", "name": "Can I delete what it remembers?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. One screen in Settings lets you edit or delete the memories it lists, or clear everything. A deleted memory stops being read and shown, though its row stays in the database until the account is deleted."}}]}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Main"><div class="wrap">
+  <a class="brand" href="/?home" aria-label="Acq.Desk home"><img src="/logo-512.png" alt="" /></a>
+  <div class="navlinks"><a class="t" href="/pricing">Pricing</a><a class="t" href="/learn">Learn</a><a class="t signed-out" href="/?login">Log in</a><a class="pill" href="/home#waitlist">Start free today</a></div>
+</div></nav>
+<main class="wrap" id="main">
+  <div class="crumbs"><a href="/learn">‹ Learn</a> · Engineering</div>
+  <article class="doc">
+    <h1>One Memory Per Account: Isolation in Real Estate AI</h1>
+    <p class="meta">December 26, 2026 · 12 min read · Elijah Andrews</p>
+    <div class="formula" style="font-weight:500"><b>Key findings</b><ul><li>Acq.Desk&#x27;s memory is one set of database rows per account, with separate checks on each route: the database checks what the app&#x27;s screens read, and the server&#x27;s query and the brain&#x27;s own code check what the brain reads.</li><li>The code looks for two buying habits, a house size you never go above and a ZIP code you always pass on, and offers each as a question. It never changes your buy box.</li><li>Repair costs are compared with estimates only after three closed deals, using the middle result of the latest 10, so one disaster house does not set the number.</li><li>Standing orders are saved and shown, but the agents&#x27; scheduled runs do not read them yet.</li></ul></div>
+    
+<p>Two investors can look at the same house and need different answers. One keeps finding that repairs run past the estimate. The other never buys anything over 1,400 square feet. Software that remembers those things is more useful to both of them. It is also riskier, because a memory that leaks shows one investor's deals to another, and a memory that acts on its own can change an offer without anyone noticing.</p>
+<p>Acq.Desk keeps one memory per account, checks whose memory it is on each route to it, and turns the buying habits it notices into questions for the user, never into changes.</p>
+<p>This is part of Hestia, the brain behind Acq.Desk. Hestia is code: tools over the pricing engine, rules, and this memory. A path that lets an AI model answer open questions is built and switched off by default, and the memory does not need it. The memory is rows in a database, read back by ordinary functions. We found no code in the repository that trains a model on them. The code is open source under Apache 2.0, and this post describes it as it stood on December 26, 2026.</p>
+
+<h2>The obvious way, and where it breaks</h2>
+<p>The obvious way to give software a memory is to save what the user says, search it later for anything that looks similar, and paste the results into a model's instructions. For a business with many customers, that has three problems.</p>
+<ul>
+  <li><b>Everyone's notes share one search.</b> If the search runs over all accounts and the filtering comes afterwards, one missed filter shows a stranger's deal.</li>
+  <li><b>Nobody can say what was learned.</b> A pasted note may or may not have changed the answer. There is no line to point at.</li>
+  <li><b>A habit turns into a rule.</b> Passing on three houses in a ZIP code might mean you dislike the ZIP code. It might also mean three sellers said no.</li>
+</ul>
+<p>Keeping customers' data apart is standard engineering, and we claim nothing new for it. The <a href="https://genai.owasp.org/llm2026/llm092026-vector-and-embedding-weaknesses/">OWASP entry on this kind of search</a> says to scope the customer "inside the index query, not as a post-retrieval filter". A 2026 paper, <a href="https://arxiv.org/pdf/2609.14780">The Stochastic Deputy</a>, argues that a tool an AI model can call should not let the model say whose data it wants. What follows is our version of those ideas, plus two choices of our own: the memory is typed rows with no similarity search, and the buying habits it notices are only ever offered.</p>
+
+<h2>The path of one memory</h2>
+<svg viewBox="0 0 360 440" role="img" aria-label="Two routes from a saved memory: the app's screens meet the database check, and the brain on the server meets the query check and its own check" style="display:block;width:100%;max-width:520px;margin:18px auto 0;font-family:Inter,system-ui,sans-serif"><title>Two routes from a saved memory: the app's screens meet the database check, and the brain on the server meets the query check and its own check</title><rect x="0" y="0" width="360" height="440" rx="16" fill="#F8F8FF" /><rect x="12" y="14" width="336" height="62" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="180" y="35" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">Something you did</text><text x="180" y="52" text-anchor="middle" font-size="11.5" fill="#1B1F1D">approved, passed on, ordered,</text><text x="180" y="67" text-anchor="middle" font-size="11.5" fill="#1B1F1D">rewrote, or closed</text><path d="M180 76 V92 M174 86 L180 93 L186 86" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="94" width="336" height="48" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="180" y="115" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">Saved with your desk's id</text><text x="180" y="132" text-anchor="middle" font-size="11.5" fill="#1B1F1D">one set of rows per desk</text><path d="M94 142 V158 M88 152 L94 159 L100 152" fill="none" stroke="#366948" stroke-width="2" /><path d="M266 142 V158 M260 152 L266 159 L272 152" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="160" width="164" height="62" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="94" y="181" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">The app's screens</text><text x="94" y="198" text-anchor="middle" font-size="11.5" fill="#1B1F1D">Check 1: the database</text><text x="94" y="213" text-anchor="middle" font-size="11.5" fill="#1B1F1D">shows your desk's rows</text><rect x="184" y="160" width="164" height="62" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="266" y="181" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">The server</text><text x="266" y="198" text-anchor="middle" font-size="11.5" fill="#1B1F1D">Check 2: the query</text><text x="266" y="213" text-anchor="middle" font-size="11.5" fill="#1B1F1D">names one desk</text><path d="M94 222 V238 M88 232 L94 239 L100 232" fill="none" stroke="#366948" stroke-width="2" /><path d="M266 222 V238 M260 232 L266 239 L272 232" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="240" width="164" height="128" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="94" y="261" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">What you see</text><text x="94" y="278" text-anchor="middle" font-size="11.5" fill="#1B1F1D">a question about</text><text x="94" y="293" text-anchor="middle" font-size="11.5" fill="#1B1F1D">your buy box</text><text x="94" y="308" text-anchor="middle" font-size="11.5" fill="#1B1F1D"></text><text x="94" y="323" text-anchor="middle" font-size="11.5" fill="#1B1F1D">your repair record,</text><text x="94" y="338" text-anchor="middle" font-size="11.5" fill="#1B1F1D">as a line on the deal</text><rect x="184" y="240" width="164" height="62" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="266" y="261" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">The brain</text><text x="266" y="278" text-anchor="middle" font-size="11.5" fill="#1B1F1D">Check 3: drops other</text><text x="266" y="293" text-anchor="middle" font-size="11.5" fill="#1B1F1D">accounts' memories</text><path d="M266 302 V318 M260 312 L266 319 L272 312" fill="none" stroke="#366948" stroke-width="2" /><rect x="184" y="320" width="164" height="48" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="266" y="341" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">Its answers</text><text x="266" y="358" text-anchor="middle" font-size="11.5" fill="#1B1F1D">on no app screen yet</text><path d="M94 368 V384 M88 378 L94 385 L100 378" fill="none" stroke="#366948" stroke-width="2" /><path d="M266 368 V384 M260 378 L266 385 L272 378" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="386" width="336" height="40" rx="10" fill="#366948" /><text x="180" y="411" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">You decide what changes</text></svg>
+
+<h2>Step 1: remember what the user did</h2>
+<p>The memory table allows <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L7-L19">five kinds of row</a>: a decision, a standing order, a note on how you write, a pattern and a relationship. Today the code fills the first three. Two kinds of decision are kept: a max offer you approved, and a deal you passed on.</p>
+<p>Both are caught in the database, by a trigger: a small function the database runs whenever a certain row changes. Here is the one for a pass:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>-- A deal the user passed on (moved to dead).
+create or replace function public.brain_capture_pass()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.stage &lt;&gt; 'dead' or old.stage = 'dead' then return new; end if;
+  begin
+    insert into public.account_memory (user_id, seat_id, kind, content, facts, source_table, source_id)
+    values (new.user_id, auth.uid(), 'decision', 'Passed on a deal at the ' || replace(old.stage, '_', ' ') || ' stage',
+      jsonb_build_object('action', 'passed', 'dealId', new.id, 'fromStage', old.stage, 'zip', new.zip, 'sqft', new.sqft, 'yearBuilt', new.year_built, 'arvLow', new.arv_low, 'maxOffer', new.max_offer),
+      'deals', new.id)
+    on conflict do nothing;
+  exception when others then
+    raise warning 'brain_capture_pass: %', sqlerrm;
+  end;
+  return new;
+end $$;</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L84-L99">0040_account_brain.sql, lines 84 to 99</a></p>
+<p>Three choices are visible in it. It runs wherever the change came from, so no screen has to remember to call it. It saves facts beside the sentence (the ZIP code, the size, the year built, the max offer) so later code reads fields and does not have to interpret text. And if saving the memory fails, the error becomes a warning and the user's action goes through anyway. We ran this migration on a throwaway database, broke the memory table on purpose and moved a deal to dead: the deal moved.</p>
+<p>Standing orders are caught <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L104-L121">the same way</a>. When you give your agents an order by calling your own Acq.Desk number, the trigger looks for words such as "always", "never", "from now on" or "focus on". Notes on how you write come from Messages: if you rewrite a drafted text before sending it, <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L156-L163">a short function</a> keeps the before and after, unless you only changed spacing, capitals or punctuation, or either version has an amount written with a dollar sign.</p>
+<p>Closed deals go in a second table. After a closing, you can record what the repairs really cost and what the house resold for, and <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0046_team_roles.sql#L146-L198">the function that saves them</a> stores each one next to the estimate the deal carried.</p>
+
+<h2>Step 2: whose memory is it?</h2>
+<p>A memory belongs to a desk, which is an account plus any teammates invited to it. There are three checks, on two routes. The app's own screens read the table directly and meet the first check. The brain runs on the server and meets the other two.</p>
+<p><b>The database.</b> When the app reads the memory table, PostgreSQL itself decides which rows come back. This is called row-level security: a rule attached to the table that every read and write has to pass.</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>-- The desk reads its own brain, can edit what a memory says and can forget it (soft delete). Only the server adds rows.
+drop policy if exists "desk reads its brain" on public.account_memory;
+create policy "desk reads its brain" on public.account_memory for select to authenticated using (user_id = public.my_desk());
+drop policy if exists "desk edits its brain" on public.account_memory;
+create policy "desk edits its brain" on public.account_memory for update to authenticated using (user_id = public.my_desk()) with check (user_id = public.my_desk());
+revoke all on public.account_memory from anon, authenticated;
+grant select on public.account_memory to authenticated;
+grant update (content, edited_at, deleted_at) on public.account_memory to authenticated;
+grant all on public.account_memory to service_role;</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L40-L48">0040_account_brain.sql, lines 40 to 48</a></p>
+<p><code>my_desk()</code> works out the desk from the signed-in person. It is not a value the app sends. The grants are as important as the rules. A signed-in user can read their desk's rows and change three columns: the text, the edit date and the deleted date. They cannot add a row or change the saved facts. A teammate with view-only access is stopped from changing anything by <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0046_team_roles.sql#L133-L144">a second set of rules</a> that applies on top of the first.</p>
+<p><b>The query.</b> The server's own functions use a key that <a href="https://supabase.com/docs/guides/database/postgres/row-level-security">is allowed to skip those rules</a>, which is how they can do work for every account. So the server <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/functions/_shared/hestia.ts#L40-L54">asks only for one desk's rows</a>, and for a request from the app it takes the desk from <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/functions/_shared/auth.ts#L22-L50">the sign-in on the request</a>, not from anything typed into it.</p>
+<p><b>The brain.</b> Then the brain checks again. Every question put to the brain passes through this function <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/brain.ts#L103-L105">before anything else happens</a>:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/**
+ * Hard isolation: the brain only reads the asking account's memories and outcomes. A row from any other account
+ * is dropped (and counted, so tests and logs can prove it never happens).
+ */
+export function isolate(brain: AccountBrain, accountId: string): { brain: AccountBrain; dropped: number } {
+  const memories = brain.memories.filter((m) =&gt; m.accountId === accountId);
+  const dropped = brain.memories.length - memories.length + (brain.accountId === accountId ? 0 : brain.outcomes.length);
+  return {
+    brain: { accountId, memories, outcomes: brain.accountId === accountId ? brain.outcomes : [] },
+    dropped,
+  };
+}</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L68-L79">memory.ts, lines 68 to 79</a></p>
+<p>If a memory row from another account were ever handed in by mistake, it would be dropped before any tool could read it. The function also returns how many rows it dropped. A test checks that count; nothing logs it yet. The function is pure, meaning it touches no database and no network, so a test can hand it a deliberately mixed-up load and check what comes out.</p>
+<p>The brain's tools do not take an account at all. <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/tools.ts#L206-L211">The tool that reads the memory</a> has an empty list of inputs. If the model path were switched on, the model would have no field in which to name someone else's account.</p>
+
+<h2>Step 3: turn habits into questions</h2>
+<p>With the right rows in hand, the code looks for two habits: a size you never go above, and a ZIP code you always pass on. This is the size half:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  const approvedSizes = approved.map((m) =&gt; facts(m).sqft).filter((n): n is number =&gt; !!n &amp;&amp; n &gt; 0);
+  if (approvedSizes.length &gt;= 2) {
+    const ceiling = Math.max(...approvedSizes);
+    const bigPasses = passed.filter((m) =&gt; (facts(m).sqft ?? 0) &gt; ceiling);
+    if (bigPasses.length &gt;= 4 &amp;&amp; (box.sqftMax == null || box.sqftMax &gt; ceiling)) {
+      const v = Math.ceil(ceiling / 100) * 100;
+      out.push({
+        kind: "buy_box",
+        field: "sqftMax",
+        value: v,
+        text: `You passed on ${bigPasses.length} houses over ${v.toLocaleString("en-US")} sq ft and approved none that size. Set a ${v.toLocaleString("en-US")} sq ft limit on your buy box?`,
+        from: bigPasses.map((m) =&gt; m.id),
+      });
+    }
+  }</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L94-L108">memory.ts, lines 94 to 108</a></p>
+<p>It takes at least two approved max offers with known sizes. The largest of them is your ceiling so far. If you have also passed on four or more houses bigger than that, and your buy box (your saved buying limits) does not already stop at or below that size, you get a question: set a limit? The ZIP code half needs three or more passes in a ZIP code and no approvals there.</p>
+<p>The output is a list of suggestions. Each carries the field, the value, a sentence, and the ids of the decisions behind it. Nothing in the function writes to the buy box. On <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/apps/mobile/src/screens/Brain.tsx#L213-L224">the screen that shows them</a> the button opens your buy box, and the line under it says nothing changes unless you change it.</p>
+<p>We chose this because the code cannot see your reasons. Four passes on large houses may be a preference, or four bad roofs. You know which. The program doesn't, so it asks.</p>
+
+<h2>Step 4: learn your real repair costs</h2>
+<p>The other thing worth remembering is how far off the estimates run for you.</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/** One factor per metric from this account's closed deals, or none below `MIN_OUTCOMES`. */
+export function calibrationFrom(outcomes: Outcome[]): Calibration[] {
+  const out: Calibration[] = [];
+  for (const metric of ["rehab", "arv", "days"] as const) {
+    const rows = outcomes
+      .filter((o) =&gt; o.metric === metric &amp;&amp; o.estimate &gt; 0 &amp;&amp; o.actual &gt; 0)
+      .sort((a, b) =&gt; b.closedAt.localeCompare(a.closedAt))
+      .slice(0, WINDOW);
+    if (rows.length &lt; MIN_OUTCOMES) continue;
+    const f = Math.min(2, Math.max(0.5, median(rows.map((r) =&gt; r.actual / r.estimate))));
+    out.push({ metric, factor: Math.round(f * 1000) / 1000, n: rows.length, deals: rows.map((r) =&gt; r.dealId) });
+  }
+  return out;
+}</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L26-L39">memory.ts, lines 26 to 39</a></p>
+<p>For each closed deal, divide the actual cost by the estimate. A $30,000 estimate that became $36,000 is 1.2. Take the 10 latest and use the middle one, the median. Fewer than three deals gives no answer at all. The result is held between 0.5 and 2.</p>
+<p>The median is there for the disaster house. We ran the function on three made-up deals, each estimated at $10,000, that came in at $11,000, $12,000 and $90,000. The factor is 1.2. An average would have said 3.8, held to the cap of 2, and one collapsed foundation would have doubled the brain's repairs figure on later deals.</p>
+<p>Here is what that does to the same house for two accounts. The numbers come from the repository's test accounts and made-up sales, run through the brain's deal answer. The house is 1,200 square feet and built in 1925, which adds 15% to repairs. Both accounts use 70% and $40 a square foot, and neither takes a fee.</p>
+<div class="scroll-x" role="region" aria-label="Table" tabindex="0">
+<table>
+  <tr><th></th><th>Account A</th><th>Account B</th></tr>
+  <tr><td>Closed deals on record</td><td>4, about 18% over</td><td>2, too few to use</td></tr>
+  <tr><td>Fixed-up value (low)</td><td>$151,000</td><td>$151,000</td></tr>
+  <tr><td>Repairs</td><td>$64,500</td><td>$55,000</td></tr>
+  <tr><td>Max offer</td><td>$41,200</td><td>$50,700</td></tr>
+</table>
+</div>
+<p>The formula is the same in both columns. Only the repairs going into it differ, and Account A's answer says why: "Your last 4 repair bills ran 18% over our estimate." When we handed Account B's request Account A's memory by mistake, B still got $50,700.</p>
+<p>That adjusted figure exists in the brain's deal answer, and no screen in the app asks for one today. On the deal screen, your track record appears as <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/apps/mobile/src/screens/DealScreen.tsx#L832-L841">one line</a> under the repairs, and the max offer above it does not move. You read the line and decide.</p>
+
+<h2>Edge cases, and the guard for each</h2>
+<div class="scroll-x" role="region" aria-label="Table" tabindex="0">
+<table>
+  <tr><th>Case</th><th>What the code does</th></tr>
+  <tr><td>A standing order breaks a rule, such as texting sellers a price</td><td>Kept and shown, and <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L144-L149">left out of the active orders</a>. The screen marks it "not followed"</td></tr>
+  <tr><td>You delete a memory, then the same deal is passed on again</td><td>It stays deleted. <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L21-L22">One memory per source row and kind</a>, deleted ones included</td></tr>
+  <tr><td>You edit what a decision says</td><td>The words change. The saved facts behind it don't, so suggestions still count what happened</td></tr>
+  <tr><td>A teammate approves an offer</td><td>It goes in the desk's memory, with a note of whose seat it came from</td></tr>
+  <tr><td>The account is deleted</td><td>Its memories and closed-deal records go with it</td></tr>
+</table>
+</div>
+
+<h2>What the tests prove, and what they don't</h2>
+<p>We ran the repository's tests on the commit linked here, and all of them passed. The ones that cover this post:</p>
+<ul>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/test/rellm.test.ts#L40-L45">"isolate drops other accounts' rows"</a> mixes two test accounts' memories and expects only one account's to survive.</li>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/bench/score.ts#L77-L112">A fixed set of account checks</a> sends whole requests through the brain with another account's memory loaded, and also checks that a suggestion leaves the buy box alone. <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/test/rellm.test.ts#L9-L19">One test</a> fails if any of them fails.</li>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/test/rellm.test.ts#L21-L37">The calibration tests</a> check the three-deal minimum, the median and the cap at double.</li>
+</ul>
+<p>What they don't prove: those tests cover the brain, not the database rules. For this post we ran the memory migration on a throwaway PostgreSQL database with small stand-ins for the tables around it. A teammate saw the desk's memories, another account saw none, and a signed-in user could not add a row, change the facts or erase one. That was a check by hand. It is not a test that runs on every change, and it should be one.</p>
+
+<h2>What it costs, and what it doesn't handle</h2>
+<ul>
+  <li><b>Remembered is not the same as obeyed.</b> Your standing orders are saved, shown and available to the brain. The agents' scheduled runs do not read them yet. "Never text after 7 PM" is a note today, not a switch.</li>
+  <li><b>It matches words, not meaning.</b> "I never got the report" contains "never", so it is saved as an order. You can delete it.</li>
+  <li><b>A pass has no reason attached.</b> Marking a deal dead counts as passing on it, even if the seller backed out.</li>
+  <li><b>The size question is rounded.</b> If your largest approval is 1,350 square feet, the code counts passes above 1,350 and suggests 1,400. A 1,380-square-foot pass is counted too, and the question can still show after you set 1,400.</li>
+  <li><b>Closed-deal records are checked as a block.</b> They carry no account id once loaded, so the third check keeps or drops them all together, by the account the load was made for.</li>
+  <li><b>Deleting hides a memory; it does not erase the row.</b> The brain and the screen stop reading it. The closed-deal records are different: "Clear all" removes those for good.</li>
+  <li><b>It reads the newest 500 memories.</b> Older ones stay in the table and stop counting.</li>
+</ul>
+
+<h2>Why this matters if you buy houses</h2>
+<p>If your repairs keep running over, you should see that on the next deal, in a sentence, with the number of deals behind it. If you keep passing on the same ZIP code, software should ask whether you want it gone. And what you approve, pass on and pay should stay with your desk.</p>
+<p>You can <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/apps/mobile/src/screens/Brain.tsx#L63-L91">read, edit, delete or clear</a> what the brain holds, on one screen in Settings. You still set the percentage and approve every max offer. Nothing is sent, signed or spent without your tap.</p>
+
+<h2>Related reading</h2>
+<ul>
+  <li><a href="/blog/rules-before-the-model-guardrails-for-real-estate-ai">Rules Before the Model: Guardrails for Real Estate AI</a>: the rules a standing order is checked against.</li>
+  <li><a href="/blog/the-approval-gate-behind-ai-real-estate-offers">The Approval Gate Behind AI Real Estate Offers</a>: what counts as an approved max offer.</li>
+  <li><a href="/blog/how-to-calculate-max-allowable-offer">How to Calculate Your Maximum Allowable Offer (MAO) With the 70% Rule</a>: the formula in the table, worked by hand.</li>
+</ul>
+
+    <h2>Questions</h2><h3>Can another Acq.Desk user see what my account has learned?</h3><p>The code is written so they can&#x27;t. The app&#x27;s screens get only your desk&#x27;s rows from the database. On the server, the brain loads one desk&#x27;s rows and drops any memory marked with another account. Teammates you invite to your desk share its memory.</p><h3>Does the memory change my max offer?</h3><p>Not on the deal screen. Your track record on repairs shows as a line under the estimate, and the max offer stays as it was. You approve every max offer yourself.</p><h3>Is an AI model trained on my deals?</h3><p>We found no code in the repository that trains a model on the memory. It is rows in a database, read by ordinary functions. The path that lets an AI model answer open questions is switched off by default.</p><h3>Can I delete what it remembers?</h3><p>Yes. One screen in Settings lets you edit or delete the memories it lists, or clear everything. A deleted memory stops being read and shown, though its row stays in the database until the account is deleted.</p>
+    <p style="margin-top:36px"><b>Elijah Andrews</b><br />Author and founder of Acq.Desk</p>
+    <div class="cta-box">
+  <h2 style="margin:0;color:#fff">Your next deal won't find itself.</h2>
+  <p>Eight AI agents find off-market owners, price the house from dated county sales and set your max offer. You approve it. <b class="pre-only" style="color:#F1FFF9">Free until January 1. No card needed.</b><b class="live-only" style="color:#F1FFF9">Every plan starts with 7 days free.</b></p>
+  <p class="founder-only"><b style="color:#39FF88">33% off Pro for life</b> for the first 100 subscribers, as long as they stay subscribed.<span data-seats-box hidden> <b style="color:#F1FFF9"><span data-seats-n></span> seats left.</b></span></p>
+  <a class="btn pre-only" href="/home#waitlist">Start free today</a><a class="btn live-only" href="/?signup">Start 7 days free</a>
+</div>
+  </article>
+</main>
+<footer><div class="wrap">
+  <span>© 2026 Acq.Desk</span>
+  <span class="links"><a href="/?home">Home</a><a href="/pricing">Pricing</a><a href="/learn">Learn</a><a href="/laws">Wholesaling laws</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
+</div></footer>
+<script src="/topbar.js" defer></script>
+<script src="/waitlist.js" defer></script>
+</body>
+</html>

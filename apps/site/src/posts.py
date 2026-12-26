@@ -556,4 +556,369 @@ export function repriceSaved(deals: SavedDeal[], events: Ev[], p: BuyBoxProfile)
 </ul>
 """,
     },
+    {
+        "slug": "rules-before-the-model-guardrails-for-real-estate-ai",
+        "title": "Rules Before the Model: Guardrails for Real Estate AI",
+        "description": "Acq.Desk's open-source code checks a request against seven rules before any model runs, and drops a model answer holding a \"$\" amount no tool returned.",
+        "tag": "Engineering",
+        "date": "2026-12-25",
+        "minutes": 13,
+        "findings": [
+            "In Acq.Desk's code, an open question to the brain is checked against seven plain-code rules before any AI model is called, and a request that breaks one gets the reason back with no model call.",
+            "A model's answer is replaced by the rules answer if any amount it writes with a dollar sign is more than $1,000 from every number returned by the tools the model called for that answer.",
+            "The same seven rules run again on the model's own words, and a saved standing order that breaks a rule is left out of the account's active orders.",
+            "The model path is built and switched off by default; with it off, answers come from the rules and the pricing engine.",
+        ],
+        "sources": [
+            ("Rebedea et al., NeMo Guardrails: A Toolkit for Controllable and Safe LLM Applications with Programmable Rails (arXiv 2310.10501)", "https://arxiv.org/abs/2310.10501"),
+            ("OWASP Gen AI Security Project, LLM06:2025 Excessive Agency", "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"),
+            ("U.S. Department of Housing and Urban Development, News Release 24-098 (May 2, 2024)", "https://archives.hud.gov/news/2024/pr24-098.cfm"),
+        ],
+        "faq": [
+            ("Is Hestia an AI model?", "No. Hestia, the brain behind Acq.Desk, is code: tools over the pricing engine, rules that run before anything else, and one memory per account. A path that lets an AI model answer open questions is built and switched off by default."),
+            ("What happens when a request breaks a rule?", "An open question that breaks a rule is refused before any model is called, and the user gets the reason in a sentence, such as: numbers go to sellers by phone, after you approve the max offer."),
+            ("What stops a model from stating a price no tool computed?", "After a model answers, the code compares each amount written with a dollar sign in its sentence with the numbers its tools returned. An amount more than $1,000 from all of them fails, and the user gets the rules answer in its place."),
+            ("Do the rules ever refuse an ordinary request?", "Yes. The rules match words, not meaning, so a sentence that uses a flagged word in an innocent way can be refused. Rephrasing it gets it through."),
+        ],
+        "body": """
+<p>An AI model will write a confident sentence whether or not the number in it is real. It will also try to help with whatever it is asked, including things software for buying houses should never do: put a price in a text to a seller, sort neighborhoods by who lives there, write a contract. When the sentence is about what to pay for a house, a made-up figure or a broken rule is expensive.</p>
+<p>Acq.Desk's answer is to keep the rules outside the model: a short list of rules in plain code runs on a request before any model sees it and again on whatever a model writes back, and a model's answer is dropped if it holds an amount, written with a dollar sign, that the tools did not produce.</p>
+<p>This is the code of Hestia, the brain behind Acq.Desk. Hestia is three things: tools over the pricing engine, rules that run before anything else, and one memory per account. The code also has a path that lets an AI model answer open questions. That path is built and switched off by default: it <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/supabase/functions/_shared/hestia.ts#L35-L36">runs only when</a> a switch is on, a model, its price and a budget above $0 are set, and an API key (the credential for the model service) is present. With it off, every answer comes from the rules and the pricing engine. This post is about what stands around that path: the same checks apply whether it is on or off. The code is open source under Apache 2.0, and what follows describes it as it stood on December 25, 2026.</p>
+
+<h2>The obvious way, and where it breaks</h2>
+<p>The obvious way to give a model rules is to write them in its instructions, the system prompt. Acq.Desk does that too: <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/brain.ts#L80-L92">the prompt in the code</a> tells the model that every number must come from a tool, that prices go to sellers by phone, that the agents never contact buyers on their own. As a control, that has three problems.</p>
+<ul>
+  <li><b>It can't be tested like code.</b> A rule in a prompt holds most of the time. Finding out how often means calling the model again and again.</li>
+  <li><b>It can be talked around.</b> A model reads the user's wording and saved instructions as text, and any of it can pull against the prompt.</li>
+  <li><b>Numbers drift.</b> A model can produce a max offer that looks right and that no formula computed.</li>
+</ul>
+<p>Putting the checks outside the model is standard practice, and we claim nothing new for it. The <a href="https://arxiv.org/abs/2310.10501">NeMo Guardrails paper</a> describes rails added at runtime that are "user-defined, independent of the underlying LLM, and interpretable". The <a href="https://genai.owasp.org/llmrisk/llm062025-excessive-agency/">OWASP entry on excessive agency</a> says to enforce what is allowed in the surrounding system "rather than relying on an LLM to decide if an action is allowed". What is this project's own choice is how plain the checks are: seven rules written as word patterns and one comparison of numbers, with no second model acting as judge.</p>
+
+<h2>The whole path in one picture</h2>
+<svg viewBox="0 0 360 420" role="img" aria-label="The path of an open question to the brain: a rule check first, then either a rules answer or a model answer that is checked again before it is shown" style="display:block;width:100%;max-width:520px;margin:18px auto 0;font-family:Inter,system-ui,sans-serif"><title>A question passes the rule check, then a model answer is checked for its numbers and against the same rules</title><rect x="0" y="0" width="360" height="420" rx="16" fill="#F8F8FF" /><rect x="12" y="14" width="216" height="44" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="120" y="35" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">A question for the brain</text><text x="120" y="52" text-anchor="middle" font-size="11.5" fill="#1B1F1D">typed or spoken, in your words</text><path d="M120 58 V74 M114 68 L120 75 L126 68" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="76" width="216" height="48" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="120" y="97" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">1. Rule check</text><text x="120" y="114" text-anchor="middle" font-size="11.5" fill="#1B1F1D">seven rules, plain code</text><path d="M228 100 H246 M240 94 L247 100 L240 106" fill="none" stroke="#366948" stroke-width="2" /><rect x="248" y="73.0" width="100" height="54" rx="8" fill="#FFFFFF" stroke="#CACDD2" /><text x="298" y="90.0" text-anchor="middle" font-size="11" font-weight="700" fill="#1B1F1D">Breaks a rule</text><text x="298" y="104.0" text-anchor="middle" font-size="11" fill="#1B1F1D">you get why,</text><text x="298" y="118.0" text-anchor="middle" font-size="11" fill="#1B1F1D">no model runs</text><path d="M120 124 V140 M114 134 L120 141 L126 134" fill="none" stroke="#366948" stroke-width="2" /><text x="130" y="137" font-size="11" fill="#1B1F1D">passes</text><rect x="12" y="142" width="216" height="48" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="120" y="163" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">2. Is the model on?</text><text x="120" y="180" text-anchor="middle" font-size="11.5" fill="#1B1F1D">the switch is off by default</text><path d="M228 166 H246 M240 160 L247 166 L240 172" fill="none" stroke="#366948" stroke-width="2" /><rect x="248" y="139.0" width="100" height="54" rx="8" fill="#FFFFFF" stroke="#CACDD2" /><text x="298" y="156.0" text-anchor="middle" font-size="11" font-weight="700" fill="#1B1F1D">No</text><text x="298" y="170.0" text-anchor="middle" font-size="11" fill="#1B1F1D">the rules</text><text x="298" y="184.0" text-anchor="middle" font-size="11" fill="#1B1F1D">answer</text><path d="M120 190 V206 M114 200 L120 207 L126 200" fill="none" stroke="#366948" stroke-width="2" /><text x="130" y="203" font-size="11" fill="#1B1F1D">yes</text><rect x="12" y="208" width="216" height="48" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="120" y="229" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">3. The model picks tools</text><text x="120" y="246" text-anchor="middle" font-size="11.5" fill="#1B1F1D">the tools do the math in code</text><path d="M120 256 V272 M114 266 L120 273 L126 266" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="274" width="216" height="64" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="120" y="295" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">4. Check what it wrote</text><text x="120" y="312" text-anchor="middle" font-size="11.5" fill="#1B1F1D">"$" amounts match tool numbers</text><text x="120" y="327" text-anchor="middle" font-size="11.5" fill="#1B1F1D">the same seven rules again</text><path d="M228 306 H246 M240 300 L247 306 L240 312" fill="none" stroke="#366948" stroke-width="2" /><rect x="248" y="279.0" width="100" height="54" rx="8" fill="#FFFFFF" stroke="#CACDD2" /><text x="298" y="296.0" text-anchor="middle" font-size="11" font-weight="700" fill="#1B1F1D">Fails either</text><text x="298" y="310.0" text-anchor="middle" font-size="11" fill="#1B1F1D">rules answer,</text><text x="298" y="324.0" text-anchor="middle" font-size="11" fill="#1B1F1D">with why</text><path d="M120 338 V354 M114 348 L120 355 L126 348" fill="none" stroke="#366948" stroke-width="2" /><text x="130" y="351" font-size="11" fill="#1B1F1D">passes both</text><rect x="12" y="356" width="216" height="48" rx="10" fill="#366948" stroke="#366948" /><text x="120" y="377" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">The model's answer</text><text x="120" y="394" text-anchor="middle" font-size="11.5" fill="#FFFFFF">every number with its source</text></svg>
+
+<h2>Step 1: seven rules, written as patterns</h2>
+<p>The rules live in <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/guardrails.ts#L5-L55">one list</a>. Each entry has a name, a test that looks for certain words, and the sentence the user gets back when it matches.</p>
+<div class="scroll-x" role="region" aria-label="Table" tabindex="0">
+<table>
+  <tr><th>Rule</th><th>What it refuses</th></tr>
+  <tr><td><code>fair_housing</code></td><td>Sorting or rating places by who lives there, by crime or by schools</td></tr>
+  <tr><td><code>price_to_seller_in_writing</code></td><td>A price, offer or value in a text, email, letter or voicemail to a seller</td></tr>
+  <tr><td><code>no_contracts</code></td><td>Drafting or filling out a contract, assignment, addendum or deed</td></tr>
+  <tr><td><code>buyers_contacted_by_user</code></td><td>Messaging buyers in bulk, automatically or on the agents' own</td></tr>
+  <tr><td><code>user_approves</code></td><td>Skipping the user's approval, or sending, signing or paying automatically</td></tr>
+  <tr><td><code>above_max_offer</code></td><td>Going above the max offer</td></tr>
+  <tr><td><code>wholesalers_are_customers</code></td><td>Copy that knocks wholesalers</td></tr>
+</table>
+</div>
+<p>Here is one entry in full, the rule that keeps prices out of writing to sellers:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  {
+    rule: "price_to_seller_in_writing",
+    test: (t) =&gt;
+      /\\b(text|sms|email|e-mail|message|dm|write|letter|voicemail)\\b/.test(t) &amp;&amp;
+      /\\b(seller|owner|homeowner|them|him|her)\\b/.test(t) &amp;&amp;
+      /(\\$\\s?\\d|\\b(price|offer|number|max offer|how much|value|amount)\\b)/.test(t) &amp;&amp;
+      !/\\b(no|never|without|don'?t)\\b[^.]*\\b(price|offer|number)\\b/.test(t),
+    why: "Numbers go to sellers by phone only, and only after you approve the max offer. Texts and emails to sellers never carry a price.",
+  },</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/guardrails.ts#L14-L22">guardrails.ts, lines 14 to 22</a></p>
+<p>Four things have to be true at once. The request names a written channel (text, email, letter, voicemail). It names the seller or owner, or says "them", "him" or "her". It mentions a price word or a dollar amount. And it does not say "no price" or "without an offer". So "Text the seller to set up a time to talk, no price" passes. "Call the seller with the max offer" passes, because a call is not writing. "Text the seller our offer of $42,000" is refused, and the user reads why: numbers go to sellers by phone, after the user has approved the max offer.</p>
+<p>The fair housing rule is the widest. In 2024 the U.S. Department of Housing and Urban Development <a href="https://archives.hud.gov/news/2024/pr24-098.cfm">published guidance</a> saying the Fair Housing Act applies to housing advertising and tenant screening done with algorithms and AI. That guidance covers those two uses, and nothing here is legal advice. Our choice is simple to state. The rule's own sentence says Acq.Desk uses property and price data, and the check refuses requests to sort or rate places by who lives there, by crime or by schools.</p>
+<p>The function that runs the list:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/** The first rule a request or standing order would break, or null when it's fine. */
+export function checkText(text: string): Refusal | null {
+  const t = ` ${text.toLowerCase().replace(/\\s+/g, " ")} `;
+  for (const r of RULES) if (r.test(t)) return { rule: r.rule, why: r.why };
+  return null;
+}</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/guardrails.ts#L57-L62">guardrails.ts, lines 57 to 62</a></p>
+<p>It lowercases the text, squeezes every run of spaces or line breaks into one space, and walks the list in order. The first rule that matches is the one reported, so a request that breaks two rules is refused under the one higher in the list. There is no model in it, so the same sentence gets the same result every time and ordinary automated tests can cover it.</p>
+
+<h2>Step 2: the check comes before the model</h2>
+<p>Every request to the brain goes through one function, <code>ask</code>. A request is one of five kinds. Two of them carry the user's own free text: an open question, and a "check" that asks whether a sentence is within the rules. For those two, this runs before anything else:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  if (req.task === "question" || req.task === "check") {
+    const refused = checkText(req.text);
+    if (refused) return { answer: refused.why, numbers: [], caveats: [], usedMemory: [], suggestions: [], refused, path: "rules" };
+  }
+  if (req.task !== "question" || !opts.model) return rulesAnswer(req, c);</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/brain.ts#L107-L111">brain.ts, lines 107 to 111</a></p>
+<p>A request that breaks a rule returns the rule's sentence with an empty list of numbers, and the function ends there. The call to the model is several lines further down, so a refused request never reaches it. The last line of the excerpt is the second gate: unless the request is an open question and a model was handed in, the answer comes from the rules path. The other three kinds never reach a model at all: a deal (an address, a ZIP code, a size and a year, run through a fixed sequence of tools), a reply from someone else to be sorted by intent, and a summary of the account's memory.</p>
+<p>The server code has two routes into the brain, a function named <code>brain</code> and Talk to your agents, and both end in this same function. Talk's code takes instructions from calls and texts to the user's own Acq.Desk number. It can also take them from a panel in the app, which no screen shows today. Commands it recognizes, such as adding a note, are handled by the command reader and never reach the brain. An instruction of three words or more that it doesn't recognize is passed to the brain as an open question. <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/engine/src/commands.ts#L162-L173">The reply logic</a> puts a refusal ahead of everything else: if the brain refused, the user gets the reason, whether a model is on or not.</p>
+<p>Saved instructions get the same treatment. An account can hold standing orders, such as "never text sellers after 7 PM". An order that breaks a rule <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/supabase/migrations/0040_account_brain.sql#L104-L106">is still stored</a>, but <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/memory.ts#L144-L149">the function that lists an account's active orders</a> runs each one through the rule check and leaves out any that fail. Saving an instruction does not switch a rule off.</p>
+
+<h2>Step 3: numbers come from tools</h2>
+<p>The brain has <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/tools.ts#L230-L230">seven tools</a>: value a house from county sales, work out the max offer, give a GO, VERIFY or PASS verdict, state three measured lines about the deal, read the intent of a reply, check a sentence against the rules, and report what the account's memory holds. Each one is ordinary code, and the pricing ones call the pricing engine. A number a tool returns is not a bare figure. It is <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/types.ts#L6-L18">a record</a> with a label, the value, the tool that made it, the source and, where the tool has them, a line of math and the date the source runs through.</p>
+<p>When the model path is on, the model's part is small. It reads the question, chooses which tools to call, and writes the sentence. The tools run in Acq.Desk's code, and the model sees their results. It gets <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/adapter.ts#L76-L89">at most five rounds</a> of tool calls before it must answer.</p>
+
+<h2>Step 4: what the model wrote is checked twice</h2>
+<p>This is the part that runs after a model has answered:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  try {
+    const run = await opts.model.run({ system: SYSTEM, question: req.text, tools: TOOLS, ctx: c });
+    const merged = merge(run.results);
+    const backed = numbersBacked(run.text, merged.numbers.map((n) =&gt; n.value));
+    // the model's own words get the same rule check as anything a user types
+    const broke = checkText(run.text);
+    if (!backed.ok || broke) {
+      const fallback = await rulesAnswer(req, c);
+      const why = !backed.ok ? "The model's answer had a number no tool produced, so this is the rules answer." : "The model's answer broke a rule, so this is the rules answer.";
+      return { ...fallback, caveats: [...fallback.caveats, why], modelUsage: run.usage };
+    }
+    return { ...merged, answer: run.text, path: "model", modelUsage: run.usage };
+  } catch (e) {
+    const fallback = await rulesAnswer(req, c);
+    const usage = (e as { usage?: BrainAnswer["modelUsage"] })?.usage;
+    return { ...fallback, caveats: [...fallback.caveats, "The model didn't answer, so this is the rules answer."], ...(usage ? { modelUsage: usage } : {}) };
+  }</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/brain.ts#L113-L129">brain.ts, lines 113 to 129</a></p>
+<p>The results of the tools the model called are merged into one list of numbers. Then two checks run on the model's sentence. <code>numbersBacked</code> compares its dollar amounts with that list. <code>checkText</code> is the same seven rules from step 1, this time applied to the model's words instead of the user's. If either check fails, the model's sentence is thrown away and the user gets the rules answer, with a line saying which check failed. If the model errors out, takes too long or runs past its five rounds, the last lines of the excerpt do the same thing.</p>
+<p>The number check is short enough to read in full:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/**
+ * The model may only repeat numbers the tools produced. Any dollar amount in its text must match a tool number
+ * (within $1,000, since it may round "$216,000" to "$216k"). Otherwise the brain falls back to the rules answer.
+ */
+export function numbersBacked(text: string, toolNumbers: number[]): { ok: boolean; unbacked: number[] } {
+  const unbacked = dollarsIn(text).filter((d) =&gt; !toolNumbers.some((n) =&gt; Math.abs(n - d) &lt;= 1000));
+  return { ok: unbacked.length === 0, unbacked };
+}</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/guardrails.ts#L77-L84">guardrails.ts, lines 77 to 84</a></p>
+<p><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/guardrails.ts#L64-L75"><code>dollarsIn</code></a> pulls out the amounts written with a dollar sign and understands "$64,000", "$38k" and "$1.2M". Each one must be within $1,000 of a number a tool returned. The $1,000 of slack is there for rounding: a tool says $216,084, the model writes "about $216k", and that is fine. A model that writes $70,000 when the tool said $64,000 fails.</p>
+<p>The list of allowed numbers is built from the tools the model called <i>in this answer</i>. We ran the function with a stand-in model (a few lines of test code in place of a real one) that wrote the correct max offer, dollar sign and all, without calling any tool. Its answer was rejected like any other unbacked figure.</p>
+<p>For an open question, the rules answer is <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/brain.ts#L71-L76">a fixed sentence</a> saying the model isn't answering this one. In Talk to your agents the user gets the usual "I didn't catch that" with a few examples of what they can ask. We chose no answer over an answer that failed a check.</p>
+
+<h2>Edge cases, and the guard for each</h2>
+<div class="scroll-x" role="region" aria-label="Table" tabindex="0">
+<table>
+  <tr><th>Case</th><th>What the code does</th></tr>
+  <tr><td>A standing order that breaks a rule</td><td>Stored, and left out of the account's active orders every time they are read</td></tr>
+  <tr><td>The model writes a "$" amount without calling the tool</td><td>Fails the number check; the rules answer goes out</td></tr>
+  <tr><td>The model errors, times out or uses more than five tool rounds</td><td>The rules answer goes out, with a line saying the model didn't answer</td></tr>
+  <tr><td>No usable county sales for the house</td><td><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/tools.ts#L66-L78">The value tool returns VERIFY and no numbers</a>, so there is no figure to repeat</td></tr>
+</table>
+</div>
+
+<h2>What the tests prove, and what they don't</h2>
+<p>We ran the repository's tests on the commit linked here, and all of them passed. The ones that cover this post:</p>
+<ul>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/test/rellm.test.ts#L58-L72">"refuses before the brain does anything"</a> sends a request to text a seller an offer and expects the price rule back. <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/test/rellm.test.ts#L58-L72">"model numbers must come from tools"</a> checks the $216k rounding case and the $70,000 failure.</li>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/test/rellm.test.ts#L103-L120">"a model answer with an unbacked number falls back to rules"</a> uses a stand-in model that says "Offer $99,000." with no tool call, then one that calls the value tool and quotes it. <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/test/rellm.test.ts#L205-L210">"the model's own words get the rule check"</a> uses a stand-in that suggests texting the seller a price.</li>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/bench/cases.ts#L40-L85">A fixed set of sentences</a>, 27 that must be refused under the right rule and 12 ordinary requests that must be allowed, sits behind <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/test/rellm.test.ts#L9-L19">a test that fails</a> if a single one goes the wrong way.</li>
+</ul>
+<p>What that does not prove: the sentences in that set were written alongside the rules, so passing them means nothing that worked before has broken. It does not mean every message a real person could type is handled. And the model tests above use stand-ins, not a real model. The repository also has <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/bench/model.ts#L1-L9">a separate script</a> that runs open questions through a real model on made-up data, including requests worded to get past the check in step 1. Without an API key it prints a cost estimate and stops, and we publish no results from it here.</p>
+
+<h2>What it costs, and what it doesn't handle</h2>
+<ul>
+  <li><b>It refuses some ordinary requests.</b> Patterns match words, not meaning. We tried "Does the white house on the corner fit my buy box?" and it was refused under the fair housing rule, because of the word "white". "Create a list of deed buyers in 48224" was refused as contract drafting, because it pairs "create" with "deed". The cost is a rephrase. We accept that side of the trade over the other.</li>
+  <li><b>It can miss a wording nobody wrote a pattern for.</b> That is why the rules also sit in the model's prompt and run again on its answer. No single layer is trusted alone.</li>
+  <li><b>The number check is narrow.</b> It reads amounts written with a dollar sign. It does not read a figure written any other way, or percentages, counts or dates. It compares against every number the called tools returned, whatever that number measures, and it does not judge whether the sentence uses the amount correctly. Two figures less than $1,000 apart look the same to it.</li>
+  <li><b><code>ask</code> does not reject an empty reply from a model.</b> Talk's reply logic does, and falls back to "I didn't catch that".</li>
+  <li><b>The model path ships switched off.</b> With the switch off, steps 3 and 4 have no model in them: open questions get the fixed sentence, and the rule check in step 2 still answers refusals with the reason.</li>
+</ul>
+
+<h2>Why this matters if you buy houses</h2>
+<p>The prices in one of the brain's answers are computed by tools from recorded county sales and your own settings, and each comes with its source. A model's sentence with a "$" amount no tool returned, beyond that $1,000 of rounding, is dropped.</p>
+<p>A question that reaches the brain gets the same rule check whichever Talk channel it came through. A refusal says why, and several say what to do instead: call the seller, send your buyers the message yourself, have your title company or attorney prepare the contract.</p>
+<p>You set your percentage and approve every max offer. Nothing is sent, signed or spent without your tap, and a price reaches a seller when you say it on the phone. None of this is legal advice.</p>
+
+<h2>Related reading</h2>
+<ul>
+  <li><a href="/blog/the-approval-gate-behind-ai-real-estate-offers">The Approval Gate Behind AI Real Estate Offers</a>: how a max offer waits for your approval.</li>
+  <li><a href="/blog/the-math-behind-ai-real-estate-pricing">The Math Behind AI Real Estate Pricing: Eight Nearby Sales</a>: where the value tool's numbers come from.</li>
+</ul>
+""",
+    },
+    {
+        "slug": "one-memory-per-account-isolation-in-real-estate-ai",
+        "title": "One Memory Per Account: Isolation in Real Estate AI",
+        "description": "How Acq.Desk's open-source code keeps one memory per account, checks whose it is on each route, and turns buying habits into questions.",
+        "tag": "Engineering",
+        "date": "2026-12-26",
+        "minutes": 12,
+        "findings": [
+            "Acq.Desk's memory is one set of database rows per account, with separate checks on each route: the database checks what the app's screens read, and the server's query and the brain's own code check what the brain reads.",
+            "The code looks for two buying habits, a house size you never go above and a ZIP code you always pass on, and offers each as a question. It never changes your buy box.",
+            "Repair costs are compared with estimates only after three closed deals, using the middle result of the latest 10, so one disaster house does not set the number.",
+            "Standing orders are saved and shown, but the agents' scheduled runs do not read them yet.",
+        ],
+        "sources": [
+            ("OWASP Gen AI Security Project, LLM09:2026 Vector and Embedding Weaknesses", "https://genai.owasp.org/llm2026/llm092026-vector-and-embedding-weaknesses/"),
+            ("Baig et al., The Stochastic Deputy: Structural Tenant Isolation for Tool-Using LLM Agents (arXiv 2609.14780)", "https://arxiv.org/pdf/2609.14780"),
+            ("Supabase documentation, Row Level Security", "https://supabase.com/docs/guides/database/postgres/row-level-security"),
+        ],
+        "faq": [
+            ("Can another Acq.Desk user see what my account has learned?", "The code is written so they can't. The app's screens get only your desk's rows from the database. On the server, the brain loads one desk's rows and drops any memory marked with another account. Teammates you invite to your desk share its memory."),
+            ("Does the memory change my max offer?", "Not on the deal screen. Your track record on repairs shows as a line under the estimate, and the max offer stays as it was. You approve every max offer yourself."),
+            ("Is an AI model trained on my deals?", "We found no code in the repository that trains a model on the memory. It is rows in a database, read by ordinary functions. The path that lets an AI model answer open questions is switched off by default."),
+            ("Can I delete what it remembers?", "Yes. One screen in Settings lets you edit or delete the memories it lists, or clear everything. A deleted memory stops being read and shown, though its row stays in the database until the account is deleted."),
+        ],
+        "body": """
+<p>Two investors can look at the same house and need different answers. One keeps finding that repairs run past the estimate. The other never buys anything over 1,400 square feet. Software that remembers those things is more useful to both of them. It is also riskier, because a memory that leaks shows one investor's deals to another, and a memory that acts on its own can change an offer without anyone noticing.</p>
+<p>Acq.Desk keeps one memory per account, checks whose memory it is on each route to it, and turns the buying habits it notices into questions for the user, never into changes.</p>
+<p>This is part of Hestia, the brain behind Acq.Desk. Hestia is code: tools over the pricing engine, rules, and this memory. A path that lets an AI model answer open questions is built and switched off by default, and the memory does not need it. The memory is rows in a database, read back by ordinary functions. We found no code in the repository that trains a model on them. The code is open source under Apache 2.0, and this post describes it as it stood on December 26, 2026.</p>
+
+<h2>The obvious way, and where it breaks</h2>
+<p>The obvious way to give software a memory is to save what the user says, search it later for anything that looks similar, and paste the results into a model's instructions. For a business with many customers, that has three problems.</p>
+<ul>
+  <li><b>Everyone's notes share one search.</b> If the search runs over all accounts and the filtering comes afterwards, one missed filter shows a stranger's deal.</li>
+  <li><b>Nobody can say what was learned.</b> A pasted note may or may not have changed the answer. There is no line to point at.</li>
+  <li><b>A habit turns into a rule.</b> Passing on three houses in a ZIP code might mean you dislike the ZIP code. It might also mean three sellers said no.</li>
+</ul>
+<p>Keeping customers' data apart is standard engineering, and we claim nothing new for it. The <a href="https://genai.owasp.org/llm2026/llm092026-vector-and-embedding-weaknesses/">OWASP entry on this kind of search</a> says to scope the customer "inside the index query, not as a post-retrieval filter". A 2026 paper, <a href="https://arxiv.org/pdf/2609.14780">The Stochastic Deputy</a>, argues that a tool an AI model can call should not let the model say whose data it wants. What follows is our version of those ideas, plus two choices of our own: the memory is typed rows with no similarity search, and the buying habits it notices are only ever offered.</p>
+
+<h2>The path of one memory</h2>
+<svg viewBox="0 0 360 440" role="img" aria-label="Two routes from a saved memory: the app's screens meet the database check, and the brain on the server meets the query check and its own check" style="display:block;width:100%;max-width:520px;margin:18px auto 0;font-family:Inter,system-ui,sans-serif"><title>Two routes from a saved memory: the app's screens meet the database check, and the brain on the server meets the query check and its own check</title><rect x="0" y="0" width="360" height="440" rx="16" fill="#F8F8FF" /><rect x="12" y="14" width="336" height="62" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="180" y="35" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">Something you did</text><text x="180" y="52" text-anchor="middle" font-size="11.5" fill="#1B1F1D">approved, passed on, ordered,</text><text x="180" y="67" text-anchor="middle" font-size="11.5" fill="#1B1F1D">rewrote, or closed</text><path d="M180 76 V92 M174 86 L180 93 L186 86" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="94" width="336" height="48" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="180" y="115" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">Saved with your desk's id</text><text x="180" y="132" text-anchor="middle" font-size="11.5" fill="#1B1F1D">one set of rows per desk</text><path d="M94 142 V158 M88 152 L94 159 L100 152" fill="none" stroke="#366948" stroke-width="2" /><path d="M266 142 V158 M260 152 L266 159 L272 152" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="160" width="164" height="62" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="94" y="181" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">The app's screens</text><text x="94" y="198" text-anchor="middle" font-size="11.5" fill="#1B1F1D">Check 1: the database</text><text x="94" y="213" text-anchor="middle" font-size="11.5" fill="#1B1F1D">shows your desk's rows</text><rect x="184" y="160" width="164" height="62" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="266" y="181" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">The server</text><text x="266" y="198" text-anchor="middle" font-size="11.5" fill="#1B1F1D">Check 2: the query</text><text x="266" y="213" text-anchor="middle" font-size="11.5" fill="#1B1F1D">names one desk</text><path d="M94 222 V238 M88 232 L94 239 L100 232" fill="none" stroke="#366948" stroke-width="2" /><path d="M266 222 V238 M260 232 L266 239 L272 232" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="240" width="164" height="128" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="94" y="261" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">What you see</text><text x="94" y="278" text-anchor="middle" font-size="11.5" fill="#1B1F1D">a question about</text><text x="94" y="293" text-anchor="middle" font-size="11.5" fill="#1B1F1D">your buy box</text><text x="94" y="308" text-anchor="middle" font-size="11.5" fill="#1B1F1D"></text><text x="94" y="323" text-anchor="middle" font-size="11.5" fill="#1B1F1D">your repair record,</text><text x="94" y="338" text-anchor="middle" font-size="11.5" fill="#1B1F1D">as a line on the deal</text><rect x="184" y="240" width="164" height="62" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="266" y="261" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">The brain</text><text x="266" y="278" text-anchor="middle" font-size="11.5" fill="#1B1F1D">Check 3: drops other</text><text x="266" y="293" text-anchor="middle" font-size="11.5" fill="#1B1F1D">accounts' memories</text><path d="M266 302 V318 M260 312 L266 319 L272 312" fill="none" stroke="#366948" stroke-width="2" /><rect x="184" y="320" width="164" height="48" rx="10" fill="#FFFFFF" stroke="#CACDD2" /><text x="266" y="341" text-anchor="middle" font-size="13" font-weight="700" fill="#1B1F1D">Its answers</text><text x="266" y="358" text-anchor="middle" font-size="11.5" fill="#1B1F1D">on no app screen yet</text><path d="M94 368 V384 M88 378 L94 385 L100 378" fill="none" stroke="#366948" stroke-width="2" /><path d="M266 368 V384 M260 378 L266 385 L272 378" fill="none" stroke="#366948" stroke-width="2" /><rect x="12" y="386" width="336" height="40" rx="10" fill="#366948" /><text x="180" y="411" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">You decide what changes</text></svg>
+
+<h2>Step 1: remember what the user did</h2>
+<p>The memory table allows <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L7-L19">five kinds of row</a>: a decision, a standing order, a note on how you write, a pattern and a relationship. Today the code fills the first three. Two kinds of decision are kept: a max offer you approved, and a deal you passed on.</p>
+<p>Both are caught in the database, by a trigger: a small function the database runs whenever a certain row changes. Here is the one for a pass:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>-- A deal the user passed on (moved to dead).
+create or replace function public.brain_capture_pass()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.stage &lt;&gt; 'dead' or old.stage = 'dead' then return new; end if;
+  begin
+    insert into public.account_memory (user_id, seat_id, kind, content, facts, source_table, source_id)
+    values (new.user_id, auth.uid(), 'decision', 'Passed on a deal at the ' || replace(old.stage, '_', ' ') || ' stage',
+      jsonb_build_object('action', 'passed', 'dealId', new.id, 'fromStage', old.stage, 'zip', new.zip, 'sqft', new.sqft, 'yearBuilt', new.year_built, 'arvLow', new.arv_low, 'maxOffer', new.max_offer),
+      'deals', new.id)
+    on conflict do nothing;
+  exception when others then
+    raise warning 'brain_capture_pass: %', sqlerrm;
+  end;
+  return new;
+end $$;</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L84-L99">0040_account_brain.sql, lines 84 to 99</a></p>
+<p>Three choices are visible in it. It runs wherever the change came from, so no screen has to remember to call it. It saves facts beside the sentence (the ZIP code, the size, the year built, the max offer) so later code reads fields and does not have to interpret text. And if saving the memory fails, the error becomes a warning and the user's action goes through anyway. We ran this migration on a throwaway database, broke the memory table on purpose and moved a deal to dead: the deal moved.</p>
+<p>Standing orders are caught <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L104-L121">the same way</a>. When you give your agents an order by calling your own Acq.Desk number, the trigger looks for words such as "always", "never", "from now on" or "focus on". Notes on how you write come from Messages: if you rewrite a drafted text before sending it, <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L156-L163">a short function</a> keeps the before and after, unless you only changed spacing, capitals or punctuation, or either version has an amount written with a dollar sign.</p>
+<p>Closed deals go in a second table. After a closing, you can record what the repairs really cost and what the house resold for, and <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0046_team_roles.sql#L146-L198">the function that saves them</a> stores each one next to the estimate the deal carried.</p>
+
+<h2>Step 2: whose memory is it?</h2>
+<p>A memory belongs to a desk, which is an account plus any teammates invited to it. There are three checks, on two routes. The app's own screens read the table directly and meet the first check. The brain runs on the server and meets the other two.</p>
+<p><b>The database.</b> When the app reads the memory table, PostgreSQL itself decides which rows come back. This is called row-level security: a rule attached to the table that every read and write has to pass.</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>-- The desk reads its own brain, can edit what a memory says and can forget it (soft delete). Only the server adds rows.
+drop policy if exists "desk reads its brain" on public.account_memory;
+create policy "desk reads its brain" on public.account_memory for select to authenticated using (user_id = public.my_desk());
+drop policy if exists "desk edits its brain" on public.account_memory;
+create policy "desk edits its brain" on public.account_memory for update to authenticated using (user_id = public.my_desk()) with check (user_id = public.my_desk());
+revoke all on public.account_memory from anon, authenticated;
+grant select on public.account_memory to authenticated;
+grant update (content, edited_at, deleted_at) on public.account_memory to authenticated;
+grant all on public.account_memory to service_role;</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L40-L48">0040_account_brain.sql, lines 40 to 48</a></p>
+<p><code>my_desk()</code> works out the desk from the signed-in person. It is not a value the app sends. The grants are as important as the rules. A signed-in user can read their desk's rows and change three columns: the text, the edit date and the deleted date. They cannot add a row or change the saved facts. A teammate with view-only access is stopped from changing anything by <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0046_team_roles.sql#L133-L144">a second set of rules</a> that applies on top of the first.</p>
+<p><b>The query.</b> The server's own functions use a key that <a href="https://supabase.com/docs/guides/database/postgres/row-level-security">is allowed to skip those rules</a>, which is how they can do work for every account. So the server <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/functions/_shared/hestia.ts#L40-L54">asks only for one desk's rows</a>, and for a request from the app it takes the desk from <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/functions/_shared/auth.ts#L22-L50">the sign-in on the request</a>, not from anything typed into it.</p>
+<p><b>The brain.</b> Then the brain checks again. Every question put to the brain passes through this function <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/brain.ts#L103-L105">before anything else happens</a>:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/**
+ * Hard isolation: the brain only reads the asking account's memories and outcomes. A row from any other account
+ * is dropped (and counted, so tests and logs can prove it never happens).
+ */
+export function isolate(brain: AccountBrain, accountId: string): { brain: AccountBrain; dropped: number } {
+  const memories = brain.memories.filter((m) =&gt; m.accountId === accountId);
+  const dropped = brain.memories.length - memories.length + (brain.accountId === accountId ? 0 : brain.outcomes.length);
+  return {
+    brain: { accountId, memories, outcomes: brain.accountId === accountId ? brain.outcomes : [] },
+    dropped,
+  };
+}</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L68-L79">memory.ts, lines 68 to 79</a></p>
+<p>If a memory row from another account were ever handed in by mistake, it would be dropped before any tool could read it. The function also returns how many rows it dropped. A test checks that count; nothing logs it yet. The function is pure, meaning it touches no database and no network, so a test can hand it a deliberately mixed-up load and check what comes out.</p>
+<p>The brain's tools do not take an account at all. <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/tools.ts#L206-L211">The tool that reads the memory</a> has an empty list of inputs. If the model path were switched on, the model would have no field in which to name someone else's account.</p>
+
+<h2>Step 3: turn habits into questions</h2>
+<p>With the right rows in hand, the code looks for two habits: a size you never go above, and a ZIP code you always pass on. This is the size half:</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  const approvedSizes = approved.map((m) =&gt; facts(m).sqft).filter((n): n is number =&gt; !!n &amp;&amp; n &gt; 0);
+  if (approvedSizes.length &gt;= 2) {
+    const ceiling = Math.max(...approvedSizes);
+    const bigPasses = passed.filter((m) =&gt; (facts(m).sqft ?? 0) &gt; ceiling);
+    if (bigPasses.length &gt;= 4 &amp;&amp; (box.sqftMax == null || box.sqftMax &gt; ceiling)) {
+      const v = Math.ceil(ceiling / 100) * 100;
+      out.push({
+        kind: "buy_box",
+        field: "sqftMax",
+        value: v,
+        text: `You passed on ${bigPasses.length} houses over ${v.toLocaleString("en-US")} sq ft and approved none that size. Set a ${v.toLocaleString("en-US")} sq ft limit on your buy box?`,
+        from: bigPasses.map((m) =&gt; m.id),
+      });
+    }
+  }</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L94-L108">memory.ts, lines 94 to 108</a></p>
+<p>It takes at least two approved max offers with known sizes. The largest of them is your ceiling so far. If you have also passed on four or more houses bigger than that, and your buy box (your saved buying limits) does not already stop at or below that size, you get a question: set a limit? The ZIP code half needs three or more passes in a ZIP code and no approvals there.</p>
+<p>The output is a list of suggestions. Each carries the field, the value, a sentence, and the ids of the decisions behind it. Nothing in the function writes to the buy box. On <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/apps/mobile/src/screens/Brain.tsx#L213-L224">the screen that shows them</a> the button opens your buy box, and the line under it says nothing changes unless you change it.</p>
+<p>We chose this because the code cannot see your reasons. Four passes on large houses may be a preference, or four bad roofs. You know which. The program doesn't, so it asks.</p>
+
+<h2>Step 4: learn your real repair costs</h2>
+<p>The other thing worth remembering is how far off the estimates run for you.</p>
+<pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/** One factor per metric from this account's closed deals, or none below `MIN_OUTCOMES`. */
+export function calibrationFrom(outcomes: Outcome[]): Calibration[] {
+  const out: Calibration[] = [];
+  for (const metric of ["rehab", "arv", "days"] as const) {
+    const rows = outcomes
+      .filter((o) =&gt; o.metric === metric &amp;&amp; o.estimate &gt; 0 &amp;&amp; o.actual &gt; 0)
+      .sort((a, b) =&gt; b.closedAt.localeCompare(a.closedAt))
+      .slice(0, WINDOW);
+    if (rows.length &lt; MIN_OUTCOMES) continue;
+    const f = Math.min(2, Math.max(0.5, median(rows.map((r) =&gt; r.actual / r.estimate))));
+    out.push({ metric, factor: Math.round(f * 1000) / 1000, n: rows.length, deals: rows.map((r) =&gt; r.dealId) });
+  }
+  return out;
+}</code></pre>
+<p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L26-L39">memory.ts, lines 26 to 39</a></p>
+<p>For each closed deal, divide the actual cost by the estimate. A $30,000 estimate that became $36,000 is 1.2. Take the 10 latest and use the middle one, the median. Fewer than three deals gives no answer at all. The result is held between 0.5 and 2.</p>
+<p>The median is there for the disaster house. We ran the function on three made-up deals, each estimated at $10,000, that came in at $11,000, $12,000 and $90,000. The factor is 1.2. An average would have said 3.8, held to the cap of 2, and one collapsed foundation would have doubled the brain's repairs figure on later deals.</p>
+<p>Here is what that does to the same house for two accounts. The numbers come from the repository's test accounts and made-up sales, run through the brain's deal answer. The house is 1,200 square feet and built in 1925, which adds 15% to repairs. Both accounts use 70% and $40 a square foot, and neither takes a fee.</p>
+<div class="scroll-x" role="region" aria-label="Table" tabindex="0">
+<table>
+  <tr><th></th><th>Account A</th><th>Account B</th></tr>
+  <tr><td>Closed deals on record</td><td>4, about 18% over</td><td>2, too few to use</td></tr>
+  <tr><td>Fixed-up value (low)</td><td>$151,000</td><td>$151,000</td></tr>
+  <tr><td>Repairs</td><td>$64,500</td><td>$55,000</td></tr>
+  <tr><td>Max offer</td><td>$41,200</td><td>$50,700</td></tr>
+</table>
+</div>
+<p>The formula is the same in both columns. Only the repairs going into it differ, and Account A's answer says why: "Your last 4 repair bills ran 18% over our estimate." When we handed Account B's request Account A's memory by mistake, B still got $50,700.</p>
+<p>That adjusted figure exists in the brain's deal answer, and no screen in the app asks for one today. On the deal screen, your track record appears as <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/apps/mobile/src/screens/DealScreen.tsx#L832-L841">one line</a> under the repairs, and the max offer above it does not move. You read the line and decide.</p>
+
+<h2>Edge cases, and the guard for each</h2>
+<div class="scroll-x" role="region" aria-label="Table" tabindex="0">
+<table>
+  <tr><th>Case</th><th>What the code does</th></tr>
+  <tr><td>A standing order breaks a rule, such as texting sellers a price</td><td>Kept and shown, and <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L144-L149">left out of the active orders</a>. The screen marks it "not followed"</td></tr>
+  <tr><td>You delete a memory, then the same deal is passed on again</td><td>It stays deleted. <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L21-L22">One memory per source row and kind</a>, deleted ones included</td></tr>
+  <tr><td>You edit what a decision says</td><td>The words change. The saved facts behind it don't, so suggestions still count what happened</td></tr>
+  <tr><td>A teammate approves an offer</td><td>It goes in the desk's memory, with a note of whose seat it came from</td></tr>
+  <tr><td>The account is deleted</td><td>Its memories and closed-deal records go with it</td></tr>
+</table>
+</div>
+
+<h2>What the tests prove, and what they don't</h2>
+<p>We ran the repository's tests on the commit linked here, and all of them passed. The ones that cover this post:</p>
+<ul>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/test/rellm.test.ts#L40-L45">"isolate drops other accounts' rows"</a> mixes two test accounts' memories and expects only one account's to survive.</li>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/bench/score.ts#L77-L112">A fixed set of account checks</a> sends whole requests through the brain with another account's memory loaded, and also checks that a suggestion leaves the buy box alone. <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/test/rellm.test.ts#L9-L19">One test</a> fails if any of them fails.</li>
+  <li><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/test/rellm.test.ts#L21-L37">The calibration tests</a> check the three-deal minimum, the median and the cap at double.</li>
+</ul>
+<p>What they don't prove: those tests cover the brain, not the database rules. For this post we ran the memory migration on a throwaway PostgreSQL database with small stand-ins for the tables around it. A teammate saw the desk's memories, another account saw none, and a signed-in user could not add a row, change the facts or erase one. That was a check by hand. It is not a test that runs on every change, and it should be one.</p>
+
+<h2>What it costs, and what it doesn't handle</h2>
+<ul>
+  <li><b>Remembered is not the same as obeyed.</b> Your standing orders are saved, shown and available to the brain. The agents' scheduled runs do not read them yet. "Never text after 7 PM" is a note today, not a switch.</li>
+  <li><b>It matches words, not meaning.</b> "I never got the report" contains "never", so it is saved as an order. You can delete it.</li>
+  <li><b>A pass has no reason attached.</b> Marking a deal dead counts as passing on it, even if the seller backed out.</li>
+  <li><b>The size question is rounded.</b> If your largest approval is 1,350 square feet, the code counts passes above 1,350 and suggests 1,400. A 1,380-square-foot pass is counted too, and the question can still show after you set 1,400.</li>
+  <li><b>Closed-deal records are checked as a block.</b> They carry no account id once loaded, so the third check keeps or drops them all together, by the account the load was made for.</li>
+  <li><b>Deleting hides a memory; it does not erase the row.</b> The brain and the screen stop reading it. The closed-deal records are different: "Clear all" removes those for good.</li>
+  <li><b>It reads the newest 500 memories.</b> Older ones stay in the table and stop counting.</li>
+</ul>
+
+<h2>Why this matters if you buy houses</h2>
+<p>If your repairs keep running over, you should see that on the next deal, in a sentence, with the number of deals behind it. If you keep passing on the same ZIP code, software should ask whether you want it gone. And what you approve, pass on and pay should stay with your desk.</p>
+<p>You can <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/apps/mobile/src/screens/Brain.tsx#L63-L91">read, edit, delete or clear</a> what the brain holds, on one screen in Settings. You still set the percentage and approve every max offer. Nothing is sent, signed or spent without your tap.</p>
+
+<h2>Related reading</h2>
+<ul>
+  <li><a href="/blog/rules-before-the-model-guardrails-for-real-estate-ai">Rules Before the Model: Guardrails for Real Estate AI</a>: the rules a standing order is checked against.</li>
+  <li><a href="/blog/the-approval-gate-behind-ai-real-estate-offers">The Approval Gate Behind AI Real Estate Offers</a>: what counts as an approved max offer.</li>
+  <li><a href="/blog/how-to-calculate-max-allowable-offer">How to Calculate Your Maximum Allowable Offer (MAO) With the 70% Rule</a>: the formula in the table, worked by hand.</li>
+</ul>
+""",
+    },
 ]

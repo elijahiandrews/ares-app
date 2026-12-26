@@ -8,6 +8,26 @@
   <updated>2026-12-26T00:00:00Z</updated>
   <author><name>Acq.Desk</name></author>
   <entry>
+    <title>One Memory Per Account: Isolation in Real Estate AI</title>
+    <link href="https://acqdesk.app/blog/one-memory-per-account-isolation-in-real-estate-ai" />
+    <id>https://acqdesk.app/blog/one-memory-per-account-isolation-in-real-estate-ai</id>
+    <published>2026-12-26T00:00:00Z</published>
+    <updated>2026-12-26T00:00:00Z</updated>
+    <author><name>Elijah Andrews</name></author>
+    <summary>How Acq.Desk&#x27;s open-source code keeps one memory per account, checks whose it is on each route, and turns buying habits into questions.</summary>
+    <category term="Engineering" />
+  </entry>
+  <entry>
+    <title>Rules Before the Model: Guardrails for Real Estate AI</title>
+    <link href="https://acqdesk.app/blog/rules-before-the-model-guardrails-for-real-estate-ai" />
+    <id>https://acqdesk.app/blog/rules-before-the-model-guardrails-for-real-estate-ai</id>
+    <published>2026-12-25T00:00:00Z</published>
+    <updated>2026-12-25T00:00:00Z</updated>
+    <author><name>Elijah Andrews</name></author>
+    <summary>Acq.Desk&#x27;s open-source code checks a request against seven rules before any model runs, and drops a model answer holding a &quot;$&quot; amount no tool returned.</summary>
+    <category term="Engineering" />
+  </entry>
+  <entry>
     <title>The Approval Gate Behind AI Real Estate Offers</title>
     <link href="https://acqdesk.app/blog/the-approval-gate-behind-ai-real-estate-offers" />
     <id>https://acqdesk.app/blog/the-approval-gate-behind-ai-real-estate-offers</id>
