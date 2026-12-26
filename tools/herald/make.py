@@ -1,6 +1,6 @@
 """Herald's video maker: a script (JSON) in, a finished 1080x1920 video out. Free: no paid model, no stock, no voice.
   python3 make.py video.json --clips <folder with demo-phone-analyze.mp4, demo-phone-command.mp4> --out <folder>
-Writes <id>.mp4, <id>-cover.jpg and <id>-check.jpg (one still per scene: look at it before posting).
+Writes <id>.mp4, <id>-cover.jpg and <id>-check.jpg (stills from every scene: look at it before posting).
 Refuses a script that fails lint.py, and a scene whose text leaves the safe area. Clips come from tools/demo-videos."""
 import argparse, asyncio, glob, json, os, re, shutil, subprocess, sys, tempfile, wave
 import numpy as np
@@ -49,8 +49,9 @@ async def main(a):
             fs = frames[s["clip"]]; return "file://" + fs[min(len(fs) - 1, int((s["from"] + t - starts[i]) * FPS))]
         async def shot(t): await pg.evaluate("([t, f]) => draw(t, f)", [t, src(t)]); return await pg.screenshot(type="jpeg", quality=94)
         bad = []; stills = []
-        for i, s in enumerate(spec["scenes"]):  # one still per scene, near its end, checked before the long render
-            t = float(starts[i + 1]) - .15; f = f"{tmp}/still{i}.jpg"; open(f, "wb").write(await shot(t)); stills.append(f)
+        for i, s in enumerate(spec["scenes"]):  # stills, checked before the long render
+            t = float(starts[i + 1]) - .15; f = f"{tmp}/still{len(stills)}.jpg"; open(f, "wb").write(await shot(t)); stills.append(f)
+            if s["type"] == "clip": f = f"{tmp}/still{len(stills)}.jpg"; open(f, "wb").write(await shot(float(starts[i]) + .5)); stills.append(f)  # where the clip starts, too
             bad += [f"scene {i + 1}: {x}" for x in await pg.evaluate("audit()")]
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", "1", "-i", f"{tmp}/still%d.jpg", "-vf", f"scale=360:-1,tile={len(stills)}x1", "-frames:v", "1", f"{base}-check.jpg"], check=True)
         if bad: sys.exit("not made, text outside the safe area:\n" + "\n".join(bad))

@@ -22,8 +22,8 @@ URL = re.compile(r"(https?://\S+|www\.\S+|\b[a-z0-9-]+\.(?:com|app|io|net|org|co
 OURS = re.compile(r"^(https?://)?acqdesk\.app(/\S*)?$", re.I)
 STREET = re.compile(r"\b\d{2,6}\s+[A-Z][a-z]+(\s[A-Z][a-z]+)?\s(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Ct|Court|Way|Pl|Place)\b")
 PHONE = re.compile(r"\(?\b\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b"); TAG = re.compile(r"(?<![\w&])#\w+")
-# Parts of each recording that may be shown. The deal cards at the start and end of phone-command say "projected profit".
-CLIPS = {"phone-analyze": (0, 17.5), "phone-command": (9.0, 13.5)}
+# Parts of each recording that may be shown (clean in two separate recordings; the scrolling drifts by up to 2 s). The deal cards at the start and end of phone-command say "projected profit".
+CLIPS = {"phone-analyze": (0, 17.5), "phone-command": (11.3, 14.5)}
 TYPES = {"hook", "clip", "math", "stat", "end"}
 
 def screen(s):
@@ -49,7 +49,7 @@ def lint(v, today=None):
         if s["type"] == "clip":
             lo, hi = CLIPS.get(s.get("clip"), (0, -1))
             if v.get("avatar") == "Wholesalers":  # the recordings are the Investor version: keep its label and its fee-less max offer off screen
-                lo, hi = {"phone-analyze": (8, 14.5)}.get(s.get("clip"), (0, -1))
+                lo, hi = {"phone-analyze": (10, 14.5)}.get(s.get("clip"), (0, -1))
                 if s.get("focusY", 0) < 110: F.append(f"scene {i}: Wholesalers clip needs focusY 110 or more")
             if not (lo <= s.get("from", -1) and s.get("from", 0) + s["sec"] <= hi): F.append(f"scene {i}: {s.get('clip')} may only be shown from {lo} to {hi} s")
         if s["type"] == "stat" and not s.get("source"): F.append(f"scene {i}: a number with no source on screen")

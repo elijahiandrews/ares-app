@@ -8,7 +8,7 @@
   {"type": "hook", "text": "A list won't tell you *what to offer.*", "sec": 2.4},
   {"type": "clip", "clip": "phone-analyze", "from": 0, "text": "Type an address. See what it's worth *fixed up.*", "sec": 3.6},
   {"type": "math", "kicker": "Example: how the offer is built", "rows": [["Fixed up", "$243,000"], ["70% of that", "$170,100"], ["Minus repairs", "$115,500"]], "total": ["Your max offer", "$54,600"], "sec": 5.6},
-  {"type": "clip", "clip": "phone-analyze", "from": 8.2, "text": "Then open every *nearby sale* behind it.", "sec": 4.2},
+  {"type": "clip", "clip": "phone-analyze", "from": 9.8, "text": "Then open every *nearby sale* behind it.", "sec": 4.2},
   {"type": "end", "text": "Know your number before *you call.*", "cta": "acqdesk.app/check", "sub": "Any Detroit address. Free, no account.", "sec": 4.2}],
  "posts": {
   "instagram": {"text": "Investors: a list gives you names. It doesn't tell you what the house is worth or what to offer.\n\nThe math, on a sample house: $243,000 fixed up. 70% of that is $170,100. Minus $115,500 in repairs. Max offer: $54,600.\n\nCheck any Detroit address free, no account. Link in bio.\n\n#realestateinvesting #houseflipping #realestateinvestor"},
