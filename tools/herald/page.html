@@ -9,9 +9,9 @@ h1{font-size:124px;line-height:1.04;font-weight:800;letter-spacing:-.04em}
 .cap{position:absolute;left:80px;right:110px;top:220px;height:300px;display:flex;align-items:flex-end}
 .cap h2{font-size:70px;line-height:1.1;font-weight:800;letter-spacing:-.03em}
 .w{display:inline-block;white-space:pre}.g{color:#39FF88}
-.phone{position:absolute;left:130px;top:570px;width:820px;height:1130px;border-radius:64px;overflow:hidden;border:10px solid #1b2a24;background:#F6FFFC;box-shadow:0 0 120px #39FF8822}
+.phone{position:absolute;left:130px;top:550px;width:820px;height:850px;border-radius:64px;overflow:hidden;border:10px solid #1b2a24;background:#F6FFFC;box-shadow:0 0 120px #39FF8822}
 .phone img{position:absolute;left:0;top:0;width:800px}
-.chip{position:absolute;left:130px;top:1724px;font-size:32px;font-weight:600;color:#B9CCC3}
+.chip{position:absolute;left:130px;top:1424px;font-size:34px;font-weight:600;color:#B9CCC3}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:30px;padding:36px 0;border-bottom:2px solid #1b2a24;font-size:52px;color:#C6D8CF}.row b{font-size:72px;color:#F1FFF9;font-weight:800;letter-spacing:-.03em;white-space:nowrap}
 .tot{margin-top:44px;padding:44px;border-radius:36px;background:#39FF88;color:#05080A;font-size:48px;font-weight:700}.tot b{display:block;font-size:150px;line-height:1.05;font-weight:800;letter-spacing:-.05em}
 .num{font-size:210px;line-height:1;font-weight:800;letter-spacing:-.055em;color:#39FF88;white-space:nowrap}.lab{font-size:62px;line-height:1.2;font-weight:700;margin-top:34px}.src{font-size:34px;line-height:1.35;color:#9FB5AB;margin-top:44px}
@@ -38,5 +38,5 @@ window.draw=async(t,frame)=>{let i=S.findIndex(x=>t<x.t0+x.sec);if(i<0)i=S.lengt
  const p=$('.phone');if(p){const k=E(u/.45),same=i>0&&S[i-1].type==='clip';p.style.transform=same?'none':`translateY(${(1-k)*160}px)`;const im=p.querySelector('img');im.src=frame;await im.decode();im.style.top=`${-(s.focusY||0)}px`}
 };
 // Text that leaves its box or the safe area (platform buttons sit right and bottom)
-window.audit=()=>{const o=[];document.querySelectorAll('.w,.a,.row b,.tot b').forEach(e=>{const r=e.getBoundingClientRect();if(r.right>1000||r.left<60||r.bottom>1790||r.top<150)o.push(e.textContent.trim())});const f=$('.safe');if(f&&f.scrollHeight>f.clientHeight+2)o.push('too much text on this scene');const c=$('.cap');if(c&&c.firstChild.offsetHeight>c.offsetHeight+4)o.push('caption over 3 lines');return o};
+window.audit=()=>{const o=[];document.querySelectorAll('.w,.a,.row b,.tot b').forEach(e=>{const r=e.getBoundingClientRect();if(r.right>1000||r.left<60||r.bottom>1510||r.top<150)o.push(e.textContent.trim())});const f=$('.safe');if(f&&f.scrollHeight>f.clientHeight+2)o.push('too much text on this scene');const h=$('.chip');if(h&&h.getBoundingClientRect().bottom>1510)o.push('sample label under the platform caption');const c=$('.cap');if(c&&c.firstChild.offsetHeight>c.offsetHeight+4)o.push('caption over 3 lines');return o};
 </script>
