@@ -385,12 +385,13 @@ POSTS = [
         "description": "How Acq.Desk's open-source code makes a max offer wait for the user's approval, and why changing repairs on the deal screen cancels an earlier approval.",
         "tag": "Engineering",
         "date": "2026-12-24",
+        "updated": "2026-12-26",
         "minutes": 11,
         "findings": [
             "In Acq.Desk, approving a max offer adds a dated line to the deal's activity log, and whether the deal is approved is worked out by reading that log.",
             "An approval counts only if no repairs change was logged after it; changing the repair level on the deal screen logs one, so the user approves the new max offer again.",
             "Deals the agents add are priced as a full gut, and on the deal screen a request for a lighter repair level is held until the deal has a photo or the user confirms they walked the house or have photos.",
-            "A YES given by voice or text is checked again when it arrives and is cancelled if the deal's max offer is no longer the amount that was asked about.",
+            "A YES given on a phone call is checked again when it arrives and is cancelled if the deal's max offer is no longer the amount that was asked about.",
         ],
         "sources": [
             ("MITRE, CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition", "https://cwe.mitre.org/data/definitions/367.html"),
@@ -505,8 +506,8 @@ export function repriceSaved(deals: SavedDeal[], events: Ev[], p: BuyBoxProfile)
 <p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/repriceSaved.ts#L40-L51">repriceSaved.ts, lines 40 to 51</a></p>
 <p>The last check in that <code>if</code> is the point: when a deal has a current approval, the loop moves on without touching it. A max offer the user approved is the ceiling they agreed to, so this repricing pass leaves it alone.</p>
 
-<h2>Approving by voice or text</h2>
-<p>A user can also give the order in words, by voice, by text or in the app's Talk panel: "approve" and the street. That path has a gap in time built into it: the app reads back the number and waits up to 10 minutes for a YES. A <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/commands.ts#L95-L103">rule function</a> decides whether to ask at all: the deal must be in an early stage, valued, not already approved, and GO by a verdict it works out from the number of renovated sales and the max offer. Then, when the YES arrives, the server does not trust what it read back:</p>
+<h2>Approving by voice</h2>
+<p>A user can also give the order in words, by calling their own Acq.Desk number from their own phone: "approve" and the street. That path has a gap in time built into it: the app reads back the number and waits up to 10 minutes for a YES. A <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/commands.ts#L95-L103">rule function</a> decides whether to ask at all: the deal must be in an early stage, valued, not already approved, and GO by a verdict it works out from the number of renovated sales and the max offer. Then, when the YES arrives, the server does not trust what it read back:</p>
 <pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  const a = p.action;
   const d = await oneDeal(userId, a.deal_id);
   const check = d ? approvalCheck({ stage: d.stage, maxOffer: d.max_offer, comps: comps(d), alreadyApproved: await approvedAlready(userId, d.id) }) : { ok: false as const, why: "That deal is gone" };
