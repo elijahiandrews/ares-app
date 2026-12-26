@@ -69,6 +69,37 @@ describe("Socrata distress datasets (Beacon)", () => {
       expect(named.filter((k) => PERSON_COLUMN.test(k)), c.id).toEqual([]);
       expect(ATLAS_LOADS.find((s) => s.id === c.id)?.table, c.id).toBe("market_distress");
     }
-    expect(SODA_DISTRESS_LIST.map((c) => [c.id, c.market, c.kind])).toEqual([["cook-chicago-city-land", "cook", "land_bank"]]);
+    expect(SODA_DISTRESS_LIST.map((c) => [c.id, c.market, c.kind])).toEqual([["cook-chicago-city-land", "cook", "land_bank"], ["cook-annual-tax-sale", "cook", "tax_sale"]]);
+  });
+
+  it("reads a tax sale list: one record per PIN and tax year, the amount offered, sold or not in words, no buyer", () => {
+    const c = SODA_DISTRESS_LIST.find((x) => x.id === "cook-annual-tax-sale")!;
+    const cols = new URL(sodaDistressPageUrl(c, 4000)).searchParams.get("$select")!.split(",");
+    expect(cols).not.toContain("buyer_name");
+    expect(cols).not.toContain("township_name");
+    const s = sodaDistressSource(c);
+    expect(s.restDays).toBe(180);
+    expect(sodaDistressSource(C).restDays).toBe(7);
+    // Socrata sends a checkbox as true or false and numbers as text; the made-up rows carry a buyer the loader never asks for
+    const sale = (over: Record<string, unknown> = {}) => ({ pin: "99-99-999-001-0000", tax_sale_year: "2013", classification: "211", sold_at_sale: true, tax_amount_offered: "2461.5", total_tax_and_penalty_amount_offered: "3041.79", cost: "200", total_amount_paid: "3241.79", winning_bid_percent: "0", buyer_name: "SHOULD NEVER BE SAVED", ...over });
+    const out = s.read([
+      sale(), sale(), // the same PIN and year written twice is one record
+      sale({ tax_sale_year: "2014", sold_at_sale: false, total_amount_paid: undefined, winning_bid_percent: undefined, total_amount_forfeited: "512.4", total_tax_and_penalty_amount_offered: "512.4" }),
+      sale({ pin: "99-99-999-002-0000", classification: "100", total_tax_and_penalty_amount_offered: undefined }),
+      sale({ pin: undefined }),
+    ], "2026-12-26");
+    expect(out.returned).toBe(5);
+    expect(out.rows.map((r) => [r.record_key, r.parcel_id, r.amount, r.status])).toEqual([
+      ["99-99-999-001-0000|2013", "99999990010000", 3041.79, "sold at sale"],
+      ["99-99-999-001-0000|2014", "99999990010000", 512.4, "not sold at sale"],
+      ["99-99-999-002-0000|2013", "99999990020000", null, "sold at sale"],
+    ]);
+    // the file gives a tax year, not a sale date: no date is made up, and there is no address or ZIP
+    expect(out.rows[0]).toMatchObject({ market: "cook", kind: "tax_sale", source: "cook-annual-tax-sale", event_date: null, address: null, zip: null, data: { tax_sale_year: "2013", classification: "211", total_amount_paid: "3241.79" } });
+    expect(out.rows[1].data).toMatchObject({ tax_sale_year: "2014", total_amount_forfeited: "512.4" });
+    expect(out.rows[2].data).toMatchObject({ classification: "100" });
+    expect(JSON.stringify(out.rows)).not.toContain("SHOULD NEVER");
+    expect(s.next(0, 2000)).toBe(2000);
+    expect(s.next(200000, 915)).toBeNull();
   });
 });
