@@ -101,7 +101,7 @@ export async function njSalesPage(offset: number, at: Date, f: typeof fetch = fe
   return { lines, returned: lines.length, next: more ? offset + lines.length : nextFile };
 }
 
-/** YYMMDD, as the files write dates (the older layout notes say MMDDYY; the data doesn't). Null unless a real day. */
+/** YYMMDD, as the files write dates (the layout only says six digits). Null unless a real day. */
 function day(v: string): string | null {
   const m = /^(\d\d)(\d\d)(\d\d)$/.exec(v);
   if (!m) return null;

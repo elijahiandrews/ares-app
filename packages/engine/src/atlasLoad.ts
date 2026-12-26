@@ -36,7 +36,8 @@ export interface AtlasLoadSource {
   pageUrl(offset: number, sinceIso: string): string;
   /** For a source that isn't a page of JSON at `pageUrl` (a zipped file, say): reads the page itself. */
   getPage?(offset: number, at: Date): Promise<unknown>;
-  /** A page is heavy to unpack: read one per run, so a run stays inside the function's compute limit. */
+  /** A page is heavy to unpack: read one per run, in a run that worked on nothing else, so it stays inside
+   * the function's compute limit. */
   onePagePerRun?: boolean;
   /** Rows the source returned on a page (for paging) and the table rows to save. */
   read(page: unknown, asOf: string): { returned: number; exceeded?: boolean; last?: number; rows: Record<string, unknown>[] };

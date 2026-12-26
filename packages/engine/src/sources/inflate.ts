@@ -36,7 +36,11 @@ function build(lengths: Uint8Array, n: number, table: Uint16Array): number {
   return bits;
 }
 
-/** Bytes `from` to `to` of the unpacked data. Stops as soon as it has them; throws when the data is damaged or ends early. */
+/**
+ * Bytes `from` to `to` of the unpacked data. Stops as soon as it has them. Throws when the
+ * data ends early or its structure is broken; a changed byte that still reads as valid data is not noticed, because a
+ * zip's checksum covers the whole file and only part of it is unpacked.
+ */
 export function inflateRange(src: Uint8Array, from: number, to: number): Uint8Array {
   const out = new Uint8Array(to - from);
   const win = new Uint8Array(WINDOW);

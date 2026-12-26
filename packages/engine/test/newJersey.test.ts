@@ -1,6 +1,7 @@
 import { constants, deflateRawSync } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ARC_SALES, ATLAS_LOADS, advance } from "../src/atlasLoad";
+import { atlasRefresh } from "../../../supabase/functions/markets/handler";
 import { LIVE_MARKETS } from "../src/markets";
 import { inflateRange } from "../src/sources/inflate";
 import { NJ_LINE, NJ_PAGE, njFiles, njHomeSales, njLines, njSalesPage } from "../src/sources/newJersey";
@@ -159,11 +160,42 @@ describe("inflateRange", () => {
     }
   });
 
-  it("throws on data that ends early or is damaged, never loops or returns blanks", () => {
+  it("throws on data that ends early or has a broken structure", () => {
     const z = new Uint8Array(deflateRawSync(raw));
     expect(() => inflateRange(z.subarray(0, 1000), 0, raw.length)).toThrow("packed data");
     expect(() => inflateRange(z, 0, raw.length + 1)).toThrow("ended early");
     expect(() => inflateRange(new Uint8Array([7]), 0, 1)).toThrow("bad block");
     expect(() => inflateRange(new Uint8Array(0), 0, 1)).toThrow("packed data");
+  });
+});
+
+describe("the loader and a heavy source", () => {
+  /** Runs `atlas_refresh` once: every source but the ones in `due` is resting. */
+  const run = async (due: string[]) => {
+    const at = new Date();
+    const done = { offset: 0, rows: 0, pages: 1, errors: 0, started: at.toISOString(), finished: at.toISOString() };
+    let state: Record<string, any> = Object.fromEntries(ATLAS_LOADS.filter((s) => !due.includes(s.id)).map((s) => [s.id, done]));
+    const file = zip(Array.from({ length: NJ_PAGE + 1 }, (_, i) => line({ 360: String(i + 1).padStart(5, "0") })));
+    vi.stubGlobal("fetch", async (u: string, o?: { method?: string; body?: string }) => {
+      if (u.includes("nj.gov")) return new Response(file as BodyInit);
+      if (!u.startsWith("/rest/v1")) return Response.json([]); // another source's page: empty, so its pass is over
+      if (!o?.method) return Response.json([{ value: JSON.stringify(state) }]);
+      if (u.includes("/app_config")) state = JSON.parse(JSON.parse(o.body!)[0].value);
+      return new Response("", { status: 201 });
+    });
+    try { return { worked: Object.keys((await atlasRefresh()).worked), nj: state["nj-sr1a-sales"] }; } finally { vi.unstubAllGlobals(); }
+  };
+
+  it("reads one page in a run", async () => {
+    const r = await run(["nj-sr1a-sales"]);
+    expect(r.worked).toEqual(["nj-sr1a-sales"]);
+    expect(r.nj).toMatchObject({ pages: 1, offset: NJ_PAGE });
+    expect(r.nj.finished).toBeUndefined();
+  });
+
+  it("waits when the run worked on another source", async () => {
+    const r = await run(["il-mydec-boone", "nj-sr1a-sales"]);
+    expect(r.worked).toEqual(["il-mydec-boone"]);
+    expect(r.nj).toBeUndefined();
   });
 });

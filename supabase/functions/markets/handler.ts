@@ -208,6 +208,7 @@ export async function atlasRefresh(only?: string, at = new Date()) {
   const asOf = at.toISOString().slice(0, 10);
   const worked: Record<string, unknown> = {};
   for (const s of dueSources(state, at, only ? ATLAS_LOADS.filter((x) => x.id === only) : ATLAS_LOADS)) {
+    if (s.onePagePerRun && Object.keys(worked).length) continue; // heavy: it waits for a run of its own
     while (Date.now() - t0 < BUDGET_MS) {
       const p = state[s.id];
       const offset = p && !p.finished ? p.offset : 0;
