@@ -1,6 +1,6 @@
 # Herald's videos
 
-Herald (the marketing agent) makes one vertical video a day. These are its tools; nothing here is part of the app or the site.
+Herald (the marketing agent) makes three vertical videos a day. These are its tools; nothing here is part of the app or the site.
 
 1. `bash tools/herald/record.sh /tmp/rec` records the real app on sample data (uses `tools/demo-videos`).
 2. Write a script like `example.json`, then `python3 tools/herald/lint.py video.json`.

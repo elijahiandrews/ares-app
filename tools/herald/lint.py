@@ -60,7 +60,7 @@ def lint(v, today=None):
             if len(r) != want or abs(r[1] - sum(r[2:]) - money(s["total"][1])) > 1: F.append(f"scene {i}: rows must be value, value x %, repairs{', your fee' if want == 4 else ''}, and must add up"); continue
             m = re.search(r"(\d+)%", s["rows"][1][0])
             if not m or abs(r[0] * int(m[1]) / 100 - r[1]) > 1: F.append(f"scene {i}: the % line doesn't match its numbers")
-    for net in ("instagram", "youtube", "x"):
+    for net in ("instagram", "youtube", "x", "facebook"):
         if not posts.get(net, {}).get("text"): F.append(f"no {net} text")
     text = "\n".join([screen(s) for s in sc] + [str(p.get(k, "")) for p in posts.values() for k in ("title", "text")]); low = text.lower()
     for pat in BANNED:
@@ -76,6 +76,7 @@ def lint(v, today=None):
     if len(re.sub(r"https?://\S+", "u" * 23, x.get("text", ""))) > 280: F.append("X text over 280")
     if len(TAG.findall(x.get("text", ""))) > 1: F.append("more than 1 hashtag on X")
     if x and "utm_source=x" not in x.get("text", ""): F.append("X text needs one https://acqdesk.app link with utm_source=x")
+    if "utm_source=facebook" not in posts.get("facebook", {}).get("text", ""): F.append("Facebook text needs one https://acqdesk.app link with utm_source=facebook")
     if not 3 <= len(TAG.findall(ig.get("text", ""))) <= 5: F.append("Instagram needs 3 to 5 hashtags")
     if URL.search(ig.get("text", "").replace("Acq.Desk", "")): F.append("no link in an Instagram caption")
     if not 1 <= len(yt.get("title", "")) <= 70: F.append("YouTube title must be 1 to 70 characters")
