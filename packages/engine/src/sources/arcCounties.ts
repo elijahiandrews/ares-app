@@ -22,6 +22,11 @@ export interface ArcCounty {
   page: number;
   /** Server-side filter; use it for residential so other parcels are never sent. */
   where?: string;
+  /**
+   * Added to `where` for the lead pages only, never for the sales pass: a county loaded from its own roll is skipped
+   * here so its houses aren't leads twice, while its sales still come from this layer.
+   */
+  leadsWhere?: string;
   /** The layer's numeric object id column. Pages ask for ids above the last one read: big layers fail on deep offsets. */
   order: string;
   /** The server can't filter on its object id: page by position instead, sorted by `order` (any unique column). Only for layers whose deep offsets were tested. */
@@ -40,12 +45,19 @@ export interface ArcCounty {
     mail: string[];
     /** Mailing state column; when there is none it is read from "CITY ST 12345" at the end of the mailing address. */
     mailState?: string;
+    /**
+     * The one-line mailing address names a state only as "CITY, ST, 12345" and leaves city and state out for local owners
+     * ("100 MAIN ST, 12345"): read the state only from ", ST, 12345", or a street suffix (ST, RD, DR) reads as a state.
+     */
+    mailStateCommas?: boolean;
     sqft?: string;
     yearBuilt?: string;
     value?: string;
     saleDate?: string;
     /** The sale date is text YYMMDD ("941008"); without this only full dates are read. */
     saleDateYYMMDD?: boolean;
+    /** The sale date is text MMDDYYYY ("08121971"). */
+    saleDateMDY?: boolean;
     salePrice?: string;
     /** The sale before the last one, when the layer carries it: a second sale row, so a resale after a rehab can be seen. */
     priorSaleDate?: string;
@@ -95,6 +107,14 @@ export function stateOfMailing(mailing: string): string | null {
   return text(mailing).toUpperCase().match(/\b([A-Z]{2})[ ,]+\d{5}(?:[- ]?\d{4})?$/)?.[1] ?? null;
 }
 
+const STATE_CODES = new Set([...Object.values(STATES), "PR", "VI", "GU"]);
+
+/** The state in "STREET CITY, ST, 12345" or "STREET, CITY, ST, 12345": a comma on both sides of a real state code. */
+export function stateAfterCity(mailing: string): string | null {
+  const st = text(mailing).toUpperCase().match(/,\s*([A-Z]{2})\s*,\s*\d{5}(?:[- ]?\d{4})?$/)?.[1];
+  return st && STATE_CODES.has(st) ? st : null;
+}
+
 /** A date column as YYYY-MM-DD: epoch milliseconds, "20190530", or a normal date with a four-digit year. Anything else, or a placeholder year, is null. */
 export function dayOf(v: unknown, today = new Date()): string | null {
   if (v == null || v === "") return null;
@@ -117,13 +137,26 @@ export function yymmdd(v: unknown, today = new Date()): string | null {
   return dayOf(`${Number(m[1]) > today.getUTCFullYear() % 100 ? 19 : 20}${m[1]}${m[2]}${m[3]}`, today);
 }
 
+/** "08121971" as 1971-08-12; "00000000" and anything else that isn't a real day is null. */
+export function mmddyyyy(v: unknown, today = new Date()): string | null {
+  const m = text(v).match(/^(\d\d)(\d\d)((?:19|20)\d\d)$/);
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > 12 || Number(m[2]) < 1 || Number(m[2]) > 31) return null;
+  const iso = dayOf(`${m[3]}${m[1]}${m[2]}`, today);
+  // Date.parse rolls 02-31 over into March: keep only a day that reads back the same
+  return iso && iso.slice(5) === `${m[1]}-${m[2]}` ? iso : null;
+}
+
+/** A sale date column the way the settings say it is written. */
+const saleDayOf = (f: ArcCounty["fields"], v: unknown, today = new Date()) => (f.saleDateYYMMDD ? yymmdd(v, today) : f.saleDateMDY ? mmddyyyy(v, today) : dayOf(v, today));
+
 /** A page of a layer. `forSales` also asks for the prior sale and each house's location, where the settings have them. */
 export function arcCountyPageUrl(c: ArcCounty, afterId: number, forSales = false): string {
   const f = c.fields;
+  const filter = [c.where, forSales ? undefined : c.leadsWhere].filter(Boolean).map((w) => `(${w})`).join(" AND ");
   const where: Record<string, string> = forSales && c.location ? (c.location === "point" ? { returnGeometry: "true", outSR: "4326" } : { returnGeometry: "false", returnCentroid: "true", outSR: "4326" }) : { returnGeometry: "false" };
   const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, ...(forSales ? [f.priorSaleDate, f.priorSalePrice] : []), f.use, c.residential?.field, c.optOut, c.zipFromStreet?.street, c.zipFromStreet?.town, c.zipFromStreet?.mailZip].flat().filter(Boolean) as string[];
   const p = new URLSearchParams({
-    where: c.byOffset ? c.where || "1=1" : `${c.where ? `(${c.where}) AND ` : ""}${c.order} > ${afterId}`, ...(c.byOffset ? { resultOffset: String(afterId) } : {}), outFields: [...new Set(cols)].join(","), ...where,
+    where: c.byOffset ? (c.leadsWhere && !forSales ? filter : c.where || "1=1") : `${filter ? `${filter} AND ` : ""}${c.order} > ${afterId}`, ...(c.byOffset ? { resultOffset: String(afterId) } : {}), outFields: [...new Set(cols)].join(","), ...where,
     orderByFields: c.order, resultRecordCount: String(c.page), f: "json",
   });
   return `${c.layer}/query?${p}`;
@@ -146,11 +179,11 @@ export function arcCountyParcel(c: ArcCounty, a: Attrs, streetZips?: Map<string,
   const sqft = num(a[f.sqft ?? ""]);
   return {
     parcelId: id, address, zip, owner: names || NO_OWNER_NAME, careOf: null, mailing: mailing || null,
-    ownerState: /^[A-Z]{2}$/.test(st) ? st : STATES[st] ?? stateOfMailing(mailing),
+    ownerState: /^[A-Z]{2}$/.test(st) ? st : STATES[st] ?? (f.mailStateCommas ? stateAfterCity(mailing) : stateOfMailing(mailing)),
     // a layer with no land-use column can't say the parcel is a house, so its class stays blank
     propertyClass: !c.mixed && (c.where || c.residential) ? "RESIDENTIAL" : "", use: get(f.use) || null, zoning: null, improved: sqft != null || !!num(a[f.yearBuilt ?? ""]), acres: 0,
     assessed: num(a[f.value ?? ""]) ?? 0, landValue: 0, taxable: true,
-    lastSaleDate: f.saleDate ? (f.saleDateYYMMDD ? yymmdd(a[f.saleDate]) : dayOf(a[f.saleDate])) : null, lastSalePrice: num(a[f.salePrice ?? ""]),
+    lastSaleDate: f.saleDate ? saleDayOf(f, a[f.saleDate]) : null, lastSalePrice: num(a[f.salePrice ?? ""]),
     floodZone: null, historicDistrict: null, nez: null, relatedParcelId: null, lat: null, lng: null,
     market: c.id, marketState: c.state, yearBuilt: num(a[f.yearBuilt ?? ""]),
   };
@@ -256,7 +289,7 @@ export function arcCountySales(c: ArcCounty, rows: Attrs[], sinceIso: string, to
     const p = arcCountyParcel(c, a, zips);
     if (!p || seen.has(p.parcelId)) return;
     const at = points[i] ?? null;
-    const prior = f.priorSaleDate && f.priorSalePrice ? { date: f.saleDateYYMMDD ? yymmdd(a[f.priorSaleDate], today) : dayOf(a[f.priorSaleDate], today), price: money(a[f.priorSalePrice]) } : null;
+    const prior = f.priorSaleDate && f.priorSalePrice ? { date: saleDayOf(f, a[f.priorSaleDate], today), price: money(a[f.priorSalePrice]) } : null;
     const last = { date: p.lastSaleDate, price: p.lastSalePrice };
     let any = false;
     for (const s of [last, prior]) {
