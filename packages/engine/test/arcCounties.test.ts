@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountyParcel, arcCountySales, arcPoint, dayOf, stateOfMailing, yymmdd, NO_OWNER_NAME, type ArcCounty } from "../src/sources/arcCounties";
+import { ARC_SALES } from "../src/atlasLoad";
+import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountyParcel, arcCountySales, arcPoint, dayOf, mmddyyyy, stateOfMailing, yymmdd, NO_OWNER_NAME, type ArcCounty } from "../src/sources/arcCounties";
 
 const at = new Date("2026-12-21T12:00:00Z");
 const C: ArcCounty = {
@@ -128,6 +129,38 @@ describe("county layers as settings", () => {
     const u = new URL(arcCountyPageUrl(D, 2000));
     expect(u.searchParams.get("where")).toBe("(PropertyClassNum >= '510' AND PropertyClassNum < '560' AND (Confidential IS NULL OR Confidential = 0)) AND OBJECTID > 2000");
     expect(u.searchParams.get("outFields")).not.toContain("Confidential");
+  });
+  it("Maryland: Baltimore City leads come from the city's own roll with owner names; the statewide layer keeps its sales", () => {
+    const B = ARC_COUNTIES.find((c) => c.id === "md-baltimore-city")!;
+    const MD = ARC_COUNTIES.find((c) => c.id === "md-statewide")!;
+    // the statewide layer skips Baltimore City (account numbers 03…) on lead pages only, so the city's sales still load
+    expect(new URL(arcCountyPageUrl(MD, 0)).searchParams.get("where")).toBe("(LU = 'R' AND SQFTSTRC > 0) AND (ACCTID NOT LIKE '03%') AND OBJECTID > 0");
+    expect(new URL(arcCountyPageUrl(MD, 0, true)).searchParams.get("where")).toBe("(LU = 'R' AND SQFTSTRC > 0) AND OBJECTID > 0");
+    expect(ARC_SALES).toContain("md-statewide");
+    expect(ARC_SALES as readonly string[]).not.toContain("md-baltimore-city");
+    const u = new URL(arcCountyPageUrl(B, 2000));
+    expect(u.searchParams.get("where")).toBe("(USEGROUP = 'R' AND STRUCTAREA > 0 AND OWNER_1 IS NOT NULL) AND OBJECTID > 2000");
+    expect(u.searchParams.get("resultRecordCount")).toBe("2000");
+    const r = (o: Record<string, unknown> = {}) => ({ OBJECTID: 3, BLOCKLOT: "0001 001", FULLADDR: "100 TEST ST", ZIP_CODE: "12345", OWNER_1: "TEST HOLDINGS LLC", OWNER_2: "", MAILTOADD: "9 SAMPLE RD TAMPA FL 33601", STRUCTAREA: 1200, YEAR_BUILD: 1920, FULLCASH: 90000, SALEDATE: "08121971", SALEPRIC: 15000, USEGROUP: "R", ...o });
+    expect(arcCountyParcel(B, r())).toMatchObject({ parcelId: "0001 001", address: "100 TEST ST", zip: "12345", owner: "TEST HOLDINGS LLC", mailing: "9 SAMPLE RD TAMPA FL 33601", ownerState: "FL", market: "md-baltimore-city", marketState: "MD", yearBuilt: 1920, lastSaleDate: "1971-08-12", lastSalePrice: 15000, propertyClass: "RESIDENTIAL" });
+    expect(arcCountyParcel(B, r({ OWNER_2: "SECOND TEST OWNER" }))?.owner).toBe("TEST HOLDINGS LLC & SECOND TEST OWNER");
+    // a mailing line without a state still works: absentee is read from the street, no state is guessed
+    expect(arcCountyParcel(B, r({ MAILTOADD: "9 SAMPLE RD" }))).toMatchObject({ ownerState: null, mailing: "9 SAMPLE RD" });
+    // the county's blank date is no sale date, and a long-held absentee owner is a lead
+    expect(arcCountyParcel(B, r({ SALEDATE: "00000000" }))?.lastSaleDate).toBeNull();
+    const leads = arcCountyLeads(B, [r(), r({ OBJECTID: 4, BLOCKLOT: "0001 002", FULLADDR: "102 TEST ST", OWNER_1: "TEST OWNER", MAILTOADD: "102 TEST ST BALTIMORE MD 12345" })], at);
+    expect(leads.map((l) => l.parcelId)).toEqual(["0001 001"]);
+  });
+  it("reads MMDDYYYY sale dates, and nothing that isn't a real day", () => {
+    expect(mmddyyyy("08121971", at)).toBe("1971-08-12");
+    expect(mmddyyyy("02282026", at)).toBe("2026-02-28");
+    expect(mmddyyyy("00000000", at)).toBeNull();
+    expect(mmddyyyy("13012020", at)).toBeNull();
+    expect(mmddyyyy("02312020", at)).toBeNull();
+    expect(mmddyyyy("01011900", at)).toBeNull();
+    expect(mmddyyyy("01012031", at)).toBeNull();
+    expect(mmddyyyy("19710812", at)).toBeNull();
+    expect(mmddyyyy(null, at)).toBeNull();
   });
   it("Tennessee: Montgomery County (Clarksville) takes each house's ZIP from owner-occupied homes on its street", () => {
     const M = ARC_COUNTIES.find((c) => c.id === "tn-montgomery")!;
