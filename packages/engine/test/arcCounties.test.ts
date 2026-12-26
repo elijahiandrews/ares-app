@@ -141,14 +141,17 @@ describe("county layers as settings", () => {
     const u = new URL(arcCountyPageUrl(B, 2000));
     expect(u.searchParams.get("where")).toBe("(USEGROUP = 'R' AND STRUCTAREA > 0 AND OWNER_1 IS NOT NULL) AND OBJECTID > 2000");
     expect(u.searchParams.get("resultRecordCount")).toBe("2000");
-    const r = (o: Record<string, unknown> = {}) => ({ OBJECTID: 3, BLOCKLOT: "0001 001", FULLADDR: "100 TEST ST", ZIP_CODE: "12345", OWNER_1: "TEST HOLDINGS LLC", OWNER_2: "", MAILTOADD: "9 SAMPLE RD TAMPA FL 33601", STRUCTAREA: 1200, YEAR_BUILD: 1920, FULLCASH: 90000, SALEDATE: "08121971", SALEPRIC: 15000, USEGROUP: "R", ...o });
-    expect(arcCountyParcel(B, r())).toMatchObject({ parcelId: "0001 001", address: "100 TEST ST", zip: "12345", owner: "TEST HOLDINGS LLC", mailing: "9 SAMPLE RD TAMPA FL 33601", ownerState: "FL", market: "md-baltimore-city", marketState: "MD", yearBuilt: 1920, lastSaleDate: "1971-08-12", lastSalePrice: 15000, propertyClass: "RESIDENTIAL" });
+    const r = (o: Record<string, unknown> = {}) => ({ OBJECTID: 3, BLOCKLOT: "0001 001", FULLADDR: "100 TEST ST", ZIP_CODE: "12345", OWNER_1: "TEST HOLDINGS LLC", OWNER_2: "", MAILTOADD: "9 SAMPLE RD, TESTVILLE, FL, 12346   ", STRUCTAREA: 1200, YEAR_BUILD: 1920, FULLCASH: 90000, SALEDATE: "08121971", SALEPRIC: 15000, USEGROUP: "R", ...o });
+    expect(arcCountyParcel(B, r())).toMatchObject({ parcelId: "0001 001", address: "100 TEST ST", zip: "12345", owner: "TEST HOLDINGS LLC", mailing: "9 SAMPLE RD, TESTVILLE, FL, 12346", ownerState: "FL", market: "md-baltimore-city", marketState: "MD", yearBuilt: 1920, lastSaleDate: "1971-08-12", lastSalePrice: 15000, propertyClass: "RESIDENTIAL" });
     expect(arcCountyParcel(B, r({ OWNER_2: "SECOND TEST OWNER" }))?.owner).toBe("TEST HOLDINGS LLC & SECOND TEST OWNER");
-    // a mailing line without a state still works: absentee is read from the street, no state is guessed
-    expect(arcCountyParcel(B, r({ MAILTOADD: "9 SAMPLE RD" }))).toMatchObject({ ownerState: null, mailing: "9 SAMPLE RD" });
+    // local owners' mail has no city or state ("street, ZIP"): the street suffix is never read as a state
+    expect(arcCountyParcel(B, r({ MAILTOADD: "100 TEST ST, 12345   " }))?.ownerState).toBeNull();
+    expect(arcCountyParcel(B, r({ MAILTOADD: "9 SAMPLE CT, 12345" }))?.ownerState).toBeNull();
+    expect(arcCountyParcel(B, r({ MAILTOADD: "9 SAMPLE RD, TESTVILLE, MD, 12345" }))?.ownerState).toBe("MD");
     // the county's blank date is no sale date, and a long-held absentee owner is a lead
     expect(arcCountyParcel(B, r({ SALEDATE: "00000000" }))?.lastSaleDate).toBeNull();
-    const leads = arcCountyLeads(B, [r(), r({ OBJECTID: 4, BLOCKLOT: "0001 002", FULLADDR: "102 TEST ST", OWNER_1: "TEST OWNER", MAILTOADD: "102 TEST ST BALTIMORE MD 12345" })], at);
+    const leads = arcCountyLeads(B, [r(), r({ OBJECTID: 4, BLOCKLOT: "0001 002", FULLADDR: "102 TEST ST", OWNER_1: "TEST OWNER", MAILTOADD: "102 TEST ST, 12345   " }), r({ OBJECTID: 5, BLOCKLOT: "0001 003", FULLADDR: "104 TEST RD", OWNER_1: "TEST OWNER", MAILTOADD: "104 TEST RD, 12345" })], at);
+    // the owner-occupied homes mail to the house: not leads, and not out of state
     expect(leads.map((l) => l.parcelId)).toEqual(["0001 001"]);
   });
   it("reads MMDDYYYY sale dates, and nothing that isn't a real day", () => {
