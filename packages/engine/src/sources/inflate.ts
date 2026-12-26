@@ -1,0 +1,139 @@
+/**
+ * Unpacks part of a deflate stream (RFC 1951, the usual packing inside a zip) in a small, fixed amount of memory: the
+ * 32 KB the format itself looks back on, two decoding tables, and the bytes asked for. The platform's own
+ * `DecompressionStream` leaves the unpacked file in buffers until they are collected, and one 113 MB file took the
+ * `markets` function over its memory limit (Dec 25, 2026).
+ */
+const WINDOW = 32_768;
+const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+const LEN_BITS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+const DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+const DIST_BITS = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+const ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+
+/** Fills `table` so that the next `bits` input bits give `symbol << 4 | code length` (0 = no such code). Returns `bits`. */
+function build(lengths: Uint8Array, n: number, table: Uint16Array): number {
+  const count = new Uint16Array(16);
+  let bits = 1;
+  for (let i = 0; i < n; i++) if (lengths[i]) { count[lengths[i]]++; if (lengths[i] > bits) bits = lengths[i]; }
+  const next = new Uint32Array(16);
+  let code = 0;
+  for (let l = 1; l <= 15; l++) {
+    code = (code + count[l - 1]) << 1;
+    next[l] = code;
+    if (code + count[l] > 1 << l) throw new Error("packed data has a bad code table");
+  }
+  const size = 1 << bits;
+  table.fill(0, 0, size);
+  for (let s = 0; s < n; s++) {
+    const l = lengths[s];
+    if (!l) continue;
+    let c = next[l]++;
+    let r = 0;
+    for (let i = 0; i < l; i++) { r = (r << 1) | (c & 1); c >>= 1; } // codes are packed first bit first
+    for (let i = r; i < size; i += 1 << l) table[i] = (s << 4) | l;
+  }
+  return bits;
+}
+
+/**
+ * Bytes `from` to `to` of the unpacked data. Stops as soon as it has them. Throws when the
+ * data ends early or its structure is broken; a changed byte that still reads as valid data is not noticed, because a
+ * zip's checksum covers the whole file and only part of it is unpacked.
+ */
+export function inflateRange(src: Uint8Array, from: number, to: number): Uint8Array {
+  const out = new Uint8Array(to - from);
+  const win = new Uint8Array(WINDOW);
+  const lit = new Uint16Array(WINDOW);
+  const dist = new Uint16Array(WINDOW);
+  const lengths = new Uint8Array(320);
+  let pos = 0; // next input byte
+  let hold = 0; // input bits not used yet, and how many
+  let have = 0;
+  let w = 0; // place in the window
+  let base = 0; // unpacked bytes before the window's start
+  const flush = () => {
+    const lo = Math.max(from - base, 0);
+    const hi = Math.min(to - base, w);
+    if (hi > lo) out.set(win.subarray(lo, hi), base + lo - from);
+    base += w;
+    w = 0;
+  };
+  const need = (n: number) => {
+    while (have < n) {
+      if (pos >= src.length + 4) throw new Error("packed data ended early"); // a code may be looked up past the last byte
+      hold |= (pos < src.length ? src[pos] : 0) << have;
+      pos++;
+      have += 8;
+    }
+  };
+  const take = (n: number) => {
+    if (!n) return 0;
+    need(n);
+    const v = hold & ((1 << n) - 1);
+    hold >>>= n;
+    have -= n;
+    return v;
+  };
+  const symbol = (table: Uint16Array, bits: number) => {
+    if (have < bits) need(bits);
+    const e = table[hold & ((1 << bits) - 1)];
+    if (!e) throw new Error("packed data has a bad code");
+    hold >>>= e & 15;
+    have -= e & 15;
+    return e >> 4;
+  };
+  while (base + w < to) {
+    const last = take(1);
+    const kind = take(2);
+    if (kind === 3) throw new Error("packed data has a bad block");
+    if (kind === 0) {
+      const spare = have & 7;
+      hold >>>= spare;
+      have -= spare;
+      const n = take(16);
+      if ((take(16) ^ 0xffff) !== n) throw new Error("packed data has a bad block");
+      for (let i = 0; i < n; i++) { win[w++] = take(8); if (w === WINDOW) flush(); }
+    } else {
+      let nl = 288, nd = 30;
+      if (kind === 1) {
+        lengths.fill(8, 0, 144).fill(9, 144, 256).fill(7, 256, 280).fill(8, 280, 288).fill(5, 288, 318);
+      } else {
+        nl = take(5) + 257; nd = take(5) + 1;
+        const nc = take(4) + 4;
+        lengths.fill(0);
+        for (let i = 0; i < nc; i++) lengths[ORDER[i]] = take(3);
+        const cb = build(lengths, 19, lit);
+        lengths.fill(0);
+        for (let i = 0; i < nl + nd;) {
+          const s = symbol(lit, cb);
+          if (s < 16) { lengths[i++] = s; continue; }
+          if (s === 16 && i === 0) throw new Error("packed data has a bad code table");
+          const v = s === 16 ? lengths[i - 1] : 0;
+          let r = s === 16 ? 3 + take(2) : s === 17 ? 3 + take(3) : 11 + take(7);
+          if (i + r > nl + nd) throw new Error("packed data has a bad code table");
+          while (r--) lengths[i++] = v;
+        }
+      }
+      const lb = build(lengths, nl, lit);
+      const db = build(lengths.subarray(nl, nl + nd), nd, dist);
+      while (base + w < to) {
+        const s = symbol(lit, lb);
+        if (s < 256) { win[w++] = s; if (w === WINDOW) flush(); continue; }
+        if (s === 256) break;
+        if (s > 285) throw new Error("packed data has a bad code");
+        let n = LEN_BASE[s - 257] + take(LEN_BITS[s - 257]);
+        const ds = symbol(dist, db);
+        if (ds > 29) throw new Error("packed data has a bad code");
+        const d = DIST_BASE[ds] + take(DIST_BITS[ds]);
+        if (d > base + w) throw new Error("packed data has a bad distance");
+        let f = (w - d) & (WINDOW - 1);
+        while (n--) { win[w++] = win[f]; f = (f + 1) & (WINDOW - 1); if (w === WINDOW) flush(); }
+      }
+    }
+    if (pos - (have >> 3) > src.length) throw new Error("packed data ended early");
+    if (last && base + w < to) throw new Error("packed data ended early");
+  }
+  flush();
+  return out;
+}
