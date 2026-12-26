@@ -4,7 +4,7 @@ import { ARC_SALES, ATLAS_LOADS, advance } from "../src/atlasLoad";
 import { atlasRefresh } from "../../../supabase/functions/markets/handler";
 import { LIVE_MARKETS } from "../src/markets";
 import { inflateRange } from "../src/sources/inflate";
-import { NJ_LINE, NJ_PAGE, njFiles, njHomeSales, njLines, njSalesPage } from "../src/sources/newJersey";
+import { NJ_LINE, NJ_PAGE, NJ_SR1A, njFiles, njHomeSales, njLines, njSalesPage } from "../src/sources/newJersey";
 
 const today = new Date("2026-12-25T12:00:00Z");
 const src = ATLAS_LOADS.find((s) => s.id === "nj-sr1a-sales")!;
@@ -177,7 +177,7 @@ describe("the loader and a heavy source", () => {
     let state: Record<string, any> = Object.fromEntries(ATLAS_LOADS.filter((s) => !due.includes(s.id)).map((s) => [s.id, done]));
     const file = zip(Array.from({ length: NJ_PAGE + 1 }, (_, i) => line({ 360: String(i + 1).padStart(5, "0") })));
     vi.stubGlobal("fetch", async (u: string, o?: { method?: string; body?: string }) => {
-      if (u.includes("nj.gov")) return new Response(file as BodyInit);
+      if (u.startsWith(NJ_SR1A)) return new Response(file as BodyInit);
       if (!u.startsWith("/rest/v1")) return Response.json([]); // another source's page: empty, so its pass is over
       if (!o?.method) return Response.json([{ value: JSON.stringify(state) }]);
       if (u.includes("/app_config")) state = JSON.parse(JSON.parse(o.body!)[0].value);
