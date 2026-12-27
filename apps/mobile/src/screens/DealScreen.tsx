@@ -6,6 +6,7 @@ import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import AgentTag from "../AgentTag";
 import HouseTile from "../HouseTile";
+import InvestorLine from "../InvestorLine";
 import MaxOfferBar from "../MaxOfferBar";
 import { shareCard } from "@ares/engine/src/shareCard";
 import { shareDealCard } from "../shareCardImage";
@@ -729,6 +730,11 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
         {mode !== "homebuyer" && !barInHero && (
           <View style={{ marginVertical: 8 }}>
             <MaxOfferBar arv={deal.arv_low} repairs={deal.rehab} maxOffer={deal.max_offer} heldLabel={heldLabel} />
+          </View>
+        )}
+        {mode !== "homebuyer" && !!a?.investor && (
+          <View style={{ marginVertical: 8 }}>
+            <InvestorLine investor={a.investor} />
           </View>
         )}
         <Line k={`Repairs (${levelLabel((deal.rehab_level ?? "heavy") as RepairLevel, mode).toLowerCase()})`} v={money(deal.rehab)} />

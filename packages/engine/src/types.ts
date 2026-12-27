@@ -138,6 +138,15 @@ export interface RankedBuyer {
   why: string;
 }
 
+/** What companies paid for the closest houses, sized to this one (`investorPrice.ts`). Evidence only, never the max offer. */
+export interface InvestorPrice {
+  price: number;
+  /** The lowest and highest of those purchases, sized to this house. On graded sales it held the real price about 3 times in 4. */
+  low: number;
+  high: number;
+  comps: Sale[];
+}
+
 /** The three answers the app shows for one address. */
 export interface DealAnswer {
   subject: Subject;
@@ -146,4 +155,6 @@ export interface DealAnswer {
   buyers: RankedBuyer[];
   /** Buyers from the user's own list whose buy box fits this house. */
   network?: NetworkMatch[];
+  /** What investors pay here; null or missing when the county's sales can't say. */
+  investor?: InvestorPrice | null;
 }

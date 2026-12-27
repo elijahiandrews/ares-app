@@ -6,6 +6,7 @@ import { cityLine, niceDate } from "../../format";
 import { C, ui } from "../../theme";
 import { Pulse } from "../../motion";
 import { useScreenshotMode } from "../../privacy";
+import InvestorLine from "../../InvestorLine";
 import Table, { Cell } from "./Table";
 
 type Sale = LiveAnswer["valuation"]["renovatedComps"][number];
@@ -62,7 +63,7 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
             Range {money(v.lowArv)} to {money(v.highArv)} from the {v.renovatedComps.length} closest renovated county sales, last 12 months.
             {v.confidence === "thin" ? " Few or disagreeing sales: walk it before offering." : ""}
           </Text>
-          {v.asIsMedian != null && <Text style={{ color: C.muted, fontSize: 14 }}>As-is about {money(v.asIsMedian)}.</Text>}
+          {v.asIsMedian != null && !result.investor && <Text style={{ color: C.muted, fontSize: 14 }}>As-is about {money(v.asIsMedian)}.</Text>}
         </View>
 
         <View style={[{ flexGrow: 1.3, flexShrink: 1, flexBasis: 340, minWidth: 0, backgroundColor: C.hero, borderColor: C.heroLine, borderWidth: 1, borderRadius: R, padding: P, gap: small ? 6 : 10 }, { boxShadow: `inset ${small ? 4 : 5}px 0 0 ${C.gold}` } as object]}>
@@ -71,6 +72,11 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
           <Text style={small ? { color: C.ink, fontSize: 44, lineHeight: 46, fontWeight: "800", letterSpacing: -1.8 } : { color: C.ink, fontSize: 64, lineHeight: 66, fontWeight: "800", letterSpacing: -2.6 }}>Up to {money(result.offer.maxOffer)}</Text>
           <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>{result.offer.math}</Text>
           <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>Repairs: {result.offer.rehabMath ?? money(result.offer.rehab)}. Priced as a full gut until you walk it or add photos.</Text>
+          {!!result.investor && (
+            <View style={{ borderTopColor: C.heroLine, borderTopWidth: 1, paddingTop: 10, marginTop: 4 }}>
+              <InvestorLine investor={result.investor} />
+            </View>
+          )}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 }}>
             <Pressable style={({ pressed }) => [ui.button, { paddingHorizontal: 24 }, small && { flexGrow: 1 }, pressed && { opacity: 0.85 }]} onPress={onStart} disabled={starting} accessibilityRole="button">
               {starting ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{existing ? "Open this deal" : "Start this deal"}</Text>}

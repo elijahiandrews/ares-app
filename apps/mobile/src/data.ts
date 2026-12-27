@@ -209,6 +209,7 @@ export function niceAnswer<A extends DealRow["answer"]>(a: A): A {
       asIsComps: (a.valuation.asIsComps ?? []).map((c) => ({ ...c, address: nice(c.address) })),
     },
     buyers: (a.buyers ?? []).map((b) => ({ ...b, name: nice(b.name), why: niceRuns(b.why) })),
+    investor: a.investor ? { ...a.investor, comps: a.investor.comps.map((c) => ({ ...c, address: nice(c.address) })) } : a.investor,
   };
 }
 
