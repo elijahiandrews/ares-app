@@ -16,11 +16,13 @@ ROOT = SITE.parent.parent
 BASE = "https://acqdesk.app"
 # The browser-tab and search title of every page ends with the name and this line
 # (Elijah, 2026-12-22). Share titles (og, twitter) keep the page's own title.
-TAGLINE = "AI-native real estate software"
+# Wording and the name without its period: Elijah, 2026-12-26.
+SITE_TITLE = "AcqDesk - Agentic Operating System"
 
 
 def tab_title(title):
-    return f"{title} | {TAGLINE}" if title.endswith("Acq.Desk") else f"{title} · Acq.Desk | {TAGLINE}"
+    name = title.removesuffix("Acq.Desk").removesuffix(" · ")
+    return f"{name} · {SITE_TITLE}" if name else SITE_TITLE
 
 
 def page(path, title, description, body, ld=None, og_type="website", head_extra=""):
@@ -245,7 +247,7 @@ def llms_txt(posts):
     lines = [
         "# Acq.Desk",
         "",
-        "> Acq.Desk is AI-native real estate software for wholesalers, investors and solo homebuyers. Eight AI agents find off-market owners in public county records, value houses from dated county sales and work out a maximum offer from the user's own numbers. The user approves every offer before any number goes out.",
+        "> AcqDesk is an agentic operating system for real estate, built for wholesalers, investors and solo homebuyers. Eight AI agents find off-market owners in public county records, value houses from dated county sales and work out a maximum offer from the user's own numbers. The user approves every offer before any number goes out.",
         "",
         "Articles on the blog may be quoted with a link to the page they come from. Each article names its sources and the date range of its data.",
         "",
