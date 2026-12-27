@@ -2,11 +2,10 @@
 // Message life: draft -> queued (user approved) -> sending (claimed by one worker) -> sent -> delivered | failed.
 import { sendProblem } from "../../../packages/engine/src/sms";
 import { env, eq, insert, select, update, useQuota } from "./db";
-import { DialpadError, sendSms } from "./dialpad";
 import { TelnyxError, sendTelnyx } from "./telnyx";
 
 export type Thread = { id: string; user_id: string; phone: string; name: string | null; contact_id: string | null; deal_id: string | null; opted_out: boolean; text_ok_at: string | null };
-export type Line = { user_id: string; provider: "telnyx" | "dialpad"; from_number: string };
+export type Line = { user_id: string; provider: "telnyx"; from_number: string };
 type Msg = { id: string; user_id: string; thread_id: string; campaign_id: string | null; body: string; attempts: number };
 
 const MAX_ATTEMPTS = 4;
@@ -16,13 +15,9 @@ export async function line(userId: string): Promise<Line | null> {
   return (await select<Line>(`sms_lines?user_id=${eq(userId)}&select=user_id,provider,from_number`))[0] ?? null;
 }
 
-/** Send through whichever provider the user's line is on. Returns the provider's message id. */
+/** Send from the user's line. Returns the carrier's message id (saved in `sms_messages.dialpad_id`, the column's old name). */
 async function sendVia(l: Line, to: string, text: string, msgId: string): Promise<string | null> {
-  if (l.provider === "telnyx") return (await sendTelnyx(l.from_number, to, text, msgId)).id;
-  const acct = (await select<{ api_key: string; from_number: string }>(`dialpad_accounts?user_id=${eq(l.user_id)}&select=api_key,from_number`))[0];
-  if (!acct) throw new DialpadError(401, "Dialpad isn't connected.");
-  const r = await sendSms(acct.api_key, acct.from_number, to, text);
-  return r.id != null ? String(r.id) : null;
+  return (await sendTelnyx(l.from_number, to, text, msgId)).id;
 }
 
 export async function upsertThread(userId: string, phone: string, name: string | null, contactId: string | null, dealId: string | null, textOk = false): Promise<Thread> {
@@ -87,7 +82,7 @@ async function patchWhere(filter: string, patch: Record<string, unknown>): Promi
   return (await r.json().catch(() => [])) as unknown[];
 }
 
-/** Texts stuck in 'sending' (the worker died mid-send). Telnyx de-duplicates by message id, so those go back in line; Dialpad ones are flagged. */
+/** Texts stuck in 'sending' (the worker died mid-send). Telnyx de-duplicates by message id, so those go back in line. */
 async function unstick() {
   const before = new Date(Date.now() - STUCK_MS).toISOString();
   const stuck = await select<{ id: string; user_id: string; attempts: number }>(`sms_messages?status=eq.sending&sent_at=lt.${before}&dialpad_id=is.null&select=id,user_id,attempts&limit=100`);
@@ -143,12 +138,12 @@ export async function work(onlyUser: string | null, limit = 50): Promise<{ sent:
       await update("sms_threads", `id=${eq(t.id)}`, { last_at: new Date().toISOString(), last_preview: m.body.slice(0, 140) });
       sent++;
     } catch (e) {
-      const status = e instanceof TelnyxError || e instanceof DialpadError ? e.status : 0;
+      const status = e instanceof TelnyxError ? e.status : 0;
       const code = e instanceof TelnyxError ? e.code : null;
       const p = sendProblem(status, e instanceof Error ? e.message : "", code);
       console.warn("send failed", l.provider, status, code ?? "", (e instanceof Error ? e.message : String(e)).slice(0, 200));
-      // a timeout may have gone through: Telnyx de-duplicates by message id, Dialpad doesn't, so Dialpad isn't retried blind
-      const canRetry = p.retry && (m.attempts ?? 0) + 1 < MAX_ATTEMPTS && !(l.provider === "dialpad" && status === 0);
+      // a timeout may have gone through: Telnyx de-duplicates by message id, so a retry is safe
+      const canRetry = p.retry && (m.attempts ?? 0) + 1 < MAX_ATTEMPTS;
       if (canRetry) {
         await update("sms_messages", `id=${eq(m.id)}`, { status: "queued", error: p.message });
         retrying++;

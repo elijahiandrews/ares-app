@@ -1,4 +1,4 @@
-// Texting rules shared by the server (messages, telnyx-hook, dialpad-hook) and tested here.
+// Texting rules shared by the server (messages, telnyx-hook) and tested here.
 // Pure functions only: no network, no database.
 
 export type Keyword = "stop" | "start" | "help" | null;
@@ -48,7 +48,7 @@ export type Delivery = "delivered" | "failed" | "sent" | null;
 
 /**
  * A provider's delivery result in our words. Telnyx: delivered, delivery_failed, sending_failed,
- * delivery_unconfirmed, sent, queued. Dialpad: delivered, failed, undelivered, sent.
+ * delivery_unconfirmed, sent, queued.
  * "Unconfirmed" means the carrier never answered: it stays "sent", not "delivered".
  */
 export function deliveryStatus(result: string): Delivery {

@@ -30,7 +30,7 @@ describe("opt-out line", () => {
 });
 
 describe("delivery status", () => {
-  it("maps Telnyx and Dialpad results", () => {
+  it("maps Telnyx results", () => {
     expect(deliveryStatus("delivered")).toBe("delivered");
     expect(deliveryStatus("delivery_failed")).toBe("failed");
     expect(deliveryStatus("sending_failed")).toBe("failed");

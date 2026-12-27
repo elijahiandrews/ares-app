@@ -549,7 +549,7 @@ async function handle(req) {
       const current = (await select(`calls?user_id=${eq(userId)}&status=in.(ringing_you,ringing_them,in_progress,assistant)&created_at=gt.${new Date(Date.now() - 2 * 36e5).toISOString()}&select=id,kind,status,phone,name,deal_id&order=created_at.desc&limit=1`))[0] ?? null;
       return json({
         ready,
-        note: ready ? null : !l ? "Get your Acq.Desk number in Messages first." : l.provider !== "telnyx" ? "Calls go through an Acq.Desk number. Your line is Dialpad, so call from Dialpad or your phone." : NOT_READY,
+        note: ready ? null : !l ? "Get your Acq.Desk number in Messages first." : NOT_READY,
         line: l ? { from_number: l.from_number, ring_me: l.ring_me, ai_answer: l.ai_answer, my_phone: mine } : null,
         live: current
       });

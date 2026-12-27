@@ -129,11 +129,9 @@ async function answer(u: string, path: string, method: string, single: boolean, 
     if (fn === "rentals") return action && action !== "list" ? refuse() : json(d.rentals);
     if (fn === "billing") return action && action !== "status" ? refuse() : json(d.billing);
     if (fn === "buyers") return json({ buyers: [], markets: [] });
-    if (fn === "hestia") return json({ error: "not open yet" }, 500);
     return refuse();
   }
 
-  if (path === "/rest/v1/rpc/my_week") return json(d.week);
   if (path === "/rest/v1/rpc/my_desk_plan") return json(d.deskPlan);
   if (path.startsWith("/rest/v1/rpc/")) return json(null);
 

@@ -67,7 +67,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 export interface Line {
-  provider: "telnyx" | "dialpad";
+  provider: "telnyx";
   from_number: string;
 }
 /** The user's texting line, or null if they don't have one yet. */
@@ -78,7 +78,7 @@ export async function lineStatus(): Promise<Line | null> {
 }
 export interface TextingStatus {
   line: Line | null;
-  /** "phone": texts go from the user's own phone (default). "line": from their Acq.Desk number or Dialpad. */
+  /** "phone": texts go from the user's own phone (default). "line": from their Acq.Desk number. */
   mode: "phone" | "line";
   /** false while carriers won't take texts from the number yet (10DLC approval), with a plain-words note */
   canSend?: boolean;
@@ -90,7 +90,7 @@ export async function textingStatus(): Promise<TextingStatus> {
     return await call<TextingStatus>({ action: "status" });
   } catch {
     const line = await lineStatus().catch(() => null);
-    return { line, mode: line?.provider === "dialpad" ? "line" : "phone", canSend: true, note: null };
+    return { line, mode: "phone", canSend: true, note: null };
   }
 }
 
@@ -98,8 +98,6 @@ export async function textingStatus(): Promise<TextingStatus> {
 export const getNumber = (areaCode: string) => call<{ ok: boolean; fromNumber: string }>({ action: "get_number", areaCode });
 /** Use a number already bought in Acq.Desk's Telnyx account. */
 export const claimNumber = (phone: string) => call<{ ok: boolean; fromNumber: string }>({ action: "claim_number", phone });
-export const connectDialpad = (apiKey: string, fromNumber: string) => call<{ ok: boolean; fromNumber: string; replies: boolean }>({ action: "connect", apiKey, fromNumber });
-export const disconnectDialpad = () => call<{ ok: boolean }>({ action: "disconnect" });
 
 export async function listThreads(): Promise<Thread[]> {
   const { data } = await supabase.from("sms_threads").select("*").order("last_at", { ascending: false }).limit(200);
