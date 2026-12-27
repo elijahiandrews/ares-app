@@ -13,6 +13,7 @@ import { franklinParcelPageUrl, franklinParcels, starkFeaturesToSales, starkSale
 import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountySales, arcPoint, type ArcCounty } from "./sources/arcCounties";
 import { floridaHomeSales, floridaSalesPageUrl } from "./sources/florida";
 import { NJ_SR1A, njHomeSales, njSalesPage, type NjPage } from "./sources/newJersey";
+import { NYC_PAGE, NYC_ROLLING, NYC_YEARLY, nycHomeSales, nycPageUrl, nycWhole, type NycRow } from "./sources/newYorkCity";
 import { ARC_DISTRESS_LIST, arcDistressPageUrl, arcDistressRecords, type ArcDistress, type DistressRecord } from "./sources/arcDistress";
 import { SODA_DISTRESS_LIST, sodaDistressPageUrl, type SodaDistress } from "./sources/sodaDistress";
 import { toMarketRows } from "./markets";
@@ -36,8 +37,8 @@ export interface AtlasLoadSource {
   pageUrl(offset: number, sinceIso: string): string;
   /** For a source that isn't a page of JSON at `pageUrl` (a zipped file, say): reads the page itself. */
   getPage?(offset: number, at: Date): Promise<unknown>;
-  /** A page is heavy to unpack: read one per run, in a run that worked on nothing else, so it stays inside
-   * the function's compute limit. */
+  /** A page is heavy, or the source asks for time between requests: read one per run, in a run that worked on nothing
+   * else, so it stays inside the function's compute limit. */
   onePagePerRun?: boolean;
   /** Rows the source returned on a page (for paging) and the table rows to save. */
   read(page: unknown, asOf: string): { returned: number; exceeded?: boolean; last?: number; rows: Record<string, unknown>[] };
@@ -264,6 +265,27 @@ const njSales: AtlasLoadSource = {
   next: (o, _returned, _exceeded, last) => (last != null && last > o ? last : null),
 };
 
+/**
+ * New York City home sales (`sources/newYorkCity.ts`): the yearly file, then the rolling twelve months, under one market.
+ * A sale is keyed by its deed, so a month in both files, or a deed over several lots, is one row. The rolling file has no
+ * location: those columns aren't sent, so a row the yearly file placed keeps its place. One page a run: a whole pass in
+ * one run took 1.9 s of CPU (the limit is 2 s), and the city asks for a second between requests.
+ */
+const nycSales = (id: string, resource: string, label: string): AtlasLoadSource => ({
+  id, state: "NY", table: "market_sales", label, restDays: 30, months: 24, onePagePerRun: true,
+  pageUrl: (o, since) => nycPageUrl(resource, since, o),
+  read(page, asOf) {
+    const all = Array.isArray(page) ? (page as NycRow[]) : [];
+    const whole = nycWhole(all);
+    const at = new Date(`${asOf}T12:00:00Z`);
+    const rows = nycHomeSales(whole, sinceFor(24, at), at).flatMap((s) => toMarketRows("ny-nyc", [s]).map(({ lat, lng, ...r }) => ({
+      ...r, sale_key: s.deedKey, ...(resource === NYC_YEARLY ? { lat, lng } : {}), loaded_at: now(),
+    })));
+    return { returned: whole.length, exceeded: all.length >= NYC_PAGE, rows };
+  },
+  next: (o, returned, exceeded) => (exceeded && returned > 0 ? o + returned : null),
+});
+
 const LOADS: AtlasLoadSource[] = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
@@ -281,7 +303,10 @@ const LOADS: AtlasLoadSource[] = [
   // distress records last: they wait behind parcels and sales, and nothing reads them yet
   ...ARC_DISTRESS_LIST.map(arcDistressSource),
   ...SODA_DISTRESS_LIST.map(sodaDistressSource),
-  njSales, // the only source that unpacks a file: last, one page a run, so nothing waits behind it
+  njSales, // the only source that unpacks a file: last, one page a run
+  // also one page a run each; yearly first, so the newer file has the last word
+  nycSales("ny-nyc-yearly-sales", NYC_YEARLY, "NYC Department of Finance annualized sales (NYC Open Data w2pb-icbu): home sales"),
+  nycSales("ny-nyc-rolling-sales", NYC_ROLLING, "NYC Department of Finance rolling sales, last twelve months (NYC Open Data usep-8jbt): home sales"),
 ];
 
 /** Every source the `atlas_refresh` action loads, in order. A home whose ZIP belongs to another state is never saved. */
