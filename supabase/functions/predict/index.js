@@ -471,7 +471,7 @@ async function handle(req) {
     return json({ ok: true, market: work.market, area: work.area, houses: work.houses.length, saved });
   } catch (e) {
     console.error("predict", e);
-    return json({ error: "internal server error" }, 500);
+    return json({ error: "internal error" }, 500);
   }
 }
 
