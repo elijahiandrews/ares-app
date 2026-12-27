@@ -13,7 +13,8 @@ import { APPROVAL_EVENTS, REPRICE_STAGES, repriceSaved, savedOffer } from "../..
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
-import { countyFetch } from "../_shared/countyCache";
+import { countyFetch, type Kept } from "../_shared/countyCache";
+import { timed, workSpent } from "../_shared/workBudget";
 import { scoutZip } from "../_shared/marketLeads";
 import { fromCron } from "../_shared/cron";
 import { valueHouses, type HouseValue } from "../_shared/autoValues";
@@ -188,12 +189,12 @@ async function valueZip(zip: string, deadline: number) {
     }
     return out;
   }
-  const county = countyFetch(12000);
+  const county = countyFetch(12000, new Map());
   let misses = 0;
   const queue = [...todo];
   await Promise.all(
     Array.from({ length: VALUE_AT_ONCE }, async () => {
-      while (queue.length && deadline - Date.now() > 20_000 && misses < 6) {
+      while (queue.length && !workSpent() && deadline - Date.now() > 20_000 && misses < 6) {
         const t = queue.shift()!;
         try {
           await save(t, await priceAddress(t.address, box, [], county, t.parcel_id, t.zip));
@@ -244,13 +245,13 @@ async function priceAddress(address: string, box: BuyBox, network: NetworkBuyer[
   if (!parcel.sqft) return { note: "The county has no size on file" };
   const sales = await fetchDetroitSales(parcel.zip, new Date(), county, parcel.location ?? undefined);
   try {
-    const a = answer(
+    const a = timed(() => answer(
       { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? undefined, lat: parcel.location?.lat ?? null, lng: parcel.location?.lng ?? null },
       sales,
       box,
       new Date(),
       network,
-    );
+    ));
     return { a };
   } catch (e) {
     if (/No renovated county sales/.test(String(e))) return { note: "Not enough renovated sales in this ZIP to price it" };
@@ -342,6 +343,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   const contacts = await select<Contact>(`buyer_contacts?user_id=${eq(p.id)}&select=id,name,phone,email,zips,max_price,do_not_contact,opted_in`);
   const network = toNetwork(contacts);
   const left = () => deadline - Date.now();
+  const kept: Kept = new Map(); // each ZIP's county answers, read once per run
 
   // SCOUT: scan each of the user's ZIPs once a day. Every ZIP is saved as it finishes, so a scan cut short carries on.
   const scans = new Map((await select<{ zip: string; scanned_at: string }>(`scout_scans?user_id=${eq(p.id)}&select=zip,scanned_at`)).map((x) => [x.zip, Date.parse(x.scanned_at)]));
@@ -353,7 +355,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       try {
         // One ZIP at a time: the county answers are cached per query, so accounts that share a ZIP share the scan.
         for (const zip of dueZips) {
-          if (left() < 40_000) break;
+          if (left() < 40_000 || workSpent()) break;
           const fresh = await insertNewLeads((await scoutZip(zip, countyFetch(20000))).map((l) => ({ ...l, user_id: p.id })));
           await insert("scout_scans", { user_id: p.id, zip, scanned_at: new Date().toISOString() }, { upsert: "user_id,zip", returning: false });
           done.push(zip);
@@ -414,7 +416,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         } else {
           // outside Detroit a house is valued with the rest of its ZIP (job `value_zip`, queued when this run ends)
           if (l.zip && !isDetroit(l.zip) && autoMarketFor(l.zip) && l.parcel_id) return;
-          const r = await priceAddress(l.address, box, network, countyFetch(12000), l.parcel_id, l.zip);
+          const r = await priceAddress(l.address, box, network, countyFetch(12000, kept), l.parcel_id, l.zip);
           misses = 0;
           await shareValue(l.parcel_id, r, { address: l.address });
           if ("note" in r) {
@@ -461,7 +463,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     await Promise.all(
       // a lesson that keeps coming back makes Analyst ask the county for one house at a time
       Array.from({ length: run.plan.analyst.gentle ? 1 : PRICE_AT_ONCE }, async () => {
-        while (queue.length && left() > 35_000 && misses < 4) await priceLead(queue.shift()!);
+        while (queue.length && !workSpent() && left() > 35_000 && misses < 4) await priceLead(queue.shift()!);
       }),
     );
     // OFFER: fitting leads join the pipeline, best projected upside first, at most PIPELINE_ADDS_PER_DAY a day
@@ -517,12 +519,12 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${dayAgo}))&select=id,address,zip,stage,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`,
     );
     for (const d of due.slice(0, DEALS_PER_RUN)) {
-      if (left() < 15_000) break;
+      if (left() < 15_000 || workSpent()) break;
       try {
         // outside Detroit the house is found by its parcel number, kept on the lead the deal came from
         const away = d.zip != null && !isDetroit(d.zip);
         const from = away ? (await select<{ parcel_id: string }>(`leads?user_id=${eq(p.id)}&address=${eq(d.address)}&zip=${eq(d.zip!)}&select=parcel_id&limit=1`))[0] : undefined;
-        const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? DEFAULT_REPAIR_LEVEL), network, countyFetch(12000), from?.parcel_id, away ? d.zip : null);
+        const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? DEFAULT_REPAIR_LEVEL), network, countyFetch(12000, kept), from?.parcel_id, away ? d.zip : null);
         const now = new Date().toISOString();
         checked++;
         if ("note" in r) {
@@ -678,6 +680,11 @@ async function runAccountJob(id: number, p: Profile, deadline: number) {
 async function workJob(id: number, deadline: number) {
   const [j] = await select<{ id: number; kind: string; key: string }>(`agent_jobs?id=eq.${id}&state=eq.working&select=id,kind,key`);
   if (!j) return { skipped: "not working" };
+  if (workSpent()) {
+    // this worker has nothing left to give: the job waits five minutes and gets a new one
+    await finishJob(id, true, { trouble: true, progress: false, result: { skipped: "worker spent" } });
+    return { skipped: "worker spent" };
+  }
   try {
     if (j.kind === "value_zip") {
       const r = await valueZip(j.key, deadline);

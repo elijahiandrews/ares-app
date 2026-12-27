@@ -1843,6 +1843,19 @@ function viewerRefusal(who) {
   });
 }
 
+// supabase/functions/_shared/workBudget.ts
+var used = 0;
+var WORK_LIMIT_MS = 700;
+function timed(fn) {
+  const t = performance.now();
+  try {
+    return fn();
+  } finally {
+    used += performance.now() - t;
+  }
+}
+var workSpent = () => used >= WORK_LIMIT_MS;
+
 // supabase/functions/_shared/countyCache.ts
 var env2 = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
 var HOUR = 36e5;
@@ -1851,7 +1864,10 @@ function freshFor(url) {
   return 30 * 24 * HOUR;
 }
 var keyOf2 = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
-function countyFetch(timeoutMs = 9e3) {
+var KEEP_AT_MOST = 300;
+var oneHouseOnly = (url) => /[?&]geometry=/.test(url);
+var answer2 = (body) => ({ ok: true, status: 200, json: async () => body });
+function countyFetch(timeoutMs = 9e3, kept) {
   const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
   let down = false;
@@ -1860,7 +1876,9 @@ function countyFetch(timeoutMs = 9e3) {
     if (!db) return null;
     try {
       const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k2)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
-      return r.ok ? (await r.json())[0] ?? null : null;
+      if (!r.ok) return null;
+      const text = await r.text();
+      return timed(() => JSON.parse(text))[0] ?? null;
     } catch {
       return null;
     }
@@ -1871,14 +1889,13 @@ function countyFetch(timeoutMs = 9e3) {
       await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
         method: "POST",
         headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify({ key: k2, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }),
+        body: timed(() => JSON.stringify({ key: k2, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() })),
         signal: AbortSignal.timeout(4e3)
       });
     } catch {
     }
   }
-  const answer2 = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-  const f = async (input) => {
+  const ask = async (input) => {
     const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const k2 = keyOf2(target);
     const saved = await read(k2);
@@ -1896,7 +1913,8 @@ function countyFetch(timeoutMs = 9e3) {
     try {
       const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const body = await r.json();
+      const text = await r.text();
+      const body = timed(() => JSON.parse(text));
       if (body && body.error) throw new Error("service error");
       await save(k2, body);
       return answer2(body);
@@ -1906,6 +1924,16 @@ function countyFetch(timeoutMs = 9e3) {
       if (s) return s;
       throw e;
     }
+  };
+  const f = async (input) => {
+    if (!kept) return ask(input);
+    const url2 = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (oneHouseOnly(url2)) return ask(input);
+    if (kept.has(url2)) return answer2(kept.get(url2));
+    const r = await ask(input);
+    const body = await r.json();
+    if (kept.size < KEEP_AT_MOST) kept.set(url2, body);
+    return answer2(body);
   };
   f.staleSince = () => oldest;
   f.countyDown = () => down;
@@ -2269,7 +2297,7 @@ async function areaSales(m, area, at, now) {
     const seen = new Set(rows.map((r) => r.sale_key));
     for (const r of await pages(`${base2}&lat=gte.${b.minLat}&lat=lte.${b.maxLat}&lng=gte.${b.minLng}&lng=lte.${b.maxLng}`)) if (!seen.has(r.sale_key)) rows.push(r);
   }
-  return fromMarketRows(m.only ? rows.filter((r) => r.facts?.style === m.only) : rows).map((s) => m.area === "town" ? { ...s, zip: area } : s);
+  return timed(() => fromMarketRows(m.only ? rows.filter((r) => r.facts?.style === m.only) : rows).map((s) => m.area === "town" ? { ...s, zip: area } : s));
 }
 var cleaned = (a, zip) => ({ ...a, subject: { ...a.subject, zip }, buyers: a.buyers.filter((b) => b.name !== "BUSINESS LLC" && b.name !== "PERSON") });
 async function valueHouses(m, houses, box, network = [], deadline = Infinity, f = fetch, now = /* @__PURE__ */ new Date()) {
@@ -2278,7 +2306,7 @@ async function valueHouses(m, houses, box, network = [], deadline = Infinity, f 
   const cache = /* @__PURE__ */ new Map();
   const box5 = (n) => Math.round(n * 50) / 50;
   for (const h of houses) {
-    if (deadline - Date.now() < 1e4) break;
+    if (deadline - Date.now() < 1e4 || out.size && workSpent()) break;
     const z = sizes.get(h.parcel_id);
     if (!z && m.size.from === "parcels" && m.size.filling) continue;
     if (!z?.sqft) {
@@ -2291,7 +2319,7 @@ async function valueHouses(m, houses, box, network = [], deadline = Infinity, f 
     if (!cache.has(key)) cache.set(key, areaSales(m, area, at ? { lat: box5(at.lat), lng: box5(at.lng) } : null, now));
     const sales = (await cache.get(key)).filter((s) => s.parcelId !== h.parcel_id);
     try {
-      const a = answer({ address: h.address, zip: area, sqft: z.sqft, yearBuilt: z.yearBuilt ?? void 0, lat: z.lat, lng: z.lng, facts: z.facts }, sales, box, now, network, m.value ?? {});
+      const a = timed(() => answer({ address: h.address, zip: area, sqft: z.sqft, yearBuilt: z.yearBuilt ?? void 0, lat: z.lat, lng: z.lng, facts: z.facts }, sales, box, now, network, m.value ?? {}));
       if (a.valuation.confidence !== "county-verified") {
         out.set(h.parcel_id, { note: HOUSE_NOTES.thin });
         continue;
@@ -2512,12 +2540,12 @@ async function valueZip(zip, deadline) {
     }
     return out;
   }
-  const county = countyFetch(12e3);
+  const county = countyFetch(12e3, /* @__PURE__ */ new Map());
   let misses = 0;
   const queue = [...todo];
   await Promise.all(
     Array.from({ length: VALUE_AT_ONCE }, async () => {
-      while (queue.length && deadline - Date.now() > 2e4 && misses < 6) {
+      while (queue.length && !workSpent() && deadline - Date.now() > 2e4 && misses < 6) {
         const t = queue.shift();
         try {
           await save(t, await priceAddress(t.address, box, [], county, t.parcel_id, t.zip));
@@ -2559,13 +2587,13 @@ async function priceAddress(address, box, network, county, parcelId, zip) {
   if (!parcel.sqft) return { note: "The county has no size on file" };
   const sales = await fetchDetroitSales(parcel.zip, /* @__PURE__ */ new Date(), county, parcel.location ?? void 0);
   try {
-    const a = answer(
+    const a = timed(() => answer(
       { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? void 0, lat: parcel.location?.lat ?? null, lng: parcel.location?.lng ?? null },
       sales,
       box,
       /* @__PURE__ */ new Date(),
       network
-    );
+    ));
     return { a };
   } catch (e) {
     if (/No renovated county sales/.test(String(e))) return { note: "Not enough renovated sales in this ZIP to price it" };
@@ -2613,9 +2641,9 @@ async function closeRun(userId, run, before, gateAllowed = true) {
     console.error("agents lesson file not saved", userId, String(e instanceof Error ? e.message : e).slice(0, 200));
   }
 }
-async function planGate(userId, action, used = 0) {
+async function planGate(userId, action, used2 = 0) {
   try {
-    return await rpc("plan_gate", { p_user: userId, p_action: action, p_used: used });
+    return await rpc("plan_gate", { p_user: userId, p_action: action, p_used: used2 });
   } catch {
     return { allow: true, mao: true, brief: true, checklists: true, scout: true, zip_scans: null };
   }
@@ -2633,6 +2661,7 @@ async function runUser(p, deadline) {
   const contacts = await select(`buyer_contacts?user_id=${eq(p.id)}&select=id,name,phone,email,zips,max_price,do_not_contact,opted_in`);
   const network = toNetwork(contacts);
   const left = () => deadline - Date.now();
+  const kept = /* @__PURE__ */ new Map();
   const scans = new Map((await select(`scout_scans?user_id=${eq(p.id)}&select=zip,scanned_at`)).map((x) => [x.zip, Date.parse(x.scanned_at)]));
   const dueZips = markets.filter((z) => Date.now() - (scans.get(z) ?? 0) > SCAN_EVERY_MS).sort((a, b) => (scans.get(a) ?? 0) - (scans.get(b) ?? 0));
   if (gate.scout !== false && dueZips.length && left() > 4e4) {
@@ -2641,7 +2670,7 @@ async function runUser(p, deadline) {
       let found = 0, land = 0;
       try {
         for (const zip of dueZips) {
-          if (left() < 4e4) break;
+          if (left() < 4e4 || workSpent()) break;
           const fresh = await insertNewLeads((await scoutZip(zip, countyFetch(2e4))).map((l) => ({ ...l, user_id: p.id })));
           await insert("scout_scans", { user_id: p.id, zip, scanned_at: (/* @__PURE__ */ new Date()).toISOString() }, { upsert: "user_id,zip", returning: false });
           done.push(zip);
@@ -2692,7 +2721,7 @@ async function runUser(p, deadline) {
           lng = hit.lng;
         } else {
           if (l.zip && !isDetroit(l.zip) && autoMarketFor(l.zip) && l.parcel_id) return;
-          const r = await priceAddress(l.address, box, network, countyFetch(12e3), l.parcel_id, l.zip);
+          const r = await priceAddress(l.address, box, network, countyFetch(12e3, kept), l.parcel_id, l.zip);
           misses = 0;
           await shareValue(l.parcel_id, r, { address: l.address });
           if ("note" in r) {
@@ -2737,7 +2766,7 @@ async function runUser(p, deadline) {
     await Promise.all(
       // a lesson that keeps coming back makes Analyst ask the county for one house at a time
       Array.from({ length: run.plan.analyst.gentle ? 1 : PRICE_AT_ONCE }, async () => {
-        while (queue.length && left() > 35e3 && misses < 4) await priceLead(queue.shift());
+        while (queue.length && !workSpent() && left() > 35e3 && misses < 4) await priceLead(queue.shift());
       })
     );
     if (left() > 3e4 && gate.mao !== false) {
@@ -2793,11 +2822,11 @@ async function runUser(p, deadline) {
       `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${dayAgo}))&select=id,address,zip,stage,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`
     );
     for (const d of due.slice(0, DEALS_PER_RUN)) {
-      if (left() < 15e3) break;
+      if (left() < 15e3 || workSpent()) break;
       try {
         const away = d.zip != null && !isDetroit(d.zip);
         const from = away ? (await select(`leads?user_id=${eq(p.id)}&address=${eq(d.address)}&zip=${eq(d.zip)}&select=parcel_id&limit=1`))[0] : void 0;
-        const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? DEFAULT_REPAIR_LEVEL), network, countyFetch(12e3), from?.parcel_id, away ? d.zip : null);
+        const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? DEFAULT_REPAIR_LEVEL), network, countyFetch(12e3, kept), from?.parcel_id, away ? d.zip : null);
         const now = (/* @__PURE__ */ new Date()).toISOString();
         checked++;
         if ("note" in r) {
@@ -2923,6 +2952,10 @@ async function runAccountJob(id, p, deadline) {
 async function workJob(id, deadline) {
   const [j] = await select(`agent_jobs?id=eq.${id}&state=eq.working&select=id,kind,key`);
   if (!j) return { skipped: "not working" };
+  if (workSpent()) {
+    await finishJob(id, true, { trouble: true, progress: false, result: { skipped: "worker spent" } });
+    return { skipped: "worker spent" };
+  }
   try {
     if (j.kind === "value_zip") {
       const r = await valueZip(j.key, deadline);

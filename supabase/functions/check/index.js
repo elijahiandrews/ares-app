@@ -1030,6 +1030,17 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   return toSales(rows, floorArea).map((s) => s.parcelId && facts.has(s.parcelId) ? { ...s, facts: facts.get(s.parcelId) } : s);
 }
 
+// supabase/functions/_shared/workBudget.ts
+var used = 0;
+function timed(fn) {
+  const t = performance.now();
+  try {
+    return fn();
+  } finally {
+    used += performance.now() - t;
+  }
+}
+
 // supabase/functions/_shared/countyCache.ts
 var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var HOUR = 36e5;
@@ -1038,7 +1049,10 @@ function freshFor(url) {
   return 30 * 24 * HOUR;
 }
 var keyOf2 = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
-function countyFetch(timeoutMs = 9e3) {
+var KEEP_AT_MOST = 300;
+var oneHouseOnly = (url) => /[?&]geometry=/.test(url);
+var answer2 = (body) => ({ ok: true, status: 200, json: async () => body });
+function countyFetch(timeoutMs = 9e3, kept) {
   const url = env("SUPABASE_URL"), key = env("SUPABASE_SERVICE_ROLE_KEY");
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
   let down = false;
@@ -1047,7 +1061,9 @@ function countyFetch(timeoutMs = 9e3) {
     if (!db) return null;
     try {
       const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
-      return r.ok ? (await r.json())[0] ?? null : null;
+      if (!r.ok) return null;
+      const text = await r.text();
+      return timed(() => JSON.parse(text))[0] ?? null;
     } catch {
       return null;
     }
@@ -1058,14 +1074,13 @@ function countyFetch(timeoutMs = 9e3) {
       await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
         method: "POST",
         headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }),
+        body: timed(() => JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() })),
         signal: AbortSignal.timeout(4e3)
       });
     } catch {
     }
   }
-  const answer2 = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-  const f = async (input) => {
+  const ask = async (input) => {
     const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const k = keyOf2(target);
     const saved = await read(k);
@@ -1083,7 +1098,8 @@ function countyFetch(timeoutMs = 9e3) {
     try {
       const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const body = await r.json();
+      const text = await r.text();
+      const body = timed(() => JSON.parse(text));
       if (body && body.error) throw new Error("service error");
       await save(k, body);
       return answer2(body);
@@ -1093,6 +1109,16 @@ function countyFetch(timeoutMs = 9e3) {
       if (s) return s;
       throw e;
     }
+  };
+  const f = async (input) => {
+    if (!kept) return ask(input);
+    const url2 = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (oneHouseOnly(url2)) return ask(input);
+    if (kept.has(url2)) return answer2(kept.get(url2));
+    const r = await ask(input);
+    const body = await r.json();
+    if (kept.size < KEEP_AT_MOST) kept.set(url2, body);
+    return answer2(body);
   };
   f.staleSince = () => oldest;
   f.countyDown = () => down;
@@ -1107,9 +1133,9 @@ function allowedHosts(env3) {
   const extra = (env3("TURNSTILE_EXTRA_HOSTNAMES") ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => h && h !== "localhost" && h !== "127.0.0.1" && h !== "[::1]");
   return /* @__PURE__ */ new Set([...PROD_HOSTS, ...extra]);
 }
-function judge(answer2, action, hosts) {
-  if (!answer2 || typeof answer2 !== "object") return false;
-  const a = answer2;
+function judge(answer3, action, hosts) {
+  if (!answer3 || typeof answer3 !== "object") return false;
+  const a = answer3;
   if (a.success !== true) return false;
   if (a.action !== action) return false;
   if (typeof a.hostname !== "string" || !hosts.has(a.hostname.toLowerCase())) return false;
@@ -1129,8 +1155,8 @@ async function verifyTurnstile(token, ip, action, env3, fetchImpl = fetch) {
       signal: AbortSignal.timeout(8e3)
     });
     if (!r.ok) return "fail";
-    const answer2 = await r.json().catch(() => null);
-    return judge(answer2, action, allowedHosts(env3)) ? "ok" : "fail";
+    const answer3 = await r.json().catch(() => null);
+    return judge(answer3, action, allowedHosts(env3)) ? "ok" : "fail";
   } catch {
     return "fail";
   }
