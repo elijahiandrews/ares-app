@@ -2,6 +2,7 @@
 Moved here from the project's Herald Lint (Nov 30 to Dec 18, 2026) when Herald became video-only (Elijah, Dec 26, 2026)."""
 import datetime, json, re, sys
 BANNED = [
+    r"detroit address",  # "any address" (Elijah, Dec 26, 2026)
     r"a\.r\.e\.s", r"\brellm\b", r"\bpricer\b", r"\bherald\b", r"\bdeal desk\b", r"\bandrews\b", r"\belijah\b",  # internal names, the founder
     r"\bhest[ae]a?\b", r"hestia[^.\n]{0,40}\b(llm|language model|trained model|ai model)\b", r"\b(llm|language model|trained model|ai model)[^.\n]{0,40}hestia",
     r"open[- ]?sourced? (ai |a\.i\. )?(model|llm|weights)", r"\bopen weights\b",
