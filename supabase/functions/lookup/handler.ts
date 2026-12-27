@@ -1,7 +1,7 @@
 // Source for the `lookup` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
 import { answer, boxFromProfile, bulkResult, APPROVAL_EVENTS, DEFAULT_REPAIR_LEVEL, REPRICE_STAGES, repriceSaved, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type DealAnswer, type NetworkBuyer, type SavedDeal } from "../../../packages/engine/src/index";
-import { canSuggest, countyLine, houseLine, pickHouse, placeName, rankHouses, readAddress, streetOf, type House } from "../../../packages/engine/src/addressSearch";
+import { canSuggest, countyLine, houseLine, matchScore, pickHouse, placeName, rankHouses, readAddress, streetOf, type House } from "../../../packages/engine/src/addressSearch";
 import { detroitHousesAt, fetchDetroitSales, findDetroitParcel, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { deskIdFrom, userIdFrom } from "../_shared/auth";
 import { countyFetch, type CountyFetch } from "../_shared/countyCache";
@@ -9,6 +9,7 @@ import { autoMarketById } from "../../../packages/engine/src/autoValues";
 import { LIVE_MARKETS } from "../../../packages/engine/src/markets";
 import { valueTyped } from "../_shared/autoValues";
 import { findTypedHouse, withZip } from "../_shared/findHouse";
+import { findAnywhere, placesLike } from "../_shared/anyHouse";
 import { addressesLike, recordByRef, valuedMarket } from "../_shared/addresses";
 import { fromCron } from "../_shared/cron";
 import { eq, rpc, select } from "../_shared/db";
@@ -215,7 +216,11 @@ async function buyBox(req: Request, action: "box_preview" | "box_rescore", draft
   return json({ total: score.total, fit: score.fit, changed: saved_, deals: deals_ });
 }
 
+/** The app waits 35 s for a search: what's left of that for the nationwide finder. */
+const timeLeft = (started: number) => Math.min(24_000, Math.max(6_000, 32_000 - (Date.now() - started)));
+
 export async function handle(req: Request): Promise<Response> {
+  const started = Date.now();
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
 
@@ -264,7 +269,7 @@ export async function handle(req: Request): Promise<Response> {
   // The gateway's verify_jwt accepts the public anon key. Only a real account may spend a county lookup.
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in to analyze an address." }, 401);
-  const next = await route(req, userId, address.slice(0, 200), ref);
+  const next = await route(req, userId, address.slice(0, 200), ref, started);
   if (next instanceof Response) return next;
   address = next.address;
   try {
@@ -291,7 +296,15 @@ export async function handle(req: Request): Promise<Response> {
   if (!out.ok) {
     // picked from the county's own list, but it can't be valued: show the record and say why
     const rec = ref && !out.body.countyDown ? await recordByRef(ref).catch(() => null) : null;
-    return rec ? json({ record: { ...rec, why: out.body.code === "choose" ? "This house can't be valued from the county's sales files." : out.body.error } }) : json(out.body, out.status);
+    const why = out.body.code === "choose" || out.body.code === "not_found" ? "This house can't be valued from the county's sales files." : out.body.error;
+    if (rec) return json({ record: { ...rec, why } });
+    // a real house that can't be priced still gets its facts, wherever it is (Detroit's default needs a city or ZIP to go on)
+    const t = readAddress(address);
+    if (!out.body.countyDown && (t.zip || t.state || t.market || t.elsewhere) && (await allow(userId, "record", 200))) {
+      const any = await findAnywhere(t.market && !t.zip && !t.state ? `${t.line}, ${placeName(t.market)}` : address, why, timeLeft(started)).catch(() => null);
+      if (any?.record) return json({ record: any.record });
+    }
+    return json(out.body, out.status);
   }
   if (userId) {
     await saveSearch(req, {
@@ -360,15 +373,24 @@ async function suggest(req: Request, q: string): Promise<Response> {
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in to search." }, 401);
   if (!(await allow(userId, "suggest", 900))) return json({ houses: [] });
-  return json({ houses: choices(await housesLike(q.slice(0, 120), 8, await zipsOf(req))) });
+  const text = q.slice(0, 120), t = readAddress(text);
+  const houses = await housesLike(text, 8, await zipsOf(req));
+  const known = choices(houses);
+  if (houses.some((h) => matchScore(t, h) === 100)) return json({ houses: known });
+  // nothing on file says it: offer the address itself, anywhere in the country
+  const places = await placesLike(text);
+  const on = new Set(known.map((h) => h.line.toUpperCase()));
+  const more = places.map((p) => ({ address: p.address, zip: p.zip, place: [p.city, p.state].filter(Boolean).join(", "), line: houseLine({ address: p.address, zip: p.zip }), ref: null })).filter((p) => !on.has(p.line.toUpperCase()));
+  return json({ houses: [...more, ...known].slice(0, 8) });
 }
 
 /**
  * What to do with a picked record (`ref`) or typed address before spending an analysis: a house in a place that's valued
  * goes on to `analyze`; anywhere else gets its county record, or choices. Records are limited per person so the
- * county files can't be copied out one house at a time.
+ * county files can't be copied out one house at a time. A house no loaded file has is found live, anywhere in the
+ * United States (`_shared/anyHouse.ts`).
  */
-async function route(req: Request, userId: string, address: string, ref: string): Promise<{ address: string } | Response> {
+async function route(req: Request, userId: string, address: string, ref: string, started: number): Promise<{ address: string } | Response> {
   const live = await liveMarkets();
   const valued = (id: string | null | undefined) => id === "detroit" || (!!id && live.has(id));
   const record = async (r: string) => {
@@ -393,8 +415,15 @@ async function route(req: Request, userId: string, address: string, ref: string)
   const found = await housesLike(address, 8, near);
   const hit = pickHouse(t, found);
   if (hit?.ref) return record(hit.ref);
-  if (found.length) return json({ error: found.length === 1 ? "Is this the house?" : "Which house did you mean?", code: "choose", choices: choices(found) }, 404);
-  return { address };
+  if (!t.number) return found.length ? json({ error: "Which house did you mean?", code: "choose", choices: choices(found) }, 404) : json({ error: "Start with the house number, like 12 Oak St, Tampa, FL.", code: "not_found" }, 404);
+  if (!(await allow(userId, "record", 200))) return json({ error: "That's a lot of address searches in an hour. Try again a little later.", code: "slow_down" }, 429);
+  const any = await findAnywhere(address, null, timeLeft(started));
+  if (any.record) return json({ record: any.record });
+  const close = [...choices(found), ...choices(any.choices)].filter((c, i, all) => all.findIndex((x) => x.line.toUpperCase() === c.line.toUpperCase()) === i).slice(0, 8);
+  if (close.length) return json({ error: close.length === 1 ? "Is this the house?" : "Which house did you mean?", code: "choose", choices: close }, 404);
+  if (any.unsure) return json({ error: "The public address records aren't answering right now. Try again in a minute.", code: "try_again" }, 503);
+  if (!t.zip) return json({ error: "Add the state or the ZIP so we can find this house, like 12 Oak St, Tampa, FL.", code: "need_place" }, 404);
+  return json({ error: "No public record we can read has that address. Check the house number, the street and the ZIP. A brand new house may not be listed yet.", code: "not_found" }, 404);
 }
 
 type Choice = ReturnType<typeof choices>[number];
