@@ -5,7 +5,8 @@
   },
   "notApplied": {
     "0015_cleanup_superseded": "Superseded, never apply (see the file's first line).",
-    "0028_trial_and_pro": "On hold: its Explore/Home/Custom lines wait on the on-hold pricing decision (CLAUDE.md, Billing)."
+    "0028_trial_and_pro": "On hold: its Explore/Home/Custom lines wait on the on-hold pricing decision (CLAUDE.md, Billing).",
+    "0056_hestia_market": "The Hestia market app was cut on Dec 27, 2026 before it was ever applied. Never apply. The file stays because migrations are never deleted."
   },
   "appliedNotInRepo": {
     "0015b_inbound_photo_body": "Applied Nov 29 as a follow-up to texting reliability; the repo carries the same change in 0018_texting_reliability (CLAUDE.md, Messages).",
@@ -16,5 +17,7 @@
     "texting_reliability": "Repo 0018_texting_reliability was applied live as 0015_texting_reliability (same content)."
   },
   "functionsNotDeployed": {},
-  "functionsNotInRepo": {}
+  "functionsNotInRepo": {
+    "dialpad-hook": "Dialpad texting was cut on Dec 27, 2026; no account ever connected one. Remove this entry once the function is deleted in the Supabase dashboard."
+  }
 }

@@ -64,6 +64,5 @@ export * from "./rehabCondition";
 export * from "./repriceSaved";
 export * from "./wholesaleRules";
 export * from "./simplify";
-export * from "./marketLoop";
 export { readAddress, matchScore, rankHouses, pickHouse, houseLine, streetOf, countyLine, addressKeys, canSuggest, placeName, type House, type TypedAddress } from "./addressSearch";
 export { recordFromParcel, recordFromDeal, whyNoValue, type CountyRecord } from "./countyRecord";

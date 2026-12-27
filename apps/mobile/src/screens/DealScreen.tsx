@@ -52,7 +52,6 @@ import { inWords } from "@ares/engine/src/appMode";
 import Buyers from "./Buyers";
 import IntrosPanel from "./IntrosPanel";
 import OwnerPanel from "./OwnerPanel";
-import MarketPanel from "./MarketPanel";
 import TaxesPanel from "./TaxesPanel";
 import { stageColor } from "./Deals";
 
@@ -245,7 +244,6 @@ export default function DealScreen({ id }: { id: string }) {
             </Section>
           </View>
         </View>
-        {mode !== "homebuyer" && <MarketPanel dealId={deal.id} zip={deal.zip} />}
         {(placed.taxes === "show" || placed.documents === "show" || placed.intros === "show") && (
           <View style={row}>
             {placed.taxes === "show" && <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 380, minWidth: 0 }}>{taxes}</View>}

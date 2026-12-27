@@ -28,8 +28,8 @@ export interface AppVersion {
   agents: readonly string[] | null;
   /** The command center visual, the deal funnel, the agents button and Talk to your agents. */
   commandCenter: boolean;
-  /** Selling tools and team features in Settings: Bulk analyze, My rentals, texting, Gmail for buyer intros, team, CSV export; and the share card on a deal. */
-  tools: { bulk: boolean; rentals: boolean; messages: boolean; gmail: boolean; team: boolean; csv: boolean; share: boolean };
+  /** Selling tools and team features in Settings: Bulk analyze, My rentals, texting, team, CSV export; and the share card on a deal. */
+  tools: { bulk: boolean; rentals: boolean; messages: boolean; team: boolean; csv: boolean; share: boolean };
 }
 
 const DESK_TABS: AppVersion["tabs"] = [
@@ -86,7 +86,7 @@ export const VERSIONS: Record<AppMode, AppVersion> = {
     // the Homebuyer plan: address checks, Scout, the morning brief and closing checklists
     agents: ["scout", "analyst", "logger", "closer"],
     commandCenter: false,
-    tools: { bulk: false, rentals: false, messages: false, gmail: false, team: false, csv: false, share: false },
+    tools: { bulk: false, rentals: false, messages: false, team: false, csv: false, share: false },
   },
   investor: {
     mode: "investor",
@@ -99,8 +99,7 @@ export const VERSIONS: Record<AppMode, AppVersion> = {
     phoneTabs: DESK_PHONE,
     agents: null,
     commandCenter: true,
-    // buyer intros are a wholesaler's tool, so the Gmail that sends them is too
-    tools: { bulk: true, rentals: true, messages: true, gmail: false, team: true, csv: true, share: true },
+    tools: { bulk: true, rentals: true, messages: true, team: true, csv: true, share: true },
   },
   wholesaler: {
     mode: "wholesaler",
@@ -113,7 +112,7 @@ export const VERSIONS: Record<AppMode, AppVersion> = {
     phoneTabs: named(DESK_PHONE, { buyers: "Buyers" }),
     agents: null,
     commandCenter: true,
-    tools: { bulk: true, rentals: false, messages: true, gmail: true, team: true, csv: true, share: true },
+    tools: { bulk: true, rentals: false, messages: true, team: true, csv: true, share: true },
   },
 };
 

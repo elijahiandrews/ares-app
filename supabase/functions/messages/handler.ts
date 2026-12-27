@@ -1,10 +1,9 @@
-// Messages: give the user an Acq.Desk texting number (Telnyx) or connect their Dialpad, approve blasts,
+// Messages: give the user an Acq.Desk texting number (Telnyx), approve blasts,
 // send approved texts, and ask Envoy for a draft.
 // Signed-in users only (the gateway verifies the JWT). The send worker also runs here every minute.
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { MAX_TEXT, STOP_LINE, hasOptOut, keyword, withOptOut } from "../../../packages/engine/src/sms";
 import { e164, env, eq, hasAccess, insert, NO_ACCESS, remove, rpc, select, update } from "../_shared/db";
-import { DialpadError, checkKey, createWebhook, deleteSubscription, deleteWebhook, subscribeSms } from "../_shared/dialpad";
 import { makeDraft } from "../_shared/drafts";
 import { voiceEdit } from "../../../packages/rellm/src/memory";
 import { allowed, firstOut, line, queueText, upsertThread, work, type Line, type Thread } from "../_shared/outbound";
@@ -17,14 +16,6 @@ const CORS = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-type Account = { user_id: string; api_key: string; from_number: string; webhook_id: string | null; subscription_id: string | null; webhook_secret: string };
-
-function randomSecret() {
-  const b = new Uint8Array(24);
-  crypto.getRandomValues(b);
-  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-}
-
 /** True when the request carries the server-only cron key (app_config.cron_token), as pg_cron jobs do. */
 async function cronOk(req: Request): Promise<boolean> {
   const k = req.headers.get("x-cron-key") ?? "";
@@ -33,17 +24,12 @@ async function cronOk(req: Request): Promise<boolean> {
   return !!row && row.value === k;
 }
 
-async function account(userId: string): Promise<Account | null> {
-  return (await select<Account>(`dialpad_accounts?user_id=${eq(userId)}&select=*`))[0] ?? null;
-}
-
 /**
  * How texts go out (Elijah's decision, Nov 29): "phone" = from the user's own phone (person-to-person, no carrier
  * registration needed); "line" = from the user's Acq.Desk number (needs 10DLC). Set by app_config.texting_mode;
- * missing means "phone". A connected Dialpad always texts from Dialpad (Dialpad handles its own registration).
+ * missing means "phone".
  */
-async function textingMode(l: Line | null): Promise<"phone" | "line"> {
-  if (l?.provider === "dialpad") return "line";
+async function textingMode(): Promise<"phone" | "line"> {
   const row = (await select<{ value: string }>(`app_config?key=eq.texting_mode&select=value`).catch(() => []))[0];
   return row?.value === "line" ? "line" : "phone";
 }
@@ -51,7 +37,6 @@ const PHONE_MODE = "Texts go from your own phone right now. Use the Text button,
 
 /** Is the user's line ready to send and receive? Plain words for the Messages screen. */
 async function readiness(l: Line) {
-  if (l.provider === "dialpad") return { canSend: true, note: null as string | null };
   if (!telnyxReady()) return { canSend: false, note: "Texting is being switched on. Your texts are saved and go out as soon as it is." };
   if (!env("TELNYX_CAMPAIGN_ID")) return { canSend: false, note: "Your number is waiting on carrier approval for business texting (10DLC). Until then carriers may block texts." };
   const a = (await campaignAssignment(l.from_number).catch(() => null)) as { status?: unknown; error?: string } | null;
@@ -163,7 +148,7 @@ export async function handle(req: Request): Promise<Response> {
     // The Messages screen: the user's line, and whether carriers will take texts from it yet.
     if (action === "status") {
       const l = await line(userId);
-      const mode = await textingMode(l);
+      const mode = await textingMode();
       if (!l) return json({ line: null, mode });
       if (mode === "phone") return json({ line: { provider: l.provider, from_number: l.from_number }, mode, canSend: false, note: null });
       const r = await readiness(l);
@@ -202,45 +187,9 @@ export async function handle(req: Request): Promise<Response> {
       return json({ ok: true, provider: "telnyx", fromNumber: phone });
     }
 
-    if (action === "connect") {
-      const apiKey = String(b.apiKey ?? "").trim();
-      const from = e164(String(b.fromNumber ?? ""));
-      if (!apiKey) return json({ error: "Paste your Dialpad API key." }, 400);
-      if (!from) return json({ error: "Enter your Dialpad phone number, like (313) 555-0100." }, 400);
-      try {
-        await checkKey(apiKey);
-      } catch (e) {
-        return json({ error: e instanceof DialpadError && (e.status === 401 || e.status === 403) ? "Dialpad didn't accept that API key. Check it in Dialpad under Admin Settings, then My Company, then Authentication." : "Couldn't reach Dialpad. Try again in a minute." }, 400);
-      }
-      const old = await account(userId);
-      if (old) {
-        if (old.subscription_id) await deleteSubscription(old.api_key, old.subscription_id).catch(() => null);
-        if (old.webhook_id) await deleteWebhook(old.api_key, old.webhook_id).catch(() => null);
-      }
-      const secret = randomSecret();
-      const hook = await createWebhook(apiKey, `${env("SUPABASE_URL")}/functions/v1/dialpad-hook?u=${userId}`, secret);
-      const sub = await subscribeSms(apiKey, hook.id).catch(() => null);
-      await insert("dialpad_accounts", { user_id: userId, api_key: apiKey, from_number: from, webhook_id: String(hook.id), subscription_id: sub ? String(sub.id) : null, webhook_secret: secret, connected_at: new Date().toISOString() }, { upsert: "user_id", returning: false });
-      await remove("sms_lines", `user_id=${eq(userId)}`);
-      await insert("sms_lines", { user_id: userId, provider: "dialpad", from_number: from }, { returning: false });
-      return json({ ok: true, fromNumber: from, replies: !!sub });
-    }
-
-    if (action === "disconnect") {
-      const old = await account(userId);
-      if (old) {
-        if (old.subscription_id) await deleteSubscription(old.api_key, old.subscription_id).catch(() => null);
-        if (old.webhook_id) await deleteWebhook(old.api_key, old.webhook_id).catch(() => null);
-        await remove("dialpad_accounts", `user_id=${eq(userId)}`);
-      }
-      // a Telnyx number stays assigned to the user (so their contacts keep the same number); only Dialpad is removed
-      await remove("sms_lines", `user_id=${eq(userId)}&provider=eq.dialpad`);
-      return json({ ok: true });
-    }
-
     // One text, approved by the user tapping Send. A new number needs textOk: the user confirms the person agreed to texts.
     if (action === "send") {
-      if ((await textingMode(await line(userId))) === "phone") return json({ error: PHONE_MODE, mode: "phone" }, 409);
+      if ((await textingMode()) === "phone") return json({ error: PHONE_MODE, mode: "phone" }, 409);
       const raw = String(b.body ?? "").trim();
       if (!raw) return json({ error: "Write a message first." }, 400);
       if (raw.length > MAX_TEXT) return json({ error: `That's too long for a text (${raw.length} of ${MAX_TEXT} characters).` }, 400);
@@ -338,7 +287,7 @@ export async function handle(req: Request): Promise<Response> {
 
     // Approve a blast: queue it to every opted-in buyer picked. Sending runs in the background.
     if (action === "approve") {
-      if ((await textingMode(await line(userId))) === "phone") return json({ error: PHONE_MODE, mode: "phone" }, 409);
+      if ((await textingMode()) === "phone") return json({ error: PHONE_MODE, mode: "phone" }, 409);
       const campaign = (await select<{ id: string; body: string; deal_id: string | null; status: string }>(`sms_campaigns?id=${eq(String(b.campaignId ?? ""))}&user_id=${eq(userId)}&select=id,body,deal_id,status`))[0];
       if (!campaign) return json({ error: "Blast not found." }, 404);
       if (campaign.status !== "draft") return json({ error: "This blast was already sent." }, 400);
