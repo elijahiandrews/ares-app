@@ -133,6 +133,7 @@ async function answer(u: string, path: string, method: string, single: boolean, 
   }
 
   if (path === "/rest/v1/rpc/my_desk_plan") return json(d.deskPlan);
+  if (path === "/rest/v1/rpc/save_closeout") return refuse(); // the visitor saving something, not the app reading
   if (path.startsWith("/rest/v1/rpc/")) return json(null);
 
   if (!path.startsWith("/rest/v1/")) return json({});
