@@ -1,6 +1,6 @@
 # Acq.Desk
 
-**Leads. Buyers. Deals.**
+**Predict. Reason. Act. Close.**
 
 **Built in public.** This repository is open source under the [Apache License 2.0](LICENSE) (see [NOTICE](NOTICE)). Credentials, customer data and account brains never live here, and a secret scan runs on every push and pull request.
 
