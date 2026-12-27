@@ -79,13 +79,14 @@ export default function Brain() {
   async function reset() {
     setBusy(true);
     const now = new Date().toISOString();
-    const [a, b] = await Promise.all([
+    const [a, b, c] = await Promise.all([
       supabase.from("account_memory").update({ deleted_at: now }).is("deleted_at", null).eq("user_id", rows?.[0]?.user_id ?? nav.profile.id),
       supabase.from("account_calibration").delete().not("metric", "is", null),
+      supabase.from("deal_closeouts").delete().not("ended", "is", null),
     ]);
     setBusy(false);
     setConfirmReset(false);
-    if (a.error || b.error) return nav.toast("Couldn't clear it. Try again.");
+    if (a.error || b.error || c.error) return nav.toast("Couldn't clear it. Try again.");
     nav.toast("Cleared.");
     load();
   }

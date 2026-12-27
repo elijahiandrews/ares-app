@@ -1,7 +1,9 @@
+import type { CloseoutReason, Ended } from "@ares/engine/src/closeout";
 import { nice, niceRuns, timeoutSignal } from "./format";
 import type { LiveAnswer } from "./api";
 import { planLimitFrom } from "./limits";
 import { supabase } from "./supabase";
+import { SAMPLE_NOTE } from "./sample/backend";
 import { closingChecklist, dealUpside, withPicks, type CloserPicks, type TaxStatus } from "@ares/engine";
 
 /** Investor and first-time homebuyer: the user is the buyer. */
@@ -569,11 +571,40 @@ export const addRental = (address: string, zip?: string, note?: string) =>
 export const removeRental = (id: string) => rentalsCall<{ removed: string }>({ action: "remove", id }, "That rental wasn't removed. Try again.");
 
 // ---------- Hestia phase 1b: outcomes and the account's track record ----------
-/** After closing: what was really paid, spent on repairs and resold for. Feeds the account brain's track record. */
-export async function recordOutcome(dealId: string, o: { paid: number | null; rehab: number | null; resale: number | null; closedOn: string }) {
-  const { data, error } = await supabase.rpc("record_outcome", { p_deal: dealId, p_paid: o.paid, p_rehab: o.rehab, p_resale: o.resale, p_closed: o.closedOn });
-  if (error) throw new Error(/not your deal/.test(error.message) ? "This deal belongs to another desk." : /closed first/.test(error.message) ? "Mark the deal closed first." : /future/.test(error.message) ? "The closing date can't be in the future." : "Couldn't save. Try again.");
-  return Number(data) || 0;
+export interface Closeout {
+  ended: Ended;
+  reason: CloseoutReason | null;
+  condition: "light" | "medium" | "heavy" | null;
+  seller_price: number | null;
+  paid: number | null;
+  repairs: number | null;
+  resale: number | null;
+}
+
+/** What the desk already recorded about how this deal ended, or null. */
+export async function getCloseout(dealId: string, ended: Ended): Promise<Closeout | null> {
+  const { data } = await supabase.from("deal_closeouts").select("ended,reason,condition,seller_price,paid,repairs,resale").eq("deal_id", dealId).eq("ended", ended).limit(1);
+  return ((data ?? []) as Closeout[])[0] ?? null;
+}
+
+/** How a deal ended. The server reads which way from the stage and moves a deal that fell apart to dead (0075). */
+export async function saveCloseout(
+  dealId: string,
+  o: { reason?: CloseoutReason | null; condition?: Closeout["condition"]; sellerPrice?: number | null; paid?: number | null; repairs?: number | null; resale?: number | null; closedOn?: string },
+): Promise<void> {
+  const { error } = await supabase.rpc("save_closeout", {
+    p_deal: dealId, p_reason: o.reason ?? null, p_condition: o.condition ?? null, p_seller_price: o.sellerPrice ?? null,
+    p_paid: o.paid ?? null, p_repairs: o.repairs ?? null, p_resale: o.resale ?? null, ...(o.closedOn ? { p_closed: o.closedOn } : {}),
+  });
+  if (error)
+    throw new Error(
+      error.message === SAMPLE_NOTE ? SAMPLE_NOTE
+      : /not your deal/.test(error.message) ? "This deal belongs to another desk."
+      : /Viewers/.test(error.message) ? "Viewers can't change the desk."
+      : /future/.test(error.message) ? "The closing date can't be in the future."
+      : /check constraint/.test(error.message) ? "One of those amounts doesn't look right."
+      : "Couldn't save. Try again.",
+    );
 }
 
 /** This desk's closed-deal estimates vs actuals (row-level security keeps it to the caller's desk). */

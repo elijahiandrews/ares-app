@@ -17,12 +17,13 @@ import {
   addParty,
   ago,
   completeFollowup,
+  getCloseout,
   getDealRow,
   listEvents,
   listParties,
   logEvent,
   money,
-  recordOutcome,
+  saveCloseout,
   removeParty,
   trackRecord,
   setStage,
@@ -41,6 +42,7 @@ import {
 } from "../data";
 import { paperwork } from "../compose";
 import { dealPanels, morePanels, PANEL_NAME, type DealPanel } from "@ares/engine";
+import { closeoutReasons, endedAs, REASON_LABEL, typedDollars, type CloseoutReason } from "@ares/engine/src/closeout";
 import { levelLabel } from "@ares/engine/src/rehabCondition";
 import { allowedLevel, analystVerdict,buyerBlast, callGate, conditionSeen, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, savedMath, type RepairLevel } from "@ares/engine";
 import { calibratedRehab, calibrationFrom, type Outcome } from "@ares/rellm";
@@ -447,6 +449,7 @@ export function NextAction({
   };
 
   const title = parties.find((p) => p.role === "title");
+  const ended = endedAs(deal);
   const box = (label: string, hint: string, children?: React.ReactNode, big?: { amount: string; bar?: React.ReactNode }) =>
     // the hero: the one thing this deal needs next, large (redesign, Dec 22); phones get it at their own sizes
     (
@@ -458,6 +461,7 @@ export function NextAction({
         <Text style={{ color: C.muted, fontSize: nav.wide ? 15 : 14, lineHeight: nav.wide ? 22 : 20, maxWidth: 640 }}>{hint}</Text>
         {children}
         {err && <Text style={ui.error}>{err}</Text>}
+        {ended && ended !== "closed" && <DealEnded key={`${deal.id}:${ended}`} deal={deal} mode={mode} onDeal={onDeal} reload={reload} />}
       </View>
     );
   const Btn = ({ text, onPress }: { text: string; onPress: () => void }) => (
@@ -690,7 +694,7 @@ export function NextAction({
       return box(
         "Closed",
         `Closed ${deal.closed_at ? shortDate(deal.closed_at) : ""}.${up ? ` ${up.label} ${money(up.amount)} (projected, not cash collected).` : ""}`,
-        <OutcomeForm deal={deal} />,
+        <OutcomeForm deal={deal} mode={mode} />,
       );
     default:
       return box("Dead", "This deal is off.", <Btn text="Reopen" onPress={() => run(() => setStage(deal, "analyzing", {}, "auditor"))} />);
@@ -844,23 +848,124 @@ function RepairTrack({ estimate }: { estimate: number | null }) {
   return line ? <Text style={[ui.note, { color: C.ink }]}>{line}.</Text> : null;
 }
 
+/** One row of choices, one tap each; tapping the picked one clears it. */
+function Choices<T extends string>({ options, label, value, onPick }: { options: readonly T[]; label: (o: T) => string; value: T | null; onPick: (o: T | null) => void }) {
+  return (
+    <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+      {options.map((o) => (
+        <Pressable key={o} onPress={() => onPick(value === o ? null : o)} style={[ui.chip, value === o && ui.chipOn]} accessibilityRole="button" accessibilityState={{ selected: value === o }}>
+          <Text style={[ui.chipText, value === o && ui.chipOnText]}>{label(o)}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const LEVELS = ["light", "medium", "heavy"] as const;
+
+/** An offer that went nowhere, or a deal that fell through: why, in one tap. Saving it also marks the deal dead. */
+function DealEnded({ deal, mode, onDeal, reload }: { deal: DealRow; mode: Mode; onDeal: (d: DealRow) => void; reload: () => void }) {
+  const nav = useNav();
+  const ended = endedAs(deal)!;
+  const dead = deal.stage === "dead";
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<CloseoutReason | null>(null);
+  const [condition, setCondition] = useState<RepairLevel | null>(null);
+  const [price, setPrice] = useState("");
+  const [recorded, setRecorded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!dead) return;
+    let on = true;
+    getCloseout(deal.id, ended)
+      .then((c) => {
+        if (!on || !c) return;
+        setRecorded(true);
+        setReason(c.reason);
+        setCondition(c.condition);
+        setPrice(c.seller_price ? String(c.seller_price) : "");
+      })
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [deal.id, dead, ended]);
+  async function save() {
+    if (!reason) return;
+    const wanted = price.trim() ? typedDollars(price) : null;
+    if (price.trim() && !wanted) return setErr("Enter their price as a number, or leave it blank.");
+    setBusy(true);
+    setErr(null);
+    try {
+      await saveCloseout(deal.id, { reason, condition, sellerPrice: wanted });
+      const d = await getDealRow(deal.id);
+      if (d) onDeal(d);
+      setRecorded(true);
+      setOpen(false);
+      nav.touch();
+      reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't save. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!open)
+    return (
+      <Pressable style={[ui.ghost, { marginTop: 6, alignSelf: "flex-start" }]} onPress={() => setOpen(true)} accessibilityRole="button">
+        <Text style={ui.ghostText}>{dead ? (recorded && reason ? `Why: ${REASON_LABEL[reason]}. Change` : "Why did it end?") : "It didn't work out"}</Text>
+      </Pressable>
+    );
+  return (
+    <View style={{ gap: 8, marginTop: 6 }}>
+      <Text style={ui.note}>What happened?</Text>
+      <Choices options={closeoutReasons(ended, mode)} label={(r) => REASON_LABEL[r]} value={reason} onPick={setReason} />
+      {reason && (
+        <>
+          <Text style={ui.note}>What price did they want? (skip if you don't know)</Text>
+          <TextInput accessibilityLabel="What price did they want?" style={[ui.input, nav.wide && { maxWidth: 380 }]} value={price} onChangeText={setPrice} keyboardType="number-pad" placeholder="e.g. 85000" placeholderTextColor={C.muted} />
+          <Text style={ui.note}>What shape was the house in? (skip if you didn't see it)</Text>
+          <Choices options={LEVELS} label={(l) => levelLabel(l, mode)} value={condition} onPick={setCondition} />
+        </>
+      )}
+      <Pressable style={[ui.button, nav.wide && { alignSelf: "flex-start", minWidth: 260 }, (busy || !reason) && { opacity: 0.6 }]} onPress={save} disabled={busy || !reason} accessibilityRole="button">
+        {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{dead ? "Save" : mode === "homebuyer" ? "Save and pass on it" : "Save and mark it dead"}</Text>}
+      </Pressable>
+      {err && <Text style={ui.error}>{err}</Text>}
+    </View>
+  );
+}
+
 /** After closing: record what really happened, so the brain learns this desk's real repairs and resale values. */
-function OutcomeForm({ deal }: { deal: DealRow }) {
+function OutcomeForm({ deal, mode }: { deal: DealRow; mode: Mode }) {
   const nav = useNav();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ paid: deal.contract_price ? String(deal.contract_price) : "", rehab: "", resale: "", closedOn: (deal.closed_at ?? new Date().toISOString()).slice(0, 10) });
+  const [condition, setCondition] = useState<RepairLevel | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const n = (s: string) => {
-    const d = s.replace(/[^\d.]/g, "");
-    return d ? Number(d) : null;
-  };
+  useEffect(() => {
+    let on = true;
+    getCloseout(deal.id, "closed")
+      .then((c) => {
+        if (!on || !c) return;
+        setCondition(c.condition);
+        setF((x) => ({ ...x, paid: x.paid || (c.paid != null ? String(c.paid) : ""), rehab: c.repairs != null ? String(c.repairs) : "", resale: c.resale != null ? String(c.resale) : "" }));
+      })
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [deal.id]);
   async function save() {
+    const v = { paid: typedDollars(f.paid), repairs: typedDollars(f.rehab), resale: typedDollars(f.resale) };
+    if ((f.paid.trim() && !v.paid) || (f.rehab.trim() && v.repairs == null) || (f.resale.trim() && !v.resale)) return setMsg("Enter amounts as numbers, or leave them blank.");
     setBusy(true);
     setMsg(null);
     try {
-      const saved = await recordOutcome(deal.id, { paid: n(f.paid), rehab: n(f.rehab), resale: n(f.resale), closedOn: f.closedOn });
-      setMsg(saved ? "Saved. Thanks." : "Saved. Add repairs or the sale price when you know them.");
+      await saveCloseout(deal.id, { ...v, condition, closedOn: f.closedOn });
+      setMsg(v.repairs != null || v.resale ? "Saved. Thanks." : mode === "homebuyer" ? "Saved. Add repairs when you know them." : "Saved. Add repairs or the sale price when you know them.");
       nav.touch();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Couldn't save. Try again.");
@@ -880,12 +985,15 @@ function OutcomeForm({ deal }: { deal: DealRow }) {
       <TextInput accessibilityLabel={label} style={ui.input} value={f[key]} onChangeText={(t) => setF({ ...f, [key]: t })} keyboardType="number-pad" placeholder={hint} placeholderTextColor={C.muted} />
     </View>
   );
+  const empty = !f.rehab.trim() && !f.resale.trim() && !f.paid.trim() && !condition;
   return (
     <View style={{ gap: 8, marginTop: 6 }}>
+      <Text style={ui.note}>What shape was the house in when you bought it?</Text>
+      <Choices options={LEVELS} label={(l) => levelLabel(l, mode)} value={condition} onPick={setCondition} />
       {field("What did the repairs really cost?", "rehab", deal.rehab ? `we estimated ${money(deal.rehab)}` : "e.g. 38000")}
-      {field("What did it sell for? (skip if not sold yet)", "resale", deal.arv_low ? `we estimated ${money(deal.arv_low)}` : "e.g. 185000")}
+      {mode !== "homebuyer" && field("What did it sell for? (skip if not sold yet)", "resale", deal.arv_low ? `we estimated ${money(deal.arv_low)}` : "e.g. 185000")}
       {!deal.contract_price && field("What did you pay?", "paid", "e.g. 62000")}
-      <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={save} disabled={busy || (!f.rehab && !f.resale && !f.paid)} accessibilityRole="button">
+      <Pressable style={[ui.button, (busy || empty) && { opacity: 0.6 }]} onPress={save} disabled={busy || empty} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Save</Text>}
       </Pressable>
       {msg && <Text style={ui.note}>{msg}</Text>}
