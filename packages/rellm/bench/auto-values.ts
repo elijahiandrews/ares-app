@@ -1,4 +1,4 @@
-// `npx tsx bench/auto-values.ts <outDir> [md|ct|nj|fl ...]`: the grades written in engine `autoValues.ts`.
+// `npx tsx bench/auto-values.ts <outDir> [md|ct|nj|fl|va ...]`: the grades written in engine `autoValues.ts`.
 // The statewide layers list one or two sales a house, so most can't show a flip on their own. These read the states' fuller
 // sale lists to find real flips, then value each one from what the live table holds: every house's newest sale (Maryland,
 // Connecticut), matched by ZIP, nothing on or after the resale. New Jersey and Florida are graded on the sales they load.
@@ -128,8 +128,30 @@ async function florida(): Promise<Sale[]> {
   return out;
 }
 
-const RUNS: Record<string, { market: string; read: () => Promise<Sale[]>; newestOnly: boolean }> = {
+/** York County, VA: three sales a house, each with the county's own validity code (Q, or 13 for a new home). */
+async function york(): Promise<Sale[]> {
+  const c = ARC_COUNTIES.find((x) => x.id === "va-york")!;
+  const segs = [["transferDate", "consideration", "validityCode"], ["PRV1DATE", "PRV1CONS", "PRV1validityCode"], ["PRV2DATE", "PRV2CONS", "PRV2validityCode"]];
+  const out: Sale[] = [];
+  for (let after = 0; ; ) {
+    const feats: any[] = (await getJson(`${c.layer}/query?${new URLSearchParams({ where: `(${c.where}) AND OBJECTID>${after}`, outFields: ["OBJECTID", "GPIN", "ADDRESS", "propertyZipCode", "livingArea", "yearBuilt", ...segs.flat()].join(","), orderByFields: "OBJECTID", returnGeometry: "false", resultRecordCount: "1000", f: "json" })}`)).features ?? [];
+    if (!feats.length) return out;
+    for (const { attributes: a } of feats) {
+      after = Math.max(after, a.OBJECTID);
+      for (const [d, p, v] of segs) {
+        const t = typeof a[d] === "number" ? a[d] : Date.parse(a[d]), price = Number(a[p]);
+        if (!Number.isFinite(t) || !(price >= 10_000)) continue;
+        const saleDate = new Date(t).toISOString().slice(0, 10);
+        if (saleDate < "2022-06-01") continue;
+        out.push({ parcelId: a.GPIN, address: a.ADDRESS ?? a.GPIN, zip: String(a.propertyZipCode ?? "").slice(0, 5), saleDate, price, sqft: Number(a.livingArea) || null, buyer: "PERSON", seller: "PERSON", armsLength: /^(Q|13)$/.test(a[v] ?? ""), condition: "unknown", lat: null, lng: null, facts: { yearBuilt: Number(a.yearBuilt) || null } });
+      }
+    }
+  }
+}
+
+const RUNS: Record<string, { market: string; read: () => Promise<Sale[]>; newestOnly: boolean; windowDays?: number }> = {
   md: { market: "md-statewide", read: maryland, newestOnly: true }, ct: { market: "ct-statewide", read: connecticut, newestOnly: true },
+  va: { market: "va-york", read: york, newestOnly: true, windowDays: 900 }, // a small county: two and a half years of resales
   nj: { market: "nj-statewide", read: newJersey, newestOnly: false }, fl: { market: "fl-statewide", read: florida, newestOnly: false },
 };
 mkdirSync(OUT, { recursive: true });
@@ -144,7 +166,7 @@ for (const k of pick.length ? pick : Object.keys(RUNS)) {
     for (const s of sales) if (!(newest.get(s.parcelId!)?.saleDate! >= s.saleDate)) newest.set(s.parcelId!, s);
     pools = new LocalPools([...newest.values()].map((s) => ({ ...s, armsLength: true }))); // the layer carries no validity code
   }
-  const r = arvBacktest(sales, { valuer: currentValuer(m.value), pools });
+  const r = arvBacktest(sales, { valuer: currentValuer(m.value), pools, windowDays: run.windowDays });
   lines.push(`| ${m.name} | ${r.targets} | ${r.verified.n} | ${pct(r.verified.medianAbsErrHigh)} | ${pct(r.verified.lowOver15)} | ${pct(m.grade.medianError)} / ${pct(m.grade.lowOver15)} |`);
 }
 console.log(lines.join("\n"));
