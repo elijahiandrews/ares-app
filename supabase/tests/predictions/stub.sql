@@ -2,7 +2,7 @@
 create schema auth;
 create function auth.role() returns text language sql stable as $$ select nullif(current_setting('test.role', true), '') $$;
 create table public.app_config (key text primary key, value text);
-create table public.parcel_values (parcel_id text primary key, address text not null, zip text not null, low_arv int, high_arv int, comps int, note text, priced_at timestamptz not null default now());
+create table public.parcel_values (parcel_id text primary key, address text not null, zip text not null, low_arv int, high_arv int, comps int, note text, priced_at timestamptz not null default now(), sqft int);
 create table public.leads (id uuid primary key default gen_random_uuid(), user_id uuid not null, address text not null, zip text, parcel_id text);
 create table public.deals (id uuid primary key default gen_random_uuid(), user_id uuid not null, address text not null, zip text, stage text default 'lead', arv_low int, arv_high int, answer jsonb, priced_at timestamptz);
 grant usage on schema public, auth to anon, authenticated, service_role;

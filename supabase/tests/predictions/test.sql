@@ -99,7 +99,7 @@ select fake('va-new', '23690', 3, 1100);
 select refresh_prediction_areas();
 select pg_temp.ok('a newly loaded place joins the next day', exists (select 1 from prediction_areas where market = 'va-new' and area = '23690'));
 
-select pg_temp.ok('one job each, after running the migration twice', (select count(*) = 2 from cron.job));
+select pg_temp.ok('one job each, after running the migration twice', (select count(*) = 4 and count(distinct jobname) = 4 from cron.job));
 do $$ begin execute (select command from cron.job where jobname = 'predict-homes'); end $$;
 select pg_temp.ok('the job calls when an area is due', (select count(*) = 1 from net.calls));
 update prediction_areas set due_at = now() + interval '1 day';
