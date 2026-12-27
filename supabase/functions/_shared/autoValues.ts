@@ -2,7 +2,7 @@
 // house's own size from its county or state record (engine `autoValues.ts` says where, and why there). Service role only.
 import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
 import { HOUSE_NOTES, type AutoMarket } from "../../../packages/engine/src/autoValues";
-import { boxAround, cookHouses, fromMarketRows, type MarketSaleRow } from "../../../packages/engine/src/markets";
+import { boxAround, cookHouses, fromMarketRows, type MarketParcel, type MarketSaleRow } from "../../../packages/engine/src/markets";
 import { ARC_COUNTIES, arcPoint } from "../../../packages/engine/src/sources/arcCounties";
 import { SALES_MONTHS } from "../../../packages/engine/src/sources/detroit";
 import type { HouseFacts, Sale } from "../../../packages/engine/src/types";
@@ -44,7 +44,7 @@ async function sizesFromLayer(layerId: string, ids: string[], f: typeof fetch): 
   return out;
 }
 
-async function houseSizes(m: AutoMarket, ids: string[], f: typeof fetch): Promise<Map<string, HouseSize>> {
+export async function houseSizes(m: AutoMarket, ids: string[], f: typeof fetch): Promise<Map<string, HouseSize>> {
   const s = m.size;
   if (s.from === "layer") return sizesFromLayer(s.layer, ids, f);
   if (s.from === "cook") return cookHouses(ids, f);
@@ -94,6 +94,17 @@ async function areaSales(m: AutoMarket, area: string, at: { lat: number; lng: nu
   return fromMarketRows(m.only ? rows.filter((r) => r.facts?.style === m.only) : rows).map((s) => (m.area === "town" ? { ...s, zip: area } : s));
 }
 
+/** These files carry no buyer names, only "a business": never name one. The house keeps its own ZIP. */
+const cleaned = (a: DealAnswer, zip: string): DealAnswer => ({ ...a, subject: { ...a.subject, zip }, buyers: a.buyers.filter((b) => b.name !== "BUSINESS LLC" && b.name !== "PERSON") });
+
+/** One house someone typed, valued from the same sales with the same settings. A thin value comes back marked thin (VERIFY). */
+export async function valueTyped(m: AutoMarket, h: MarketParcel, box: BuyBox, network: NetworkBuyer[], now = new Date()): Promise<DealAnswer> {
+  const area = areaOf(m, { parcel_id: h.parcelId, zip: h.zip });
+  const sales = (await areaSales(m, area, h.location, now)).filter((s) => s.parcelId !== h.parcelId);
+  const a = answer({ address: h.address, zip: area, sqft: h.sqft!, yearBuilt: h.yearBuilt ?? undefined, lat: h.location?.lat ?? null, lng: h.location?.lng ?? null, facts: h.facts }, sales, box, now, network, m.value ?? {});
+  return cleaned(a, h.zip);
+}
+
 /**
  * Value houses in one market. Throws when a county or the database doesn't answer (the job tries again later); a house that
  * can't be valued gets a note instead, and one whose size isn't loaded yet is left out of the answer. A value the method itself calls thin is not used: the grade is for the rest.
@@ -118,8 +129,7 @@ export async function valueHouses(m: AutoMarket, houses: WaitingHouse[], box: Bu
     try {
       const a = answer({ address: h.address, zip: area, sqft: z.sqft, yearBuilt: z.yearBuilt ?? undefined, lat: z.lat, lng: z.lng, facts: z.facts }, sales, box, now, network, m.value ?? {});
       if (a.valuation.confidence !== "county-verified") { out.set(h.parcel_id, { note: HOUSE_NOTES.thin }); continue; }
-      // these files carry no buyer names, only "a business": never name one
-      out.set(h.parcel_id, { a: { ...a, subject: { ...a.subject, zip: h.zip }, buyers: a.buyers.filter((b) => b.name !== "BUSINESS LLC" && b.name !== "PERSON") } });
+      out.set(h.parcel_id, { a: cleaned(a, h.zip) });
     } catch (e) {
       if (!/No renovated county sales/.test(String(e))) throw e;
       out.set(h.parcel_id, { note: HOUSE_NOTES.noSales });

@@ -2,6 +2,7 @@
 // shared `market_sales` table (loaded daily by the `markets` function). Service role reads; users never touch the table.
 import { boxAround, fromMarketRows, LIVE_MARKETS, parcelFromSales, splitAddress, type MarketParcel, type MarketSaleRow } from "../../../packages/engine/src/markets";
 import { coverageFor, valueOptionsFor, type Coverage } from "../../../packages/engine/src/coverage";
+import { AUTO_MARKETS, autoMarketById, autoMarketFor } from "../../../packages/engine/src/autoValues";
 import { numberForms, pickHouse, readAddress, type House } from "../../../packages/engine/src/addressSearch";
 import { SALES_MONTHS } from "../../../packages/engine/src/sources/detroit";
 import type { Sale } from "../../../packages/engine/src/types";
@@ -14,7 +15,7 @@ let liveCache: { at: number; ids: Set<string> } | null = null;
 export async function liveMarkets(): Promise<Set<string>> {
   if (liveCache && Date.now() - liveCache.at < 60_000) return liveCache.ids;
   const v = (await select<{ value: string }>("app_config?key=eq.markets_live&select=value").catch(() => []))[0]?.value ?? "";
-  liveCache = { at: Date.now(), ids: new Set(v.split(",").map((s) => s.trim()).filter((id) => id in LIVE_MARKETS)) };
+  liveCache = { at: Date.now(), ids: new Set(v.split(",").map((s) => s.trim()).filter((id) => id in LIVE_MARKETS || AUTO_MARKETS.some((m) => m.id === id))) };
   return liveCache.ids;
 }
 
@@ -25,6 +26,9 @@ export function marketForAddress(address: string): { zip: string; coverage: Cove
   const coverage = coverageFor(zip);
   return coverage.market?.id === "detroit" ? null : { zip, coverage };
 }
+
+/** The market whose records value houses in a ZIP outside Detroit: a city's or county's own, else its state's. */
+export const marketIdForZip = (zip: string): string | null => coverageFor(zip).market?.id ?? autoMarketFor(zip)?.id ?? null;
 
 const sinceIso = (now = new Date()) => {
   const d = new Date(now);
@@ -74,5 +78,5 @@ export async function findMarketParcel(market: string, address: string, zip: str
   return parcelFromSales(fromMarketRows(rows), h.address);
 }
 
-export const marketSource = (market: string) => `${LIVE_MARKETS[market]?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
+export const marketSource = (market: string) => `${LIVE_MARKETS[market]?.source ?? autoMarketById(market)?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
 export { valueOptionsFor };
