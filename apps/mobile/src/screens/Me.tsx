@@ -9,7 +9,6 @@ import { useNav } from "../nav";
 import { signOutHere, supabase, type Profile } from "../supabase";
 import { C, setTheme, ui, useTheme } from "../theme";
 import TeamCard from "./TeamCard";
-import GmailCard from "./GmailCard";
 import { heldNote, switchAccount, switchNote, useHeld } from "./VersionSwitch";
 import { VERSION_ORDER, VERSIONS, type AppMode } from "@ares/engine/src/appMode";
 
@@ -221,11 +220,6 @@ export default function Me() {
                   </View>
                 }
               />
-              {!member && nav.app.tools.gmail && (
-                <Row title="Gmail for buyer intros">
-                  <GmailCard />
-                </Row>
-              )}
             </View>
 
             <View style={[group, at === "Account" && { borderColor: C.heroLine }]}>

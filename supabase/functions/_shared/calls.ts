@@ -48,7 +48,7 @@ export type CallRow = {
   summarized_at: string | null;
   created_at: string;
 };
-export type VoiceLine = { user_id: string; provider: "telnyx" | "dialpad"; from_number: string; voice_ready: boolean; forward_to: string | null; ring_me: boolean; ai_answer: boolean };
+export type VoiceLine = { user_id: string; provider: "telnyx"; from_number: string; voice_ready: boolean; forward_to: string | null; ring_me: boolean; ai_answer: boolean };
 
 export const getCall = async (id: string) => (await select<CallRow>(`calls?id=${eq(id)}&select=*`))[0] ?? null;
 export const patchCall = (id: string, patch: Partial<CallRow> & Record<string, unknown>) => update("calls", `id=${eq(id)}`, patch);

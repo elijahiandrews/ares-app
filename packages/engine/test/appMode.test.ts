@@ -33,8 +33,6 @@ describe("the three versions of the app", () => {
     expect(tabs("wholesaler")).not.toContain("rentals");
     expect(VERSIONS.wholesaler.tabs.find(([k]) => k === "buyers")?.[1]).toBe("Buyers");
     expect(VERSIONS.investor.tabs.find(([k]) => k === "buyers")?.[1]).toBe("Contacts");
-    expect(VERSIONS.wholesaler.tools.gmail).toBe(true);
-    expect(VERSIONS.investor.tools.gmail).toBe(false);
   });
   it("every version has the same homepage, first in the bar, and reloads on it", () => {
     for (const m of VERSION_ORDER) {

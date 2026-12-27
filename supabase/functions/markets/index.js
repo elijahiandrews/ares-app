@@ -2049,8 +2049,8 @@ function floridaSalesPageUrl(afterId, sinceIso) {
   return `${FL_SALES_LAYER}/query?${p}`;
 }
 function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date(), points = []) {
-  const text3 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
-  const num10 = (v) => {
+  const text4 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+  const num11 = (v) => {
     const n2 = Number(v);
     return Number.isFinite(n2) && n2 > 0 ? n2 : null;
   };
@@ -2059,40 +2059,40 @@ function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date(), po
   const out = [];
   for (const [i, a] of rows.entries()) {
     const at = points[i] ?? null;
-    const style = FL_HOME[text3(a.DOR_UC)];
-    const parcelId = text3(a.STATE_PAR_);
-    const address = text3(a.PHY_ADDR1);
+    const style = FL_HOME[text4(a.DOR_UC)];
+    const parcelId = text4(a.STATE_PAR_);
+    const address = text4(a.PHY_ADDR1);
     if (!style || !parcelId || !address) continue;
-    const zip = /^\d{5}$/.test(text3(a.PHY_ZIPCD)) ? text3(a.PHY_ZIPCD) : "";
+    const zip = /^\d{5}$/.test(text4(a.PHY_ZIPCD)) ? text4(a.PHY_ZIPCD) : "";
     for (const n2 of [1, 2]) {
-      const price = num10(a[`SALE_PRC${n2}`]);
-      const year = num10(a[`SALE_YR${n2}`]);
-      const month = num10(a[`SALE_MO${n2}`]);
+      const price = num11(a[`SALE_PRC${n2}`]);
+      const year = num11(a[`SALE_YR${n2}`]);
+      const month = num11(a[`SALE_MO${n2}`]);
       if (!price || price < FL_SALE_MIN || price >= FL_SALE_MAX || !year || !month || !Number.isInteger(year) || !Number.isInteger(month) || month > 12) continue;
       const saleDate = `${year}-${String(month).padStart(2, "0")}-01`;
       if (saleDate < sinceIso || saleDate > until) continue;
-      if (text3(a[`VI_CD${n2}`]).toUpperCase() === "V") continue;
-      const qual = text3(a[`QUAL_CD${n2}`]).padStart(2, "0");
-      const bundled = /^[CD]$/i.test(text3(a[`M_PAR_SAL${n2}`])) || qual === "05";
-      const record = text3(a[`CLERK_NO${n2}`]) || [text3(a[`OR_BOOK${n2}`]), text3(a[`OR_PAGE${n2}`])].filter(Boolean).join("-");
-      const deedKey = bundled ? `deed:${text3(a.CO_NO)}:${record}` : void 0;
+      if (text4(a[`VI_CD${n2}`]).toUpperCase() === "V") continue;
+      const qual = text4(a[`QUAL_CD${n2}`]).padStart(2, "0");
+      const bundled = /^[CD]$/i.test(text4(a[`M_PAR_SAL${n2}`])) || qual === "05";
+      const record = text4(a[`CLERK_NO${n2}`]) || [text4(a[`OR_BOOK${n2}`]), text4(a[`OR_PAGE${n2}`])].filter(Boolean).join("-");
+      const deedKey = bundled ? `deed:${text4(a.CO_NO)}:${record}` : void 0;
       const key = `${deedKey ?? parcelId}|${saleDate}|${Math.round(price)}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const change = text3(a[`S_CHNG_CD${n2}`]);
+      const change = text4(a[`S_CHNG_CD${n2}`]);
       const resized = change !== "" && change !== "0" && change !== "7";
       out.push({
         address,
         zip,
         saleDate,
         price,
-        sqft: bundled || resized ? null : num10(a.TOT_LVG_AR),
+        sqft: bundled || resized ? null : num11(a.TOT_LVG_AR),
         buyer: "",
         seller: "",
         armsLength: !bundled && (qual === "01" || qual === "02"),
         condition: "unknown",
         parcelId,
-        facts: { yearBuilt: num10(a.ACT_YR_BLT), style },
+        facts: { yearBuilt: num11(a.ACT_YR_BLT), style },
         lat: at?.lat ?? null,
         lng: at?.lng ?? null,
         ...deedKey ? { deedKey } : {}
@@ -2286,11 +2286,11 @@ function njLines(zip, from, count) {
   const z = Math.min(from + count, total) * STRIDE;
   if (a >= z) return { lines: [], total };
   const buf = inflateRange(zip.subarray(start, end), a, z);
-  const text3 = new TextDecoder("latin1").decode(buf);
+  const text4 = new TextDecoder("latin1").decode(buf);
   const lines = [];
-  for (let i = 0; i < text3.length; i += STRIDE) {
-    if (text3.slice(i + NJ_LINE, i + STRIDE) !== "\r\n") throw new Error("SR1A line isn't 663 characters");
-    lines.push(text3.slice(i, i + NJ_LINE));
+  for (let i = 0; i < text4.length; i += STRIDE) {
+    if (text4.slice(i + NJ_LINE, i + STRIDE) !== "\r\n") throw new Error("SR1A line isn't 663 characters");
+    lines.push(text4.slice(i, i + NJ_LINE));
   }
   return { lines, total };
 }
@@ -2379,10 +2379,110 @@ function njHomeSales(lines, sinceIso, today = /* @__PURE__ */ new Date()) {
   return [...new Map([...byDeed.values()].map((x) => [`${x.parcelId}|${x.saleDate}|${x.price}`, x])).values()];
 }
 
+// packages/engine/src/sources/newYorkCity.ts
+var NYC_YEARLY = "https://data.cityofnewyork.us/resource/w2pb-icbu.json";
+var NYC_ROLLING = "https://data.cityofnewyork.us/resource/usep-8jbt.json";
+var NYC_PAGE = 1e4;
+var NYC_MIN_PRICE = 1e4;
+var HOMES = ["01", "02", "03", "04", "09", "10", "12", "13", "15", "17"];
+var HOUSES = ["01", "02", "03"];
+var COLUMNS = [
+  "borough",
+  "block",
+  "lot",
+  "address",
+  "zip_code",
+  "building_class_category",
+  "gross_square_feet",
+  "year_built",
+  "sale_price",
+  "sale_date"
+];
+function nycPageUrl(resource, sinceIso, offset) {
+  const select2 = resource === NYC_YEARLY ? [...COLUMNS, "latitude", "longitude"] : COLUMNS;
+  const p = new URLSearchParams({
+    $select: select2.join(","),
+    $where: `sale_date >= '${sinceIso}T00:00:00' AND sale_price >= ${NYC_MIN_PRICE}`,
+    $order: "borough,sale_date,sale_price,block,lot,address,:id",
+    $limit: String(NYC_PAGE),
+    $offset: String(offset)
+  });
+  return `${resource}?${p}`;
+}
+var text2 = (v) => String(v ?? "").replace(/ +/g, " ").trim();
+var num9 = (v) => {
+  const t = text2(v).replace(/,/g, "");
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+};
+var slot = (r) => `${text2(r.borough)}|${text2(r.sale_date).slice(0, 10)}`;
+function nycWhole(rows) {
+  if (rows.length < NYC_PAGE) return rows;
+  const last = slot(rows[rows.length - 1]);
+  let n2 = rows.length;
+  while (n2 > 0 && slot(rows[n2 - 1]) === last) n2--;
+  return n2 > 0 ? rows.slice(0, n2) : rows;
+}
+function deedOf(r, price) {
+  const wide = price % 1e3 !== 0 || price >= 1e7;
+  return `deed:${text2(r.borough)}${wide ? "" : `-${text2(r.block)}`}|${text2(r.sale_date).slice(0, 10)}|${price}`;
+}
+function bbl(r) {
+  const [b, k, l] = [text2(r.borough), text2(r.block), text2(r.lot)];
+  return /^[1-5]$/.test(b) && /^\d{1,5}$/.test(k) && /^\d{1,4}$/.test(l) ? b + k.padStart(5, "0") + l.padStart(4, "0") : null;
+}
+function day2(v) {
+  const iso7 = text2(v).slice(0, 10);
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(iso7) ? Date.parse(`${iso7}T00:00:00Z`) : NaN;
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === iso7 ? iso7 : null;
+}
+function nycHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) {
+  const until = today.toISOString().slice(0, 10);
+  const deeds = /* @__PURE__ */ new Map();
+  for (const r of rows) {
+    const price = num9(r.sale_price);
+    const date = day2(r.sale_date);
+    if (price == null || price < NYC_MIN_PRICE || !date || date < sinceIso || date > until) continue;
+    const key = deedOf(r, price);
+    deeds.set(key, [...deeds.get(key) ?? [], r]);
+  }
+  const out = /* @__PURE__ */ new Map();
+  for (const [deedKey, lots] of deeds) {
+    const r = lots.find((x) => HOMES.includes(text2(x.building_class_category).slice(0, 2)) && text2(x.address) && bbl(x));
+    if (!r) continue;
+    const kind = text2(r.building_class_category);
+    const one = lots.length === 1;
+    const size = num9(r.gross_square_feet);
+    const built = num9(r.year_built);
+    const zip = text2(r.zip_code);
+    const [lat, lng] = [num9(r.latitude), num9(r.longitude)];
+    const home = `${bbl(r)}|${text2(r.address)}|${day2(r.sale_date)}`;
+    const twin = out.get(home);
+    if (twin) twin.armsLength = false;
+    if (twin && twin.price >= num9(r.sale_price)) continue;
+    out.set(home, {
+      deedKey,
+      address: text2(r.address),
+      zip: /^\d{5}$/.test(zip) ? zip : "",
+      saleDate: day2(r.sale_date),
+      price: num9(r.sale_price),
+      buyer: "",
+      seller: "",
+      condition: "unknown",
+      parcelId: bbl(r),
+      armsLength: one && !twin,
+      sqft: one && HOUSES.includes(kind.slice(0, 2)) && size != null && size >= 300 && size <= 15e3 ? size : null,
+      facts: { yearBuilt: built != null && built >= 1650 && built <= today.getUTCFullYear() ? built : null, style: kind.slice(2).trim() || null },
+      lat: lat && lng ? lat : null,
+      lng: lat && lng ? lng : null
+    });
+  }
+  return [...out.values()];
+}
+
 // packages/engine/src/sources/arcDistress.ts
 var ARC_DISTRESS_LIST = [];
 var PERSON_COLUMN = /owner|taxpayer|tax_payer|payer|defendant|plaintiff|violator|respondent|grantee|grantor|occupant|tenant|contact|mail|(^|_)name$|name\d*$/i;
-var text2 = (v) => v == null ? "" : String(v).replace(/\s+/g, " ").trim();
+var text3 = (v) => v == null ? "" : String(v).replace(/\s+/g, " ").trim();
 function distressDate(v) {
   if (v == null || v === "") return null;
   let iso7 = null;
@@ -2390,7 +2490,7 @@ function distressDate(v) {
     if (!Number.isFinite(v)) return null;
     iso7 = new Date(v).toISOString().slice(0, 10);
   } else {
-    const s = text2(v);
+    const s = text3(v);
     const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})/) ?? null;
     const mdy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/) ?? null;
     if (ymd) iso7 = `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
@@ -2405,7 +2505,7 @@ function distressDate(v) {
 function distressAmount(v) {
   if (v == null || v === "") return null;
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  const s = text2(v).replace(/[$,\s]/g, "");
+  const s = text3(v).replace(/[$,\s]/g, "");
   return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null;
 }
 function arcDistressPageUrl(c, after) {
@@ -2428,7 +2528,7 @@ function distressColumns(c) {
 }
 function arcDistressRecord(c, a) {
   const f = c.fields;
-  const get = (k) => k ? text2(a[k]) : "";
+  const get = (k) => k ? text3(a[k]) : "";
   const keyParts = [f.key].flat().map(get);
   if (keyParts.some((k) => !k)) return null;
   const parcel = get(f.parcel);
@@ -2437,7 +2537,7 @@ function arcDistressRecord(c, a) {
   for (const k of c.keep ?? []) {
     if (PERSON_COLUMN.test(k)) continue;
     const v = a[k];
-    if (v != null && text2(v) !== "") data[k] = typeof v === "string" ? text2(v) : v;
+    if (v != null && text3(v) !== "") data[k] = typeof v === "string" ? text3(v) : v;
   }
   return {
     kind: c.kind,
@@ -2521,7 +2621,7 @@ var PA_SOURCES = {
   alleghenyAssessmentsCsv: "https://data.wprdc.org/datastore/dump/9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5"
 };
 var PA_PAGE = { philly: 5e3, montgomery: 2e3 };
-var num9 = (v) => {
+var num10 = (v) => {
   const n2 = Number(v);
   return Number.isFinite(n2) && n2 > 0 ? n2 : null;
 };
@@ -2597,9 +2697,9 @@ function phillyParcel(r) {
   const csz = [clean7(r.mailing_city_state), zip55(r.mailing_zip)].filter(Boolean).join(" ");
   const mailing = street ? [street, csz].filter(Boolean).join(", ") : "";
   const cat = clean7(r.category_code);
-  const market = num9(r.market_value);
-  const exempt = (num9(r.exempt_land) ?? 0) + (num9(r.exempt_building) ?? 0);
-  const sqft = num9(r.total_livable_area);
+  const market = num10(r.market_value);
+  const exempt = (num10(r.exempt_land) ?? 0) + (num10(r.exempt_building) ?? 0);
+  const sqft = num10(r.total_livable_area);
   const lat = Number(r.lat), lng = Number(r.lng);
   const hasPt = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
   const homestead = Number(r.homestead_exemption);
@@ -2616,21 +2716,21 @@ function phillyParcel(r) {
     use: clean7(r.building_code_description) || clean7(r.category_code_description) || null,
     zoning: clean7(r.zoning) || null,
     improved: sqft != null,
-    acres: (num9(r.total_area) ?? 0) / 43560,
+    acres: (num10(r.total_area) ?? 0) / 43560,
     assessed: market ?? 0,
     marketValue: market ?? void 0,
     marketValueSource: market ? "Philadelphia OPA market value (county appraisal, not an ARV)" : void 0,
-    landValue: num9(r.taxable_land) ?? 0,
+    landValue: num10(r.taxable_land) ?? 0,
     taxable: !(market != null && exempt >= market),
     lastSaleDate: iso5(r.sale_date),
-    lastSalePrice: num9(r.sale_price),
+    lastSalePrice: num10(r.sale_price),
     lat: hasPt ? lat : null,
     lng: hasPt ? lng : null,
-    yearBuilt: num9(r.year_built),
+    yearBuilt: num10(r.year_built),
     ownerOccupied: Number.isFinite(homestead) ? homestead > 0 : null,
     livingSqft: sqft,
-    beds: num9(r.number_of_bedrooms),
-    baths: num9(r.number_of_bathrooms),
+    beds: num10(r.number_of_bedrooms),
+    baths: num10(r.number_of_bathrooms),
     condition: [clean7(r.interior_condition) && `interior ${clean7(r.interior_condition)}`, clean7(r.exterior_condition) && `exterior ${clean7(r.exterior_condition)}`].filter(Boolean).join(", ") || null
   };
 }
@@ -2668,12 +2768,12 @@ function montgomeryParcel(f) {
   const ownerState = paCityStateZipState(hasZip ? last : `${last} ${zip.slice(0, 5)}`) ?? (last.toUpperCase().match(/\b([A-Z]{2})$/)?.[1] ?? null);
   const cls = clean7(a.CLASS).toUpperCase();
   const use = clean7(a.LAND_USE);
-  const sqft = num9(a.SFLA);
+  const sqft = num10(a.SFLA);
   const site = clean7(a.LOCATION1) || [a.LOC_NO, a.LOC_DIR, a.LOC_STR, a.LOC_SUF].map(clean7).filter(Boolean).join(" ");
-  const appr = num9(a.TOTAL_APPR);
+  const appr = num10(a.TOTAL_APPR);
   const residential = cls === "R" || !cls && MONT_RES_USE.test(use);
   const pt = f.centroid;
-  const baths = (num9(a.BATHS) ?? 0) + 0.5 * (num9(a.HALF_BATHS) ?? 0);
+  const baths = (num10(a.BATHS) ?? 0) + 0.5 * (num10(a.HALF_BATHS) ?? 0);
   return {
     ...base2("pa-montgomery"),
     parcelId: id,
@@ -2685,21 +2785,21 @@ function montgomeryParcel(f) {
     ownerState,
     propertyClass: residential ? "RESIDENTIAL" : cls === "E" ? "EXEMPT" : cls ? `PA Montgomery class ${cls}` : "UNKNOWN",
     use: use ? `Montgomery land use ${use}` : null,
-    improved: sqft != null || num9(a.YEAR_BUILT) != null,
-    acres: num9(a.LAND_ACRES) ?? 0,
-    assessed: num9(a.TOTAL_ASSE) ?? num9(a.ASSESSMENT) ?? 0,
+    improved: sqft != null || num10(a.YEAR_BUILT) != null,
+    acres: num10(a.LAND_ACRES) ?? 0,
+    assessed: num10(a.TOTAL_ASSE) ?? num10(a.ASSESSMENT) ?? 0,
     marketValue: appr ?? void 0,
     marketValueSource: appr ? "Montgomery County total appraisal (county value, not an ARV)" : void 0,
     landValue: 0,
     taxable: cls !== "E",
     lastSaleDate: iso5(a.SALE_DATE),
-    lastSalePrice: num9(a.CONSIDERAT),
+    lastSalePrice: num10(a.CONSIDERAT),
     lat: pt?.y ?? null,
     lng: pt?.x ?? null,
-    yearBuilt: num9(a.YEAR_BUILT),
+    yearBuilt: num10(a.YEAR_BUILT),
     ownerOccupied: null,
     livingSqft: sqft,
-    beds: num9(a.BEDROOMS),
+    beds: num10(a.BEDROOMS),
     baths: baths || null,
     condition: clean7(a.CONDITION) || null
   };
@@ -3051,6 +3151,29 @@ var njSales = {
   },
   next: (o, _returned, _exceeded, last) => last != null && last > o ? last : null
 };
+var nycSales = (id, resource, label) => ({
+  id,
+  state: "NY",
+  table: "market_sales",
+  label,
+  restDays: 30,
+  months: 24,
+  onePagePerRun: true,
+  pageUrl: (o, since) => nycPageUrl(resource, since, o),
+  read(page, asOf) {
+    const all = Array.isArray(page) ? page : [];
+    const whole = nycWhole(all);
+    const at = /* @__PURE__ */ new Date(`${asOf}T12:00:00Z`);
+    const rows = nycHomeSales(whole, sinceFor(24, at), at).flatMap((s) => toMarketRows("ny-nyc", [s]).map(({ lat, lng, ...r }) => ({
+      ...r,
+      sale_key: s.deedKey,
+      ...resource === NYC_YEARLY ? { lat, lng } : {},
+      loaded_at: now()
+    })));
+    return { returned: whole.length, exceeded: all.length >= NYC_PAGE, rows };
+  },
+  next: (o, returned, exceeded) => exceeded && returned > 0 ? o + returned : null
+});
 var LOADS = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
@@ -3069,8 +3192,11 @@ var LOADS = [
   // distress records last: they wait behind parcels and sales, and nothing reads them yet
   ...ARC_DISTRESS_LIST.map(arcDistressSource),
   ...SODA_DISTRESS_LIST.map(sodaDistressSource),
-  njSales
-  // the only source that unpacks a file: last, one page a run, so nothing waits behind it
+  njSales,
+  // the only source that unpacks a file: last, one page a run
+  // also one page a run each; yearly first, so the newer file has the last word
+  nycSales("ny-nyc-yearly-sales", NYC_YEARLY, "NYC Department of Finance annualized sales (NYC Open Data w2pb-icbu): home sales"),
+  nycSales("ny-nyc-rolling-sales", NYC_ROLLING, "NYC Department of Finance rolling sales, last twelve months (NYC Open Data usep-8jbt): home sales")
 ];
 var ATLAS_LOADS = LOADS.map((s) => s.table === "market_deals" ? s : {
   ...s,

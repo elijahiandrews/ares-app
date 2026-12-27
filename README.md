@@ -29,9 +29,8 @@ Every plan starts with a 7-day free trial, one per account.
 | Agents | Live, on tested rules |
 | Yasuke's AI model | Built, switched off |
 | Yasuke answering about the user's own deals | Merged, not deployed |
-| Sending buyer intros from a connected Gmail | Merged, not deployed; the user's own mail app sends them today |
+| Buyer intros | Sent one at a time from the user's own mail app |
 | Agent lesson files (a run learns from its last failures) | Merged, not deployed |
-| Yasuke market pages (`apps/hestia`) | Merged, not linked from the site; their server function isn't deployed |
 
 > Internal names: this repo, the Supabase project, the Expo slug and the bundle id `com.ares.app` keep the old "ares" name on purpose (store ids can't change after the first release). The package `packages/rellm` is Yasuke's code under its earlier name (the identifier stays; its bench workflow is "Hestia bench"). "A.R.E.S.", "RELLM" and "Hestia" are retired and never appear in anything users see.
 
@@ -155,9 +154,8 @@ How the value method works: the 8 nearest, most recent, most similar renovated s
 | `packages/rellm` | Yasuke: `ask()`, tool registry, guardrails, reply intent, account brain, model adapter, RE-Bench. |
 | `apps/mobile` | Expo (React Native) app for iPhone, Android and web. A thin cockpit; no business math. |
 | `apps/site` | acqdesk.app: marketing page, pricing, legal, blog, public market, homeowner and tool pages. |
-| `apps/hestia` | Yasuke market pages for owners, cash buyers and lenders. Not linked from the site; see Status. |
 | `supabase/migrations` | Database schema. Row-level security on every user table. |
-| `supabase/functions` | Edge functions: `agents`, `scout`, `lookup`, `brain`, `buyers`, `markets`, `rentals`, `messages`, `telnyx-hook`, `telnyx-voice`, `voice`, `dialpad-hook`, `desk-command`, `billing`, `billing-hook`, `waitlist`, `signup-clearance`, `share`, `check`. In the repo but not deployed: `gmail`, `hestia`. |
+| `supabase/functions` | Edge functions: `agents`, `scout`, `lookup`, `brain`, `buyers`, `markets`, `rentals`, `messages`, `telnyx-hook`, `telnyx-voice`, `voice`, `desk-command`, `billing`, `billing-hook`, `waitlist`, `signup-clearance`, `share`, `check`. In the repo but not deployed: `gmail`. |
 | `tools` | Repo guards, market page builder, site stats and demo video recorder. |
 | `docs` | Launch checklist and deploy notes. |
 

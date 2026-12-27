@@ -1,3 +1,4 @@
+-- NEVER APPLY: the Hestia market app was cut on Dec 27, 2026, before this ran anywhere live (tools/guards/allow.json).
 -- Hestia, the market loop (Elijah, 2026-12-18: "build the loop, all 4 stages, as its own app called Hestia: free
 -- pages bring owners and buyers, their bids make the tool smarter, and the tool brings the wholesalers who feed the
 -- market"). Engine: packages/engine/src/marketLoop.ts (tested). Function: `hestia`. App: apps/hestia.

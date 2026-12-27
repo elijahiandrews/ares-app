@@ -6,12 +6,11 @@
 set -euo pipefail
 OUT="${1:-dist}"
 ( cd ../site && tar --exclude=./src --exclude=./build.sh -cf - . ) | ( cd "$OUT" && tar -xf - )
-# Hestia, the market behind Acq.Desk (apps/hestia): its own small app, served at /hestia/.
-mkdir -p "$OUT/hestia" && cp ../hestia/*.html ../hestia/*.css ../hestia/*.js "$OUT/hestia/"
 # /app was the app's address until Dec 22, 2026: emails, Stripe's and Google's return links and saved bookmarks
 # still point there, so it keeps serving the app (which then puts / in the address bar).
 # The /compare pages were removed on Dec 22, 2026 (no competitor names or links on the site); old links go home.
-printf '/app  /index.html  200\n/app/*  /index.html  200\n/compare  /  301\n/compare/*  /  301\n' > "$OUT/_redirects"
+# The Hestia market pages (/hestia/) were removed on Dec 27, 2026; they were never linked. Old links go home too.
+printf '/app  /index.html  200\n/app/*  /index.html  200\n/compare  /  301\n/compare/*  /  301\n/hestia  /  301\n/hestia/*  /  301\n' > "$OUT/_redirects"
 # Open tabs compare this with the build they run (apps/mobile/src/freshness.ts) and offer a reload.
 printf '{"build":"%s","at":"%s"}\n' "${EXPO_PUBLIC_BUILD:-}" "${EXPO_PUBLIC_BUILD_AT:-}" > "$OUT/version.json"
 # Never cache the build id or the app page, so a reload always gets the newest build (hashed JS/CSS stay cacheable).
@@ -41,8 +40,6 @@ cat > "$OUT/_headers" <<'EOF'
 /markets/data.json
   Cache-Control: no-cache
 /stats.json
-  Cache-Control: no-cache
-/hestia/*
   Cache-Control: no-cache
 EOF
 
