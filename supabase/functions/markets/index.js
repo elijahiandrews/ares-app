@@ -561,8 +561,8 @@ function readAddress(input) {
   const isNumber = HOUSE_NO.test(w[0] ?? "");
   let zip = null, market = null, unit = null, state = null, elsewhere = false;
   const zipOf = (x) => /^(\d{5})(?:-\d{4})?$/.exec(x ?? "")?.[1] ?? null;
-  for (const part of parts.slice(1)) {
-    let r = words(part);
+  for (const part2 of parts.slice(1)) {
+    let r = words(part2);
     if (zipOf(r[r.length - 1])) zip = zipOf(r.pop());
     const two = STATE_NAMES[r.slice(-2).join(" ")];
     const st = two ?? stateOf(r[r.length - 1]);
@@ -704,9 +704,9 @@ function matchScore(typed, house) {
   else if (/^\d+$/.test(an) || /^\d+$/.test(bn)) return 0;
   else {
     const e = edits(an, bn);
-    const part = an.length >= 4 && bn.length > an.length ? edits(an, bn.slice(0, an.length)) : 3;
+    const part2 = an.length >= 4 && bn.length > an.length ? edits(an, bn.slice(0, an.length)) : 3;
     if (e <= (an.length >= 7 ? 2 : an.length >= 4 ? 1 : 0)) s = 60 - e * 5;
-    else if (part <= 1) s = 45;
+    else if (part2 <= 1) s = 45;
     else return 0;
   }
   if (a.dir !== b.dir) s -= a.dir && b.dir ? 35 : 10;
@@ -1778,6 +1778,7 @@ var ARC_COUNTY_LIST = [
   { id: "wy-statewide", state: "WY", label: "Wyoming parcels 2025 (statewide)", layer: "https://gis2.statelands.wyo.gov/arcgis/rest/services/oslisde/Parcels2025/MapServer/0", page: 2e3, order: "OBJECTID", fields: { id: "parcelnb", address: "locationad", owner: ["ownername1", "ownername2"], mail: ["mailaddres", "mailcity", "mailstate", "mailzipcod"], mailState: "mailstate", value: "actualvalu" }, zipFromStreet: { street: ["locationad"], town: "DEFAULTTAX", mailZip: "mailzipcod", withNumber: true }, terms: "None posted. No land-use column, so some leads are land or commercial.", checked: "2026-12-21" },
   { id: "nc-wake", state: "NC", label: "Wake County (Raleigh), NC", layer: "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1", page: 2e3, where: "cntyname='Wake' AND siteadd>'0' AND structyear>1800", order: "objectid", fields: { id: "nparno", address: "siteadd", owner: ["ownname", "ownname2"], mail: ["mailadd", "mcity"], yearBuilt: "structyear", value: "parval" }, mixed: true, zipFromStreet: { street: ["saddstr", "saddsttyp"], town: "scity", mailZip: "mcity" }, terms: "Free to use by anyone without restriction (NC OneMap disclaimer). Includes some commercial buildings.", checked: "2026-12-21" },
   { id: "nc-more", state: "NC", label: "Cumberland, Union, Gaston, Brunswick, Pitt and Iredell counties, NC", layer: "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1", page: 2e3, where: "cntyname IN ('Cumberland','Union','Gaston','Brunswick','Pitt','Iredell') AND siteadd>'0' AND mstate>'A' AND improvval>0", order: "objectid", fields: { id: "nparno", address: "siteadd", owner: ["ownname", "ownname2"], mail: ["mailadd", "mcity", "mstate", "mzip"], mailState: "mstate", value: "parval", use: "parusedesc" }, mixed: true, zipFromStreet: { street: ["siteadd"], town: "scity", mailZip: "mzip", withNumber: true }, terms: "Free to use by anyone without restriction (NC OneMap disclaimer). Includes some commercial buildings.", checked: "2026-12-21" },
+  { id: "nc-guilford", state: "NC", label: "Guilford County (Greensboro, High Point), NC", layer: "https://gcgis.guilfordcountync.gov/arcgis/rest/services/GC_Cadastral_Current/Parcels_Ownership/FeatureServer/0", page: 2e3, where: "HEATED_AREA>0 AND BEDROOMS>0 AND PROPERTY_OWNER IS NOT NULL AND PHYADDR_STR IS NOT NULL AND PHYADDR_ZIP IS NOT NULL", order: "OBJECTID", fields: { id: "REID", address: ["PHYADDR_STR_NUM", "PHYADDR_DIR_PFX", "PHYADDR_STR", "PHYADDR_STR_TYPE", "PHYADDR_STR_SFX"], zip: "PHYADDR_ZIP", owner: ["PROPERTY_OWNER"], mail: ["OWNER_MAIL_1", "OWNER_MAIL_2", "OWNER_MAIL_3", "OWNER_MAIL_CITY", "OWNER_MAIL_STATE", "OWNER_MAIL_ZIP"], mailState: "OWNER_MAIL_STATE", sqft: "HEATED_AREA", yearBuilt: "YEAR_BUILT", value: "TOTAL_PROP_VALUE", saleDate: "PKG_SALE_DATE", salePrice: "PKG_SALE_PRICE", use: "LAND_CLASS" }, terms: "None posted on this layer (copyright and description blank). The county's own Parcel Boundaries item on the same server says its parcel data is for public use and considered public domain, as is. Sale price is the deed package price (can cover several parcels): last-sale context only, keep it out of ARC_SALES.", checked: "2026-12-25" },
   { id: "ia-scott", state: "IA", label: "Scott County (Davenport), IA", layer: "https://services.arcgis.com/ovln19YRWV44nBqV/ArcGIS/rest/services/Cadastral/FeatureServer/3", page: 2e3, where: "PropClass='R' AND DwellVal>0", order: "OBJECTID", fields: { id: "PIN", address: "PropertyAddress", owner: ["DeedHold"], mail: ["DeedAddr1", "DeedAddr2", "DeedAddr3"], value: "TotVal", saleDate: "SaleDate", salePrice: "SalePrice" }, zipFromStreet: { street: ["PropertyAddress"], town: "TaxJuris", mailZip: "DeedZip", withNumber: true }, terms: "None posted.", checked: "2026-12-21" },
   { id: "tx-harris", state: "TX", label: "Harris County (Houston), TX", layer: "https://www.gis.hctx.net/arcgis/rest/services/HCAD/Parcels/MapServer/0", page: 1e3, where: "state_class='A1'", order: "OBJECTID", fields: { id: "HCAD_NUM", address: ["site_str_num", "site_str_pfx", "site_str_name", "site_str_sfx", "site_str_sfx_dir"], zip: "site_zip", owner: ["owner_name_1", "owner_name_2"], mail: ["mail_addr_1", "mail_addr_2", "mail_city", "mail_state", "mail_zip"], mailState: "mail_state", value: "total_market_val", saleDate: "new_owner_date", use: "state_class" }, terms: "None posted (credit: Harris County Appraisal District, GIS Division).", checked: "2026-12-21" },
   { id: "tx-bexar", state: "TX", label: "Bexar County (San Antonio), TX", layer: "https://maps.bexar.org/arcgis/rest/services/Parcels/MapServer/0", page: 1e3, where: "PropUse='001'", order: "OBJECTID", fields: { id: "PropID", address: "Situs", owner: ["Owner"], mail: ["AddrLn2", "AddrCity", "AddrSt", "Zip"], mailState: "AddrSt", sqft: "GBA", yearBuilt: "YrBlt", value: "TotVal", use: "State_cd" }, terms: "None posted (credit: Bexar County Appraisal District).", checked: "2026-12-21" },
@@ -1805,7 +1806,7 @@ var ARC_COUNTY_LIST = [
   { id: "mo-st-louis-city", state: "MO", label: "St. Louis City, MO", layer: "https://maps8.stlouis-mo.gov/arcgis/rest/services/ASSESSOR/Assessor_Public_Parcels/MapServer/11", page: 2e3, where: "AsrLandUse1 IN (1110,1120,1130,1140)", order: "OBJECTID", fields: { id: "ParcelId", address: "SITEADDR", zip: "ZIP", owner: ["OwnerName", "OwnerName2"], mail: ["OwnerAddr", "OwnerCity", "OwnerState", "OwnerZIP"], mailState: "OwnerState", yearBuilt: "FirstYearBuilt", saleDate: "ResSaleDate", salePrice: "ResSalePrice", use: "AsrLandUse1" }, terms: "None posted; copyright text is empty", checked: "2026-12-21" },
   { id: "al-limestone", state: "AL", label: "Limestone County, AL (Athens, partial)", layer: "https://maps.madisonal.gov/server/rest/services/Development_Dashboard_Base_MIL1/MapServer/2", page: 2e3, where: "TotalImpValue>0", order: "OBJECTID", fields: { id: "ParcelNo", address: "PropertyAddr1", zip: "PropertyZip", owner: ["OwnerName", "OwnerName2"], mail: ["MailAddress1", "MailAddress2", "MailCity", "MailState", "MailZip"], mailState: "MailState", value: "TotalValue", use: "AssessmentClass" }, mixed: true, terms: "None posted that was seen; copyright line not read. Hosted by the City of Madison.", checked: "2026-12-21" },
   { id: "wv-statewide", state: "WV", label: "West Virginia (statewide)", layer: "https://services.wvgis.wvu.edu/arcgis/rest/services/Planning_Cadastre/WV_Parcels/MapServer/11", page: 2e3, where: "LandUseCode IN ('101','102','103','104','107') AND SAMSZip>'2' AND PhysicalNumber>0", order: "ID", fields: { id: "CleanParcelID", address: ["PhysicalNumber", "PhysicalDirection", "PhysicalStreet", "PhysicalSuffix"], zip: "SAMSZip", owner: ["FullOwnerName"], mail: ["FullOwnerAddress"], mailState: "OwnerStateCode", sqft: "StructureArea", yearBuilt: "YearBuilt", value: "TotalAppraisal", use: "LandUse" }, terms: "none posted", checked: "2026-12-21" },
-  { id: "nc-statewide", state: "NC", label: "North Carolina (NC OneMap, part of the state)", layer: "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1", page: 2e3, where: "siteadd>'0' AND mstate>'A' AND (szip>'2' OR saddstr>'A') AND improvval>0 AND (UPPER(parusedesc) LIKE '%RESID%' OR UPPER(parusedesc) LIKE '%FAMILY%' OR UPPER(parusedesc) LIKE '%RES/%' OR UPPER(parusedesc) LIKE '%SFD%' OR UPPER(parusedesc) LIKE '%TOWN%HO%' OR UPPER(parusedesc) LIKE '%DUPLEX%' OR UPPER(parusedesc) LIKE 'CONDOMINIUM%' OR UPPER(parusedesc) LIKE '%PATIO HOME%') AND UPPER(parusedesc) NOT LIKE '%VAC%' AND UPPER(parusedesc) NOT LIKE '%COMMON%' AND UPPER(parusedesc) NOT LIKE '%COMMERC%' AND UPPER(parusedesc) NOT LIKE '%MULTI FAM%' AND UPPER(parusedesc) NOT LIKE '%APARTMENT%'", order: "objectid", fields: { id: "nparno", address: "siteadd", zip: "szip", owner: ["ownname", "ownname2"], mail: ["mailadd", "mcity", "mstate", "mzip"], mailState: "mstate", yearBuilt: "structyear", value: "parval", saleDate: "saledate", use: "parusedesc" }, zipFromStreet: { street: ["saddstr", "saddsttyp"], town: "scity", mailZip: "mzip" }, terms: "free to use by anyone without restriction (NC OneMap disclaimer)", checked: "2026-12-21" },
+  { id: "nc-statewide", state: "NC", label: "North Carolina (NC OneMap, part of the state)", layer: "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1", page: 2e3, where: "(cntyname IS NULL OR cntyname<>'Guilford') AND siteadd>'0' AND mstate>'A' AND (szip>'2' OR saddstr>'A') AND improvval>0 AND (UPPER(parusedesc) LIKE '%RESID%' OR UPPER(parusedesc) LIKE '%FAMILY%' OR UPPER(parusedesc) LIKE '%RES/%' OR UPPER(parusedesc) LIKE '%SFD%' OR UPPER(parusedesc) LIKE '%TOWN%HO%' OR UPPER(parusedesc) LIKE '%DUPLEX%' OR UPPER(parusedesc) LIKE 'CONDOMINIUM%' OR UPPER(parusedesc) LIKE '%PATIO HOME%') AND UPPER(parusedesc) NOT LIKE '%VAC%' AND UPPER(parusedesc) NOT LIKE '%COMMON%' AND UPPER(parusedesc) NOT LIKE '%COMMERC%' AND UPPER(parusedesc) NOT LIKE '%MULTI FAM%' AND UPPER(parusedesc) NOT LIKE '%APARTMENT%'", order: "objectid", fields: { id: "nparno", address: "siteadd", zip: "szip", owner: ["ownname", "ownname2"], mail: ["mailadd", "mcity", "mstate", "mzip"], mailState: "mstate", yearBuilt: "structyear", value: "parval", saleDate: "saledate", use: "parusedesc" }, zipFromStreet: { street: ["saddstr", "saddsttyp"], town: "scity", mailZip: "mzip" }, terms: "free to use by anyone without restriction (NC OneMap disclaimer)", checked: "2026-12-21" },
   { id: "va-york", state: "VA", label: "York County, VA (Yorktown, Williamsburg area)", layer: "https://maps.yorkcounty.gov/arcgis/rest/services/AGOservices/Landrecords_Service/MapServer/7", page: 2e3, where: "useCode IN ('SI','TI','WI','XI','DI','LI','MD')", order: "OBJECTID", fields: { id: "GPIN", address: "ADDRESS", zip: "propertyZipCode", owner: ["ownerName"], mail: ["ownerAddress1", "ownerCity", "ownerState", "ownerZip"], mailState: "ownerState", sqft: "livingArea", yearBuilt: "yearBuilt", value: "currTotalVal", saleDate: "transferDate", salePrice: "consideration", use: "useDescription" }, terms: "none posted", checked: "2026-12-21" },
   { id: "sc-greenville", state: "SC", label: "Greenville, SC (city and surrounding area)", layer: "https://citygis.greenvillesc.gov/arcgis/rest/services/AddressSearch/Property/MapServer/3", page: 2500, where: "LANDUSE='1100' AND SQFEET>0", order: "OBJECTID", fields: { id: "PIN", address: ["STRNUM", "LOCATE"], owner: ["OWNAM1", "OWNAM2"], mail: ["STREET", "CITY", "STATE", "ZIP5"], mailState: "STATE", sqft: "SQFEET", value: "FAIRMKTVAL", saleDate: "DEEDTE", salePrice: "SLPRICE", use: "LANDUSE" }, zipFromStreet: { street: ["LOCATE"], town: "DIST", mailZip: "ZIP5" }, terms: "none posted", checked: "2026-12-21" },
   { id: "md-statewide", state: "MD", label: "Maryland (statewide, SDAT parcel points; Baltimore City leads come from its own roll)", layer: "https://mdgeodata.md.gov/imap/rest/services/PlanningCadastre/MD_PropertyData/MapServer/0", page: 2e3, location: "point", where: "LU = 'R' AND SQFTSTRC > 0", leadsWhere: "ACCTID NOT LIKE '03%'", order: "OBJECTID", fields: { id: "ACCTID", address: "ADDRESS", zip: "ZIPCODE", mail: ["OWNADD1", "OWNADD2", "OWNCITY", "OWNSTATE", "OWNERZIP"], mailState: "OWNSTATE", sqft: "SQFTSTRC", yearBuilt: "YEARBLT", value: "NFMTTLVL", saleDate: "TRADATE", salePrice: "CONSIDR1", use: "DESCLU" }, terms: "None posted on the layer. Copyright: MD iMAP, SDAT, MDP.", checked: "2026-12-21" },
@@ -2100,6 +2101,283 @@ function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date(), po
   return out;
 }
 
+// packages/engine/src/sources/inflate.ts
+var WINDOW = 32768;
+var LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+var LEN_BITS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+var DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+var DIST_BITS = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+var ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+function build(lengths, n2, table) {
+  const count = new Uint16Array(16);
+  let bits = 1;
+  for (let i = 0; i < n2; i++) if (lengths[i]) {
+    count[lengths[i]]++;
+    if (lengths[i] > bits) bits = lengths[i];
+  }
+  const next = new Uint32Array(16);
+  let code = 0;
+  for (let l = 1; l <= 15; l++) {
+    code = code + count[l - 1] << 1;
+    next[l] = code;
+    if (code + count[l] > 1 << l) throw new Error("packed data has a bad code table");
+  }
+  const size = 1 << bits;
+  table.fill(0, 0, size);
+  for (let s = 0; s < n2; s++) {
+    const l = lengths[s];
+    if (!l) continue;
+    let c = next[l]++;
+    let r = 0;
+    for (let i = 0; i < l; i++) {
+      r = r << 1 | c & 1;
+      c >>= 1;
+    }
+    for (let i = r; i < size; i += 1 << l) table[i] = s << 4 | l;
+  }
+  return bits;
+}
+function inflateRange(src, from, to) {
+  const out = new Uint8Array(to - from);
+  const win = new Uint8Array(WINDOW);
+  const lit = new Uint16Array(WINDOW);
+  const dist = new Uint16Array(WINDOW);
+  const lengths = new Uint8Array(320);
+  let pos = 0;
+  let hold = 0;
+  let have = 0;
+  let w = 0;
+  let base3 = 0;
+  const flush = () => {
+    const lo = Math.max(from - base3, 0);
+    const hi = Math.min(to - base3, w);
+    if (hi > lo) out.set(win.subarray(lo, hi), base3 + lo - from);
+    base3 += w;
+    w = 0;
+  };
+  const need = (n2) => {
+    while (have < n2) {
+      if (pos >= src.length + 4) throw new Error("packed data ended early");
+      hold |= (pos < src.length ? src[pos] : 0) << have;
+      pos++;
+      have += 8;
+    }
+  };
+  const take = (n2) => {
+    if (!n2) return 0;
+    need(n2);
+    const v = hold & (1 << n2) - 1;
+    hold >>>= n2;
+    have -= n2;
+    return v;
+  };
+  const symbol = (table, bits) => {
+    if (have < bits) need(bits);
+    const e = table[hold & (1 << bits) - 1];
+    if (!e) throw new Error("packed data has a bad code");
+    hold >>>= e & 15;
+    have -= e & 15;
+    return e >> 4;
+  };
+  while (base3 + w < to) {
+    const last = take(1);
+    const kind = take(2);
+    if (kind === 3) throw new Error("packed data has a bad block");
+    if (kind === 0) {
+      const spare = have & 7;
+      hold >>>= spare;
+      have -= spare;
+      const n2 = take(16);
+      if ((take(16) ^ 65535) !== n2) throw new Error("packed data has a bad block");
+      for (let i = 0; i < n2; i++) {
+        win[w++] = take(8);
+        if (w === WINDOW) flush();
+      }
+    } else {
+      let nl = 288, nd = 30;
+      if (kind === 1) {
+        lengths.fill(8, 0, 144).fill(9, 144, 256).fill(7, 256, 280).fill(8, 280, 288).fill(5, 288, 318);
+      } else {
+        nl = take(5) + 257;
+        nd = take(5) + 1;
+        const nc = take(4) + 4;
+        lengths.fill(0);
+        for (let i = 0; i < nc; i++) lengths[ORDER[i]] = take(3);
+        const cb = build(lengths, 19, lit);
+        lengths.fill(0);
+        for (let i = 0; i < nl + nd; ) {
+          const s = symbol(lit, cb);
+          if (s < 16) {
+            lengths[i++] = s;
+            continue;
+          }
+          if (s === 16 && i === 0) throw new Error("packed data has a bad code table");
+          const v = s === 16 ? lengths[i - 1] : 0;
+          let r = s === 16 ? 3 + take(2) : s === 17 ? 3 + take(3) : 11 + take(7);
+          if (i + r > nl + nd) throw new Error("packed data has a bad code table");
+          while (r--) lengths[i++] = v;
+        }
+      }
+      const lb = build(lengths, nl, lit);
+      const db = build(lengths.subarray(nl, nl + nd), nd, dist);
+      while (base3 + w < to) {
+        const s = symbol(lit, lb);
+        if (s < 256) {
+          win[w++] = s;
+          if (w === WINDOW) flush();
+          continue;
+        }
+        if (s === 256) break;
+        if (s > 285) throw new Error("packed data has a bad code");
+        let n2 = LEN_BASE[s - 257] + take(LEN_BITS[s - 257]);
+        const ds = symbol(dist, db);
+        if (ds > 29) throw new Error("packed data has a bad code");
+        const d = DIST_BASE[ds] + take(DIST_BITS[ds]);
+        if (d > base3 + w) throw new Error("packed data has a bad distance");
+        let f = w - d & WINDOW - 1;
+        while (n2--) {
+          win[w++] = win[f];
+          f = f + 1 & WINDOW - 1;
+          if (w === WINDOW) flush();
+        }
+      }
+    }
+    if (pos - (have >> 3) > src.length) throw new Error("packed data ended early");
+    if (last && base3 + w < to) throw new Error("packed data ended early");
+  }
+  flush();
+  return out;
+}
+
+// packages/engine/src/sources/newJersey.ts
+var NJ_SR1A = "https://www.nj.gov/treasury/taxation/lpt/statdata/";
+var NJ_LINE = 663;
+var STRIDE = NJ_LINE + 2;
+var NJ_PAGE = 1e4;
+var FILE_STEP = 1e7;
+var NJ_MIN_PRICE = 1e4;
+function njFiles(at) {
+  const month = at.getUTCMonth() + 1;
+  const open = at.getUTCFullYear() + (month >= 7 ? 1 : 0);
+  return [
+    { names: [`Sales${open - 2}`], optional: false },
+    { names: [`Sales${open - 1}`, `YTDSR1A${open - 1}`], optional: false },
+    { names: [`YTDSR1A${open}`], optional: month >= 7 && month < 12 }
+  ];
+}
+function zipEntry(b) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let e = b.length - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 101010256) e--;
+  if (e < 0) throw new Error("not a zip file");
+  if (v.getUint16(e + 10, true) !== 1) throw new Error("zip holds more than one file");
+  const c = v.getUint32(e + 16, true);
+  if (v.getUint32(c, true) !== 33639248 || v.getUint16(c + 10, true) !== 8) throw new Error("zip isn't in the expected form");
+  const local = v.getUint32(c + 42, true);
+  const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+  return { start, end: start + v.getUint32(c + 20, true), size: v.getUint32(c + 24, true) };
+}
+function njLines(zip, from, count) {
+  const { start, end, size } = zipEntry(zip);
+  if (size % STRIDE !== 0) throw new Error("SR1A file isn't in 663-character lines");
+  const total = size / STRIDE;
+  const a = Math.min(from, total) * STRIDE;
+  const z = Math.min(from + count, total) * STRIDE;
+  if (a >= z) return { lines: [], total };
+  const buf = inflateRange(zip.subarray(start, end), a, z);
+  const text3 = new TextDecoder("latin1").decode(buf);
+  const lines = [];
+  for (let i = 0; i < text3.length; i += STRIDE) {
+    if (text3.slice(i + NJ_LINE, i + STRIDE) !== "\r\n") throw new Error("SR1A line isn't 663 characters");
+    lines.push(text3.slice(i, i + NJ_LINE));
+  }
+  return { lines, total };
+}
+async function njSalesPage(offset, at, f = fetch) {
+  const files = njFiles(at);
+  const i = Math.floor(offset / FILE_STEP);
+  const file = files[i];
+  if (!file) return { lines: [], returned: 0, next: null };
+  const nextFile = i + 1 < files.length ? (i + 1) * FILE_STEP : null;
+  const line = offset % FILE_STEP;
+  let zip = null;
+  for (const name of file.names) {
+    const r = await f(`${NJ_SR1A}${name}.zip`, { signal: AbortSignal.timeout(6e4) });
+    if (r.status === 404) {
+      await r.body?.cancel();
+      continue;
+    }
+    if (!r.ok) throw new Error(`HTTP ${r.status} for ${name}`);
+    zip = new Uint8Array(await r.arrayBuffer());
+    break;
+  }
+  if (!zip) {
+    if (file.optional) return { lines: [], returned: 0, next: nextFile };
+    throw new Error(`HTTP 404 for ${file.names.join(" and ")}`);
+  }
+  const { lines, total } = njLines(zip, line, NJ_PAGE);
+  const more = line + lines.length < total;
+  return { lines, returned: lines.length, next: more ? offset + lines.length : nextFile };
+}
+function day(v) {
+  const m = /^(\d\d)(\d\d)(\d\d)$/.exec(v);
+  if (!m) return null;
+  const iso7 = `20${m[1]}-${m[2]}-${m[3]}`;
+  const t = Date.parse(`${iso7}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === iso7 ? iso7 : null;
+}
+var part = (main, suffix) => {
+  const a = main.trim().replace(/^0+(?=.)/, "");
+  const b = suffix.trim();
+  return b ? `${a}.${b}` : a;
+};
+var moreLots = (s) => [0, 1, 2, 3, 4].some((n2) => s.slice(369 + n2 * 50, 387 + n2 * 50).trim() !== "");
+function njHomeSales(lines, sinceIso, today = /* @__PURE__ */ new Date()) {
+  const until = today.toISOString().slice(0, 10);
+  const byDeed = /* @__PURE__ */ new Map();
+  const several = /* @__PURE__ */ new Set();
+  for (const s of lines) {
+    const at = (a, b) => s.slice(a - 1, b);
+    if (at(627, 629).trim() !== "2") continue;
+    const price = Number(at(38, 46));
+    if (!Number.isInteger(price) || price < NJ_MIN_PRICE) continue;
+    const saleDate = day(at(339, 344));
+    if (!saleDate || saleDate < sinceIso || saleDate > until) continue;
+    const address = at(298, 322).replace(/ +/g, " ").trim();
+    const block = part(at(351, 355), at(356, 359));
+    const lot = part(at(360, 364), at(365, 368));
+    if (!address || !block || !lot) continue;
+    const qualifier = at(620, 624).trim();
+    const parcelId = [at(1, 4), block, lot, ...qualifier ? [qualifier] : []].join("_");
+    const deed = `${at(1, 2)}|${at(329, 338)}|${saleDate}|${price}`;
+    const prev = byDeed.get(deed);
+    byDeed.delete(deed);
+    if (prev && (several.has(deed) || prev.parcelId !== parcelId)) {
+      several.add(deed);
+      byDeed.set(deed, { ...prev, armsLength: false, sqft: null });
+      continue;
+    }
+    const bundled = moreLots(s);
+    const size = Number(at(657, 663));
+    const built = Number(at(653, 656));
+    byDeed.set(deed, {
+      address,
+      zip: "",
+      saleDate,
+      price,
+      buyer: "",
+      seller: "",
+      condition: "unknown",
+      parcelId,
+      // a few lines carry a size like 12 or 150000, or a year like 0195: blank, not guessed
+      sqft: !bundled && size >= 300 && size <= 15e3 ? size : null,
+      armsLength: !bundled && at(34, 34) === "U",
+      facts: { yearBuilt: built >= 1650 && built <= today.getUTCFullYear() ? built : null }
+    });
+  }
+  return [...new Map([...byDeed.values()].map((x) => [`${x.parcelId}|${x.saleDate}|${x.price}`, x])).values()];
+}
+
 // packages/engine/src/sources/arcDistress.ts
 var ARC_DISTRESS_LIST = [];
 var PERSON_COLUMN = /owner|taxpayer|tax_payer|payer|defendant|plaintiff|violator|respondent|grantee|grantor|occupant|tenant|contact|mail|(^|_)name$|name\d*$/i;
@@ -2168,7 +2446,7 @@ function arcDistressRecord(c, a) {
     zip: zip === "00000" ? null : zip,
     eventDate: distressDate(f.date ? a[f.date] : null),
     amount: distressAmount(f.amount ? a[f.amount] : null),
-    status: get(f.status) || null,
+    status: (c.statusWords?.[get(f.status)] ?? get(f.status)) || null,
     data
   };
 }
@@ -2203,6 +2481,30 @@ var SODA_DISTRESS_LIST = [
     parcelRule: cookPin,
     terms: "City of Chicago Data Terms of Use (chicago.gov/city/en/narr/foia/data_disclaimer.html): provided as is; no limit on automated or commercial use; an application that shows the data must carry the City's disclaimer; the user indemnifies the City",
     checked: "2026-12-25"
+  },
+  {
+    // Read Dec 26, 2026 from the dataset's own page: 200,915 rows, the Cook County Treasurer's Annual Tax Sale for tax
+    // years 2011 to 2014 (about 50,000 PINs a year), last changed Dec 6, 2016, so this is history, not a current list.
+    // One row per PIN and tax year; 6 pairs are written two or three times with the same figures (kept once).
+    // 64,534 rows sold at the sale, 136,381 not sold (those carry the amount forfeited). Every row has a PIN, with dashes.
+    // The amount is the taxes and penalty offered at the sale. The file gives no sale date, address or ZIP: those stay
+    // null, and the tax year is kept as stated in `data`. `classification` is the Assessor's property class (100 vacant
+    // land, 2xx homes, 5xx commercial): land and commercial rows are kept. Left out: `buyer_name` (the tax buyer) and
+    // `township_name` (a place, but its column name reads as a name).
+    id: "cook-annual-tax-sale",
+    market: "cook",
+    state: "IL",
+    kind: "tax_sale",
+    label: "Cook County Treasurer Annual Tax Sale, tax years 2011 to 2014 (Cook County Open Data 55ju-2fs9)",
+    resource: "https://datacatalog.cookcountyil.gov/resource/55ju-2fs9.json",
+    page: 2e3,
+    restDays: 180,
+    fields: { key: ["pin", "tax_sale_year"], parcel: "pin", amount: "total_tax_and_penalty_amount_offered", status: "sold_at_sale" },
+    statusWords: { true: "sold at sale", false: "not sold at sale" },
+    keep: ["tax_sale_year", "classification", "tax_amount_offered", "penalty_amount_offered", "cost", "total_amount_paid", "total_amount_forfeited", "winning_bid_percent"],
+    parcelRule: cookPin,
+    terms: "Cook County Terms of Use (cookcountyil.gov/terms-use): provided as is, no warranty; use must follow applicable laws and not violate third parties' rights; nothing forbids automated or commercial use of the data; the dataset states no license",
+    checked: "2026-12-26"
   }
 ];
 function sodaDistressPageUrl(c, offset) {
@@ -2669,7 +2971,7 @@ var sodaDistressSource = (c) => ({
   state: c.state,
   table: "market_distress",
   label: c.label,
-  restDays: 7,
+  restDays: c.restDays ?? 7,
   pageUrl: (o) => sodaDistressPageUrl(c, o),
   read(page, asOf) {
     const rows = Array.isArray(page) ? page : [];
@@ -2684,7 +2986,6 @@ var ARC_SALES = [
   "md-statewide",
   "ma-statewide",
   "ct-statewide",
-  "nj-statewide",
   "sc-greenville",
   "ok-tulsa",
   "nv-washoe",
@@ -2731,6 +3032,24 @@ var floridaSales = {
   },
   next: (o, returned, _exceeded, last) => returned > 0 && last != null && last > o ? last : null
 };
+var njSales = {
+  id: "nj-sr1a-sales",
+  state: "NJ",
+  table: "market_sales",
+  label: "New Jersey Division of Taxation SR1A sales files: home sales",
+  restDays: 30,
+  months: 24,
+  onePagePerRun: true,
+  pageUrl: () => NJ_SR1A,
+  getPage: (o, at) => njSalesPage(o, at),
+  read(page, asOf) {
+    const p = page;
+    const at = /* @__PURE__ */ new Date(`${asOf}T12:00:00Z`);
+    const rows = toMarketRows("nj-statewide", njHomeSales(p.lines, sinceFor(24, at), at)).map(({ zip: _z, lat: _a, lng: _g, ...r }) => ({ ...r, loaded_at: now() }));
+    return { returned: p.returned, last: p.next ?? void 0, rows };
+  },
+  next: (o, _returned, _exceeded, last) => last != null && last > o ? last : null
+};
 var LOADS = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
@@ -2748,7 +3067,9 @@ var LOADS = [
   ...ARC_SALES.map((id) => arcSalesSource(ARC_COUNTIES.find((c) => c.id === id))),
   // distress records last: they wait behind parcels and sales, and nothing reads them yet
   ...ARC_DISTRESS_LIST.map(arcDistressSource),
-  ...SODA_DISTRESS_LIST.map(sodaDistressSource)
+  ...SODA_DISTRESS_LIST.map(sodaDistressSource),
+  njSales
+  // the only source that unpacks a file: last, one page a run, so nothing waits behind it
 ];
 var ATLAS_LOADS = LOADS.map((s) => s.table === "market_deals" ? s : {
   ...s,
@@ -3020,11 +3341,12 @@ async function atlasRefresh(only, at = /* @__PURE__ */ new Date()) {
   const asOf = at.toISOString().slice(0, 10);
   const worked = {};
   for (const s of dueSources(state, at, only ? ATLAS_LOADS.filter((x) => x.id === only) : ATLAS_LOADS)) {
+    if (s.onePagePerRun && Object.keys(worked).length) continue;
     while (Date.now() - t0 < BUDGET_MS) {
       const p = state[s.id];
       const offset = p && !p.finished ? p.offset : 0;
       try {
-        const page = s.read(await getPage(s.pageUrl(offset, sinceFor(s.months ?? 24, at))), asOf);
+        const page = s.read(s.getPage ? await s.getPage(offset, at) : await getPage(s.pageUrl(offset, sinceFor(s.months ?? 24, at))), asOf);
         const key = LOAD_KEY[s.table];
         const seen = new Map(page.rows.map((r) => [loadKeyOf(s.table, r), r]));
         await saveBatches(s.table, [...seen.values()], `market,${key}`);
@@ -3034,7 +3356,7 @@ async function atlasRefresh(only, at = /* @__PURE__ */ new Date()) {
       }
       await setAtlasState(state);
       worked[s.id] = state[s.id];
-      if (state[s.id].finished || state[s.id].error) break;
+      if (state[s.id].finished || state[s.id].error || s.onePagePerRun) break;
     }
     if (Date.now() - t0 >= BUDGET_MS) break;
   }

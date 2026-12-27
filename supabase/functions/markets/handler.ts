@@ -208,11 +208,12 @@ export async function atlasRefresh(only?: string, at = new Date()) {
   const asOf = at.toISOString().slice(0, 10);
   const worked: Record<string, unknown> = {};
   for (const s of dueSources(state, at, only ? ATLAS_LOADS.filter((x) => x.id === only) : ATLAS_LOADS)) {
+    if (s.onePagePerRun && Object.keys(worked).length) continue; // heavy: it waits for a run of its own
     while (Date.now() - t0 < BUDGET_MS) {
       const p = state[s.id];
       const offset = p && !p.finished ? p.offset : 0;
       try {
-        const page = s.read(await getPage(s.pageUrl(offset, sinceFor(s.months ?? 24, at))), asOf);
+        const page = s.read(s.getPage ? await s.getPage(offset, at) : await getPage(s.pageUrl(offset, sinceFor(s.months ?? 24, at))), asOf);
         const key = LOAD_KEY[s.table];
         const seen = new Map(page.rows.map((r) => [loadKeyOf(s.table, r), r] as const));
         await saveBatches(s.table, [...seen.values()], `market,${key}`);
@@ -222,7 +223,7 @@ export async function atlasRefresh(only?: string, at = new Date()) {
       }
       await setAtlasState(state);
       worked[s.id] = state[s.id];
-      if (state[s.id].finished || state[s.id].error) break;
+      if (state[s.id].finished || state[s.id].error || s.onePagePerRun) break;
     }
     if (Date.now() - t0 >= BUDGET_MS) break;
   }
