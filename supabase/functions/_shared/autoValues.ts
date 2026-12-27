@@ -91,7 +91,7 @@ async function areaSales(m: AutoMarket, area: string, at: { lat: number; lng: nu
     for (const r of await pages(`${base}&lat=gte.${b.minLat}&lat=lte.${b.maxLat}&lng=gte.${b.minLng}&lng=lte.${b.maxLng}`)) if (!seen.has(r.sale_key)) rows.push(r);
   }
   // in a town-matched state the town stands in for the ZIP on both sides
-  return fromMarketRows(rows).map((s) => (m.area === "town" ? { ...s, zip: area } : s));
+  return fromMarketRows(m.only ? rows.filter((r) => r.facts?.style === m.only) : rows).map((s) => (m.area === "town" ? { ...s, zip: area } : s));
 }
 
 /**

@@ -43,7 +43,7 @@ describe("valuing a ZIP's waiting houses", () => {
   afterEach(() => vi.unstubAllGlobals());
   const sale = (i: number, price: number, extra = {}) => ({
     market: "x", sale_key: `s${i}`, parcel_id: `sold${i}`, address: `${i} TEST ST`, street: `${i} TEST`, zip: "33999", sale_date: `2026-0${1 + (i % 6)}-01`, price, sqft: 1000,
-    lat: null, lng: null, arms_length: true, buyer_business: true, seller_business: false, facts: null, ...extra,
+    lat: null, lng: null, arms_length: true, buyer_business: true, seller_business: false, facts: { style: "SINGLE FAMILY" }, ...extra,
   });
   const db = (tables: Record<string, (q: URLSearchParams) => unknown[]>) => {
     const asked: string[] = [];
@@ -64,7 +64,8 @@ describe("valuing a ZIP's waiting houses", () => {
   it("reads the ZIP's sales once for every house, and leaves a house whose size isn't loaded in line", async () => {
     const asked = db({
       market_parcels: () => [{ parcel_id: "A", year_built: 1960, sqft: 1000 }, { parcel_id: "B", year_built: 1960, sqft: 1100 }, { parcel_id: "none", year_built: 1960, sqft: 0 }, { parcel_id: "old", year_built: 1960, sqft: null }],
-      market_sales: (q) => (q.get("parcel_id") ? [] : twenty),
+      // a condo sale at five times the price must not count
+      market_sales: (q) => (q.get("parcel_id") ? [] : [...twenty, ...twenty.map((s) => ({ ...s, sale_key: `c${s.sale_key}`, price: s.price * 5, facts: { style: "CONDOMINIUM" } }))]),
     });
     const r = await valueHouses(fl, [h("A"), h("B"), h("none"), h("old")], boxFromProfile({}), [], Infinity, fetch, now);
     const a = r.get("A") as { a: { valuation: { lowArv: number; highArv: number }; buyers: unknown[]; subject: { zip: string } } };

@@ -1375,9 +1375,10 @@ var AUTO_MARKETS = [
     state: "FL",
     size: { from: "parcels", market: "fl-statewide", filling: true },
     area: "zip",
+    only: "SINGLE FAMILY",
     source: "Florida Department of Revenue tax roll sales",
     value: { lowCushion: 0.15 },
-    grade: { flips: 1634, medianError: 0.102, lowOver15: 0.114, on: "five counties: Hillsborough, Duval, Orange, Pinellas, Polk" }
+    grade: { flips: 1379, medianError: 0.091, lowOver15: 0.066, on: "five counties: Hillsborough, Duval, Orange, Pinellas, Polk" }
   },
   {
     id: "md-statewide",
@@ -2211,7 +2212,7 @@ async function areaSales(m, area, at, now) {
     const seen = new Set(rows.map((r) => r.sale_key));
     for (const r of await pages(`${base2}&lat=gte.${b.minLat}&lat=lte.${b.maxLat}&lng=gte.${b.minLng}&lng=lte.${b.maxLng}`)) if (!seen.has(r.sale_key)) rows.push(r);
   }
-  return fromMarketRows(rows).map((s) => m.area === "town" ? { ...s, zip: area } : s);
+  return fromMarketRows(m.only ? rows.filter((r) => r.facts?.style === m.only) : rows).map((s) => m.area === "town" ? { ...s, zip: area } : s);
 }
 async function valueHouses(m, houses, box, network = [], deadline = Infinity, f = fetch, now = /* @__PURE__ */ new Date()) {
   const out = /* @__PURE__ */ new Map();

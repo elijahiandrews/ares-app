@@ -137,7 +137,7 @@ const pct = (x: number | null) => (x == null ? "n/a" : `${(100 * x).toFixed(1)}%
 const lines = ["| Market | Flips | Trusted values | Median error | Low value 15%+ over the resale | Written grade |", "| --- | --- | --- | --- | --- | --- |"];
 for (const k of pick.length ? pick : Object.keys(RUNS)) {
   const run = RUNS[k], m = AUTO_MARKETS.find((x) => x.id === run.market)!;
-  const sales = (await run.read()).map((s) => ({ ...s, lat: null, lng: null })); // live sales are matched by ZIP
+  const sales = (await run.read()).filter((s) => !m.only || s.facts?.style === m.only).map((s) => ({ ...s, lat: null, lng: null })); // live sales are matched by ZIP
   let pools: LocalPools | undefined;
   if (run.newestOnly) {
     const newest = new Map<string, Sale>();

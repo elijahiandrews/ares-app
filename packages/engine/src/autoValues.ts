@@ -23,6 +23,8 @@ export interface AutoMarket {
   size: { from: "layer"; layer: string } | { from: "cook" } | { from: "parcels"; market: string; /** Rows saved before sizes were kept wait for the next load; a size on the house's own sale is used meanwhile. */ filling?: boolean } | { from: "own-sale" };
   /** Sales are matched by ZIP (and distance when both have a location), or by town where the state's file has no ZIP. */
   area: "zip" | "town";
+  /** Only sales of this kind (`facts.style`) are comps, where the file mixes houses with condos and mobile homes. */
+  only?: string;
   source: string;
   value?: Partial<ValueOptions>;
   /** RE-Bench on real flips, county-verified values only: that is all the agents use. */
@@ -34,8 +36,8 @@ export const DETROIT_GRADE = { medianError: 0.181, lowOver15: 0.187 } as const;
 
 export const AUTO_MARKETS: AutoMarket[] = [
   // graded on the sales the live table holds, matched by ZIP, on 2026-12-26 (`bench/auto-values.ts`)
-  { id: "fl-statewide", name: "Florida", state: "FL", size: { from: "parcels", market: "fl-statewide", filling: true }, area: "zip", source: "Florida Department of Revenue tax roll sales", value: { lowCushion: 0.15 },
-    grade: { flips: 1634, medianError: 0.102, lowOver15: 0.114, on: "five counties: Hillsborough, Duval, Orange, Pinellas, Polk" } },
+  { id: "fl-statewide", name: "Florida", state: "FL", size: { from: "parcels", market: "fl-statewide", filling: true }, area: "zip", only: "SINGLE FAMILY", source: "Florida Department of Revenue tax roll sales", value: { lowCushion: 0.15 },
+    grade: { flips: 1379, medianError: 0.091, lowOver15: 0.066, on: "five counties: Hillsborough, Duval, Orange, Pinellas, Polk" } },
   { id: "md-statewide", name: "Maryland", state: "MD", size: { from: "layer", layer: "md-statewide" }, area: "zip", source: "Maryland SDAT property sales", value: { lowCushion: 0.15 },
     grade: { flips: 3637, medianError: 0.124, lowOver15: 0.15, on: "the whole state" } },
   { id: "nj-statewide", name: "New Jersey", state: "NJ", size: { from: "own-sale" }, area: "town", source: "New Jersey Division of Taxation SR1A sales", value: { lowCushion: 0.15 },
