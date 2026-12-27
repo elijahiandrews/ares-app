@@ -75,6 +75,9 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; scroll-padding-top: 80px; }
   body { background: var(--bg); color: var(--ink); font-family: var(--display); line-height: 1.5; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  /* the page only moves up and down: nothing wider than the screen can make it slide sideways (body's own clip isn't
+     enough inside the app's frame) */
+  main, footer { overflow-x: clip; }
   a { color: inherit; text-decoration: none; }
   h1, h2, h3 { text-wrap: balance; letter-spacing: -0.035em; line-height: 1.06; }
   .wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
@@ -190,7 +193,8 @@
   @media (max-width: 760px) {
     .deskwrap { padding: 0 12px; }
     .deals { position: static; width: auto; margin-top: 22px; }
-    .deals .head { background: none; border: 0; box-shadow: none; padding: 0 6px 2px; }
+    .deals .head { background: none; border: 0; box-shadow: none; padding: 0 6px 2px; } .deals .head .sample { letter-spacing: 0; }
+    .deal > span { min-width: 0; } .deal > span small { white-space: normal; } .deal em { flex: none; }
   }
 </style>
 <section class="hero">
@@ -231,7 +235,7 @@
   .num:nth-child(2) b { color: var(--cyan); } .num:nth-child(3) b { color: var(--violet); } .num:nth-child(4) b { color: var(--volt); }
   .num span { display: block; margin-top: 10px; font: 400 14px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
   .nums p { margin-top: 26px; text-align: center; font-size: 14px; color: var(--muted); }
-  @media (max-width: 720px) { .nums .grid { grid-template-columns: repeat(2, 1fr); gap: 28px 8px; } }
+  @media (max-width: 720px) { .nums .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 8px; } .num { padding: 8px 0; } .num b { font-size: clamp(20px, calc(10vw - 9px), 56px); } }
 </style>
 <section class="nums" id="proof" hidden>
   <div class="wrap">

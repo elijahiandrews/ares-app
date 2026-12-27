@@ -66,7 +66,7 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 .cmp th, .cmp td { padding: 14px 16px; border-bottom: 1px solid var(--line); text-align: left; } .cmp tr:last-child > * { border-bottom: 0; }
 .cmp thead th { font-size: 15px; } .cmp tbody th { font-weight: 500; } .cmp td, .cmp thead th + th { text-align: center; width: 24%; }
 .cmp .y { color: var(--green); font-weight: 800; } .cmp .n { color: var(--muted); }
-.box { background: var(--card); border: 1px solid var(--line); border-radius: 28px; padding: 10px 14px; margin-top: 24px; overflow-x: auto; }
+.box { background: var(--card); border: 1px solid var(--line); border-radius: 28px; padding: 10px 14px; margin-top: 24px; overflow-x: auto; position: relative; }
 .qa details { border-bottom: 1px solid var(--line); } .qa summary { cursor: pointer; padding: 18px 2px; font-size: 18px; font-weight: 700; }
 .qa details p { margin: 0 2px 18px; color: var(--muted); max-width: 65ch; }
 .words { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 40px; margin-top: 16px; }
@@ -76,6 +76,7 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 .fine { font-size: 15px; color: var(--muted); }
 @media (max-width: 860px) { .g3 { grid-template-columns: 1fr; } }
 @media (max-width: 720px) { .top { padding-top: 32px; } .g2, .words { grid-template-columns: 1fr; } .tile { padding: 22px; border-radius: 24px; } .sec { margin-top: 48px; } .plan .price { font-size: 50px; } .cmp { min-width: 0; font-size: 15px; } .cmp th, .cmp td { padding: 12px 6px; } }
+@media (max-width: 380px) { .box { padding: 4px 6px; } .cmp, .cmp thead th { font-size: 12.5px; } .cmp th, .cmp td { padding: 10px 2px; } }
 @media (prefers-reduced-motion: reduce) { a.tile { transition: none; } a.tile:hover { transform: none; } }
 </style>
 <main class="wrap wide" id="main">
@@ -116,6 +117,8 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 <a class="tile" href="/blog/how-to-calculate-max-allowable-offer"><span class="k">6 min read</span><h3>How to Calculate Your Maximum Allowable Offer (MAO) With the 70% Rule</h3><p>The maximum allowable offer formula for wholesalers and flippers, step by step, with a worked example and the mistakes that kill deals.</p><span class="go">Read the guide</span></a>
 <a class="tile" href="/blog/find-cash-buyers-with-public-deed-records"><span class="k">6 min read</span><h3>How to Find Cash Buyers for Wholesale Deals Using Public Deed Records</h3><p>Stop blasting your whole buyer list. Here&#x27;s how to use public deeds to find the investors who are actually buying near your property.</p><span class="go">Read the guide</span></a>
 <a class="tile" href="/blog/what-is-an-ai-deal-desk"><span class="k">5 min read</span><h3>What Is an AI Deal Desk for Real Estate Investors?</h3><p>An AI deal desk turns one address into a value, an offer and a list of buyers. Here&#x27;s what it does, what it doesn&#x27;t, and how to judge one.</p><span class="go">Read the guide</span></a>
+<a class="tile" href="/blog/one-memory-per-account-isolation-in-real-estate-ai"><span class="k">12 min read</span><h3>One Memory Per Account: Isolation in Real Estate AI</h3><p>How Acq.Desk&#x27;s open-source code keeps one memory per account, checks whose it is on each route, and turns buying habits into questions.</p><span class="go">Read the guide</span></a>
+<a class="tile" href="/blog/rules-before-the-model-guardrails-for-real-estate-ai"><span class="k">13 min read</span><h3>Rules Before the Model: Guardrails for Real Estate AI</h3><p>Acq.Desk&#x27;s open-source code checks a request against seven rules before any model runs, and drops a model answer holding a &quot;$&quot; amount no tool returned.</p><span class="go">Read the guide</span></a>
 <a class="tile" href="/blog/the-approval-gate-behind-ai-real-estate-offers"><span class="k">11 min read</span><h3>The Approval Gate Behind AI Real Estate Offers</h3><p>How Acq.Desk&#x27;s open-source code makes a max offer wait for the user&#x27;s approval, and why changing repairs on the deal screen cancels an earlier approval.</p><span class="go">Read the guide</span></a>
 <a class="tile" href="/blog/the-math-behind-ai-real-estate-pricing"><span class="k">13 min read</span><h3>The Math Behind AI Real Estate Pricing: Eight Nearby Sales</h3><p>How Acq.Desk&#x27;s open-source code values a house: up to eight nearby renovated county sales, adjusted for size and date, give a low and a high value.</p><span class="go">Read the guide</span></a>
   </div></section>
