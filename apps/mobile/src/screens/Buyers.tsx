@@ -58,7 +58,7 @@ export default function Buyers({ deal, mode }: { deal: DealRow; mode: Mode }) {
   return (
     <View>
       {mode === "wholesaler" && <YourBuyers deal={deal} />}
-      {a.valuation.asIsMedian != null && (
+      {a.valuation.asIsMedian != null && !a.investor && (
         <Text style={ui.body}>
           Investors paid about {money(a.valuation.asIsMedian)} as-is here (middle price, {asIs.length} sales). Fixed-up houses resold for {money(a.valuation.lowArv)}–{money(a.valuation.highArv)}.
         </Text>

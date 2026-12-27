@@ -384,6 +384,43 @@ function matchNetwork(network, subject, price) {
   }));
 }
 
+// packages/engine/src/investorPrice.ts
+var INVESTOR_PRICE = {
+  /** Company purchases that price the house; fewer than `min` and there is no number. */
+  k: 8,
+  min: 5,
+  maxMiles: 1,
+  monthsBack: 12,
+  /** Below this a recorded price is a token amount or a shell. */
+  floor: 1e4
+};
+var roundTo2 = (n, step = 1e3) => Math.round(n / step) * step;
+function investorPurchases(subject, sales, before) {
+  const perDeed = /* @__PURE__ */ new Map();
+  const deed = (s) => `${s.saleDate}|${s.price}`;
+  const house = (s) => s.parcelId ?? `${s.address}|${s.zip}`;
+  for (const s of sales) (perDeed.get(deed(s)) ?? perDeed.set(deed(s), /* @__PURE__ */ new Set()).get(deed(s))).add(house(s));
+  const newest = before ?? sales.reduce((d, s) => s.saleDate > d ? s.saleDate : d, "");
+  if (!newest) return [];
+  const back = /* @__PURE__ */ new Date(`${newest.slice(0, 10)}T00:00:00Z`);
+  back.setUTCMonth(back.getUTCMonth() - INVESTOR_PRICE.monthsBack);
+  const from = back.toISOString().slice(0, 10);
+  const seen = /* @__PURE__ */ new Set();
+  return sales.filter((s) => s.armsLength && s.price >= INVESTOR_PRICE.floor && pricePerSqft(s) !== null && s.saleDate >= from && (!before || s.saleDate < before)).filter((s) => isBusiness(s.buyer) && !NOT_INVESTORS.test(s.buyer) && perDeed.get(deed(s)).size === 1).filter((s) => {
+    const k = `${house(s)}|${deed(s)}`;
+    return !seen.has(k) && !!seen.add(k);
+  }).map((s) => ({ ...s, miles: milesFrom(subject, s) })).filter((s) => s.miles !== null && s.miles <= INVESTOR_PRICE.maxMiles).sort((a, b) => a.miles - b.miles || b.saleDate.localeCompare(a.saleDate)).slice(0, INVESTOR_PRICE.k);
+}
+function investorPrice(subject, sales, before) {
+  if (!(subject.sqft > 0)) return null;
+  const comps = investorPurchases(subject, sales, before);
+  if (comps.length < INVESTOR_PRICE.min) return null;
+  const sized = comps.map((s) => pricePerSqft(s) * Math.pow(s.sqft / subject.sqft, VALUE_DEFAULTS.sizeElasticity) * subject.sqft).sort((a, b) => a - b);
+  const m = Math.floor(sized.length / 2);
+  const middle = sized.length % 2 ? sized[m] : (sized[m - 1] + sized[m]) / 2;
+  return { price: roundTo2(middle), low: roundTo2(sized[0]), high: roundTo2(sized[sized.length - 1]), comps: comps.map(({ facts: _facts, ...s }) => s) };
+}
+
 // packages/engine/src/agents.ts
 var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 function fitsBuyBox(n, box) {
@@ -1095,7 +1132,7 @@ function answer(subject, sales, box, today = /* @__PURE__ */ new Date(), network
   const offer = { ...maxOffer(valuation.lowArv, rehab, box), rehabMath: rehabMath(subject, perSqft, box.rehabLevel) };
   const buyers = rankBuyers(subject, classified, offer.maxOffer || offer.buyerMaxPrice, today, 5);
   const network = matchNetwork(networkBuyers, subject, offer.maxOffer + offer.fee);
-  return { subject, valuation, offer, buyers, network };
+  return { subject, valuation, offer, buyers, network, investor: investorPrice(subject, sales) };
 }
 
 // packages/engine/src/sources/detroit.ts

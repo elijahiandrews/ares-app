@@ -16,6 +16,7 @@ import { findDealByAddress, modeOf, money as $, startDeal, type DealRow } from "
 import Buyers from "./Buyers";
 import MapScan from "./MapScan";
 import PipelineScan from "./PipelineScan";
+import InvestorLine from "../InvestorLine";
 import MaxOfferBar from "../MaxOfferBar";
 import AnalyzeAnswer from "./web/AnalyzeAnswer";
 import { Pulse } from "../motion";
@@ -244,7 +245,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
               <Text style={ui.big}>
                 {$(result.valuation.lowArv)} – {$(result.valuation.highArv)}
               </Text>
-              <Text style={ui.body}>fixed up{result.valuation.asIsMedian && !home ? ` · investors pay about ${$(result.valuation.asIsMedian)} as-is` : ""}</Text>
+              <Text style={ui.body}>fixed up{result.valuation.asIsMedian && !home && !result.investor ? ` · investors pay about ${$(result.valuation.asIsMedian)} as-is` : ""}</Text>
               <Text style={ui.note}>
                 {result.subject.sqft.toLocaleString("en-US")} sq ft{result.subject.yearBuilt ? ` · built ${result.subject.yearBuilt}` : ""} · from the {result.valuation.renovatedComps.length} closest renovated county sales, last 12 months
                 {result.valuation.confidence === "thin" ? " · few or disagreeing sales, walk it before offering" : ""}
@@ -269,6 +270,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
                   <MaxOfferBar arv={result.valuation.lowArv} repairs={result.offer.rehab} maxOffer={result.offer.maxOffer} heldLabel={heldLabel(result, nav.profile)} />
                 </View>
               )}
+              {!home && <InvestorLine investor={result.investor} />}
               <Text style={[ui.note, { color: C.ink }]}>Repairs: {result.offer.rehabMath ?? $(result.offer.rehab)}</Text>
               <Text style={ui.note}>Repairs use your local price per sq ft (set in Settings). Walk it before you sign.</Text>
             </View>

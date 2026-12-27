@@ -4,6 +4,7 @@
  * made-up houses. The data rules are in backend.ts.
  */
 import { boxFromProfile, estimateRehab, maxOffer, rehabMath } from "@ares/engine";
+import { investorPrice } from "@ares/engine/src/investorPrice";
 import { showsAgent, VERSIONS, type AppMode } from "@ares/engine/src/appMode";
 
 type Row = Record<string, any>;
@@ -23,7 +24,7 @@ export function sampleAnswer(d: Row, level: Level): Row {
   const box = boxFromProfile(d.profile, level);
   const perSqft = box.rehabPerSqft ?? 0;
   const rehab = estimateRehab(a.subject, perSqft);
-  return { ...a, offer: { ...maxOffer(a.valuation.lowArv, rehab, box), rehabMath: rehab ? rehabMath(a.subject, perSqft, level) : "move-in ready, so nothing comes off for repairs" } };
+  return { ...a, investor: investorPrice(a.subject, a.valuation.asIsComps), offer: { ...maxOffer(a.valuation.lowArv, rehab, box), rehabMath: rehab ? rehabMath(a.subject, perSqft, level) : "move-in ready, so nothing comes off for repairs" } };
 }
 
 /** The whole sample desk for one version. */

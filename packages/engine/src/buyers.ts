@@ -2,7 +2,7 @@ import type { NetworkBuyer, NetworkMatch, RankedBuyer, Sale, Subject } from "./t
 import { isBusiness } from "./valuation";
 
 /** Names that are not private investors: governments, land banks, lenders, utilities, churches. */
-const NOT_INVESTORS =
+export const NOT_INVESTORS =
   /\b(CITY OF|COUNTY|STATE OF|LAND BANK|HUD|SECRETARY OF HOUSING|FANNIE|FREDDIE|FEDERAL NATIONAL|BANK|MORTGAGE|CREDIT UNION|CHURCH|MINISTR|DTE|AUTHORITY|TREASURER)\b/i;
 
 /** Merge spelling variants such as "X LLC" and "X, L.L.C.". */

@@ -2,6 +2,7 @@ import type { BuyBox, DealAnswer, NetworkBuyer, Sale, Subject } from "./types";
 import { classifySales, valueFromSales, type ValueOptions } from "./valuation";
 import { estimateRehab, maxOffer, rehabMath } from "./offer";
 import { matchNetwork, milesFrom, rankBuyers } from "./buyers";
+import { investorPrice } from "./investorPrice";
 
 export * from "./types";
 export { valueFromSales, pricePerSqft, classifySales, isBusiness, rehabTier, factsDistance, VALUE_DEFAULTS, type ValueOptions } from "./valuation";
@@ -26,7 +27,7 @@ export function answer(
   const offer = { ...maxOffer(valuation.lowArv, rehab, box), rehabMath: rehabMath(subject, perSqft, box.rehabLevel) };
   const buyers = rankBuyers(subject, classified, offer.maxOffer || offer.buyerMaxPrice, today, 5);
   const network = matchNetwork(networkBuyers, subject, offer.maxOffer + offer.fee);
-  return { subject, valuation, offer, buyers, network };
+  return { subject, valuation, offer, buyers, network, investor: investorPrice(subject, sales) };
 }
 export { buyerBlast, fitsBuyBox, boxFromProfile, DEFAULT_REPAIR_LEVEL, offerFromShared, sharedFromAnswer, closingChecklist, dealUpside, sameCalendarMonth, analystVerdict, offerRange, scoreBuyBox, missReason, type BoxLead, type Verdict, type ChecklistItem, type LeadNumbers, type BuyBoxProfile, type SharedValue } from "./agents";
 export { constantTimeEqual, DNC_WARNING } from "./sms";
