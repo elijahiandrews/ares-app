@@ -1,18 +1,22 @@
 // Source for the `agents` Edge Function. Bundled into index.js by `npm run build:functions`.
-// The agent runtime: pg_cron calls {"action":"tick"} every 10 minutes, and each tick works the accounts that
-// have waited longest. A signed-in user can also call {"action":"run"} to run their own agents now.
+// The agent runtime, fed by the job queue `agent_jobs` (migration 0073). The database queues an account when something its
+// agents act on changes or comes due, and a ZIP when houses there wait for a value; its clock calls {"action":"tick"} only
+// when a job is ready. A tick claims the ready jobs and runs each in its own request. With nothing changed, nothing runs.
+// A signed-in user can also call {"action":"run"} to run their own agents now.
 // Agents find, price, match, draft and remind. They never send, sign or spend: every text waits for the user.
 import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
 import { boxFromProfile, DEFAULT_REPAIR_LEVEL, dealTasks, OWNERS_TASK_KEY, ownersTaskBody, pickForPipeline, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
 import { learn, lessonFromRow, lessonLine, lessonPlan, lessonToRow, reviewRun, runOutcome, RUN_STEPS, type Lesson, type LessonRow, type RunStep, type StepPlan, type StepResult } from "../../../packages/engine/src/lessons";
+import { autoMarketFor, HOUSE_NOTES, isDetroit, NOT_HERE, noValueWhy } from "../../../packages/engine/src/autoValues";
 import { REACH_OWNER_STEP } from "../../../packages/engine/src/nextStep";
 import { APPROVAL_EVENTS, REPRICE_STAGES, repriceSaved, savedOffer } from "../../../packages/engine/src/repriceSaved";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
-import { isDetroitZip, scoutZip } from "../_shared/marketLeads";
+import { scoutZip } from "../_shared/marketLeads";
 import { fromCron } from "../_shared/cron";
+import { valueHouses, type HouseValue } from "../_shared/autoValues";
 import { env, eq, hasAccess, insert, NO_ACCESS, remove, rpc, select, update } from "../_shared/db";
 import { makeDraft } from "../_shared/drafts";
 
@@ -25,7 +29,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const HOUR = 3_600_000;
 const TICK_BUDGET_MS = 110_000; // stay well inside the function's time limit
-const USERS_PER_TICK = 50;
+const JOBS_PER_TICK = 50;
+const LEASE_SECONDS = 200; // longer than a run can take: a job still leased after this lost its worker
+const SCAN_EVERY_MS = 20 * 3_600_000; // Scout: each ZIP once a day
 const LEADS_PER_RUN = 60; // up to this many leads valued per run (houses already valued by any account cost no county calls)...
 const PRICE_AT_ONCE = 3; // ...3 at a time, so big accounts work through their backlog in a day or two
 const DEALS_PER_RUN = 2;
@@ -119,7 +125,7 @@ interface ParcelValue {
 }
 const SHARED_FRESH_MS = 7 * 24 * HOUR;
 /** Notes that are about the house, not the account, so every account can reuse them. */
-const SHAREABLE_NOTE = /^(Not found in Detroit parcel records|The county has no size on file|Not enough renovated sales in this ZIP to price it)$/;
+const SHAREABLE_NOTES: readonly string[] = ["Not found in Detroit parcel records", ...Object.values(HOUSE_NOTES)];
 const pgList = (ids: string[]) => `(${ids.map((i) => `"${i.replace(/["\\]/g, "")}"`).join(",")})`;
 
 /** Shared values still fresh for these parcels, by parcel id. */
@@ -137,7 +143,7 @@ async function shareValue(parcelId: string | null, r: { a: DealAnswer } | { note
   const now = new Date().toISOString();
   let row: Partial<ParcelValue>;
   if ("note" in r) {
-    if (!SHAREABLE_NOTE.test(r.note)) return;
+    if (!SHAREABLE_NOTES.includes(r.note)) return;
     row = { parcel_id: parcelId, address: fallback.address, zip: fallback.zip ?? "", note: r.note, priced_at: now };
   } else {
     const v = sharedFromAnswer(r.a);
@@ -150,37 +156,56 @@ async function shareValue(parcelId: string | null, r: { a: DealAnswer } | { note
 }
 
 /**
- * The shared valuing worker (cron `value-parcels`, between ticks): values the best houses any account is waiting on,
- * once each, and saves them for everyone. The value doesn't depend on a buy box, so a default box is used here;
- * each account applies its own on its next run (offerFromShared).
+ * The shared valuing worker (jobs of kind `value_zip`): values the best houses any account is waiting on in one ZIP, once
+ * each, and saves them for everyone. The value doesn't depend on a buy box, so a default box is used here; each account
+ * applies its own on its next run (offerFromShared). Detroit asks the city's records house by house; every other graded
+ * place reads the sales already loaded (`valueHouses`).
  */
 const VALUES_PER_RUN = 80;
 const VALUE_AT_ONCE = 4;
-async function valueParcels(deadline: number) {
-  const todo = await rpc<{ parcel_id: string; address: string; zip: string | null; waiting: number }[]>("parcels_to_value", { n: VALUES_PER_RUN });
+async function valueZip(zip: string, deadline: number) {
+  const todo = (await rpc<{ parcel_id: string; address: string; zip: string; waiting: number }[]>("zip_to_value", { p_zip: zip, n: VALUES_PER_RUN })) ?? [];
   const box = boxFromProfile({});
+  const out = { picked: todo.length, valued: 0, noted: 0, failed: 0 };
+  const save = async (t: (typeof todo)[number], r: HouseValue) => {
+    await shareValue(t.parcel_id, r, { address: t.address, zip: t.zip });
+    if ("note" in r) out.noted++;
+    else out.valued++;
+  };
+  const missed = async (t: (typeof todo)[number], e: unknown) => {
+    out.failed++;
+    await insert("parcel_value_tries", { parcel_id: t.parcel_id, tried_at: new Date().toISOString(), error: String(e).slice(0, 200) }, { upsert: "parcel_id", returning: false }).catch(() => null);
+  };
+  if (!todo.length) return out;
+  if (!isDetroit(zip)) {
+    const m = autoMarketFor(zip);
+    // no graded market here: each account's own run writes the reason on its leads
+    if (!m) return out;
+    const got = await valueHouses(m, todo, box, [], deadline);
+    for (const t of todo) {
+      const r = got.get(t.parcel_id);
+      if (r) await save(t, r);
+    }
+    return out;
+  }
   const county = countyFetch(12000);
-  let valued = 0, noted = 0, failed = 0, misses = 0;
-  const queue = [...(todo ?? [])];
+  let misses = 0;
+  const queue = [...todo];
   await Promise.all(
     Array.from({ length: VALUE_AT_ONCE }, async () => {
       while (queue.length && deadline - Date.now() > 20_000 && misses < 6) {
         const t = queue.shift()!;
         try {
-          const r = await priceAddress(t.address, box, [], county, t.parcel_id, t.zip);
+          await save(t, await priceAddress(t.address, box, [], county, t.parcel_id, t.zip));
           misses = 0;
-          await shareValue(t.parcel_id, r, { address: t.address, zip: t.zip });
-          if ("note" in r) noted++;
-          else valued++;
         } catch (e) {
           misses++;
-          failed++;
-          await insert("parcel_value_tries", { parcel_id: t.parcel_id, tried_at: new Date().toISOString(), error: String(e).slice(0, 200) }, { upsert: "parcel_id", returning: false }).catch(() => null);
+          await missed(t, e);
         }
       }
     }),
   );
-  return { picked: todo?.length ?? 0, valued, noted, failed, countyDown: county.countyDown() };
+  return out;
 }
 
 const toShared = (r: ParcelValue): SharedValue | null =>
@@ -203,12 +228,17 @@ async function insertNewLeads(rows: unknown[]): Promise<{ market: string }[]> {
   return out;
 }
 
-/** Price one address with the user's buy box. Null when the county can't price it. */
-/** Agents value houses automatically from Detroit's county records only; other markets are valued from Analyze. */
-export const NOT_DETROIT_NOTE = "Agents value houses automatically in Detroit only so far. Analyze the address to check it.";
-
-async function priceAddress(address: string, box: BuyBox, network: NetworkBuyer[], county: ReturnType<typeof countyFetch>, parcelId?: string | null, zip?: string | null): Promise<{ a: DealAnswer } | { note: string }> {
-  if (zip && !isDetroitZip(zip)) return { note: NOT_DETROIT_NOTE };
+/**
+ * Price one address with the user's buy box: Detroit from the city's records, any other graded place from its loaded sales
+ * (which needs the parcel id). A note, not a value, when the records can't price it.
+ */
+async function priceAddress(address: string, box: BuyBox, network: NetworkBuyer[], county: ReturnType<typeof countyFetch>, parcelId?: string | null, zip?: string | null): Promise<HouseValue> {
+  if (zip && !isDetroit(zip)) {
+    const m = autoMarketFor(zip);
+    if (!m) return { note: noValueWhy(zip) };
+    if (!parcelId) return { note: "No county parcel number on file for this house" };
+    return (await valueHouses(m, [{ parcel_id: parcelId, address, zip }], box, network)).get(parcelId) ?? { note: "This house's size isn't loaded yet" }; // not shareable: it is tried again
+  }
   const parcel = (parcelId ? await findDetroitParcelById(parcelId, county) : null) ?? (await findDetroitParcel(address, county));
   if (!parcel) return { note: "Not found in Detroit parcel records" };
   if (!parcel.sqft) return { note: "The county has no size on file" };
@@ -313,42 +343,47 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   const network = toNetwork(contacts);
   const left = () => deadline - Date.now();
 
-  // SCOUT: scan the user's markets once a day.
-  if (gate.scout !== false && markets.length && (!p.scout_ran_at || Date.now() - new Date(p.scout_ran_at).getTime() > 20 * HOUR) && left() > 40_000) {
+  // SCOUT: scan each of the user's ZIPs once a day. Every ZIP is saved as it finishes, so a scan cut short carries on.
+  const scans = new Map((await select<{ zip: string; scanned_at: string }>(`scout_scans?user_id=${eq(p.id)}&select=zip,scanned_at`)).map((x) => [x.zip, Date.parse(x.scanned_at)]));
+  const dueZips = markets.filter((z) => Date.now() - (scans.get(z) ?? 0) > SCAN_EVERY_MS).sort((a, b) => (scans.get(a) ?? 0) - (scans.get(b) ?? 0));
+  if (gate.scout !== false && dueZips.length && left() > 40_000) {
     await phase(run, "scout", async () => {
-      // One ZIP at a time: the county answers are cached per query, so accounts that share a ZIP share the scan.
-      const found: Awaited<ReturnType<typeof scoutDetroit>> = [];
-      const seen = new Set<string>();
-      let scanned = 0;
-      for (const zip of markets) {
-        if (left() < 40_000) break;
-        for (const l of await scoutZip(zip, countyFetch(20000))) {
-          if (!seen.has(l.parcel_id)) {
-            seen.add(l.parcel_id);
-            found.push(l);
-          }
+      const done: string[] = [];
+      let found = 0, land = 0;
+      try {
+        // One ZIP at a time: the county answers are cached per query, so accounts that share a ZIP share the scan.
+        for (const zip of dueZips) {
+          if (left() < 40_000) break;
+          const fresh = await insertNewLeads((await scoutZip(zip, countyFetch(20000))).map((l) => ({ ...l, user_id: p.id })));
+          await insert("scout_scans", { user_id: p.id, zip, scanned_at: new Date().toISOString() }, { upsert: "user_id,zip", returning: false });
+          done.push(zip);
+          found += fresh.length;
+          land += fresh.filter((l) => l.market === "on").length;
         }
-        scanned++;
+      } finally {
+        s.scout = found;
+        s.scanned = done.length;
+        if (done.length) {
+          await log(
+            p.id,
+            "scout",
+            "scan",
+            found
+              ? `Scanned ${done.join(", ")} and found ${found} new lead${found === 1 ? "" : "s"}${land ? ` (${found - land} off-market, ${land} land bank)` : ""}`
+              : `Scanned ${done.join(", ")}: no new leads since the last scan`,
+          );
+          if (done.length === dueZips.length) await update("profiles", `id=${eq(p.id)}`, { scout_ran_at: new Date().toISOString() });
+        }
       }
-      const fresh = await insertNewLeads(found.map((l) => ({ ...l, user_id: p.id })));
-      const land = fresh.filter((l) => l.market === "on").length;
-      s.scout = fresh.length;
-      await log(
-        p.id,
-        "scout",
-        "scan",
-        fresh.length
-          ? `Scanned ${markets.join(", ")} and found ${fresh.length} new lead${fresh.length === 1 ? "" : "s"}${land ? ` (${fresh.length - land} off-market, ${land} land bank)` : ""}`
-          : `Scanned ${markets.join(", ")}: no new leads since the last scan`,
-      );
-      // a scan cut short by time finishes on the next run
-      if (scanned === markets.length) await update("profiles", `id=${eq(p.id)}`, { scout_ran_at: new Date().toISOString() });
     });
   }
 
   // ANALYST + OFFER + MATCHMAKER on the best unpriced leads.
   await phase(run, "analyst", async () => {
-    let priced = 0, fits = 0, added = 0, misses = 0;
+    let priced = 0, fits = 0, added = 0, misses = 0, noted = 0;
+    // a place added since these leads were set aside: value them now
+    const opened = markets.filter((z) => autoMarketFor(z));
+    if (opened.length) await update("leads", `user_id=${eq(p.id)}&zip=in.(${opened.join(",")})&priced_at=not.is.null&price_note=like.${encodeURIComponent(`${NOT_HERE}*`)}`, { priced_at: null, price_note: null });
     // Leads the county didn't answer for last time (price_note set) go to the back of the line.
     const leads = await select<{ id: string; address: string; zip: string | null; parcel_id: string | null; owner_mailing: string | null }>(
       `leads?user_id=${eq(p.id)}&priced_at=is.null&status=in.(new,saved)&select=id,address,zip,parcel_id,owner_mailing&order=price_note.nullsfirst,score.desc,found_at.desc&limit=${run.plan.analyst.gentle ? Math.ceil(LEADS_PER_RUN / 2) : LEADS_PER_RUN}`,
@@ -369,18 +404,22 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         if (hit) {
           reused++;
           if (hit.note || !toShared(hit)) {
-            await update("leads", `id=${eq(l.id)}`, { priced_at: new Date().toISOString(), price_note: hit.note ?? "Not enough renovated sales in this ZIP to price it" });
+            await update("leads", `id=${eq(l.id)}`, { priced_at: new Date().toISOString(), price_note: hit.note ?? HOUSE_NOTES.noSales });
+            noted++;
             return;
           }
           v = toShared(hit)!;
           lat = hit.lat;
           lng = hit.lng;
         } else {
+          // outside Detroit a house is valued with the rest of its ZIP (job `value_zip`, queued when this run ends)
+          if (l.zip && !isDetroit(l.zip) && autoMarketFor(l.zip) && l.parcel_id) return;
           const r = await priceAddress(l.address, box, network, countyFetch(12000), l.parcel_id, l.zip);
           misses = 0;
           await shareValue(l.parcel_id, r, { address: l.address });
           if ("note" in r) {
             await update("leads", `id=${eq(l.id)}`, { priced_at: new Date().toISOString(), price_note: r.note });
+            noted++;
             return;
           }
           a = r.a;
@@ -457,6 +496,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     // one rolling "reach the owners" task per account instead of one per lead (Command request 20261201-rolling-owner-task)
     if (left() > 15_000) await rollOwnersTask(p.id);
     s.priced = priced;
+    s.noted = noted;
     s.reused = reused;
     s.fits = fits;
     s.added = added;
@@ -468,19 +508,23 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     const deals = await select<Deal>(
       `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,has_comps:answer->valuation->lowArv&order=created_at.desc&limit=50`,
     );
-    let repriced = 0;
+    let repriced = 0, checked = 0;
     // deals added from a shared value have numbers but no comps yet: they go first, so their county sales show up within minutes
-    // Deals due a re-check, at any age (the list above holds only the 50 newest). Same rule as agents_due (migration 0021):
-    // never priced, priced over a week ago, or still without its county sales an hour after the last try.
-    const hourAgo = new Date(Date.now() - HOUR).toISOString();
+    // Deals due a re-check, at any age (the list above holds only the 50 newest). Same rule as account_next_due (migration 0073):
+    // never priced, priced over a week ago, or still without its county sales a day after the last try.
+    const dayAgo = new Date(Date.now() - 24 * HOUR).toISOString();
     const due = await select<Deal>(
-      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${hourAgo}))&select=id,address,zip,stage,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`,
+      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${dayAgo}))&select=id,address,zip,stage,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`,
     );
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15_000) break;
       try {
-        const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? DEFAULT_REPAIR_LEVEL), network, countyFetch(12000));
+        // outside Detroit the house is found by its parcel number, kept on the lead the deal came from
+        const away = d.zip != null && !isDetroit(d.zip);
+        const from = away ? (await select<{ parcel_id: string }>(`leads?user_id=${eq(p.id)}&address=${eq(d.address)}&zip=${eq(d.zip!)}&select=parcel_id&limit=1`))[0] : undefined;
+        const r = await priceAddress(d.address, boxFor(p, d.rehab_level ?? DEFAULT_REPAIR_LEVEL), network, countyFetch(12000), from?.parcel_id, away ? d.zip : null);
         const now = new Date().toISOString();
+        checked++;
         if ("note" in r) {
           await update("deals", `id=${eq(d.id)}`, { priced_at: now });
           continue;
@@ -518,6 +562,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
       }
     }
     s.repriced = repriced;
+    s.checked = checked;
 
     // CLOSER: tasks on deals that are now dead or closed are no longer due.
     const finished = await select<{ id: string }>(`deals?user_id=${eq(p.id)}&stage=in.(closed,dead)&select=id`);
@@ -608,25 +653,71 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
 
 const PROFILE_COLS = "id,markets,strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy,scout_ran_at,brief_on";
 
-async function runOne(p: Profile, deadline: number) {
+const COUNTS = ["scout", "scanned", "priced", "noted", "added", "repriced", "checked", "tasks", "drafts", "brief"];
+/** What the queue needs to know about a run: did it get anything done, and did a step fail. */
+export const jobReport = (s: Summary) => ({
+  trouble: Object.keys(s).some((k) => k.endsWith("Error")),
+  progress: COUNTS.some((k) => Number(s[k] ?? 0) > 0),
+});
+
+/** End a job: the database works out when this account or ZIP is due next. Tried twice; if both fail its lease runs out and it comes back. */
+async function finishJob(id: number, ok: boolean, more: { trouble?: boolean; progress?: boolean; result?: unknown; error?: string } = {}) {
+  const args = { p_id: id, p_ok: ok, p_trouble: more.trouble ?? false, p_progress: more.progress ?? true, p_result: more.result ?? null, p_error: more.error ?? null };
+  await rpc("finish_agent_job", args).catch(() => rpc("finish_agent_job", args)).catch((e) => console.error("job not finished", id, String(e).slice(0, 200)));
+}
+
+/** One account run as a job. */
+async function runAccountJob(id: number, p: Profile, deadline: number) {
+  await update("profiles", `id=${eq(p.id)}`, { agents_ran_at: new Date().toISOString() }).catch(() => null);
+  const { out, summary, error } = await runOne(p, deadline);
+  await finishJob(id, !error, { ...(summary ? jobReport(summary) : { progress: false }), result: out, error });
+  return out;
+}
+
+/** One claimed job, start to finish. */
+async function workJob(id: number, deadline: number) {
+  const [j] = await select<{ id: number; kind: string; key: string }>(`agent_jobs?id=eq.${id}&state=eq.working&select=id,kind,key`);
+  if (!j) return { skipped: "not working" };
+  try {
+    if (j.kind === "value_zip") {
+      const r = await valueZip(j.key, deadline);
+      await finishJob(id, true, { trouble: r.failed > 0, progress: r.valued + r.noted > 0, result: r });
+      return r;
+    }
+    const [p] = await select<Profile>(`profiles?id=${eq(j.key)}&select=${PROFILE_COLS}`);
+    if (!p || !(await hasAccess(p.id))) {
+      await update("profiles", `id=${eq(j.key)}`, { agents_ran_at: new Date().toISOString() }); // checked today; a plan change queues it again
+      await finishJob(id, true, { progress: false, result: { skipped: "no access" } });
+      return { skipped: "no access" };
+    }
+    return await runAccountJob(id, p, deadline);
+  } catch (e) {
+    const msg = String(e instanceof Error ? e.message : e);
+    console.error("job failed", id, j.kind, msg.slice(0, 200));
+    await finishJob(id, false, { progress: false, error: msg });
+    return { error: "failed" };
+  }
+}
+
+async function runOne(p: Profile, deadline: number): Promise<{ out: Record<string, unknown>; summary?: Summary; error?: string }> {
   const [run] = await insert<{ id: number }>("agent_runs", { user_id: p.id });
   try {
     const summary = await runUser(p, deadline);
     await update("agent_runs", `id=eq.${run.id}`, { finished_at: new Date().toISOString(), summary });
     // the caller gets the counts; what went wrong in a step stays in agent_runs and the function log
     const n = (k: string) => Number(summary[k] ?? 0) || 0;
-    return { scout: n("scout"), priced: n("priced"), reused: n("reused"), fits: n("fits"), added: n("added"), repriced: n("repriced"), tasks: n("tasks"), drafts: n("drafts"), brief: n("brief") };
+    return { summary, out: { scout: n("scout"), priced: n("priced"), reused: n("reused"), fits: n("fits"), added: n("added"), repriced: n("repriced"), tasks: n("tasks"), drafts: n("drafts"), brief: n("brief") } };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("agents run failed", p.id, msg);
     await update("agent_runs", `id=eq.${run.id}`, { finished_at: new Date().toISOString(), error: msg.slice(0, 500) }).catch(() => null);
-    return { error: "failed" };
+    return { out: { error: "failed" }, error: msg };
   }
 }
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  let b: { action?: string; id?: string } = {};
+  let b: { action?: string; id?: string | number } = {};
   try {
     b = await req.json();
   } catch {
@@ -637,35 +728,30 @@ export async function handle(req: Request): Promise<Response> {
     if (b.action === "tick") {
       // Only pg_cron (x-cron-key) or the service role may start a tick; the anon key in the cron command is public.
       if (!(await fromCron(req))) return json({ error: "Not allowed." }, 403);
-      // Fan out: each account runs in its own request, so one busy account can't starve the rest.
-      // agents_due: onboarded, has markets, waited 15+ minutes, and is a paid or comped account
-      const users = await rpc<{ id: string }[]>("agents_due", { n: USERS_PER_TICK });
-      const key = env("SUPABASE_SERVICE_ROLE_KEY");
+      // Fan out: each job runs in its own request, so one busy account can't starve the rest.
+      const jobs = (await rpc<{ id: number; kind: string }[]>("claim_agent_jobs", { p_n: JOBS_PER_TICK, p_lease_seconds: LEASE_SECONDS })) ?? [];
       const results = await Promise.allSettled(
-        users.map(async (u) => {
-          await update("profiles", `id=${eq(u.id)}`, { agents_ran_at: new Date().toISOString() });
+        jobs.map(async (j) => {
           const r = await fetch(`${env("SUPABASE_URL")}/functions/v1/agents`, {
             method: "POST",
-            headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "user", id: u.id }),
+            headers: { Authorization: `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "job", id: j.id }),
             signal: AbortSignal.timeout(140_000),
           });
           return r.status;
         }),
       );
-      return json({ ran: users.length, ok: results.filter((r) => r.status === "fulfilled" && r.value === 200).length });
+      return json({ ran: jobs.length, ok: results.filter((r) => r.status === "fulfilled" && r.value === 200).length });
     }
-    if (b.action === "values") {
-      if (!(await fromCron(req))) return json({ error: "Not allowed." }, 403);
-      return json(await valueParcels(deadline));
-    }
-    if (b.action === "user") {
-      // Only the tick (holding the service role key) can run an account this way.
+    if (b.action === "job" || b.action === "user") {
+      // Only the server itself (holding the service role key) can start a job or an account this way.
       if ((req.headers.get("Authorization") ?? "") !== `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`) return json({ error: "Not allowed." }, 403);
-      const [p] = await select<Profile>(`profiles?id=${eq(String((b as { id?: string }).id ?? ""))}&select=${PROFILE_COLS}`);
+      if (b.action === "job") return json(await workJob(Number(b.id), deadline));
+      const [p] = await select<Profile>(`profiles?id=${eq(String(b.id ?? ""))}&select=${PROFILE_COLS}`);
       if (!p) return json({ error: "No such account." }, 404);
       if (!(await hasAccess(p.id))) return json({ skipped: "no access" });
-      return json(await runOne(p, deadline));
+      const job = await rpc<number | null>("start_account_job", { p_user: p.id, p_lease_seconds: LEASE_SECONDS });
+      return json(job ? await runAccountJob(job, p, deadline) : { busy: true });
     }
     if (b.action === "run") {
       const who = await deskIdFrom(req);
@@ -682,8 +768,9 @@ export async function handle(req: Request): Promise<Response> {
       if (since < 120_000 || (lastRun && !lastRun.finished_at && since < 180_000)) {
         return json({ busy: true, error: lastRun && !lastRun.finished_at ? "Your agents are working right now. Their results show up in the log as they land." : "Your agents just ran. Give them a couple of minutes." });
       }
-      await update("profiles", `id=${eq(p.id)}`, { agents_ran_at: new Date().toISOString() });
-      return json(await runOne(p, deadline));
+      const job = await rpc<number | null>("start_account_job", { p_user: p.id, p_lease_seconds: LEASE_SECONDS });
+      if (!job) return json({ busy: true, error: "Your agents are working right now. Their results show up in the log as they land." });
+      return json(await runAccountJob(job, p, deadline));
     }
     return json({ error: "Unknown action." }, 400);
   } catch (e) {

@@ -314,7 +314,7 @@ export function AgentGrid({ events }: { events: NetEvent[] | null }) {
         })}
       </View>
       <Text style={[ui.note, { fontSize: 12 }]}>
-        Numbers are today's actions. Your agents check in every 15 minutes.
+        Numbers are today's actions. Your agents get to work when something changes.
       </Text>
     </View>
   );

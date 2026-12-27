@@ -95,7 +95,7 @@ async function runAgents(userId: string): Promise<string> {
   const since = last ? Date.now() - Date.parse(last.started_at) : Infinity;
   if (since < 120_000 || (last && !last.finished_at && since < 180_000)) return "Your agents are already working. Their results land in the log as they come in.";
   await update("profiles", `id=${eq(userId)}`, { agents_ran_at: new Date().toISOString() });
-  // the same account run the 10-minute tick starts (service role only); it can take a couple of minutes
+  // the same account run the job queue starts (service role only); it can take a couple of minutes
   later(
     fetch(`${env("SUPABASE_URL")}/functions/v1/agents`, {
       method: "POST",

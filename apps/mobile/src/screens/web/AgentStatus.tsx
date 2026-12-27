@@ -7,10 +7,9 @@ import { useNav } from "../../nav";
 import { supabase } from "../../supabase";
 import { C, ui } from "../../theme";
 
-const EVERY_MIN = 15; // each account's agents check in this often (see the agents function)
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
-/** WEB: the agents box, opened from the top bar: when the agents last checked in, when they check in next, today's actions, and a Run-now button. `panel` drops the outer margin for the top bar's panel. */
+/** WEB: the agents box, opened from the top bar: when the agents last worked, today's actions, and a Run-now button. `panel` drops the outer margin for the top bar's panel. */
 export default function AgentStatus({ panel = false }: { panel?: boolean }) {
   const nav = useNav();
   const [ranAt, setRanAt] = useState<string | null>(null);
@@ -53,7 +52,7 @@ export default function AgentStatus({ panel = false }: { panel?: boolean }) {
         nav.toast(bits.length ? `Your agents ${bits.join(", ")}.` : "Your agents checked everything. Nothing new right now.");
       }
     } catch {
-      nav.toast("Your agents couldn't run just now. They'll try again on their next check-in.");
+      nav.toast("Your agents couldn't run just now. They'll try again on their own.");
     } finally {
       setRunning(false);
       load();
@@ -61,8 +60,8 @@ export default function AgentStatus({ panel = false }: { panel?: boolean }) {
     }
   };
 
-  const next = ranAt ? new Date(ranAt).getTime() + EVERY_MIN * 60000 - Date.now() : null;
-  const nextText = running ? "Working now…" : next == null ? "Starting up" : next <= 60000 ? "Next check-in any minute" : `Next check-in in ${Math.ceil(next / 60000)} min`;
+  // the job queue starts a run when something changes or comes due (migration 0073), so there is no fixed next time
+  const nextText = running ? "Working now…" : ranAt == null ? "Starting up" : "They start when something changes";
 
   const off = nav.agentsOff;
   // no plan, no agents: never "8 online" while nothing runs
