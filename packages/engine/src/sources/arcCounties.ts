@@ -152,7 +152,7 @@ export function arcCountyParcel(c: ArcCounty, a: Attrs, streetZips?: Map<string,
     assessed: num(a[f.value ?? ""]) ?? 0, landValue: 0, taxable: true,
     lastSaleDate: f.saleDate ? (f.saleDateYYMMDD ? yymmdd(a[f.saleDate]) : dayOf(a[f.saleDate])) : null, lastSalePrice: num(a[f.salePrice ?? ""]),
     floodZone: null, historicDistrict: null, nez: null, relatedParcelId: null, lat: null, lng: null,
-    market: c.id, marketState: c.state, yearBuilt: num(a[f.yearBuilt ?? ""]),
+    market: c.id, marketState: c.state, yearBuilt: num(a[f.yearBuilt ?? ""]), ...(f.sqft ? { livingSqft: sqft ?? 0 } : {}),
   };
 }
 

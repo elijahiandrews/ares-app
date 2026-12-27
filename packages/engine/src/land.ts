@@ -42,6 +42,8 @@ export interface LandParcel {
   /** The market's state; an owner mailing elsewhere is out of state. Default "MI" (Detroit). */
   marketState?: string;
   yearBuilt?: number | null;
+  /** Living area. 0 = the county's record was read and shows none; missing = the row was saved before sizes were kept. */
+  livingSqft?: number | null;
   /** Last recorded sale on the parcel file (ISO date) and its price. */
   lastSaleDate: string | null;
   lastSalePrice: number | null;

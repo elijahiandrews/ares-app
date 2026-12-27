@@ -72,11 +72,9 @@ describe("what's left to set up", () => {
 });
 
 describe("what works in a ZIP", () => {
-  it("Detroit is automatic, the switched-on markets are on request, the rest is owners only", () => {
+  it("every graded place is automatic, the rest is owners only", () => {
     expect(zipLevel("48202")).toBe("auto");
-    expect(zipLevel("19134")).toBe("check");
-    expect(zipLevel("44105")).toBe("check");
-    expect(zipLevel("60629")).toBe("check");
+    for (const z of ["19134", "44105", "60629", "33610", "21218", "06606", "08753"]) expect(zipLevel(z)).toBe("auto");
     expect(zipLevel("43206")).toBe("leads");
     expect(zipLevel("77002")).toBe("leads");
   });
@@ -107,9 +105,9 @@ describe("where setup ends", () => {
     expect(r).toMatchObject({ kind: "nofit", title: "Nothing fits your buy box yet" });
     expect(firstDeal({ ...base, leads: 400, priced: 25, fits: 2, finished: true })).toMatchObject({ title: "Your agents found 400 owners" });
   });
-  it("Philadelphia ends on its best lead, ready to value", () => {
+  it("Philadelphia waits for its first values like Detroit", () => {
     const r = firstDeal({ ...base, zips: ["19134"], leads: 1200, topLead: { address: "1 A ST", zip: "19134" }, finished: true });
-    expect(r).toMatchObject({ kind: "check", address: "1 A ST, 19134" });
+    expect(r).toMatchObject({ kind: "later", title: "Your agents found 1,200 owners" });
   });
   it("where nothing can be valued, it says so and shows the owners", () => {
     const r = firstDeal({ ...base, zips: ["43206"], leads: 12, topLead: { address: "1 A ST", zip: "43206" }, finished: true });
@@ -147,7 +145,7 @@ describe("a quiet home screen outside Detroit", () => {
   const quiet = (zip: string) => quietLine({ zips: [zip], openDeals: 0, level: bestLevel([zip]) });
   it("doesn't say deals are coming where agents can't value houses", () => {
     expect(quiet("43206").body).toMatch(/can't value/);
-    expect(quiet("19134").body).toMatch(/pick a house/i);
+    expect(quiet("19134").body).toMatch(/looking for deals/);
     expect(quiet("48202").body).toMatch(/looking for deals/);
   });
 

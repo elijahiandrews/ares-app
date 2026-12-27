@@ -1,0 +1,84 @@
+// Where the agents value houses on their own (Elijah, 2026-12-26: "get automatic values working for every state").
+//
+// The rule for a place to be here is the same everywhere, so a new state is one entry, not new code:
+//   1. its free public records have dated sale prices AND house sizes, loaded into `market_sales`;
+//   2. there is a free way to read one waiting house's size;
+//   3. it was graded on real flips with no look-ahead (RE-Bench: a house bought, fixed and resold, valued only from the
+//      sales before the resale) and did no worse than Detroit does live. The grade is written on the entry.
+// Everywhere else the agents still find owners, and `noValueWhy` says what is missing. Nothing is estimated from a county's
+// tax value, an asking price or a neighbouring state.
+//
+// Import from "@ares/engine/src/autoValues", not the engine index, so other function bundles don't change.
+import { coverageFor, NON_DISCLOSURE, stateForZip } from "./coverage";
+import type { ValueOptions } from "./valuation";
+
+export interface AutoMarket {
+  /** Market key in `market_sales`. */
+  id: string;
+  name: string;
+  state: string;
+  /** How a waiting house's size is read. layer: asked by parcel number from the county or state layer
+   * (`arcCountyList` id; only layers that answer that quickly: Florida's doesn't). parcels: saved in `market_parcels`.
+   * own-sale: only houses that sold in the loaded months have one. */
+  size: { from: "layer"; layer: string } | { from: "cook" } | { from: "parcels"; market: string; /** Rows saved before sizes were kept wait for the next load; a size on the house's own sale is used meanwhile. */ filling?: boolean } | { from: "own-sale" };
+  /** Sales are matched by ZIP (and distance when both have a location), or by town where the state's file has no ZIP. */
+  area: "zip" | "town";
+  /** Only sales of this kind (`facts.style`) are comps, where the file mixes houses with condos and mobile homes. */
+  only?: string;
+  source: string;
+  value?: Partial<ValueOptions>;
+  /** RE-Bench on real flips, county-verified values only: that is all the agents use. */
+  grade: { flips: number; medianError: number; lowOver15: number; on: string };
+}
+
+/** Detroit's live row on the same bench: the bar for every other place. */
+export const DETROIT_GRADE = { medianError: 0.181, lowOver15: 0.187 } as const;
+
+export const AUTO_MARKETS: AutoMarket[] = [
+  // graded on the sales the live table holds, matched by ZIP, on 2026-12-26 (`bench/auto-values.ts`)
+  { id: "fl-statewide", name: "Florida", state: "FL", size: { from: "parcels", market: "fl-statewide", filling: true }, area: "zip", only: "SINGLE FAMILY", source: "Florida Department of Revenue tax roll sales", value: { lowCushion: 0.15 },
+    grade: { flips: 1379, medianError: 0.091, lowOver15: 0.066, on: "five counties: Hillsborough, Duval, Orange, Pinellas, Polk" } },
+  { id: "md-statewide", name: "Maryland", state: "MD", size: { from: "layer", layer: "md-statewide" }, area: "zip", source: "Maryland SDAT property sales", value: { lowCushion: 0.15 },
+    grade: { flips: 3637, medianError: 0.124, lowOver15: 0.15, on: "the whole state" } },
+  { id: "nj-statewide", name: "New Jersey", state: "NJ", size: { from: "own-sale" }, area: "town", source: "New Jersey Division of Taxation SR1A sales", value: { lowCushion: 0.15 },
+    grade: { flips: 1103, medianError: 0.126, lowOver15: 0.13, on: "the whole state" } },
+  { id: "ct-statewide", name: "Connecticut", state: "CT", size: { from: "layer", layer: "ct-statewide" }, area: "zip", source: "Connecticut assessors' sales (state CAMA file)", value: { lowCushion: 0.15 },
+    grade: { flips: 402, medianError: 0.133, lowOver15: 0.132, on: "resales through September 2025" } },
+  // graded by the "Hestia bench" workflow, last posted 2026-12-23; `value` matches `coverage.ts`
+  { id: "cook", name: "Chicago", state: "IL", size: { from: "cook" }, area: "zip", source: "Cook County Assessor sales", value: { lowCushion: 0.15 },
+    grade: { flips: 1117, medianError: 0.111, lowOver15: 0.094, on: "City of Chicago" } },
+  { id: "philadelphia", name: "Philadelphia", state: "PA", size: { from: "parcels", market: "pa-philadelphia" }, area: "zip", source: "Philadelphia Department of Records transfers", value: { lowCushion: 0.15 },
+    grade: { flips: 1686, medianError: 0.128, lowOver15: 0.144, on: "the city" } },
+  { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", size: { from: "layer", layer: "oh-cleveland" }, area: "zip", source: "Cuyahoga County Fiscal Office sales",
+    grade: { flips: 712, medianError: 0.116, lowOver15: 0.076, on: "Cuyahoga County" } },
+];
+
+export const isDetroit = (zip: string) => coverageFor(zip).market?.id === "detroit";
+
+/** The graded market a ZIP belongs to, or null (Detroit has its own path and isn't listed). */
+export function autoMarketFor(zip: string | null | undefined): AutoMarket | null {
+  if (!zip || !/^\d{5}$/.test(zip)) return null;
+  const c = coverageFor(zip);
+  if (c.market) return AUTO_MARKETS.find((m) => m.id === c.market!.id) ?? null;
+  return AUTO_MARKETS.find((m) => m.id === `${c.state?.toLowerCase()}-statewide`) ?? null;
+}
+
+/** Do the agents value houses here on their own? */
+export const valuesOnTheirOwn = (zip: string): boolean => isDetroit(zip) || autoMarketFor(zip) != null;
+
+/** Starts every "can't value here" note, so those leads can be found again when their state is added. */
+export const NOT_HERE = "Not valued automatically here yet";
+/** Why the agents don't value a house here, in one plain line with the real reason. */
+export function noValueWhy(zip: string | null | undefined): string {
+  const state = zip ? stateForZip(zip) : null;
+  if (!state) return `${NOT_HERE}: the record has no usable ZIP.`;
+  if (NON_DISCLOSURE.has(state)) return `${NOT_HERE}: ${state} doesn't make sale prices public. Use your own comps.`;
+  return `${NOT_HERE}: ${state}'s free records don't yet have sale prices with house sizes that passed our accuracy test. Use your own comps.`;
+}
+
+/** Notes about the house (true for every account), saved with the shared value. */
+export const HOUSE_NOTES = {
+  noSize: "The county has no size on file",
+  noSales: "Not enough renovated sales in this ZIP to price it",
+  thin: "Too few close, similar sales to value it automatically",
+} as const;

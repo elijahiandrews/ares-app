@@ -1906,7 +1906,8 @@ function arcCountyParcel(c, a, streetZips) {
     lng: null,
     market: c.id,
     marketState: c.state,
-    yearBuilt: num8(a[f.yearBuilt ?? ""])
+    yearBuilt: num8(a[f.yearBuilt ?? ""]),
+    ...f.sqft ? { livingSqft: sqft ?? 0 } : {}
   };
 }
 var SHARED_ADDRESS_OWNERS = 20;

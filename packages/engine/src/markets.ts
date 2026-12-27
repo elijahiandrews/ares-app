@@ -118,6 +118,19 @@ async function cookPlaces(pins: string[], f: Fetch) {
   return { chars, places, streets };
 }
 
+/** Size, year and location of Cook County houses by PIN, for the agents' values. */
+export async function cookHouses(pins: string[], f: Fetch = fetch) {
+  const { chars, places } = await cookPlaces(pins.map(pin14), f);
+  return new Map(pins.map((pin) => {
+    const c = chars.get(pin14(pin)), u = places.get(pin14(pin));
+    const sale = cookToSales([{ pin: pin14(pin), sale_date: "1900-01-01", sale_price: 1, class: "202" } as unknown as CookSaleRow], chars, places)[0];
+    return [pin, {
+      sqft: c ? num(c.char_bldg_sf) : null, yearBuilt: c ? num(c.char_yrblt) : null,
+      lat: u?.lat != null ? Number(u.lat) : null, lng: u?.lon != null ? Number(u.lon) : null, facts: sale?.facts,
+    }] as const;
+  }));
+}
+
 const cook: LiveMarket = {
   id: "cook",
   source: "Cook County Assessor sales and house characteristics",

@@ -1,0 +1,50 @@
+\set u '''00000000-0000-0000-0000-000000000001'''
+create or replace function ok(b boolean, t text) returns void language plpgsql as $$begin if b is not true then raise exception 'FAIL %',t; end if; raise notice 'ok %',t; end$$;
+create or replace function w(k text) returns agent_jobs language sql as $$select * from agent_jobs where kind='account' and state=k order by id desc limit 1$$;
+select ok((select count(*) from agent_jobs)=1,'one job seeded, rerun adds none');
+select ok((select count(*) from cron.job where jobname in('agents-tick','value-parcels'))=0,'old crons gone');
+select ok(dispatch_agent_jobs(),'dispatches when ready'); select ok((select count(*) from net.sent)=1,'one call');
+select set_config('t.role','service_role',false);
+select ok((select count(*) from claim_agent_jobs())=1,'claimed'); select ok((select count(*) from claim_agent_jobs())=0,'not claimed twice');
+insert into deals(user_id,address,priced_at,answer) values(:u,'agent deal',now(),'{}');
+select ok((w('waiting')).id is null,'agent own write during run queues nothing');
+select set_config('t.role','authenticated',false);
+insert into buyer_contacts(user_id,name) select :u,'b'||g from generate_series(1,500) g;
+update deals set stage='analyzing';
+select ok((select count(*) from agent_jobs where state='waiting')=1 and (w('waiting')).reasons='{contacts,deals}','500 contacts + a deal change = one waiting job');
+select set_config('t.role','service_role',false);
+select ok((select count(*) from claim_agent_jobs())=0,'same account never runs twice at once');
+select finish_agent_job((w('working')).id,true,false,true);
+select ok((w('waiting')).run_at<=now(),'change during run runs right after');
+select ok((select count(*) from claim_agent_jobs())=1,'second run'); select finish_agent_job((w('working')).id,true,false,true);
+select ok((w('waiting')).run_at>now()+interval '1 minute','then sleeps until something is due');
+select ok(extract(minute from now())=0 or not dispatch_agent_jobs(),'no function call while nothing is due');
+select 'next run: '||(w('waiting')).run_at||' now '||now();
+-- county down
+update deals set priced_at=null; select ok((w('waiting')).run_at<=now(),'deal needing a price runs now');
+select claim_agent_jobs(); select finish_agent_job((w('working')).id,true,true,false);
+select ok((w('waiting')).run_at between now()+interval '4 min' and now()+interval '6 min','county down: wait 5 min');
+update agent_jobs set run_at=now() where state='waiting'; select claim_agent_jobs(); select finish_agent_job((w('working')).id,true,true,false);
+select ok((w('waiting')).run_at between now()+interval '9 min' and now()+interval '11 min','then 10 min');
+select ok(queue_wait(20)=interval '6 hours','never more than 6 hours');
+insert into sms_threads(user_id,unread) values(:u,1); select ok((w('waiting')).run_at<=now(),'a text cuts the wait short');
+update deals set priced_at=now(); delete from sms_threads;
+-- values by zip
+insert into leads(user_id,parcel_id,address,zip) values(:u,'p1','1 A','33610'),(:u,'p2','2 A','33610');
+select claim_agent_jobs(); select finish_agent_job((w('working')).id,true,false,true);
+select ok((select count(*) from agent_jobs where kind='value_zip' and key='33610' and state='waiting')=1,'zip queued for valuing');
+select ok((w('waiting')).run_at>now(),'account does not spin on houses it cannot price');
+select ok((select count(*) from claim_agent_jobs())=1,'zip claimed'); insert into parcel_values values('p1'),('p2');
+select finish_agent_job((select id from agent_jobs where kind='value_zip' and state='working'),true,false,true);
+select ok((w('waiting')).run_at<=now() and 'values ready'=any((w('waiting')).reasons),'account wakes when values land');
+select ok((select count(*) from agent_jobs where kind='value_zip' and state in('waiting','working'))=0,'zip done');
+-- dead worker
+select claim_agent_jobs(); update agent_jobs set leased_until=now()-interval '1 s' where state='working'; select claim_agent_jobs();
+select ok((w('failed')).error like 'the worker stopped%','dead worker noticed'); select ok((w('waiting')).attempts=1,'and retried later');
+select ok(finish_agent_job((w('failed')).id,true) is null,'late finish ignored');
+select ok(start_account_job(:u) is not null,'run now starts'); select ok(start_account_job(:u) is null,'run now refuses while working');
+select finish_agent_job((w('working')).id,true,false,true);
+update leads set priced_at=now(),fits_box=true,max_offer=9; insert into deal_events select :u,'offer','stage',now()-interval '2h' from generate_series(1,5);
+select ok(account_next_due(:u) > now()+interval '1 hour','pipeline full for the day: waits for a place, no spinning'); select account_next_due(:u)-now();
+update profiles set markets='{48202,60629}'; select ok(not exists(select 1 from scout_scans where zip='33610'),'removed zip forgotten'); select ok((w('waiting')).run_at<=now(),'new zip runs now');
+select * from agent_queue_health;
