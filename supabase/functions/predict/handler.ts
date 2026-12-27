@@ -15,7 +15,7 @@ export async function handle(req: Request): Promise<Response> {
     const saved = rows.length ? await rpc<number>("save_home_predictions", { p_market: work.market, p_rows: rows }) : 0;
     return json({ ok: true, market: work.market, area: work.area, houses: work.houses.length, saved });
   } catch (e) {
-    console.error("predict", String(e));
-    return json({ error: String(e).slice(0, 200) }, 500);
+    console.error("predict", e);
+    return json({ error: "internal error" }, 500);
   }
 }
