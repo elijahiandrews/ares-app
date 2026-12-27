@@ -53,7 +53,7 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
           <Text style={[ui.body, { flex: 1 }, !v && { color: C.muted }]}>{v ?? "Not on file"}</Text>
         </View>
       ))}
-      {r.confirmedBy === "census" && <Text style={[ui.body, { color: C.hot, fontWeight: "700" }]}>The street and this range of numbers are real, but no public list we can read has this exact house. Check the number first.</Text>}
+      {r.confirmedBy === "census" && <Text style={[ui.body, { color: C.red, fontWeight: "700" }]}>The street and this range of numbers are real, but no public list we can read has this exact house. Check the number first.</Text>}
       {addressOnly && <Text style={ui.note}>Owner, size and last sale aren't on file for this house yet.</Text>}
       {r.signals.length > 0 && <Text style={[ui.body, { color: C.gold, fontWeight: "700" }]}>{r.signals.map((s) => SIGNAL_LABEL[s] ?? s).join(" · ")}</Text>}
       <View style={{ backgroundColor: C.sunk, padding: 12, gap: 4 }}>
