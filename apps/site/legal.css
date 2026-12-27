@@ -2,7 +2,9 @@
 :root { color-scheme: light; --bg: #F6FFFC; --card: #FFFFFF; --raise: #E9F7F2; --ink: #07110D; --text: #24322C; --muted: #4E5F58; --green: #08713F; --deep: #075F35; --on-green: #FFFFFF; --line: #D3E8DF; --nav: rgba(246,255,252,0.92); --sage: #D5FFE6; --sage-line: #8EF5B8; --field: #B9D3C8; --red: #8B1A1F; --tint: rgba(57,255,136,0.12); }
 html.dark { color-scheme: dark; --bg: #05080A; --card: #0D1417; --raise: #131D20; --ink: #F1FFF9; --text: #D6E8E0; --muted: #9DB3AC; --green: #39FF88; --deep: #6BFFA8; --on-green: #05080A; --line: #1D2C2D; --nav: rgba(5,8,10,0.92); --sage: #0C2A1A; --sage-line: #1F7A48; --field: #2C4042; --red: #FF8A8F; --tint: rgba(57,255,136,0.13); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: var(--bg); color: var(--ink); font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; -webkit-font-smoothing: antialiased; line-height: 1.65; }
+body { background: var(--bg); color: var(--ink); font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; -webkit-font-smoothing: antialiased; line-height: 1.65; overflow-wrap: break-word; }
+/* the page only moves up and down; wide tables and code scroll inside their own box */
+main, footer { overflow-x: clip; }
 a { color: var(--green); }
 .wrap { max-width: 820px; margin: 0 auto; padding: 0 24px; }
 nav { position: sticky; top: 0; background: var(--nav); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); z-index: 2; }
