@@ -253,7 +253,7 @@ describe("buyers and lenders without an account", () => {
     for (const bad of ["a@b", "a@@b.co", "@b.co", "a b@c.co", "a@b.", "a@.co", `${"x".repeat(200)}@b.co`]) expect(cleanEmail(bad)).toBeNull();
     expect(cleanEmail("lee.sample+deals@mail.example.co")).toBe("lee.sample+deals@mail.example.co");
     const b = confirmEmail("buyer", "https://acqdesk.app/hestia/buy.html?c=x");
-    expect(b.subject).toBe("Confirm your buy box on Hestia");
+    expect(b.subject).toBe("Confirm your buy box on Yasuke");
     expect(b.text).toContain("https://acqdesk.app/hestia/buy.html?c=x");
     expect(b.text).toMatch(/counted, never listed/);
     expect(b.text).toMatch(/If you didn't ask for this, ignore it/);

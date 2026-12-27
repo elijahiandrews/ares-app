@@ -115,8 +115,8 @@ export default function Brain() {
               <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>/ What Acq.Desk has learned</Text>
             </View>
           }
-          title={rows === null ? "What Acq.Desk has learned." : n === 0 ? "Hestia hasn't learned anything yet." : `Hestia keeps ${n} ${n === 1 ? "thing" : "things"} from how you buy.`}
-          sub="Hestia is the brain behind Acq.Desk. Your rules, your decisions and your real numbers: only your desk can see them. Edit or delete any of it. Your max offer formula never changes."
+          title={rows === null ? "What Acq.Desk has learned." : n === 0 ? "Yasuke hasn't learned anything yet." : `Yasuke keeps ${n} ${n === 1 ? "thing" : "things"} from how you buy.`}
+          sub="Yasuke is the brain behind Acq.Desk. Your rules, your decisions and your real numbers: only your desk can see them. Edit or delete any of it. Your max offer formula never changes."
           right={
             rows !== null && (n > 0 || cal.length > 0) && !confirmReset ? (
               <Pressable style={[ui.ghost, { paddingVertical: 12, paddingHorizontal: 22 }]} onPress={() => setConfirmReset(true)} accessibilityRole="button">

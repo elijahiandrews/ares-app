@@ -6,7 +6,7 @@
 
 Acq.Desk is real estate software for wholesalers, investors and people buying a home to live in. Eight agents find off-market owners in free public county records, value houses from dated county sales, work out a max offer for the user to approve, and keep the pipeline moving. Nothing is sent, signed or spent until the user taps yes.
 
-**Hestia** is the brain behind Acq.Desk: one reasoning service built for every agent to call, with a brain for each account that learns how that user works. Hestia is the Greek goddess of the hearth.
+**Yasuke** is the brain behind Acq.Desk: one reasoning service built for every agent to call, with a brain for each account that learns how that user works. The name is from Yasuke, the African warrior who served Oda Nobunaga in Japan in the 1580s.
 
 - Live at [acqdesk.app](https://acqdesk.app). Checkout opens **January 1, 2027** for the waitlist and January 2 for everyone.
 - iPhone, Android and web from one Expo app. Phone builds ship by EAS update; no store build yet.
@@ -27,13 +27,13 @@ Every plan starts with a 7-day free trial, one per account.
 | Off-market leads | Detroit; DeKalb County, Georgia; Florida (homes worth $750,000 and up); Cook County, Illinois (homes worth $2 million and up) |
 | County records on file | 3.7 million properties and 1.2 million sales, from 145 counties in 36 states. Current counts: [stats.json](https://acqdesk.app/stats.json). Most of these records don't feed a value yet. |
 | Agents | Live, on tested rules |
-| Hestia's AI model | Built, switched off |
-| Hestia answering about the user's own deals | Merged, not deployed |
+| Yasuke's AI model | Built, switched off |
+| Yasuke answering about the user's own deals | Merged, not deployed |
 | Sending buyer intros from a connected Gmail | Merged, not deployed; the user's own mail app sends them today |
 | Agent lesson files (a run learns from its last failures) | Merged, not deployed |
-| Hestia market pages (`apps/hestia`) | Merged, not linked from the site; their server function isn't deployed |
+| Yasuke market pages (`apps/hestia`) | Merged, not linked from the site; their server function isn't deployed |
 
-> Internal names: this repo, the Supabase project, the Expo slug and the bundle id `com.ares.app` keep the old "ares" name on purpose (store ids can't change after the first release). The package `packages/rellm` is Hestia's code under its earlier name (the identifier stays; its bench workflow is "Hestia bench"). "A.R.E.S." and "RELLM" are retired and never appear in anything users see.
+> Internal names: this repo, the Supabase project, the Expo slug and the bundle id `com.ares.app` keep the old "ares" name on purpose (store ids can't change after the first release). The package `packages/rellm` is Yasuke's code under its earlier name (the identifier stays; its bench workflow is "Hestia bench"). "A.R.E.S.", "RELLM" and "Hestia" are retired and never appear in anything users see.
 
 ---
 
@@ -59,13 +59,13 @@ One app, three versions. `packages/engine/src/appMode.ts` decides what each one 
 - **Homebuyer:** an offer range from 90% to 100% of the home's fair value, never above the buyer's budget.
 
 ### The MAO gate (never bends)
-The user approves every max offer (a tap on the deal screen, or "approve &lt;address&gt;" + YES by phone) before any offer can be logged. Numbers go to sellers by phone only, never above the approved max. An offer above it needs a second tap and raises an Auditor alert. Hestia never changes the formula or skips the approval.
+The user approves every max offer (a tap on the deal screen, or "approve &lt;address&gt;" + YES by phone) before any offer can be logged. Numbers go to sellers by phone only, never above the approved max. An offer above it needs a second tap and raises an Auditor alert. Yasuke never changes the formula or skips the approval.
 
 ---
 
-## Hestia, the brain
+## Yasuke, the brain
 
-Hestia is a **reasoning layer, not a model trained from scratch.** The deal math is exact and tested in the engine; Hestia picks the right tools, reads the results and explains them.
+Yasuke is a **reasoning layer, not a model trained from scratch.** The deal math is exact and tested in the engine; Yasuke picks the right tools, reads the results and explains them.
 
 ```
 agents (Scout, Analyst, Offer, Matchmaker, Envoy, Logger, Auditor, Closer)
@@ -82,12 +82,12 @@ agents (Scout, Analyst, Offer, Matchmaker, Envoy, Logger, Auditor, Closer)
 ```
 
 - **The model never does the math.** Every number comes from an engine tool and carries its source and date. Any dollar amount a model writes must match a tool number or the rules answer stands.
-- **Hestia proposes, the user approves.** It never sends, signs, spends or contacts anyone. With `act` it can save a reminder or a note or run the agents; approving a max offer or passing on a deal waits for the user's yes.
+- **Yasuke proposes, the user approves.** It never sends, signs, spends or contacts anyone. With `act` it can save a reminder or a note or run the agents; approving a max offer or passing on a deal waits for the user's yes.
 - **Guardrails run first** and refuse: prices to sellers in writing, fair-housing sorting (who lives there, crime, schools), drafting contracts, contacting buyers unasked, skipping the user's approval, going above the max offer, knocking wholesalers.
-- **Model switch off.** `app_config.brain_model_enabled` is `false`, so Hestia answers from rules today. Turning a model on is a budgeted decision.
+- **Model switch off.** `app_config.brain_model_enabled` is `false`, so Yasuke answers from rules today. Turning a model on is a budgeted decision.
 
 ### A brain for each account
-Not a separate model per user: the user's own memory and calibration, read by the shared Hestia at answer time.
+Not a separate model per user: the user's own memory and calibration, read by the shared Yasuke at answer time.
 
 | Part | What's in it |
 | --- | --- |
@@ -122,15 +122,15 @@ Rules: calibration needs 3+ closed deals, is always shown as a visible line ("yo
 
 How the value method works: the 8 nearest, most recent, most similar renovated sales within a mile (proven flips first; shells resold unfixed don't count), size-adjusted, scored on house details where the county publishes them, and moved to today by a repeat-sales price index. The low value (the max offer's input) is a weighted 25th percentile with a per-market cushion. When nearby sales disagree, the verdict is VERIFY.
 
-### Next for Hestia
+### Next for Yasuke
 
 | Step | Status |
 | --- | --- |
 | Brain, tools, bench and a store for each account | Live, model off |
 | "What my brain knows" screen, outcomes on closed deals, repairs track record | Live |
-| Model on, agents ask Hestia first | Waits on a model budget |
+| Model on, agents ask Yasuke first | Waits on a model budget |
 | A small fine-tuned model for simple, high-volume jobs | Later |
-| Hestia API for outside apps (account brains never exposed) | Later |
+| Yasuke API for outside apps (account brains never exposed) | Later |
 
 ---
 
@@ -152,10 +152,10 @@ How the value method works: the 8 nearest, most recent, most similar renovated s
 | Path | What's there |
 | --- | --- |
 | `packages/engine` | Pure TypeScript: valuation, max offer, buyer engine, markets, coverage, billing and agent rules. All business math lives here, with tests. |
-| `packages/rellm` | Hestia: `ask()`, tool registry, guardrails, reply intent, account brain, model adapter, RE-Bench. |
+| `packages/rellm` | Yasuke: `ask()`, tool registry, guardrails, reply intent, account brain, model adapter, RE-Bench. |
 | `apps/mobile` | Expo (React Native) app for iPhone, Android and web. A thin cockpit; no business math. |
 | `apps/site` | acqdesk.app: marketing page, pricing, legal, blog, public market, homeowner and tool pages. |
-| `apps/hestia` | Hestia market pages for owners, cash buyers and lenders. Not linked from the site; see Status. |
+| `apps/hestia` | Yasuke market pages for owners, cash buyers and lenders. Not linked from the site; see Status. |
 | `supabase/migrations` | Database schema. Row-level security on every user table. |
 | `supabase/functions` | Edge functions: `agents`, `scout`, `lookup`, `brain`, `buyers`, `markets`, `rentals`, `messages`, `telnyx-hook`, `telnyx-voice`, `voice`, `dialpad-hook`, `desk-command`, `billing`, `billing-hook`, `waitlist`, `signup-clearance`, `share`, `check`. In the repo but not deployed: `gmail`, `hestia`. |
 | `tools` | Repo guards, market page builder, site stats and demo video recorder. |
@@ -170,7 +170,7 @@ How the value method works: the 8 nearest, most recent, most similar renovated s
 ## Commands
 ```bash
 npm install                      # repo root (npm workspaces)
-npm test                         # engine + Hestia tests (vitest)
+npm test                         # engine + Yasuke tests (vitest)
 npm run typecheck
 npm run build:functions          # bundle every edge function
 npm run bench -w @ares/rellm     # RE-Bench, synthetic
