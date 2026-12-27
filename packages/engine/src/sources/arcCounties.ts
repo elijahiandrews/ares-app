@@ -31,8 +31,12 @@ export interface ArcCounty {
   order: string;
   /** The server can't filter on its object id: page by position instead, sorted by `order` (any unique column). Only for layers whose deep offsets were tested. */
   byOffset?: boolean;
+  /** An older server that refuses a page size ("Pagination is not supported"): leave it out and take the layer's own maximum. */
+  noCount?: boolean;
   fields: {
     id: string;
+    /** A layer of several counties whose parcel numbers can repeat: the county column, put in front of the parcel id. */
+    idScope?: string;
     /** Site address: one column, or parts joined with a space. */
     address: string | string[];
     /** Site ZIP column; when the layer has none, the ZIP is read off the end of the address. */
@@ -154,10 +158,10 @@ export function arcCountyPageUrl(c: ArcCounty, afterId: number, forSales = false
   const f = c.fields;
   const filter = [c.where, forSales ? undefined : c.leadsWhere].filter(Boolean).map((w) => `(${w})`).join(" AND ");
   const where: Record<string, string> = forSales && c.location ? (c.location === "point" ? { returnGeometry: "true", outSR: "4326" } : { returnGeometry: "false", returnCentroid: "true", outSR: "4326" }) : { returnGeometry: "false" };
-  const cols = [c.order, f.id, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, ...(forSales ? [f.priorSaleDate, f.priorSalePrice] : []), f.use, c.residential?.field, c.optOut, c.zipFromStreet?.street, c.zipFromStreet?.town, c.zipFromStreet?.mailZip].flat().filter(Boolean) as string[];
+  const cols = [c.order, f.id, f.idScope, f.address, f.zip, f.owner, f.mail, f.mailState, f.sqft, f.yearBuilt, f.value, f.saleDate, f.salePrice, ...(forSales ? [f.priorSaleDate, f.priorSalePrice] : []), f.use, c.residential?.field, c.optOut, c.zipFromStreet?.street, c.zipFromStreet?.town, c.zipFromStreet?.mailZip].flat().filter(Boolean) as string[];
   const p = new URLSearchParams({
     where: c.byOffset ? (c.leadsWhere && !forSales ? filter : c.where || "1=1") : `${filter ? `${filter} AND ` : ""}${c.order} > ${afterId}`, ...(c.byOffset ? { resultOffset: String(afterId) } : {}), outFields: [...new Set(cols)].join(","), ...where,
-    orderByFields: c.order, resultRecordCount: String(c.page), f: "json",
+    orderByFields: c.order, ...(c.noCount ? {} : { resultRecordCount: String(c.page) }), f: "json",
   });
   return `${c.layer}/query?${p}`;
 }
@@ -168,8 +172,9 @@ export function arcCountyParcel(c: ArcCounty, a: Attrs, streetZips?: Map<string,
   const get = (k?: string) => (k ? text(a[k]) : "");
   if (c.residential && !new RegExp(c.residential.match, "i").test(get(c.residential.field))) return null;
   if (get(c.optOut)) return null;
-  const id = get(f.id);
-  const address = [f.address].flat().map(get).filter(Boolean).join(" ");
+  const id = get(f.id) && [get(f.idScope), get(f.id)].filter(Boolean).join("|");
+  // "01132 W LEDGESTONE ST": a zero-padded house number is not how the house is addressed
+  const address = [f.address].flat().map(get).filter(Boolean).join(" ").replace(/^0+(?=[1-9]\d*\s)/, "");
   const zip = (f.zip ? get(f.zip) : address).match(f.zip ? /^\d{5}/ : /\b\d{5}(?=(?:-\d{4})?$)/)?.[0] ?? streetZips?.get(streetKey(c, a)) ?? "";
   if (!id || !address || !zip || zip === "00000") return null;
   const names = [...new Set((f.owner ?? []).map(get).filter(Boolean))].join(f.ownerParts ? " " : " & ");
