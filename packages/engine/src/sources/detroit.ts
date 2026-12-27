@@ -410,3 +410,41 @@ export async function fetchDetroitSales(
   );
   return toSales(rows, floorArea).map((s) => (s.parcelId && facts.has(s.parcelId) ? { ...s, facts: facts.get(s.parcelId) } : s));
 }
+
+/** One recorded sale, as `grade_predictions` (migration 0076) takes it: parcel, date, price, arm's length. */
+export interface GradeSale { p: string; d: string; pr: number; a: boolean }
+
+/** One page of the whole city's sales between two dates, only the columns grading needs. */
+export function gradeSalesPageUrl(fromIso: string, toIso: string, offset = 0): string {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${fromIso}' AND sale_date<DATE '${toIso}' AND amt_sale_price>=1000`,
+    outFields: "parcel_id,address,sale_date,amt_sale_price,term_of_sale",
+    returnGeometry: "false", orderByFields: "sale_date,parcel_id", resultRecordCount: "2000", resultOffset: String(offset), f: "json",
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+
+/** The whole city's sales for the last `SALES_MONTHS` months, to grade saved predictions. A page that fails stops the run: a missing sale would grade a house on a later one. */
+export async function fetchDetroitGradeSales(today = new Date(), fetchImpl: typeof fetch = fetch): Promise<GradeSale[]> {
+  const since = new Date(today);
+  since.setUTCMonth(since.getUTCMonth() - SALES_MONTHS);
+  const quarters = salesQuarters(isoDate(since.getTime()), today);
+  const rows: ArcgisSale[] = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    while (next < quarters.length) {
+      const q = quarters[next++];
+      for (let got = 0, page = 0; ; page++) {
+        if (page >= 40) throw new Error("Detroit sales: too many pages in a quarter");
+        const b = await getJson<{ features?: { attributes: ArcgisSale }[]; exceededTransferLimit?: boolean }>(gradeSalesPageUrl(q.from, q.to, got), fetchImpl);
+        if (!b.features) throw new Error("Detroit sales service returned no rows");
+        for (const f of b.features) rows.push(f.attributes);
+        got += b.features.length;
+        if (!b.exceededTransferLimit || b.features.length === 0) break;
+      }
+    }
+  }));
+  // `toSales` keeps the first of a sale recorded twice: make that the earliest one
+  rows.sort((x, y) => (isoDate(x.sale_date) < isoDate(y.sale_date) ? -1 : 1));
+  return toSales(rows, {}).filter((s) => s.parcelId).map((s) => ({ p: s.parcelId!, d: s.saleDate, pr: s.price, a: s.armsLength }));
+}
