@@ -2414,7 +2414,7 @@ var num9 = (v) => {
   const t = text2(v).replace(/,/g, "");
   return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
 };
-var slot = (r) => `${text2(r.borough)}|${text2(r.sale_date).slice(0, 10)}|${num9(r.sale_price)}`;
+var slot = (r) => `${text2(r.borough)}|${text2(r.sale_date).slice(0, 10)}`;
 function nycWhole(rows) {
   if (rows.length < NYC_PAGE) return rows;
   const last = slot(rows[rows.length - 1]);
@@ -2445,7 +2445,7 @@ function nycHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) {
     const key = deedOf(r, price);
     deeds.set(key, [...deeds.get(key) ?? [], r]);
   }
-  const out = [];
+  const out = /* @__PURE__ */ new Map();
   for (const [deedKey, lots] of deeds) {
     const r = lots.find((x) => HOMES.includes(text2(x.building_class_category).slice(0, 2)) && text2(x.address) && bbl(x));
     if (!r) continue;
@@ -2455,7 +2455,11 @@ function nycHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) {
     const built = num9(r.year_built);
     const zip = text2(r.zip_code);
     const [lat, lng] = [num9(r.latitude), num9(r.longitude)];
-    out.push({
+    const home = `${bbl(r)}|${text2(r.address)}|${day2(r.sale_date)}`;
+    const twin = out.get(home);
+    if (twin) twin.armsLength = false;
+    if (twin && twin.price >= num9(r.sale_price)) continue;
+    out.set(home, {
       deedKey,
       address: text2(r.address),
       zip: /^\d{5}$/.test(zip) ? zip : "",
@@ -2465,14 +2469,14 @@ function nycHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) {
       seller: "",
       condition: "unknown",
       parcelId: bbl(r),
-      armsLength: one,
+      armsLength: one && !twin,
       sqft: one && HOUSES.includes(kind.slice(0, 2)) && size != null && size >= 300 && size <= 15e3 ? size : null,
       facts: { yearBuilt: built != null && built >= 1650 && built <= today.getUTCFullYear() ? built : null, style: kind.slice(2).trim() || null },
       lat: lat && lng ? lat : null,
       lng: lat && lng ? lng : null
     });
   }
-  return out;
+  return [...out.values()];
 }
 
 // packages/engine/src/sources/arcDistress.ts

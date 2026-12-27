@@ -61,8 +61,18 @@ describe("New York City home sales", () => {
     expect(pair("650500", { sale_date: "2026-05-02T00:00:00.000" })).toHaveLength(2);
   });
 
+  it("counts a home written up twice on one day once, at the higher price, never as a market price", () => {
+    for (const rows of [["600000", "650000"], ["650000", "600000"]]) {
+      expect(read(...rows.map((sale_price) => row({ sale_price })))).toMatchObject([{ price: 650000, armsLength: false, sqft: 1500 }]);
+    }
+    expect(read(row(), row({ sale_price: "600000", address: "1 TEST STREET, 2A" }))).toHaveLength(2); // another apartment
+    expect(read(row(), row({ sale_price: "700000", sale_date: "2026-06-01" }))).toHaveLength(2); // could be a resale
+    const three = read(row({ sale_price: "600000" }), row({ sale_price: "650000" }), row({ sale_price: "700000" }));
+    expect(three).toMatchObject([{ price: 700000, armsLength: false }]);
+  });
+
   it("leaves a deed cut by the end of a full page for the next page", () => {
-    const full = Array.from({ length: NYC_PAGE }, (_, i) => row({ block: String(i + 1), sale_price: String(20000 + (i >= NYC_PAGE - 3 ? 1e8 : i * 1000)) }));
+    const full = Array.from({ length: NYC_PAGE }, (_, i) => row({ block: String(i + 1), sale_date: i >= NYC_PAGE - 3 ? "2026-05-02" : "2026-05-01", sale_price: String(20000 + i * 1000) }));
     expect(nycWhole(full)).toHaveLength(NYC_PAGE - 3);
     expect(nycWhole(full.slice(1))).toHaveLength(NYC_PAGE - 1);
     expect(nycWhole(full.map(() => row()))).toHaveLength(NYC_PAGE); // never stuck on one page

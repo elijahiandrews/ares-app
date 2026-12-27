@@ -12,7 +12,7 @@ import type { Sale } from "../types";
 
 export const NYC_YEARLY = "https://data.cityofnewyork.us/resource/w2pb-icbu.json";
 export const NYC_ROLLING = "https://data.cityofnewyork.us/resource/usep-8jbt.json";
-/** Rows asked for on a page; the biggest single deed seen is 280 rows. */
+/** Rows asked for on a page. A borough's busiest day is far smaller (see `nycWhole`). */
 export const NYC_PAGE = 10_000;
 /** Below this a recorded price is nominal ($0 and $10 family transfers), as for New Jersey and Florida. */
 export const NYC_MIN_PRICE = 10_000;
@@ -51,12 +51,12 @@ const num = (v: unknown): number | null => {
   return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
 };
 
-/** Same borough, day and price: the widest a deed can reach, and how rows are ordered. */
-const slot = (r: NycRow) => `${text(r.borough)}|${text(r.sale_date).slice(0, 10)}|${num(r.sale_price)}`;
+/** Same borough and day: the widest a deed, or a correction made the same day, can reach. Rows come in this order. */
+const slot = (r: NycRow) => `${text(r.borough)}|${text(r.sale_date).slice(0, 10)}`;
 
 /**
- * The rows of a page to read now. A full page can end in the middle of a deed, so its last borough, day and price are
- * left for the next page, which starts there.
+ * The rows of a page to read now. A full page can end in the middle of a deed, so its last borough and day are left for
+ * the next page, which starts there.
  */
 export function nycWhole(rows: NycRow[]): NycRow[] {
   if (rows.length < NYC_PAGE) return rows;
@@ -95,7 +95,9 @@ function day(v: unknown): string | null {
 
 /**
  * Home sales on a page, one per deed. A deed over several properties (two houses, or an apartment and its parking space)
- * is one sale, shown by its first home, and never a market price for one house.
+ * is one sale, shown by its first home, and never a market price for one house. So is a home written up twice on one day
+ * at two prices: a correction, but the file doesn't say of which, so the higher price is kept. A correction under another
+ * date can't be told from a resale and stays a second sale.
  */
 export function nycHomeSales(rows: NycRow[], sinceIso: string, today = new Date()): NycSale[] {
   const until = today.toISOString().slice(0, 10);
@@ -107,7 +109,7 @@ export function nycHomeSales(rows: NycRow[], sinceIso: string, today = new Date(
     const key = deedOf(r, price);
     deeds.set(key, [...(deeds.get(key) ?? []), r]);
   }
-  const out: NycSale[] = [];
+  const out = new Map<string, NycSale>();
   for (const [deedKey, lots] of deeds) {
     const r = lots.find((x) => HOMES.includes(text(x.building_class_category).slice(0, 2)) && text(x.address) && bbl(x));
     if (!r) continue;
@@ -117,13 +119,17 @@ export function nycHomeSales(rows: NycRow[], sinceIso: string, today = new Date(
     const built = num(r.year_built);
     const zip = text(r.zip_code);
     const [lat, lng] = [num(r.latitude), num(r.longitude)];
-    out.push({
+    const home = `${bbl(r)}|${text(r.address)}|${day(r.sale_date)}`;
+    const twin = out.get(home);
+    if (twin) twin.armsLength = false;
+    if (twin && twin.price >= num(r.sale_price)!) continue;
+    out.set(home, {
       deedKey, address: text(r.address), zip: /^\d{5}$/.test(zip) ? zip : "", saleDate: day(r.sale_date)!, price: num(r.sale_price)!,
-      buyer: "", seller: "", condition: "unknown", parcelId: bbl(r)!, armsLength: one,
+      buyer: "", seller: "", condition: "unknown", parcelId: bbl(r)!, armsLength: one && !twin,
       sqft: one && HOUSES.includes(kind.slice(0, 2)) && size != null && size >= 300 && size <= 15_000 ? size : null,
       facts: { yearBuilt: built != null && built >= 1650 && built <= today.getUTCFullYear() ? built : null, style: kind.slice(2).trim() || null },
       lat: lat && lng ? lat : null, lng: lat && lng ? lng : null,
     });
   }
-  return out;
+  return [...out.values()];
 }
