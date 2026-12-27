@@ -1,4 +1,4 @@
-// Hestia, the market behind Acq.Desk: one small script for every page in apps/hestia (served at /hestia/).
+// Yasuke, the market behind Acq.Desk: one small script for every page in apps/hestia (served at /hestia/).
 // Server: supabase/functions/hestia. Rules and wording: packages/engine/src/marketLoop.ts.
 // Each public part answers only once it is switched on (app_config.hestia_live); until then the page says so.
 // Add ?sample=1 to any page to see it filled with sample data (labeled, never real addresses or names).
@@ -77,7 +77,7 @@
       intact: true, madeAt: "2026-12-18T12:00:00Z", expiresAt: "2027-02-16T12:00:00Z", quotesOpen: true,
       file: {
         mode: "wholesaler", madeOn: "2026-12-18", ready: 7, total: 8, fingerprint: "1a2b3c4d5e6f7a8b", missing: ["Closing: Pick the title company or attorney who will close it."],
-        note: "Made by Hestia from public county records and what the user recorded. Not an appraisal, a title report, a contract or legal advice. Every number names its source; check them before you rely on them.",
+        note: "Made by Yasuke from public county records and what the user recorded. Not an appraisal, a title report, a contract or legal advice. Every number names its source; check them before you rely on them.",
         sections: [
           { key: "house", title: "The house", ready: true, lines: [{ text: "500 Sample Ave, 48200 (1,000 sq ft, built 1948)", source: "county records" }] },
           { key: "value", title: "Fixed-up value", ready: true, lines: [{ text: "$100,000 to $120,000 fixed up, from 5 renovated county sales nearby.", source: "county sales records" }, { text: "7 Example St: sold $115,000, 1,050 sq ft, 0.3 mi", source: "county sales records", date: "2026-09-01" }] },

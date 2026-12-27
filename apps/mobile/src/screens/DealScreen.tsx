@@ -57,7 +57,7 @@ import TaxesPanel from "./TaxesPanel";
 import { stageColor } from "./Deals";
 
 /** "APPROVE YOUR MAX OFFER" -> "Approve your max offer", for the wide layout's sentence-case titles. */
-const sentence = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase().replace(/\bhestia\b/g, "Hestia").replace(/\bcloser\b/g, "Closer");
+const sentence = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase().replace(/\byasuke\b/g, "Yasuke").replace(/\bcloser\b/g, "Closer");
 
 /** Names the bar's third part only when the saved figures match the desk's own MAO % (and fee); else it is just the rest. */
 function heldLabelFor(deal: DealRow, profile: { buyer_percent_of_arv?: number | string | null; min_fee?: number | null }, mode: Mode): string {
