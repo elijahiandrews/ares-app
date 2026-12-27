@@ -93,6 +93,111 @@ var AUTO_MARKETS = [
 // packages/engine/src/addressSearch.ts
 var STATE_CODES = new Set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" "));
 
+// packages/engine/src/sources/detroit.ts
+var DETROIT = {
+  sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
+  parcels: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/parcel_file_current/FeatureServer/0/query",
+  /** BSEED building permits, 2019 on. */
+  permits: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/bseed_building_permits/FeatureServer/0/query"
+};
+var ARMS_LENGTH = /^(03|19)-/;
+var BUSINESS = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES)\b/i;
+var isBusiness = (name) => BUSINESS.test(name);
+function classify(buyer, seller) {
+  if (isBusiness(buyer)) return "as-is";
+  if (isBusiness(seller)) return "renovated";
+  return "unknown";
+}
+var isoDate = (v) => new Date(v).toISOString().slice(0, 10);
+function toSales(rows, floorArea = {}) {
+  const seen = /* @__PURE__ */ new Set();
+  return rows.filter((r) => /RESIDENTIAL/i.test(r.property_class_description ?? "RESIDENTIAL")).filter((r) => !/CONDO/i.test(r.property_class_description ?? "")).filter((r) => !/\bUNIT\b|#/i.test(r.address ?? "")).filter((r) => {
+    const key = `${r.address}|${r.amt_sale_price}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map((r) => ({
+    address: r.address,
+    zip: String(r.zip_code),
+    saleDate: isoDate(r.sale_date),
+    price: Number(r.amt_sale_price) || 0,
+    sqft: floorArea[r.parcel_id] ?? null,
+    buyer: r.grantee ?? "",
+    seller: r.grantor ?? "",
+    armsLength: ARMS_LENGTH.test(r.term_of_sale ?? ""),
+    condition: classify(r.grantee ?? "", r.grantor ?? ""),
+    lat: typeof r.latitude === "number" ? r.latitude : null,
+    lng: typeof r.longitude === "number" ? r.longitude : null,
+    parcelId: r.parcel_id
+  }));
+}
+async function getJson(url, fetchImpl, tries = 2) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(15e3) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      if (body && body.error) throw new Error("service error");
+      return body;
+    } catch (e) {
+      last = e;
+      if (i < tries - 1) await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  throw new Error(`Detroit county service failed: ${last instanceof Error ? last.message : String(last)}`);
+}
+var SALES_MONTHS = 24;
+function salesQuarters(sinceIso, today) {
+  const out = [];
+  const s = /* @__PURE__ */ new Date(`${sinceIso}T00:00:00Z`);
+  let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
+  const iso = (yy, m) => `${yy + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, "0")}-01`;
+  const end = today.toISOString().slice(0, 10);
+  while (iso(y, q * 3) <= end) {
+    out.push({ from: out.length ? iso(y, q * 3) : sinceIso, to: iso(y, q * 3 + 3) });
+    if (++q === 4) {
+      q = 0;
+      y++;
+    }
+  }
+  return out;
+}
+function gradeSalesPageUrl(fromIso, toIso, offset = 0) {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${fromIso}' AND sale_date<DATE '${toIso}' AND amt_sale_price>=1000`,
+    outFields: "parcel_id,address,sale_date,amt_sale_price,term_of_sale",
+    returnGeometry: "false",
+    orderByFields: "sale_date,parcel_id",
+    resultRecordCount: "2000",
+    resultOffset: String(offset),
+    f: "json"
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+async function fetchDetroitGradeSales(today = /* @__PURE__ */ new Date(), fetchImpl = fetch) {
+  const since = new Date(today);
+  since.setUTCMonth(since.getUTCMonth() - SALES_MONTHS);
+  const quarters = salesQuarters(isoDate(since.getTime()), today);
+  const rows = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    while (next < quarters.length) {
+      const q = quarters[next++];
+      for (let got = 0, page = 0; ; page++) {
+        if (page >= 40) throw new Error("Detroit sales: too many pages in a quarter");
+        const b = await getJson(gradeSalesPageUrl(q.from, q.to, got), fetchImpl);
+        if (!b.features) throw new Error("Detroit sales service returned no rows");
+        for (const f of b.features) rows.push(f.attributes);
+        got += b.features.length;
+        if (!b.exceededTransferLimit || b.features.length === 0) break;
+      }
+    }
+  }));
+  rows.sort((x, y) => isoDate(x.sale_date) < isoDate(y.sale_date) ? -1 : 1);
+  return toSales(rows, {}).filter((s) => s.parcelId).map((s) => ({ p: s.parcelId, d: s.saleDate, pr: s.price, a: s.armsLength }));
+}
+
 // packages/engine/src/priceIndex.ts
 var monthIndex = (iso, start) => {
   const [y, m] = iso.split("-").map(Number);
@@ -205,8 +310,8 @@ var median = (xs) => {
 };
 var roundTo = (n, step = 1e3) => Math.round(n / step) * step;
 var pricePerSqft = (s) => s.sqft && s.sqft > 0 && s.price > 0 ? s.price / s.sqft : null;
-var BUSINESS = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES|ESTATES?)\b/i;
-var isBusiness = (name) => BUSINESS.test(name);
+var BUSINESS2 = /\b(LLC|L L C|INC|CORP|CO|COMPANY|LTD|LP|TRUST|HOLDINGS|PROPERTIES|GROUP|INVESTMENTS?|CAPITAL|REALTY|VENTURES|ESTATES?)\b/i;
+var isBusiness2 = (name) => BUSINESS2.test(name);
 function classifySales(sales) {
   const ppsf = sales.filter((s) => s.armsLength).map(pricePerSqft).filter((v) => v !== null).sort((a, b) => a - b);
   if (ppsf.length === 0) return sales;
@@ -216,7 +321,7 @@ function classifySales(sales) {
     const v = pricePerSqft(s);
     let condition;
     if (v !== null && v >= tier) condition = "renovated";
-    else if (isBusiness(s.buyer) || isBusiness(s.seller)) condition = "as-is";
+    else if (isBusiness2(s.buyer) || isBusiness2(s.seller)) condition = "as-is";
     else condition = v === null ? s.condition : "unknown";
     return condition === s.condition ? s : { ...s, condition };
   });
@@ -439,6 +544,14 @@ async function select(path) {
   if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
   return await r.json();
 }
+async function insert(table, rows, opts = {}) {
+  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
+  if (opts.upsert) prefer.push("resolution=merge-duplicates");
+  const q = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
+  const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
+  return opts.returning === false ? [] : await r.json();
+}
 async function rpc(fn, args) {
   const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
@@ -476,6 +589,17 @@ var workSpent = () => used >= WORK_LIMIT_MS;
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 async function handle(req) {
   if (!await fromCron(req)) return json({ error: "not allowed" }, 403);
+  const body = await req.json().catch(() => ({}));
+  if (body.action === "grade_detroit") {
+    try {
+      const sales = await fetchDetroitGradeSales();
+      return json({ ok: true, sales: sales.length, graded: await rpc("grade_predictions", { p_market: "detroit", p_sales: sales }) });
+    } catch (e) {
+      console.error("grade_detroit", e);
+      await insert("prediction_grade_runs", { market: "detroit", error: String(e).slice(0, 200) }, { returning: false }).catch(() => null);
+      return json({ error: "internal error" }, 500);
+    }
+  }
   if (workSpent()) return json({ ok: true, idle: true, resting: true });
   try {
     const work = await rpc("prediction_work", { p_houses: 100 });
