@@ -459,14 +459,28 @@ async function fromCron(req) {
   return diff === 0;
 }
 
+// supabase/functions/_shared/workBudget.ts
+var used = 0;
+var WORK_LIMIT_MS = 700;
+function timed(fn) {
+  const t = performance.now();
+  try {
+    return fn();
+  } finally {
+    used += performance.now() - t;
+  }
+}
+var workSpent = () => used >= WORK_LIMIT_MS;
+
 // supabase/functions/predict/handler.ts
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 async function handle(req) {
   if (!await fromCron(req)) return json({ error: "not allowed" }, 403);
+  if (workSpent()) return json({ ok: true, idle: true, resting: true });
   try {
     const work = await rpc("prediction_work", { p_houses: 100 });
     if (!work) return json({ ok: true, idle: true });
-    const rows = predictHomes(work);
+    const rows = timed(() => predictHomes(work));
     const saved = rows.length ? await rpc("save_home_predictions", { p_market: work.market, p_rows: rows }) : 0;
     return json({ ok: true, market: work.market, area: work.area, houses: work.houses.length, saved });
   } catch (e) {

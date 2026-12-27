@@ -1271,7 +1271,7 @@ var maxOfferTool = {
     const estimate = estimateRehab({ address: "", zip: "", sqft: i.sqft, yearBuilt: i.yearBuilt }, perSqft);
     const cal = calibratedRehab(estimate, calibrationFrom(ctx.brain.outcomes));
     const o = maxOffer(i.lowArv, cal.value, ctx.box);
-    const used = cal.line ? cal.deals.map((d) => `outcome:${d}`) : [];
+    const used2 = cal.line ? cal.deals.map((d) => `outcome:${d}`) : [];
     const today2 = ctx.today.toISOString().slice(0, 10);
     return {
       data: { maxOffer: o.maxOffer, rehab: o.rehab, fee: o.fee, math: o.math },
@@ -1280,7 +1280,7 @@ var maxOfferTool = {
         { label: "Max offer", value: o.maxOffer, tool: "max_offer", math: o.math, source: "your buy box (MAO %, repairs" + (o.fee ? ", assignment fee" : "") + ")", asOf: today2 }
       ],
       caveats: cal.line ? [cal.line] : [],
-      usedMemory: used
+      usedMemory: used2
     };
   }
 };
@@ -1493,14 +1493,14 @@ async function ask(req, ctx, opts = {}) {
     const merged = merge(run.results);
     const backed = numbersBacked(run.text, merged.numbers.map((n) => n.value));
     const broke = checkText(withoutNames(run.text, run.results.flatMap((r) => r.names ?? [])));
-    const answer = fillContacts(run.text, Object.assign({}, ...run.results.map((r) => r.contacts ?? {})), req.text);
+    const answer2 = fillContacts(run.text, Object.assign({}, ...run.results.map((r) => r.contacts ?? {})), req.text);
     const actions = plan(run.results);
-    if (!backed.ok || broke || answer == null || !actions) {
+    if (!backed.ok || broke || answer2 == null || !actions) {
       const fallback = await rulesAnswer(req, c);
-      const why = !backed.ok ? "The model's answer had a number no tool produced, so this is the rules answer." : answer == null ? "The model's answer had a phone or email no tool gave it, so this is the rules answer." : broke ? "The model's answer broke a rule, so this is the rules answer." : "The model asked for more than one YES at once, so this is the rules answer.";
+      const why = !backed.ok ? "The model's answer had a number no tool produced, so this is the rules answer." : answer2 == null ? "The model's answer had a phone or email no tool gave it, so this is the rules answer." : broke ? "The model's answer broke a rule, so this is the rules answer." : "The model asked for more than one YES at once, so this is the rules answer.";
       return { ...fallback, caveats: [...fallback.caveats, why], modelUsage: run.usage };
     }
-    return { ...merged, answer, actions, path: "model", modelUsage: run.usage };
+    return { ...merged, answer: answer2, actions, path: "model", modelUsage: run.usage };
   } catch (e) {
     const fallback = await rulesAnswer(req, c);
     const usage = e?.usage;
@@ -2141,6 +2141,17 @@ async function fetchDetroitSales(zip, today2 = /* @__PURE__ */ new Date(), fetch
   return toSales(rows, floorArea).map((s) => s.parcelId && facts2.has(s.parcelId) ? { ...s, facts: facts2.get(s.parcelId) } : s);
 }
 
+// supabase/functions/_shared/workBudget.ts
+var used = 0;
+function timed(fn) {
+  const t = performance.now();
+  try {
+    return fn();
+  } finally {
+    used += performance.now() - t;
+  }
+}
+
 // supabase/functions/_shared/countyCache.ts
 var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var HOUR = 36e5;
@@ -2149,7 +2160,10 @@ function freshFor(url) {
   return 30 * 24 * HOUR;
 }
 var keyOf2 = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
-function countyFetch(timeoutMs = 9e3) {
+var KEEP_AT_MOST = 300;
+var oneHouseOnly = (url) => /[?&]geometry=/.test(url);
+var answer = (body) => ({ ok: true, status: 200, json: async () => body });
+function countyFetch(timeoutMs = 9e3, kept) {
   const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
   let down = false;
@@ -2158,7 +2172,9 @@ function countyFetch(timeoutMs = 9e3) {
     if (!db) return null;
     try {
       const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
-      return r.ok ? (await r.json())[0] ?? null : null;
+      if (!r.ok) return null;
+      const text = await r.text();
+      return timed(() => JSON.parse(text))[0] ?? null;
     } catch {
       return null;
     }
@@ -2169,14 +2185,13 @@ function countyFetch(timeoutMs = 9e3) {
       await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
         method: "POST",
         headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }),
+        body: timed(() => JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() })),
         signal: AbortSignal.timeout(4e3)
       });
     } catch {
     }
   }
-  const answer = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-  const f = async (input) => {
+  const ask2 = async (input) => {
     const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const k = keyOf2(target);
     const saved = await read(k);
@@ -2194,7 +2209,8 @@ function countyFetch(timeoutMs = 9e3) {
     try {
       const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const body = await r.json();
+      const text = await r.text();
+      const body = timed(() => JSON.parse(text));
       if (body && body.error) throw new Error("service error");
       await save(k, body);
       return answer(body);
@@ -2204,6 +2220,16 @@ function countyFetch(timeoutMs = 9e3) {
       if (s) return s;
       throw e;
     }
+  };
+  const f = async (input) => {
+    if (!kept) return ask2(input);
+    const url2 = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (oneHouseOnly(url2)) return ask2(input);
+    if (kept.has(url2)) return answer(kept.get(url2));
+    const r = await ask2(input);
+    const body = await r.json();
+    if (kept.size < KEEP_AT_MOST) kept.set(url2, body);
+    return answer(body);
   };
   f.staleSince = () => oldest;
   f.countyDown = () => down;
@@ -2797,7 +2823,7 @@ function deskReader(deskId, profile) {
       ]);
       const address = (deal[0]?.address ?? "").replace(/[%_*\\]/g, "");
       const lead = address ? (await select(`leads?user_id=${eq(deskId)}&address=ilike.${encodeURIComponent(address)}&select=owner,owner_mailing,signals&limit=1`))[0] : void 0;
-      const answer = deal[0]?.answer;
+      const answer2 = deal[0]?.answer;
       const approval = currentApproval(events);
       const notes = events.map((e) => ({ body: e.body, created_at: e.created_at }));
       return {
@@ -2818,7 +2844,7 @@ function deskReader(deskId, profile) {
         }),
         approvedMax: Number((approval?.body ?? "").match(/^Max offer approved: \$([\d,]+)/)?.[1]?.replace(/,/g, "")) || null,
         seen: !!deal[0]?.photo_paths?.length || events.some((e) => e.body?.startsWith("Checked in person")),
-        comps: answer ? answer.valuation?.renovatedComps?.length ?? 0 : null,
+        comps: answer2 ? answer2.valuation?.renovatedComps?.length ?? 0 : null,
         tasks: tasks.map((t) => ({ text: t.body ?? "", due: t.due_at })),
         history: events.slice(0, 8).map((e) => ({ date: e.created_at, text: e.body ?? "" }))
       };
@@ -2881,7 +2907,7 @@ async function askHestia(deskId, request) {
     }).catch(() => null);
   }
   const model = reservation ? anthropicAdapter({ apiKey: env("ANTHROPIC_API_KEY"), model: cfg.model, maxSteps: MAX_STEPS }) : null;
-  const answer = await ask(
+  const answer2 = await ask(
     request,
     {
       accountId: deskId,
@@ -2909,7 +2935,7 @@ async function askHestia(deskId, request) {
     },
     { model }
   );
-  const { modelUsage, ...shown2 } = answer;
+  const { modelUsage, ...shown2 } = answer2;
   if (reservation) {
     const u = modelUsage ?? { inputTokens: 0, outputTokens: 0, calls: 0 };
     await rpc("brain_settle", {
@@ -2918,7 +2944,7 @@ async function askHestia(deskId, request) {
       p_output: u.outputTokens,
       p_calls: u.calls,
       p_cost: costUsd(u, cfg.price),
-      p_path: answer.path
+      p_path: answer2.path
     }).catch((e) => console.error("brain settle", String(e)));
   }
   return { ...shown2, countyAsOf: county.staleSince() };

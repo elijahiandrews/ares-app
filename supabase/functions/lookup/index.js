@@ -1429,6 +1429,17 @@ async function deskIdFrom(req) {
   return { userId, deskId, role };
 }
 
+// supabase/functions/_shared/workBudget.ts
+var used = 0;
+function timed(fn) {
+  const t = performance.now();
+  try {
+    return fn();
+  } finally {
+    used += performance.now() - t;
+  }
+}
+
 // supabase/functions/_shared/countyCache.ts
 var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
 var HOUR = 36e5;
@@ -1437,7 +1448,10 @@ function freshFor(url) {
   return 30 * 24 * HOUR;
 }
 var keyOf2 = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
-function countyFetch(timeoutMs = 9e3) {
+var KEEP_AT_MOST = 300;
+var oneHouseOnly = (url) => /[?&]geometry=/.test(url);
+var answer2 = (body) => ({ ok: true, status: 200, json: async () => body });
+function countyFetch(timeoutMs = 9e3, kept) {
   const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
   let down = false;
@@ -1446,7 +1460,9 @@ function countyFetch(timeoutMs = 9e3) {
     if (!db) return null;
     try {
       const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
-      return r.ok ? (await r.json())[0] ?? null : null;
+      if (!r.ok) return null;
+      const text2 = await r.text();
+      return timed(() => JSON.parse(text2))[0] ?? null;
     } catch {
       return null;
     }
@@ -1457,14 +1473,13 @@ function countyFetch(timeoutMs = 9e3) {
       await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
         method: "POST",
         headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }),
+        body: timed(() => JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() })),
         signal: AbortSignal.timeout(4e3)
       });
     } catch {
     }
   }
-  const answer2 = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-  const f = async (input) => {
+  const ask = async (input) => {
     const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const k = keyOf2(target);
     const saved = await read(k);
@@ -1482,7 +1497,8 @@ function countyFetch(timeoutMs = 9e3) {
     try {
       const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const body = await r.json();
+      const text2 = await r.text();
+      const body = timed(() => JSON.parse(text2));
       if (body && body.error) throw new Error("service error");
       await save(k, body);
       return answer2(body);
@@ -1492,6 +1508,16 @@ function countyFetch(timeoutMs = 9e3) {
       if (s) return s;
       throw e;
     }
+  };
+  const f = async (input) => {
+    if (!kept) return ask(input);
+    const url2 = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (oneHouseOnly(url2)) return ask(input);
+    if (kept.has(url2)) return answer2(kept.get(url2));
+    const r = await ask(input);
+    const body = await r.json();
+    if (kept.size < KEEP_AT_MOST) kept.set(url2, body);
+    return answer2(body);
   };
   f.staleSince = () => oldest;
   f.countyDown = () => down;
@@ -2182,7 +2208,7 @@ async function areaSales(m, area, at, now) {
     const seen = new Set(rows.map((r) => r.sale_key));
     for (const r of await pages(`${base2}&lat=gte.${b.minLat}&lat=lte.${b.maxLat}&lng=gte.${b.minLng}&lng=lte.${b.maxLng}`)) if (!seen.has(r.sale_key)) rows.push(r);
   }
-  return fromMarketRows(m.only ? rows.filter((r) => r.facts?.style === m.only) : rows).map((s) => m.area === "town" ? { ...s, zip: area } : s);
+  return timed(() => fromMarketRows(m.only ? rows.filter((r) => r.facts?.style === m.only) : rows).map((s) => m.area === "town" ? { ...s, zip: area } : s));
 }
 var cleaned = (a, zip) => ({ ...a, subject: { ...a.subject, zip }, buyers: a.buyers.filter((b) => b.name !== "BUSINESS LLC" && b.name !== "PERSON") });
 async function valueTyped(m, h, box, network, now = /* @__PURE__ */ new Date()) {

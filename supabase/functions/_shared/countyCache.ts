@@ -5,6 +5,8 @@
 // - After one county failure in a request, stop waiting on it for the rest of that request.
 // Copies live in public.county_cache (service role only). They're public records, shared by all users.
 
+import { timed } from "./workBudget";
+
 declare const Deno: { env: { get(k: string): string | undefined } };
 const env = (k: string) => (typeof Deno !== "undefined" ? Deno.env.get(k) : undefined) ?? "";
 
@@ -21,7 +23,15 @@ const keyOf = (url: string) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2
 
 export type CountyFetch = typeof fetch & { staleSince: () => string | null; countyDown: () => boolean };
 
-export function countyFetch(timeoutMs = 9000): CountyFetch {
+/** Answers shared by every house in a ZIP (its sales pages and house facts), kept for one run so each is read once. */
+export type Kept = Map<string, unknown>;
+const KEEP_AT_MOST = 300; // about 8 ZIPs
+const oneHouseOnly = (url: string) => /[?&]geometry=/.test(url);
+
+/** What our readers use of a Response, without writing the body out as text only to parse it again. */
+const answer = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as unknown as Response;
+
+export function countyFetch(timeoutMs = 9000, kept?: Kept): CountyFetch {
   const url = env("SUPABASE_URL"), key = env("SUPABASE_SERVICE_ROLE_KEY");
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
   let down = false;
@@ -31,7 +41,9 @@ export function countyFetch(timeoutMs = 9000): CountyFetch {
     if (!db) return null;
     try {
       const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3000) });
-      return r.ok ? (((await r.json()) as { body: unknown; fetched_at: string }[])[0] ?? null) : null;
+      if (!r.ok) return null;
+      const text = await r.text();
+      return timed(() => JSON.parse(text) as { body: unknown; fetched_at: string }[])[0] ?? null;
     } catch {
       return null;
     }
@@ -43,7 +55,7 @@ export function countyFetch(timeoutMs = 9000): CountyFetch {
       await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
         method: "POST",
         headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify({ key: k, body, fetched_at: new Date().toISOString() }),
+        body: timed(() => JSON.stringify({ key: k, body, fetched_at: new Date().toISOString() })),
         signal: AbortSignal.timeout(4000),
       });
     } catch {
@@ -51,9 +63,8 @@ export function countyFetch(timeoutMs = 9000): CountyFetch {
     }
   }
 
-  const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 
-  const f = (async (input: RequestInfo | URL) => {
+  const ask = async (input: RequestInfo | URL): Promise<Response> => {
     const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const k = keyOf(target);
     const saved = await read(k);
@@ -73,7 +84,8 @@ export function countyFetch(timeoutMs = 9000): CountyFetch {
     try {
       const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const body = (await r.json()) as { error?: unknown };
+      const text = await r.text();
+      const body = timed(() => JSON.parse(text)) as { error?: unknown };
       if (body && body.error) throw new Error("service error");
       await save(k, body);
       return answer(body);
@@ -83,6 +95,16 @@ export function countyFetch(timeoutMs = 9000): CountyFetch {
       if (s) return s;
       throw e;
     }
+  };
+  const f = (async (input: RequestInfo | URL) => {
+    if (!kept) return ask(input);
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (oneHouseOnly(url)) return ask(input);
+    if (kept.has(url)) return answer(kept.get(url));
+    const r = await ask(input);
+    const body = await r.json();
+    if (kept.size < KEEP_AT_MOST) kept.set(url, body);
+    return answer(body);
   }) as CountyFetch;
   f.staleSince = () => oldest;
   f.countyDown = () => down;

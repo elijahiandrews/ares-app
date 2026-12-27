@@ -7,6 +7,7 @@ import { ARC_COUNTIES, arcPoint } from "../../../packages/engine/src/sources/arc
 import { SALES_MONTHS } from "../../../packages/engine/src/sources/detroit";
 import type { HouseFacts, Sale } from "../../../packages/engine/src/types";
 import { select } from "./db";
+import { timed, workSpent } from "./workBudget";
 
 export interface WaitingHouse { parcel_id: string; address: string; zip: string }
 interface HouseSize { sqft: number | null; yearBuilt: number | null; lat: number | null; lng: number | null; facts?: HouseFacts }
@@ -91,7 +92,7 @@ async function areaSales(m: AutoMarket, area: string, at: { lat: number; lng: nu
     for (const r of await pages(`${base}&lat=gte.${b.minLat}&lat=lte.${b.maxLat}&lng=gte.${b.minLng}&lng=lte.${b.maxLng}`)) if (!seen.has(r.sale_key)) rows.push(r);
   }
   // in a town-matched state the town stands in for the ZIP on both sides
-  return fromMarketRows(m.only ? rows.filter((r) => r.facts?.style === m.only) : rows).map((s) => (m.area === "town" ? { ...s, zip: area } : s));
+  return timed(() => fromMarketRows(m.only ? rows.filter((r) => r.facts?.style === m.only) : rows).map((s) => (m.area === "town" ? { ...s, zip: area } : s)));
 }
 
 /** These files carry no buyer names, only "a business": never name one. The house keeps its own ZIP. */
@@ -115,7 +116,7 @@ export async function valueHouses(m: AutoMarket, houses: WaitingHouse[], box: Bu
   const cache = new Map<string, Promise<Sale[]>>();
   const box5 = (n: number) => Math.round(n * 50) / 50; // houses within about a mile share one sales query
   for (const h of houses) {
-    if (deadline - Date.now() < 10_000) break;
+    if (deadline - Date.now() < 10_000 || (out.size && workSpent())) break;
     const z = sizes.get(h.parcel_id);
     // its row was saved before sizes were kept: not "no size", just not known yet. It stays in line.
     if (!z && m.size.from === "parcels" && m.size.filling) continue;
@@ -127,7 +128,7 @@ export async function valueHouses(m: AutoMarket, houses: WaitingHouse[], box: Bu
     // the house's own sale is not a comp for itself
     const sales = (await cache.get(key)!).filter((s) => s.parcelId !== h.parcel_id);
     try {
-      const a = answer({ address: h.address, zip: area, sqft: z.sqft, yearBuilt: z.yearBuilt ?? undefined, lat: z.lat, lng: z.lng, facts: z.facts }, sales, box, now, network, m.value ?? {});
+      const a = timed(() => answer({ address: h.address, zip: area, sqft: z.sqft!, yearBuilt: z.yearBuilt ?? undefined, lat: z.lat, lng: z.lng, facts: z.facts }, sales, box, now, network, m.value ?? {}));
       if (a.valuation.confidence !== "county-verified") { out.set(h.parcel_id, { note: HOUSE_NOTES.thin }); continue; }
       out.set(h.parcel_id, { a: cleaned(a, h.zip) });
     } catch (e) {
