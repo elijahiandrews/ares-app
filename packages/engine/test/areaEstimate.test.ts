@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { areaModel, COPIED_SALES, estimateFrom, gradeEstimates, MIN_AREA_SALES, usable, type PricedHome } from "../src/areaEstimate";
+import { areaModel, COPIED_SALES, estimateFrom, FEDERAL, federalEstimate, federalRatio, gradeEstimates, MIN_AREA_SALES, usable, type PricedHome } from "../src/areaEstimate";
 
 // made-up homes: the county values everything at 80%, area B sells 20% above area A
 const homes = (n = 600): PricedHome[] => Array.from({ length: n }, (_, i) => {
@@ -42,5 +42,24 @@ describe("area estimate", () => {
   });
   it("is not part of the engine index, so nothing live can pick it up by accident", () => {
     expect(readFileSync(new URL("../src/index.ts", import.meta.url), "utf8")).not.toContain("areaEstimate");
+  });
+});
+
+describe("hidden-price states", () => {
+  const c = { loanMedian: 300_000, loans: 5000, valueMedian: 240_000, homes: 20_000 };
+  it("moves the county value half way toward what mortgaged homes were worth, and says where it came from", () => {
+    const e = federalEstimate(c, 200_000)!;
+    expect(e).toEqual({ low: 192_000, mid: 233_000, high: 277_000, basis: "federal" });
+  });
+  it("gives no estimate where the county value and the mortgage value are too far apart", () => {
+    expect(federalRatio({ ...c, loanMedian: 240_000 * FEDERAL.maxRatio })).toBe(1.5);
+    expect(federalEstimate({ ...c, loanMedian: 490_000 }, 200_000)).toBeNull(); // 2.0: St. Louis City
+    expect(federalEstimate({ ...c, loanMedian: 170_000 }, 200_000)).toBeNull();
+  });
+  it("gives no estimate on too few mortgages, too few houses, or a house with no county value", () => {
+    expect(federalEstimate({ ...c, loans: 99 }, 200_000)).toBeNull();
+    expect(federalEstimate({ ...c, homes: 99 }, 200_000)).toBeNull();
+    expect(federalEstimate({ ...c, valueMedian: 0 }, 200_000)).toBeNull();
+    expect(federalEstimate(c, 0)).toBeNull();
   });
 });
