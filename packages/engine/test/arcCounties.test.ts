@@ -168,6 +168,24 @@ describe("county layers as settings", () => {
     expect(mmddyyyy("19710812", at)).toBeNull();
     expect(mmddyyyy(null, at)).toBeNull();
   });
+  it("Missouri: St. Louis County reads the county's 2026 roll, never asks the firewall for IS NULL, and drops servicer addresses", () => {
+    const S = ARC_COUNTIES.find((c) => c.id === "mo-st-louis-county")!;
+    const u = new URL(arcCountyPageUrl(S, 4000));
+    // the county's firewall blocks any where clause with IS NULL / IS NOT NULL
+    expect(u.searchParams.get("where")).toBe("(LUC='110' AND RESQFT>0) AND OBJECTID > 4000");
+    expect(u.searchParams.get("where")).not.toMatch(/IS (NOT )?NULL/i);
+    expect(u.searchParams.get("resultRecordCount")).toBe("2000");
+    expect(ARC_SALES as readonly string[]).not.toContain("mo-st-louis-county");
+    const r = (o: Record<string, unknown> = {}) => ({ OBJECTID: 11, LOCATOR: "00A000001", PROP_ADD: "100 TEST DR", PROP_ZIP: "12345", OWNER_NAME: "TEST HOLDINGS LLC", OWN_ADD: "9 SAMPLE RD", OWN_CITY: "TESTVILLE", OWN_STATE: "TX", OWN_ZIP: "12346", RESQFT: 1150, YEARBLT: 1954, TOTAPVAL: 140000, LUCODE: "Single Family", ...o });
+    expect(arcCountyParcel(S, r())).toMatchObject({ parcelId: "00A000001", address: "100 TEST DR", zip: "12345", owner: "TEST HOLDINGS LLC", mailing: "9 SAMPLE RD, TESTVILLE, TX, 12346", ownerState: "TX", yearBuilt: 1954, lastSaleDate: null, lastSalePrice: null, market: "mo-st-louis-county", marketState: "MO", propertyClass: "RESIDENTIAL", use: "Single Family" });
+    // a row with no mailing street still reads its state from the state column
+    expect(arcCountyParcel(S, r({ OWN_ADD: null }))?.ownerState).toBe("TX");
+    const home = (i: number) => r({ OBJECTID: 100 + i, LOCATOR: `00B0000${String(i).padStart(2, "0")}`, PROP_ADD: `${200 + i} TEST AVE`, OWNER_NAME: `TEST OWNER ${i}`, OWN_ADD: `${200 + i} TEST AVE`, OWN_CITY: "TESTVILLE", OWN_STATE: "MO", OWN_ZIP: "12345" });
+    // 20 owners sharing one out-of-state mailing address are a servicer's tax-bill address, not 20 absentee owners
+    const servicer = Array.from({ length: 20 }, (_, i) => r({ OBJECTID: 200 + i, LOCATOR: `00C0000${String(i).padStart(2, "0")}`, PROP_ADD: `${300 + i} TEST CT`, OWNER_NAME: `TEST OWNER ${i}`, OWN_ADD: "1 SERVICER PLZ", OWN_CITY: "SAMPLETON", OWN_STATE: "OH", OWN_ZIP: "12347" }));
+    const leads = arcCountyLeads(S, [r(), home(1), home(2), ...servicer], at);
+    expect(leads.map((l) => l.parcelId)).toEqual(["00A000001"]);
+  });
   it("North Carolina: Guilford County (Greensboro) joins the street parts, reads epoch sale dates, and the statewide layer skips Guilford", () => {
     const G = ARC_COUNTIES.find((c) => c.id === "nc-guilford")!;
     const r = { OBJECTID: 7, REID: "0000001", PHYADDR_STR_NUM: "100", PHYADDR_DIR_PFX: "", PHYADDR_STR: "TEST", PHYADDR_STR_TYPE: "ST", PHYADDR_STR_SFX: "", PHYADDR_ZIP: "12345", PROPERTY_OWNER: "TEST HOLDINGS LLC", OWNER_MAIL_1: "9 SAMPLE RD", OWNER_MAIL_2: "", OWNER_MAIL_3: "", OWNER_MAIL_CITY: "TAMPA", OWNER_MAIL_STATE: "FL", OWNER_MAIL_ZIP: "12346", HEATED_AREA: 1200, YEAR_BUILT: 1955, TOTAL_PROP_VALUE: 150000, PKG_SALE_DATE: Date.UTC(2019, 4, 30), PKG_SALE_PRICE: 85000, LAND_CLASS: "TEST CLASS" };
