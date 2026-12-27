@@ -66,3 +66,52 @@ select pg_temp.ok('the server can read it', (select count(*) > 0 from prediction
 insert into parcel_values values ('B4.', '4 Sample Ct', '48202', 10000, 20000, 3, null, now());
 select pg_temp.ok('and its values are saved', pg_temp.n('B4.') = 1);
 reset role;
+
+-- ---------- nationwide ----------
+select pg_temp.ok('every place with prices and sizes joins by itself', (select array_agg(distinct market order by market) = array['cook', 'fl-statewide', 'ma-statewide', 'nj-statewide', 'ok-tulsa'] from prediction_areas));
+select pg_temp.ok('a place without sizes, or whose terms rule it out, is left alone', not exists (select 1 from prediction_areas where market in ('co-statewide', 'nv-washoe')));
+select pg_temp.ok('New Jersey goes town by town', (select array_agg(area order by area) = array['0101', '0202'] from prediction_areas where market = 'nj-statewide'));
+
+update prediction_areas set due_at = now() + interval '1 day' where area <> '02301';
+create temp table w as select prediction_work(2) j;
+select pg_temp.ok('a batch is the area''s recent purchases, with its sales', (select j ->> 'market' = 'ma-statewide' and j ->> 'area' = '02301' and jsonb_array_length(j -> 'houses') = 2 and jsonb_array_length(j -> 'sales') = 5 from w));
+select pg_temp.ok('no address or name goes with it', (select j::text not ilike '%sample%' from w));
+select pg_temp.ok('its predictions are saved with the place and the purchase', (select save_home_predictions('ma-statewide', (select jsonb_agg(jsonb_build_object('parcel_id', h ->> 'p', 'bought', h ->> 'd', 'low', 180000, 'mid', 210000, 'basis', '{"comps":5}'::jsonb)) from w, jsonb_array_elements(j -> 'houses') h)) = 2));
+select pg_temp.ok('each one can be graded for two years after the purchase', (select count(*) = 2 and bool_and(grade_by = after_sale + 730 and source = 'purchase' and method = 'v4') from predictions where market = 'ma-statewide'));
+truncate w; insert into w select prediction_work(2);
+select pg_temp.ok('the next batch carries on from there', (select j -> 'houses' -> 0 ->> 'p' = 'P0003' from w));
+select prediction_work(2);
+select pg_temp.ok('a finished area rests for a week', (select after_parcel = '' and due_at > now() + interval '6 days' from prediction_areas where area = '02301') and prediction_work(2) is null);
+update prediction_areas set due_at = now() where area = '02301';
+truncate w; insert into w select prediction_work(10);
+select pg_temp.ok('and then only asks for what is missing', (select jsonb_array_length(j -> 'houses') = 3 from w));
+select pg_temp.ok('the same purchase is never predicted twice', save_home_predictions('ma-statewide', '[{"parcel_id":"P0001","bought":"2000-01-01","low":1,"mid":2}]') = 1 and save_home_predictions('ma-statewide', '[{"parcel_id":"P0001","bought":"2000-01-01","low":3,"mid":4}]') = 0);
+select pg_temp.ok('the same parcel number in another county is another house', save_home_predictions('ok-tulsa', '[{"parcel_id":"P0001","bought":"2000-01-01","low":1,"mid":2}]') = 1);
+update prediction_areas set due_at = now() where area = '33601';
+truncate w; insert into w select prediction_work(10);
+select pg_temp.ok('Florida predicts houses, not condos', (select jsonb_array_length(j -> 'houses') = 2 and (j ->> 'same_kind')::boolean from w));
+update prediction_areas set due_at = now() where area = '60620';
+truncate w; insert into w select prediction_work(10);
+select pg_temp.ok('sales just across a ZIP line count, far ones don''t', (select jsonb_array_length(j -> 'sales') = 4 from w));
+
+insert into market_sales_loads values ('va-new', '2026-10-01');
+select fake('va-new', '23690', 3, 1100);
+select refresh_prediction_areas();
+select pg_temp.ok('a newly loaded place joins the next day', exists (select 1 from prediction_areas where market = 'va-new' and area = '23690'));
+
+select pg_temp.ok('one job each, after running the migration twice', (select count(*) = 2 from cron.job));
+do $$ begin execute (select command from cron.job where jobname = 'predict-homes'); end $$;
+select pg_temp.ok('the job calls when an area is due', (select count(*) = 1 from net.calls));
+update prediction_areas set due_at = now() + interval '1 day';
+do $$ begin execute (select command from cron.job where jobname = 'predict-homes'); end $$;
+select pg_temp.ok('and not when none is', (select count(*) = 1 from net.calls));
+
+set role authenticated;
+select pg_temp.refused('a signed-in user can''t ask for work', 'select prediction_work(1)');
+select pg_temp.refused('or save predictions', $$select save_home_predictions('x', '[]')$$);
+select pg_temp.refused('or see the places', 'select * from prediction_areas');
+reset role;
+set role service_role;
+select prediction_work(1);
+select pg_temp.ok('the server can', save_home_predictions('va-new', '[{"parcel_id":"Q1","bought":"2026-10-01","low":1,"mid":2}]') = 1);
+reset role;
