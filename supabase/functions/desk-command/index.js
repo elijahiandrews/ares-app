@@ -730,6 +730,7 @@ var MARKETS = [
   { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule", value: { lowCushion: 0.15 } },
   { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
+  { id: "va-york", name: "York County", state: "VA", zips: ["23690", "23692", "23693", "23696", "23185", "23188"], tier: "A", status: "bench", prices: "York County property records", sizes: true, note: "Williamsburg ZIPs 23185 and 23188 are shared with James City County, whose houses aren't on York's records", value: { lowCushion: 0.15 } },
   { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
 ];
 var NON_DISCLOSURE = /* @__PURE__ */ new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM", "TX", "UT", "WY", "MO"]);
@@ -2596,13 +2597,106 @@ function boxAround(lat, lng, miles2) {
   return { minLat: lat - dLat, maxLat: lat + dLat, minLng: lng - dLng, maxLng: lng + dLng };
 }
 
+// packages/engine/src/autoValues.ts
+var AUTO_MARKETS = [
+  // graded on the sales the live table holds, matched by ZIP, on 2026-12-26 (`bench/auto-values.ts`)
+  {
+    id: "fl-statewide",
+    name: "Florida",
+    state: "FL",
+    size: { from: "parcels", market: "fl-statewide", filling: true },
+    area: "zip",
+    find: { layer: "fl-statewide", by: "place", where: "DOR_UC='001'" },
+    only: "SINGLE FAMILY",
+    source: "Florida Department of Revenue tax roll sales",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 1379, medianError: 0.091, lowOver15: 0.066, on: "five counties: Hillsborough, Duval, Orange, Pinellas, Polk" }
+  },
+  {
+    id: "md-statewide",
+    name: "Maryland",
+    state: "MD",
+    size: { from: "layer", layer: "md-statewide" },
+    area: "zip",
+    find: { layer: "md-statewide", by: "zip" },
+    source: "Maryland SDAT property sales",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 3637, medianError: 0.124, lowOver15: 0.15, on: "the whole state" }
+  },
+  {
+    id: "nj-statewide",
+    name: "New Jersey",
+    state: "NJ",
+    size: { from: "own-sale" },
+    area: "town",
+    find: { layer: "nj-statewide", by: "place" },
+    source: "New Jersey Division of Taxation SR1A sales",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 1103, medianError: 0.126, lowOver15: 0.13, on: "the whole state" }
+  },
+  {
+    id: "ct-statewide",
+    name: "Connecticut",
+    state: "CT",
+    size: { from: "layer", layer: "ct-statewide" },
+    area: "zip",
+    find: { layer: "ct-statewide", by: "zip" },
+    source: "Connecticut assessors' sales (state CAMA file)",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 402, medianError: 0.133, lowOver15: 0.132, on: "resales through September 2025" }
+  },
+  // graded 2026-12-27 on York's own three sales a house (`bench/auto-values.ts` va), arm's length by the county's code
+  {
+    id: "va-york",
+    name: "York County, VA",
+    state: "VA",
+    size: { from: "layer", layer: "va-york" },
+    area: "zip",
+    find: { layer: "va-york", by: "zip" },
+    source: "York County, Virginia property records",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 212, medianError: 0.107, lowOver15: 0.081, on: "the whole county, resales since mid-2024" }
+  },
+  // graded by the "Hestia bench" workflow, last posted 2026-12-23; `value` matches `coverage.ts`
+  {
+    id: "cook",
+    name: "Chicago",
+    state: "IL",
+    size: { from: "cook" },
+    area: "zip",
+    source: "Cook County Assessor sales",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 1117, medianError: 0.111, lowOver15: 0.094, on: "City of Chicago" }
+  },
+  {
+    id: "philadelphia",
+    name: "Philadelphia",
+    state: "PA",
+    size: { from: "parcels", market: "pa-philadelphia" },
+    area: "zip",
+    source: "Philadelphia Department of Records transfers",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 1686, medianError: 0.128, lowOver15: 0.144, on: "the city" }
+  },
+  {
+    id: "cuyahoga",
+    name: "Cleveland and Cuyahoga County",
+    state: "OH",
+    size: { from: "layer", layer: "oh-cleveland" },
+    area: "zip",
+    source: "Cuyahoga County Fiscal Office sales",
+    grade: { flips: 712, medianError: 0.116, lowOver15: 0.076, on: "Cuyahoga County" }
+  }
+];
+var autoMarketById = (id) => AUTO_MARKETS.find((m) => m.id === id) ?? null;
+
 // supabase/functions/_shared/markets.ts
 var COLS = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
 var liveCache = null;
 async function liveMarkets() {
   if (liveCache && Date.now() - liveCache.at < 6e4) return liveCache.ids;
   const v = (await select("app_config?key=eq.markets_live&select=value").catch(() => []))[0]?.value ?? "";
-  liveCache = { at: Date.now(), ids: new Set(v.split(",").map((s) => s.trim()).filter((id) => id in LIVE_MARKETS)) };
+  liveCache = { at: Date.now(), ids: new Set(v.split(",").map((s) => s.trim()).filter((id) => id in LIVE_MARKETS || AUTO_MARKETS.some((m) => m.id === id))) };
   return liveCache.ids;
 }
 var sinceIso = (now = /* @__PURE__ */ new Date()) => {
@@ -2625,7 +2719,7 @@ async function marketSalesNear(market, at, zip) {
   const b = boxAround(at.lat, at.lng, 1.6);
   return fromMarketRows(await pages(`${base2}&lat=gte.${b.minLat}&lat=lte.${b.maxLat}&lng=gte.${b.minLng}&lng=lte.${b.maxLng}`));
 }
-var marketSource = (market) => `${LIVE_MARKETS[market]?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
+var marketSource = (market) => `${LIVE_MARKETS[market]?.source ?? autoMarketById(market)?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
 
 // supabase/functions/_shared/hestia.ts
 var PROFILE_COLS = "id,strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy,sender_name,full_name";

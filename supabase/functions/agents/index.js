@@ -1127,6 +1127,7 @@ var MARKETS = [
   { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule", value: { lowCushion: 0.15 } },
   { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
+  { id: "va-york", name: "York County", state: "VA", zips: ["23690", "23692", "23693", "23696", "23185", "23188"], tier: "A", status: "bench", prices: "York County property records", sizes: true, note: "Williamsburg ZIPs 23185 and 23188 are shared with James City County, whose houses aren't on York's records", value: { lowCushion: 0.15 } },
   { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
 ];
 var NON_DISCLOSURE = /* @__PURE__ */ new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM", "TX", "UT", "WY", "MO"]);
@@ -1375,6 +1376,7 @@ var AUTO_MARKETS = [
     state: "FL",
     size: { from: "parcels", market: "fl-statewide", filling: true },
     area: "zip",
+    find: { layer: "fl-statewide", by: "place", where: "DOR_UC='001'" },
     only: "SINGLE FAMILY",
     source: "Florida Department of Revenue tax roll sales",
     value: { lowCushion: 0.15 },
@@ -1386,6 +1388,7 @@ var AUTO_MARKETS = [
     state: "MD",
     size: { from: "layer", layer: "md-statewide" },
     area: "zip",
+    find: { layer: "md-statewide", by: "zip" },
     source: "Maryland SDAT property sales",
     value: { lowCushion: 0.15 },
     grade: { flips: 3637, medianError: 0.124, lowOver15: 0.15, on: "the whole state" }
@@ -1396,6 +1399,7 @@ var AUTO_MARKETS = [
     state: "NJ",
     size: { from: "own-sale" },
     area: "town",
+    find: { layer: "nj-statewide", by: "place" },
     source: "New Jersey Division of Taxation SR1A sales",
     value: { lowCushion: 0.15 },
     grade: { flips: 1103, medianError: 0.126, lowOver15: 0.13, on: "the whole state" }
@@ -1406,9 +1410,22 @@ var AUTO_MARKETS = [
     state: "CT",
     size: { from: "layer", layer: "ct-statewide" },
     area: "zip",
+    find: { layer: "ct-statewide", by: "zip" },
     source: "Connecticut assessors' sales (state CAMA file)",
     value: { lowCushion: 0.15 },
     grade: { flips: 402, medianError: 0.133, lowOver15: 0.132, on: "resales through September 2025" }
+  },
+  // graded 2026-12-27 on York's own three sales a house (`bench/auto-values.ts` va), arm's length by the county's code
+  {
+    id: "va-york",
+    name: "York County, VA",
+    state: "VA",
+    size: { from: "layer", layer: "va-york" },
+    area: "zip",
+    find: { layer: "va-york", by: "zip" },
+    source: "York County, Virginia property records",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 212, medianError: 0.107, lowOver15: 0.081, on: "the whole county, resales since mid-2024" }
   },
   // graded by the "Hestia bench" workflow, last posted 2026-12-23; `value` matches `coverage.ts`
   {
@@ -2114,7 +2131,8 @@ var ARC_COUNTY_LIST = [
   { id: "nc-statewide", state: "NC", label: "North Carolina (NC OneMap, part of the state)", layer: "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1", page: 2e3, where: "(cntyname IS NULL OR cntyname<>'Guilford') AND siteadd>'0' AND mstate>'A' AND (szip>'2' OR saddstr>'A') AND improvval>0 AND (UPPER(parusedesc) LIKE '%RESID%' OR UPPER(parusedesc) LIKE '%FAMILY%' OR UPPER(parusedesc) LIKE '%RES/%' OR UPPER(parusedesc) LIKE '%SFD%' OR UPPER(parusedesc) LIKE '%TOWN%HO%' OR UPPER(parusedesc) LIKE '%DUPLEX%' OR UPPER(parusedesc) LIKE 'CONDOMINIUM%' OR UPPER(parusedesc) LIKE '%PATIO HOME%') AND UPPER(parusedesc) NOT LIKE '%VAC%' AND UPPER(parusedesc) NOT LIKE '%COMMON%' AND UPPER(parusedesc) NOT LIKE '%COMMERC%' AND UPPER(parusedesc) NOT LIKE '%MULTI FAM%' AND UPPER(parusedesc) NOT LIKE '%APARTMENT%'", order: "objectid", fields: { id: "nparno", address: "siteadd", zip: "szip", owner: ["ownname", "ownname2"], mail: ["mailadd", "mcity", "mstate", "mzip"], mailState: "mstate", yearBuilt: "structyear", value: "parval", saleDate: "saledate", use: "parusedesc" }, zipFromStreet: { street: ["saddstr", "saddsttyp"], town: "scity", mailZip: "mzip" }, terms: "free to use by anyone without restriction (NC OneMap disclaimer)", checked: "2026-12-21" },
   { id: "va-york", state: "VA", label: "York County, VA (Yorktown, Williamsburg area)", layer: "https://maps.yorkcounty.gov/arcgis/rest/services/AGOservices/Landrecords_Service/MapServer/7", page: 2e3, where: "useCode IN ('SI','TI','WI','XI','DI','LI','MD')", order: "OBJECTID", fields: { id: "GPIN", address: "ADDRESS", zip: "propertyZipCode", owner: ["ownerName"], mail: ["ownerAddress1", "ownerCity", "ownerState", "ownerZip"], mailState: "ownerState", sqft: "livingArea", yearBuilt: "yearBuilt", value: "currTotalVal", saleDate: "transferDate", salePrice: "consideration", use: "useDescription" }, terms: "none posted", checked: "2026-12-21" },
   { id: "sc-greenville", state: "SC", label: "Greenville, SC (city and surrounding area)", layer: "https://citygis.greenvillesc.gov/arcgis/rest/services/AddressSearch/Property/MapServer/3", page: 2500, where: "LANDUSE='1100' AND SQFEET>0", order: "OBJECTID", fields: { id: "PIN", address: ["STRNUM", "LOCATE"], owner: ["OWNAM1", "OWNAM2"], mail: ["STREET", "CITY", "STATE", "ZIP5"], mailState: "STATE", sqft: "SQFEET", value: "FAIRMKTVAL", saleDate: "DEEDTE", salePrice: "SLPRICE", use: "LANDUSE" }, zipFromStreet: { street: ["LOCATE"], town: "DIST", mailZip: "ZIP5" }, terms: "none posted", checked: "2026-12-21" },
-  { id: "md-statewide", state: "MD", label: "Maryland (statewide, SDAT parcel points, includes Baltimore City)", layer: "https://mdgeodata.md.gov/imap/rest/services/PlanningCadastre/MD_PropertyData/MapServer/0", page: 2e3, location: "point", where: "LU = 'R' AND SQFTSTRC > 0", order: "OBJECTID", fields: { id: "ACCTID", address: "ADDRESS", zip: "ZIPCODE", mail: ["OWNADD1", "OWNADD2", "OWNCITY", "OWNSTATE", "OWNERZIP"], mailState: "OWNSTATE", sqft: "SQFTSTRC", yearBuilt: "YEARBLT", value: "NFMTTLVL", saleDate: "TRADATE", salePrice: "CONSIDR1", use: "DESCLU" }, terms: "None posted on the layer. Copyright: MD iMAP, SDAT, MDP.", checked: "2026-12-21" },
+  { id: "md-statewide", state: "MD", label: "Maryland (statewide, SDAT parcel points; Baltimore City leads come from its own roll)", layer: "https://mdgeodata.md.gov/imap/rest/services/PlanningCadastre/MD_PropertyData/MapServer/0", page: 2e3, location: "point", where: "LU = 'R' AND SQFTSTRC > 0", leadsWhere: "ACCTID NOT LIKE '03%'", order: "OBJECTID", fields: { id: "ACCTID", address: "ADDRESS", zip: "ZIPCODE", mail: ["OWNADD1", "OWNADD2", "OWNCITY", "OWNSTATE", "OWNERZIP"], mailState: "OWNSTATE", sqft: "SQFTSTRC", yearBuilt: "YEARBLT", value: "NFMTTLVL", saleDate: "TRADATE", salePrice: "CONSIDR1", use: "DESCLU" }, terms: "None posted on the layer. Copyright: MD iMAP, SDAT, MDP.", checked: "2026-12-21" },
+  { id: "md-baltimore-city", state: "MD", label: "Baltimore City, MD (city real property roll, with owner names)", layer: "https://baltegis.baltimorecity.gov/mapping/rest/services/CityView/RealProperty_OB/FeatureServer/0", page: 2e3, where: "USEGROUP = 'R' AND STRUCTAREA > 0 AND OWNER_1 IS NOT NULL", order: "OBJECTID", fields: { id: "BLOCKLOT", address: "FULLADDR", zip: "ZIP_CODE", owner: ["OWNER_1", "OWNER_2"], mail: ["MAILTOADD"], mailStateCommas: true, sqft: "STRUCTAREA", yearBuilt: "YEAR_BUILD", value: "FULLCASH", saleDate: "SALEDATE", saleDateMDY: true, salePrice: "SALEPRIC", use: "USEGROUP" }, terms: "Open Baltimore, Creative Commons Attribution 3.0 (credit Baltimore City); updated weekly. Sales stay in md-statewide-sales, so this entry is leads only.", checked: "2026-12-26" },
   { id: "ct-statewide", state: "CT", label: "Connecticut (statewide, 2026 parcels and CAMA)", layer: "https://services3.arcgis.com/3FL1kr7L4LvwA2Kb/arcgis/rest/services/Connecticut_CAMA_and_Parcel_Layer/FeatureServer/0", page: 2e3, where: "State_Use LIKE '10%' AND State_Use NOT LIKE '102%' AND Living_Area > 0", order: "OBJECTID", fields: { id: "CAMA_Link", address: "Location", zip: "ZIP_CODE", owner: ["Owner", "Co_Owner"], mail: ["Mailing_Address", "Mailing_City", "Mailing_State"], mailState: "Mailing_State", sqft: "Living_Area", yearBuilt: "AYB", saleDate: "Sale_Date", salePrice: "Sale_Price", priorSaleDate: "Prior_Sale_Date", priorSalePrice: "Prior_Sale_Price", use: "State_Use_Description" }, location: "centroid", terms: "None on the layer. The state's 2025 edition is CC0 (public domain) on data.gov; not confirmed for this 2026 edition.", checked: "2026-12-21" },
   { id: "dc-washington", state: "DC", label: "Washington, DC (Owner Polygons)", layer: "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Property_and_Land/MapServer/40", page: 2e3, where: "USECODE IN ('011','012','013')", order: "OBJECTID", fields: { id: "SSL", address: "PREMISEADD", owner: ["OWNERNAME"], mail: ["ADDRESS1", "ADDRESS2", "CITYSTZIP"], value: "ASSESSMENT", saleDate: "SALEDATE", salePrice: "SALEPRICE", use: "USECODE" }, terms: "None posted. Copyright: District of Columbia.", checked: "2026-12-21" },
   { id: "ny-statewide", state: "NY", label: "New York (participating counties outside NYC, tax parcel centroids)", layer: "https://nysgeohub.ny.gov/arcgis/rest/services/Parcels/NYS_Tax_Parcel_Centroid_Points/MapServer/0", page: 2e3, where: "PROP_CLASS IN ('210','215','220','230') AND MAIL_STATE IS NOT NULL", order: "OBJECTID", fields: { id: "SWIS_SBL_ID", address: "PARCEL_ADDR", zip: "LOC_ZIP", owner: ["PRIMARY_OWNER"], mail: ["MAIL_ADDR", "PO_BOX", "MAIL_CITY", "MAIL_STATE", "MAIL_ZIP"], mailState: "MAIL_STATE", sqft: "SQFT_LIVING", yearBuilt: "YR_BLT", value: "FULL_MARKET_VAL", use: "PROP_CLASS" }, zipFromStreet: { street: ["LOC_STREET"], town: "SWIS", mailZip: "MAIL_ZIP" }, terms: "No license posted; the layer says it 'is available to the public', as is. Counties that did not authorize redistribution are left out of it.", checked: "2026-12-21" },
@@ -2129,6 +2147,8 @@ var ARC_COUNTY_LIST = [
 ];
 
 // packages/engine/src/sources/arcCounties.ts
+var STATES = { ALABAMA: "AL", ALASKA: "AK", ARIZONA: "AZ", ARKANSAS: "AR", CALIFORNIA: "CA", COLORADO: "CO", CONNECTICUT: "CT", DELAWARE: "DE", "DISTRICT OF COLUMBIA": "DC", FLORIDA: "FL", GEORGIA: "GA", HAWAII: "HI", IDAHO: "ID", ILLINOIS: "IL", INDIANA: "IN", IOWA: "IA", KANSAS: "KS", KENTUCKY: "KY", LOUISIANA: "LA", MAINE: "ME", MARYLAND: "MD", MASSACHUSETTS: "MA", MICHIGAN: "MI", MINNESOTA: "MN", MISSISSIPPI: "MS", MISSOURI: "MO", MONTANA: "MT", NEBRASKA: "NE", NEVADA: "NV", "NEW HAMPSHIRE": "NH", "NEW JERSEY": "NJ", "NEW MEXICO": "NM", "NEW YORK": "NY", "NORTH CAROLINA": "NC", "NORTH DAKOTA": "ND", OHIO: "OH", OKLAHOMA: "OK", OREGON: "OR", PENNSYLVANIA: "PA", "RHODE ISLAND": "RI", "SOUTH CAROLINA": "SC", "SOUTH DAKOTA": "SD", TENNESSEE: "TN", TEXAS: "TX", UTAH: "UT", VERMONT: "VT", VIRGINIA: "VA", WASHINGTON: "WA", "WEST VIRGINIA": "WV", WISCONSIN: "WI", WYOMING: "WY" };
+var STATE_CODES2 = /* @__PURE__ */ new Set([...Object.values(STATES), "PR", "VI", "GU"]);
 function arcPoint(feature) {
   const g = feature?.centroid ?? feature?.geometry;
   const lng = typeof g?.x === "number" ? g.x : NaN, lat = typeof g?.y === "number" ? g.y : NaN;
@@ -2214,6 +2234,7 @@ async function areaSales(m, area, at, now) {
   }
   return fromMarketRows(m.only ? rows.filter((r) => r.facts?.style === m.only) : rows).map((s) => m.area === "town" ? { ...s, zip: area } : s);
 }
+var cleaned = (a, zip) => ({ ...a, subject: { ...a.subject, zip }, buyers: a.buyers.filter((b) => b.name !== "BUSINESS LLC" && b.name !== "PERSON") });
 async function valueHouses(m, houses, box, network = [], deadline = Infinity, f = fetch, now = /* @__PURE__ */ new Date()) {
   const out = /* @__PURE__ */ new Map();
   const sizes = await houseSizes(m, [...new Set(houses.map((h) => h.parcel_id))], f);
@@ -2238,7 +2259,7 @@ async function valueHouses(m, houses, box, network = [], deadline = Infinity, f 
         out.set(h.parcel_id, { note: HOUSE_NOTES.thin });
         continue;
       }
-      out.set(h.parcel_id, { a: { ...a, subject: { ...a.subject, zip: h.zip }, buyers: a.buyers.filter((b) => b.name !== "BUSINESS LLC" && b.name !== "PERSON") } });
+      out.set(h.parcel_id, { a: cleaned(a, h.zip) });
     } catch (e) {
       if (!/No renovated county sales/.test(String(e))) throw e;
       out.set(h.parcel_id, { note: HOUSE_NOTES.noSales });

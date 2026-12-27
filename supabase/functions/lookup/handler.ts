@@ -5,10 +5,14 @@ import { canSuggest, countyLine, houseLine, pickHouse, placeName, rankHouses, re
 import { detroitHousesAt, fetchDetroitSales, findDetroitParcel, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { deskIdFrom, userIdFrom } from "../_shared/auth";
 import { countyFetch, type CountyFetch } from "../_shared/countyCache";
+import { autoMarketById } from "../../../packages/engine/src/autoValues";
+import { LIVE_MARKETS } from "../../../packages/engine/src/markets";
+import { valueTyped } from "../_shared/autoValues";
+import { findTypedHouse, withZip } from "../_shared/findHouse";
 import { addressesLike, recordByRef, valuedMarket } from "../_shared/addresses";
 import { fromCron } from "../_shared/cron";
 import { eq, rpc, select } from "../_shared/db";
-import { findMarketParcel, liveMarkets, marketForAddress, marketSalesNear, marketSource, salesHousesAt, valueOptionsFor } from "../_shared/markets";
+import { findMarketParcel, liveMarkets, marketForAddress, marketIdForZip, marketSalesNear, marketSource, salesHousesAt, valueOptionsFor } from "../_shared/markets";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -306,7 +310,7 @@ export async function handle(req: Request): Promise<Response> {
 const MARKET_CITY: Record<string, string> = { cook: "Chicago", philadelphia: "Philadelphia", cuyahoga: "Cleveland and Cuyahoga County" };
 /** "Detroit, Chicago and Philadelphia": where a typed address can be valued today. */
 async function openPlaces(): Promise<string> {
-  const names = ["Detroit", ...[...(await liveMarkets())].map((id) => MARKET_CITY[id]).filter(Boolean)];
+  const names = ["Detroit", ...[...(await liveMarkets())].map((id) => MARKET_CITY[id] ?? autoMarketById(id)?.name).filter(Boolean)];
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
 }
 
@@ -334,11 +338,12 @@ async function housesLike(text: string, max = 8, near: string[] = [], timeoutMs 
   const t = readAddress(text);
   if (!canSuggest(t)) return [];
   const other = marketForAddress(text);
-  const only = t.zip ? (other ? other.coverage.market?.id ?? "none" : "detroit") : t.market ?? (t.elsewhere || (t.state && t.state !== "MI") ? "none" : null);
-  const live = [...(await liveMarkets())].filter((id) => !only || id === only || (only === "none" && !t.zip));
+  const only = t.zip ? (other ? marketIdForZip(t.zip) ?? "none" : "detroit") : t.market ?? (t.elsewhere || (t.state && t.state !== "MI") ? "none" : null);
+  // a whole state's sales are searched only inside the ZIP that was typed
+  const live = [...(await liveMarkets())].filter((id) => id === only || (id in LIVE_MARKETS && (!only || (only === "none" && !t.zip))));
   const [detroit, sold, all] = await Promise.all([
     t.number && (!only || only === "detroit") ? detroitHousesAt(t.number, countyFetch(timeoutMs)).catch(() => []) : [],
-    t.number && live.length ? salesHousesAt(live, t.number).catch(() => []) : [],
+    t.number && live.length ? salesHousesAt(live, t.number, only && !(only in LIVE_MARKETS) ? t.zip : null).catch(() => []) : [],
     addressesLike(t, near),
   ]);
   const inState = t.state ? sold.filter((h) => placeName(h.market).endsWith(t.state!)) : sold;
@@ -374,14 +379,15 @@ async function route(req: Request, userId: string, address: string, ref: string)
   if (ref) {
     const [kind, source] = ref.split("|");
     const typed = readAddress(address);
-    const id = typed.zip ? marketForAddress(address)?.coverage.market?.id ?? (marketForAddress(address) ? null : "detroit") : valuedMarket(source ?? "");
+    const id = typed.zip ? (marketForAddress(address) ? marketIdForZip(typed.zip) : "detroit") : valuedMarket(source ?? "");
     // a parcel in a valued place is analyzed; without a ZIP its city says where to look
     if (valued(id) && kind === "p" && typed.number) return { address: typed.zip ? address : `${address}, ${placeName(id!)}` };
     return record(ref);
   }
+  address = await withZip(address);
   const t = readAddress(address);
   const byZip = marketForAddress(address);
-  const id = t.zip ? (byZip ? byZip.coverage.market?.id ?? null : "detroit") : t.market ?? (t.elsewhere || (t.state && t.state !== "MI") ? null : "detroit");
+  const id = t.zip ? (byZip ? marketIdForZip(t.zip) : "detroit") : t.market ?? (t.elsewhere || (t.state && t.state !== "MI") ? null : "detroit");
   if (valued(id)) return { address };
   const near = await zipsOf(req);
   const found = await housesLike(address, 8, near);
@@ -406,19 +412,26 @@ async function analyze(address: string, county: CountyFetch, boxFor: () => Promi
     const near = choices(await housesLike(address).catch(() => []));
     return near.length ? fail(404, near.length === 1 ? "Is this the house?" : "Which house did you mean?", { code: "choose", choices: near }) : fail(404, error, { code: "not_found" });
   };
+  address = await withZip(address);
   // An address with a ZIP (or a city) outside Detroit goes to its own market, if that market is switched on.
   const typed = readAddress(address);
   const byZip = marketForAddress(address);
-  const id = byZip ? byZip.coverage.market?.id ?? null : typed.zip ? "detroit" : typed.market ?? (typed.elsewhere || (typed.state && typed.state !== "MI") ? null : "detroit");
+  const id = byZip ? marketIdForZip(byZip.zip) : typed.zip ? "detroit" : typed.market ?? (typed.elsewhere || (typed.state && typed.state !== "MI") ? null : "detroit");
   if (id !== "detroit") {
     if (!id || !(await liveMarkets()).has(id)) {
       const where = byZip?.coverage.market?.name ?? byZip?.coverage.state ?? (id && MARKET_CITY[id]) ?? typed.state ?? "That area";
       return fail(404, `${where} isn't open on Acq.Desk yet. Acq.Desk values houses in ${await openPlaces()} today, with more markets coming.`, { code: "market_closed" });
     }
+    const auto = id in LIVE_MARKETS ? null : autoMarketById(id);
     try {
-      const parcel = await findMarketParcel(id, address, typed.zip);
+      const parcel = auto ? await findTypedHouse(auto, address, byZip!.zip) : await findMarketParcel(id, address, typed.zip);
       if (!parcel) return missing("We couldn't find a house at that address in the county's records (Acq.Desk values single-family houses). Check the house number, street and ZIP.");
-      if (!parcel.sqft) return fail(422, `The county has no size on file for ${parcel.address}, so it can't be priced yet.`, { code: "no_size" });
+      if (!parcel.sqft) return fail(422, auto?.size.from === "own-sale" ? `${auto.name} only publishes a house's size when it sells, and ${parcel.address} hasn't sold in the last two years, so it can't be priced yet.` : `The county has no size on file for ${parcel.address}, so it can't be priced yet.`, { code: "no_size" });
+      if (auto) {
+        const { box, network } = await boxFor();
+        const result = await valueTyped(auto, parcel, box, network);
+        return { ok: true, result, payload: { ...result, source: marketSource(id), market: id, parcelId: parcel.parcelId, location: parcel.location, countyAsOf: null } };
+      }
       const [{ box, network }, sales] = await Promise.all([boxFor(), marketSalesNear(id, parcel.location, parcel.zip)]);
       const result = answer(
         { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? undefined, lat: parcel.location?.lat ?? null, lng: parcel.location?.lng ?? null, facts: parcel.facts },

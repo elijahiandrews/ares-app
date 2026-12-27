@@ -26,6 +26,10 @@ export interface AutoMarket {
   /** Only sales of this kind (`facts.style`) are comps, where the file mixes houses with condos and mobile homes. */
   only?: string;
   source: string;
+  /** How a typed address is found in a public parcel layer (`_shared/findHouse.ts`); the city markets have their own way
+   * (`markets.ts`). zip: the layer answers "this ZIP, this house number" in about a second. place: it only answers
+   * quickly about a spot on the map, so the address is placed first (Census geocoder). `where` replaces the leads filter. */
+  find?: { layer: string; by: "zip" | "place"; where?: string };
   value?: Partial<ValueOptions>;
   /** RE-Bench on real flips, county-verified values only: that is all the agents use. */
   grade: { flips: number; medianError: number; lowOver15: number; on: string };
@@ -36,14 +40,17 @@ export const DETROIT_GRADE = { medianError: 0.181, lowOver15: 0.187 } as const;
 
 export const AUTO_MARKETS: AutoMarket[] = [
   // graded on the sales the live table holds, matched by ZIP, on 2026-12-26 (`bench/auto-values.ts`)
-  { id: "fl-statewide", name: "Florida", state: "FL", size: { from: "parcels", market: "fl-statewide", filling: true }, area: "zip", only: "SINGLE FAMILY", source: "Florida Department of Revenue tax roll sales", value: { lowCushion: 0.15 },
+  { id: "fl-statewide", name: "Florida", state: "FL", size: { from: "parcels", market: "fl-statewide", filling: true }, area: "zip", find: { layer: "fl-statewide", by: "place", where: "DOR_UC='001'" }, only: "SINGLE FAMILY", source: "Florida Department of Revenue tax roll sales", value: { lowCushion: 0.15 },
     grade: { flips: 1379, medianError: 0.091, lowOver15: 0.066, on: "five counties: Hillsborough, Duval, Orange, Pinellas, Polk" } },
-  { id: "md-statewide", name: "Maryland", state: "MD", size: { from: "layer", layer: "md-statewide" }, area: "zip", source: "Maryland SDAT property sales", value: { lowCushion: 0.15 },
+  { id: "md-statewide", name: "Maryland", state: "MD", size: { from: "layer", layer: "md-statewide" }, area: "zip", find: { layer: "md-statewide", by: "zip" }, source: "Maryland SDAT property sales", value: { lowCushion: 0.15 },
     grade: { flips: 3637, medianError: 0.124, lowOver15: 0.15, on: "the whole state" } },
-  { id: "nj-statewide", name: "New Jersey", state: "NJ", size: { from: "own-sale" }, area: "town", source: "New Jersey Division of Taxation SR1A sales", value: { lowCushion: 0.15 },
+  { id: "nj-statewide", name: "New Jersey", state: "NJ", size: { from: "own-sale" }, area: "town", find: { layer: "nj-statewide", by: "place" }, source: "New Jersey Division of Taxation SR1A sales", value: { lowCushion: 0.15 },
     grade: { flips: 1103, medianError: 0.126, lowOver15: 0.13, on: "the whole state" } },
-  { id: "ct-statewide", name: "Connecticut", state: "CT", size: { from: "layer", layer: "ct-statewide" }, area: "zip", source: "Connecticut assessors' sales (state CAMA file)", value: { lowCushion: 0.15 },
+  { id: "ct-statewide", name: "Connecticut", state: "CT", size: { from: "layer", layer: "ct-statewide" }, area: "zip", find: { layer: "ct-statewide", by: "zip" }, source: "Connecticut assessors' sales (state CAMA file)", value: { lowCushion: 0.15 },
     grade: { flips: 402, medianError: 0.133, lowOver15: 0.132, on: "resales through September 2025" } },
+  // graded 2026-12-27 on York's own three sales a house (`bench/auto-values.ts` va), arm's length by the county's code
+  { id: "va-york", name: "York County, VA", state: "VA", size: { from: "layer", layer: "va-york" }, area: "zip", find: { layer: "va-york", by: "zip" }, source: "York County, Virginia property records", value: { lowCushion: 0.15 },
+    grade: { flips: 212, medianError: 0.107, lowOver15: 0.081, on: "the whole county, resales since mid-2024" } },
   // graded by the "Hestia bench" workflow, last posted 2026-12-23; `value` matches `coverage.ts`
   { id: "cook", name: "Chicago", state: "IL", size: { from: "cook" }, area: "zip", source: "Cook County Assessor sales", value: { lowCushion: 0.15 },
     grade: { flips: 1117, medianError: 0.111, lowOver15: 0.094, on: "City of Chicago" } },
@@ -52,6 +59,8 @@ export const AUTO_MARKETS: AutoMarket[] = [
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", size: { from: "layer", layer: "oh-cleveland" }, area: "zip", source: "Cuyahoga County Fiscal Office sales",
     grade: { flips: 712, medianError: 0.116, lowOver15: 0.076, on: "Cuyahoga County" } },
 ];
+
+export const autoMarketById = (id: string | null | undefined): AutoMarket | null => AUTO_MARKETS.find((m) => m.id === id) ?? null;
 
 export const isDetroit = (zip: string) => coverageFor(zip).market?.id === "detroit";
 
