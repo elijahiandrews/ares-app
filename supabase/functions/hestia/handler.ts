@@ -53,7 +53,7 @@ const CORS = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ZIP = /^\d{5}$/;
-const NOT_OPEN = "This part of Hestia isn't open yet.";
+const NOT_OPEN = "This part of Yasuke isn't open yet.";
 
 async function live(): Promise<Set<HestiaPart>> {
   try {

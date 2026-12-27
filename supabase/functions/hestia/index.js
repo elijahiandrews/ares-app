@@ -190,7 +190,7 @@ function fingerprint(text) {
   };
   return `${run(2166136261)}${run(1315423911)}`;
 }
-var DEAL_FILE_NOTE = "Made by Hestia from public county records and what the user recorded. Not an appraisal, a title report, a contract or legal advice. Every number names its source; check them before you rely on them.";
+var DEAL_FILE_NOTE = "Made by Yasuke from public county records and what the user recorded. Not an appraisal, a title report, a contract or legal advice. Every number names its source; check them before you rely on them.";
 function buildDealFile(input) {
   const madeOn = input.madeOn ?? isoDay(/* @__PURE__ */ new Date());
   const sections = [];
@@ -349,8 +349,8 @@ function confirmEmail(kind, link) {
   const what = kind === "buyer" ? "your buy box" : "your listing as a lender or title company";
   const then = kind === "buyer" ? "Once you confirm, you count as a cash buyer in the ZIPs you chose. You're counted, never listed, and nobody is given your name or email." : "Once you confirm, your listing waits for a person at Acq.Desk to check it. After that you can see the deals investors have opened to lenders in your states.";
   return {
-    subject: kind === "buyer" ? "Confirm your buy box on Hestia" : "Confirm your Hestia listing",
-    text: `Someone, hopefully you, asked to save ${what} on Hestia, the market behind Acq.Desk.
+    subject: kind === "buyer" ? "Confirm your buy box on Yasuke" : "Confirm your Yasuke listing",
+    text: `Someone, hopefully you, asked to save ${what} on Yasuke, the market behind Acq.Desk.
 
 Confirm it here:
 ${link}
@@ -1587,7 +1587,7 @@ var CORS = {
 var json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var ZIP = /^\d{5}$/;
-var NOT_OPEN = "This part of Hestia isn't open yet.";
+var NOT_OPEN = "This part of Yasuke isn't open yet.";
 async function live() {
   try {
     return hestiaLive((await select("app_config?key=eq.hestia_live&select=value"))[0]?.value);

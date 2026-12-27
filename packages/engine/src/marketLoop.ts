@@ -439,7 +439,7 @@ export function fingerprint(text: string): string {
 }
 
 export const DEAL_FILE_NOTE =
-  "Made by Hestia from public county records and what the user recorded. Not an appraisal, a title report, a contract or legal advice. Every number names its source; check them before you rely on them.";
+  "Made by Yasuke from public county records and what the user recorded. Not an appraisal, a title report, a contract or legal advice. Every number names its source; check them before you rely on them.";
 
 /**
  * Builds the deal file. A section is ready only when the facts behind it exist: a value needs county-verified
@@ -715,8 +715,8 @@ export function confirmEmail(kind: "buyer" | "lender", link: string): { subject:
     ? "Once you confirm, you count as a cash buyer in the ZIPs you chose. You're counted, never listed, and nobody is given your name or email."
     : "Once you confirm, your listing waits for a person at Acq.Desk to check it. After that you can see the deals investors have opened to lenders in your states.";
   return {
-    subject: kind === "buyer" ? "Confirm your buy box on Hestia" : "Confirm your Hestia listing",
-    text: `Someone, hopefully you, asked to save ${what} on Hestia, the market behind Acq.Desk.\n\nConfirm it here:\n${link}\n\n${then}\n\nKeep this email: the link is also how you change or remove it later. If you didn't ask for this, ignore it and nothing is saved.\n\nAcq.Desk · hello@acqdesk.app`,
+    subject: kind === "buyer" ? "Confirm your buy box on Yasuke" : "Confirm your Yasuke listing",
+    text: `Someone, hopefully you, asked to save ${what} on Yasuke, the market behind Acq.Desk.\n\nConfirm it here:\n${link}\n\n${then}\n\nKeep this email: the link is also how you change or remove it later. If you didn't ask for this, ignore it and nothing is saved.\n\nAcq.Desk · hello@acqdesk.app`,
   };
 }
 

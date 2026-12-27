@@ -302,7 +302,7 @@ export function BrainTile({ learned }: { learned: number }) {
   return (
     <Rise style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 18, paddingHorizontal: 24, borderRadius: 22, backgroundColor: C.card, borderColor: C.line, borderWidth: 1 }}>
       <Text style={{ color: C.ink, fontSize: 15, flexShrink: 1 }}>
-        Hestia, the brain behind Acq.Desk, has learned {learned === 1 ? "1 thing" : `${learned} things`} from how you buy.
+        Yasuke, the brain behind Acq.Desk, has learned {learned === 1 ? "1 thing" : `${learned} things`} from how you buy.
       </Text>
       <Pressable onPress={() => nav.go({ tab: "brain" })} accessibilityRole="button" style={{ height: 44, paddingHorizontal: 18, borderRadius: 22, borderColor: C.heroLine, borderWidth: 1, justifyContent: "center" }}>
         <Text style={{ color: C.gold, fontSize: 14, fontWeight: "600" }}>See or edit them</Text>
