@@ -7,6 +7,7 @@ var AUTO_MARKETS = [
     state: "FL",
     size: { from: "parcels", market: "fl-statewide", filling: true },
     area: "zip",
+    find: { layer: "fl-statewide", by: "place", where: "DOR_UC='001'" },
     only: "SINGLE FAMILY",
     source: "Florida Department of Revenue tax roll sales",
     value: { lowCushion: 0.15 },
@@ -18,6 +19,7 @@ var AUTO_MARKETS = [
     state: "MD",
     size: { from: "layer", layer: "md-statewide" },
     area: "zip",
+    find: { layer: "md-statewide", by: "zip" },
     source: "Maryland SDAT property sales",
     value: { lowCushion: 0.15 },
     grade: { flips: 3637, medianError: 0.124, lowOver15: 0.15, on: "the whole state" }
@@ -28,6 +30,7 @@ var AUTO_MARKETS = [
     state: "NJ",
     size: { from: "own-sale" },
     area: "town",
+    find: { layer: "nj-statewide", by: "place" },
     source: "New Jersey Division of Taxation SR1A sales",
     value: { lowCushion: 0.15 },
     grade: { flips: 1103, medianError: 0.126, lowOver15: 0.13, on: "the whole state" }
@@ -38,9 +41,22 @@ var AUTO_MARKETS = [
     state: "CT",
     size: { from: "layer", layer: "ct-statewide" },
     area: "zip",
+    find: { layer: "ct-statewide", by: "zip" },
     source: "Connecticut assessors' sales (state CAMA file)",
     value: { lowCushion: 0.15 },
     grade: { flips: 402, medianError: 0.133, lowOver15: 0.132, on: "resales through September 2025" }
+  },
+  // graded 2026-12-27 on York's own three sales a house (`bench/auto-values.ts` va), arm's length by the county's code
+  {
+    id: "va-york",
+    name: "York County, VA",
+    state: "VA",
+    size: { from: "layer", layer: "va-york" },
+    area: "zip",
+    find: { layer: "va-york", by: "zip" },
+    source: "York County, Virginia property records",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 212, medianError: 0.107, lowOver15: 0.081, on: "the whole county, resales since mid-2024" }
   },
   // graded by the "Hestia bench" workflow, last posted 2026-12-23; `value` matches `coverage.ts`
   {
