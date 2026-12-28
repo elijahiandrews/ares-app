@@ -42,6 +42,23 @@ function dropCity(w: string[]): string[] {
   const end = DIRECTION[w[i + 1]] ? i + 2 : i + 1;
   return end >= w.length || /^(APT|UNIT|STE|SUITE|#|\d+[A-Z]?|[A-Z])$/.test(w[end]) ? w : w.slice(0, end);
 }
+/**
+ * The street and city in an address typed with no state or ZIP: "127 LOPEZ LN POPLAR GROVE" is one reading; with no
+ * suffix to go by ("100 BROADWAY NEW YORK") every place the city could start is a reading. City is "" when none was typed.
+ */
+export function townReadings(input: string): { street: string; city: string }[] {
+  const line = readAddress(input).line, w = line.split(" ");
+  const after = words(input.split(",").slice(1).join(" ")).join(" ");
+  if (after) return [{ street: line, city: after }];
+  const cut = dropCity(w);
+  if (cut.length < w.length) return [{ street: cut.join(" "), city: w.slice(cut.length).join(" ") }];
+  if (suffixAt(w) > 0) return [{ street: line, city: "" }];
+  const start = DIRECTION[w[1]] ? 3 : 2;
+  return [{ street: line, city: "" }, ...w.slice(start, start + 3).map((_, i) => ({ street: w.slice(0, start + i).join(" "), city: w.slice(start + i).join(" ") }))];
+}
+const town = (s: string) => words(s).map((x) => WORD[x] ?? x).join("").replace(/[^A-Z]/g, "");
+export const sameTown = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && town(a) === town(b);
+
 /** Cities whose houses can be looked up, and the market each belongs to. */
 const CITY: Record<string, string> = { DETROIT: "detroit", CHICAGO: "cook", PHILADELPHIA: "philadelphia", PHILLY: "philadelphia", CLEVELAND: "cuyahoga" };
 const PLACE: Record<string, string> = { detroit: "Detroit, MI", cook: "Chicago, IL", philadelphia: "Philadelphia, PA", cuyahoga: "Cuyahoga County, OH" };
@@ -62,7 +79,7 @@ export interface TypedAddress {
   elsewhere?: boolean;
 }
 
-export interface House { address: string; zip: string; market: string; parcelId?: string | null; state?: string | null; /** the county record this came from (countyRecord.ts) */ ref?: string }
+export interface House { address: string; zip: string; market: string; parcelId?: string | null; state?: string | null; city?: string | null; /** the county record this came from (countyRecord.ts) */ ref?: string }
 
 const words = (s: string) => s.toUpperCase().replace(/[.#,]/g, (c) => (c === "#" ? " # " : " ")).split(/\s+/).filter(Boolean);
 

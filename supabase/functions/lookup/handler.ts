@@ -363,7 +363,7 @@ async function housesLike(text: string, max = 8, near: string[] = [], timeoutMs 
   return rankHouses(t, [...detroit, ...inState, ...all], max, near);
 }
 const choices = (hs: House[]) => hs.map((h) => ({
-  address: streetOf(h.address), zip: h.zip, place: placeName(valuedMarket(h.market) ?? h.market) || h.state || "", line: houseLine({ address: streetOf(h.address), zip: h.zip }), ref: h.ref ?? null,
+  address: streetOf(h.address), zip: h.zip, place: placeName(valuedMarket(h.market) ?? h.market) || [h.city, h.state].filter(Boolean).join(", "), line: houseLine({ address: streetOf(h.address), zip: h.zip }), ref: h.ref ?? null,
 }));
 
 const allow = (userId: string, what: string, limit: number) => rpc<boolean>("rate_allow", { p_key: `${what}:${userId}`, p_limit: limit, p_seconds: 3600 }).catch(() => true);
@@ -410,7 +410,12 @@ async function route(req: Request, userId: string, address: string, ref: string,
   const t = readAddress(address);
   const byZip = marketForAddress(address);
   const id = t.zip ? (byZip ? marketIdForZip(t.zip) : "detroit") : t.market ?? (t.elsewhere || (t.state && t.state !== "MI") ? null : "detroit");
-  if (valued(id)) return { address };
+  // no city, state or ZIP: Detroit's own house if its parcel file has one, else the rest of the country, before an analysis is spent
+  const placeless = !!t.number && !t.zip && !t.state && !t.market;
+  if (valued(id) && placeless) {
+    const here = await detroitHousesAt(t.number!, countyFetch(4000)).catch(() => null);
+    if (!here || here.some((h) => matchScore(t, h) === 100)) return { address };
+  } else if (valued(id)) return { address };
   const near = await zipsOf(req);
   const found = await housesLike(address, 8, near);
   const hit = pickHouse(t, found);
@@ -419,10 +424,12 @@ async function route(req: Request, userId: string, address: string, ref: string,
   if (!(await allow(userId, "record", 200))) return json({ error: "That's a lot of address searches in an hour. Try again a little later.", code: "slow_down" }, 429);
   const any = await findAnywhere(address, null, timeLeft(started));
   if (any.record) return json({ record: any.record });
-  const close = [...choices(found), ...choices(any.choices)].filter((c, i, all) => all.findIndex((x) => x.line.toUpperCase() === c.line.toUpperCase()) === i).slice(0, 8);
+  const close = (placeless ? [...choices(any.choices), ...(any.choices.length ? [] : choices(found))] : [...choices(found), ...choices(any.choices)]).filter((c, i, all) => all.findIndex((x) => x.line.toUpperCase() === c.line.toUpperCase()) === i).slice(0, 8);
+  if (any.unsure) console.warn("address search: a public service did not answer");
+  if (any.many) return close.length ? json({ error: "That address is in a lot of towns. Add the city, state or ZIP, or pick one of these.", code: "choose", choices: close }, 404) : json({ error: "That address is in a lot of towns. Add the city, state or ZIP.", code: "need_place" }, 404);
   if (close.length) return json({ error: close.length === 1 ? "Is this the house?" : "Which house did you mean?", code: "choose", choices: close }, 404);
   if (any.unsure) return json({ error: "The public address records aren't answering right now. Try again in a minute.", code: "try_again" }, 503);
-  if (!t.zip) return json({ error: "Add the state or the ZIP so we can find this house, like 12 Oak St, Tampa, FL.", code: "need_place" }, 404);
+  if (!t.zip && !t.state) return json({ error: "Add the city and state or the ZIP so we can find this house, like 12 Oak St, Tampa, FL.", code: "need_place" }, 404);
   return json({ error: "No public record we can read has that address. Check the house number, the street and the ZIP. A brand new house may not be listed yet.", code: "not_found" }, 404);
 }
 

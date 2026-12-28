@@ -1,20 +1,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readAddress } from "../src/addressSearch";
+import { readAddress, townReadings } from "../src/addressSearch";
 import { ARC_COUNTIES } from "../src/sources/arcCounties";
 import { LOOKUP_LAYERS } from "../src/sources/lookupLayers";
 import { findAnywhere, pickOne, roads } from "../../../supabase/functions/_shared/anyHouse";
 import { handle } from "../../../supabase/functions/lookup/handler";
 
 type Ask = { url: URL; q: URLSearchParams };
-interface World { census?: unknown[] | "down"; nad?: unknown[]; zipNad?: unknown[]; fema?: (q: URLSearchParams) => unknown[]; layer?: (a: Ask) => unknown; db?: (path: string, q: URLSearchParams) => unknown }
+interface World { batch?: (state: string, city: string) => string | null; census?: unknown[] | "down"; nad?: unknown[]; zipNad?: unknown[]; fema?: (q: URLSearchParams) => unknown[]; layer?: (a: Ask) => unknown; db?: (path: string, q: URLSearchParams) => unknown }
 /** Stands in for every public service; made-up houses only. */
 function world(o: World) {
   const asked: Ask[] = [];
-  const f = vi.fn(async (u: string | URL) => {
+  const f = vi.fn(async (u: string | URL, init?: RequestInit) => {
     const url = new URL(String(u)), q = url.searchParams;
     asked.push({ url, q });
     const ok = (b: unknown) => new Response(JSON.stringify(b));
     if (url.host === "db") return ok(o.db?.(url.pathname, q) ?? []);
+    if (url.pathname.endsWith("/addressbatch")) {
+      const rows = (await ((init!.body as FormData).get("addressFile") as Blob).text()).split("\n").map((l) => l.split(","));
+      return new Response(rows.map(([id, street, city, state]) => { const m = o.batch?.(state, city.trim()); return `"${id}","${street}, ${city}, ${state}, ",${!m ? '"No_Match"' : m === "tie" ? '"Tie"' : `"Match","Exact","${m}","-97.8,30.2","1","L"`}`; }).join("\n"));
+    }
     if (url.host.startsWith("geocoding")) return o.census === "down" ? new Response("no", { status: 503 }) : ok({ result: { addressMatches: o.census ?? [] } });
     if (url.host.startsWith("tigerweb")) return ok({ extent: { xmin: -98, ymin: 30, xmax: -97, ymax: 31 } });
     if (url.pathname.includes("National_Address_Database")) return ok({ features: (q.get("geometryType")!.includes("Envelope") ? o.zipNad : o.nad) ?? [] });
@@ -107,6 +111,39 @@ describe("a house anywhere in the country", () => {
   });
 });
 
+describe("an address with no state or ZIP", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const towns = (state: string, city: string) => (city ? (city === "TESTTOWN" ? "12 TESTING LN, TESTTOWN, TX, 78799" : null) : state === "TX" ? "12 TESTING LN, TESTTOWN, TX, 78799" : state === "LA" ? "12 TESTING LN, SAMPLE, LA, 70999" : state === "OH" ? "12 TESTING RD, SAMPLE, OH, 44999" : null);
+  it("tells the street from the town", () => {
+    expect(townReadings("12 testing ln testtown")).toEqual([{ street: "12 TESTING LN", city: "TESTTOWN" }]);
+    expect(townReadings("12 testing ln, testtown")).toEqual([{ street: "12 TESTING LN", city: "TESTTOWN" }]);
+    expect(townReadings("12 testing ln")).toEqual([{ street: "12 TESTING LN", city: "" }]);
+    expect(townReadings("100 broadway new york")).toContainEqual({ street: "100 BROADWAY", city: "NEW YORK" });
+  });
+  it("offers every house in the country that says it, and picks none itself", async () => {
+    world({ batch: towns });
+    const r = await findAnywhere("12 testing ln");
+    expect(r.record).toBeNull();
+    expect(r.choices.map((c) => `${c.address} ${c.city} ${c.state}`)).toEqual(["12 TESTING LN SAMPLE LA", "12 TESTING LN TESTTOWN TX"]);
+  });
+  it("the town alone is enough when it has just one", async () => {
+    world({ batch: towns, census: [census("12 TESTING LN")], nad: [point("12", "Testing Ln")] });
+    expect((await findAnywhere("12 testing ln testtown")).record).toMatchObject({ zip: "78799", state: "TX", confirmedBy: "nad" });
+  });
+  it("a town that doesn't match is not guessed at", async () => {
+    world({ batch: towns });
+    const r = await findAnywhere("12 testing ln, wrongtown");
+    expect(r.record).toBeNull();
+    expect(r.choices).toHaveLength(2);
+  });
+  it("says so when it's in too many towns, or when Census is down", async () => {
+    world({ batch: () => "tie" });
+    expect((await findAnywhere("12 main st")).many).toBe(true);
+    vi.stubGlobal("fetch", async () => new Response("no", { status: 503 }));
+    expect((await findAnywhere("12 main st")).unsure).toBe(true);
+  });
+});
+
 describe("the search itself", () => {
   afterEach(() => vi.unstubAllGlobals());
   const token = `x.${btoa(JSON.stringify({ sub: "11111111-1111-4111-8111-111111111111", role: "authenticated" })).replace(/=+$/, "")}.x`;
@@ -128,6 +165,11 @@ describe("the search itself", () => {
     expect((await post({ action: "suggest", q: "12 Testing Ln, TX 78799" })).body.houses).toEqual([expect.objectContaining({ line: "12 TESTING LN, 78799", place: "TESTTOWN, TX" })]);
     world({ db });
     expect((await post({ address: "12 Testing Ln, Testtown" })).body.code).toBe("need_place");
+    const asked = world({ db: (p) => (p.includes("county_cache") ? [] : db(p)), batch: (s) => (s === "TX" ? "12 TESTING LN, TESTTOWN, TX, 78799" : null) });
+    const r = await post({ address: "12 Testing Ln" });
+    expect(r.body).toMatchObject({ code: "choose", choices: [{ line: "12 TESTING LN, 78799", place: "TESTTOWN, TX" }] });
+    expect(asked.some((a) => /take_analysis|use_quota/.test(a.url.pathname))).toBe(false);
+    world({ db });
     expect((await post({ address: "99 Nowhere Ln, TX 78799" })).body.code).toBe("not_found");
   });
   it("stops someone copying records out", async () => {
