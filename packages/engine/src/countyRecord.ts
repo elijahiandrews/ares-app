@@ -5,6 +5,7 @@
 import { streetOf } from "./addressSearch";
 import { coverageFor, stateForZip } from "./coverage";
 import { marketParcelSignals } from "./marketLeads";
+import type { SaleAnswer } from "./lastSales";
 import type { Signal } from "./sources/detroitLeads";
 
 export interface CountyRecord {
@@ -36,6 +37,8 @@ export interface CountyRecord {
   building?: Building | null;
   /** What says this house exists. "census" is a street and a range of numbers only: say so. */
   confirmedBy?: "parcel" | "nad" | "fema" | "building" | "census";
+  /** What recorded sales say it would sell for (`lastSales.ts`), with the last sales on its street. Not a fixed-up value. */
+  fromSales?: (SaleAnswer & { source: string }) | null;
   /** What it would probably sell for as it stands, only where that was tested (`recordEstimate.ts`). Never a max offer. */
   estimate?: { low: number; mid: number; high: number; /** Recorded sales in this ZIP behind it. */ areaSales: number; asOf: string; /** Middle miss on sales it hadn't seen, 0.12 = 12%. */ typicalMiss: number; /** The year of the county value it starts from, when that isn't the newest. */ valueYear?: number } | null;
 }

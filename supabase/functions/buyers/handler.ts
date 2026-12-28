@@ -11,8 +11,11 @@ import { cookBuyerSales } from "../../../packages/engine/src/sources/cook";
 import type { LandDeal } from "../../../packages/engine/src/land";
 import { deskIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
+import { buyersNear } from "../_shared/illinoisSales";
+import { stateForZip } from "../../../packages/engine/src/coverage";
+import { saleValueState, SALE_VALUE_PLACES } from "../../../packages/engine/src/lastSales";
 import { fromCron } from "../_shared/cron";
-import { eq, insert, NO_BUYERS, seesBuyers, select, update } from "../_shared/db";
+import { eq, insert, NO_BUYERS, rpc, seesBuyers, select, update } from "../_shared/db";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -226,7 +229,7 @@ async function list(deskId: string, body: { tier?: string; zips?: string[]; mark
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Send a POST." }, 405);
-  let b: { action?: string; tier?: string; zips?: string[]; final?: boolean; market?: string } = {};
+  let b: { zip?: string; price?: number; action?: string; tier?: string; zips?: string[]; final?: boolean; market?: string } = {};
   try {
     b = await req.json();
   } catch {
@@ -242,6 +245,18 @@ export async function handle(req: Request): Promise<Response> {
       if (!who) return json({ error: "Sign in again to see buyers." }, 401);
       if (!(await seesBuyers(who.deskId))) return json({ buyers: [], note: NO_BUYERS, needsPlan: true });
       return json(await list(who.deskId, b));
+    }
+    // near: companies that keep buying around one house, from the state's own sales file, read live. It contacts no one.
+    if (b.action === "near") {
+      const who = await deskIdFrom(req);
+      if (!who) return json({ error: "Sign in again to see buyers." }, 401);
+      if (!(await seesBuyers(who.deskId))) return json({ buyers: [], note: NO_BUYERS, needsPlan: true });
+      const zip = String(b.zip ?? ""), place = /^\d{5}$/.test(zip) ? saleValueState(stateForZip(zip)) : null;
+      if (!place) return json({ buyers: [], note: "Buyers near a house are open in Illinois for now." });
+      if (!(await rpc<boolean>("rate_allow", { p_key: `near:${who.userId}`, p_limit: 120, p_seconds: 3600 }).catch(() => true))) return json({ error: "That's a lot of buyer searches in an hour. Try again a little later." }, 429);
+      const price = Number(b.price) > 0 ? Number(b.price) : null;
+      const near = await buyersNear(zip, price);
+      return json({ ...near, source: SALE_VALUE_PLACES[place].source, ...(near.buyers.length ? {} : { note: "No company has bought two or more homes around here in the last 12 months." }) });
     }
     return json({ error: "Unknown action." }, 400);
   } catch (e) {

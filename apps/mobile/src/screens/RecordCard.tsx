@@ -7,6 +7,7 @@ import { mask, useScreenshotMode } from "../privacy";
 import { saveRecordAsLead } from "../search";
 import { C, ui } from "../theme";
 import { SIGNAL_LABEL } from "./Leads";
+import SalesValue from "./SalesValue";
 
 /** A house that's on file with no fixed-up value: what the county published, plus the area estimate where one was tested. */
 export default function RecordCard({ record: r }: { record: CountyRecord }) {
@@ -27,6 +28,9 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
     ...(ground ? [["Building", ground] as [string, string]] : []),
     ...(r.county ? [["County", nice(r.county)] as [string, string]] : []),
   ];
+  const sales = r.fromSales ?? null;
+  // Census proves only the street, unless a recorded sale names this very house
+  const unproven = r.confirmedBy === "census" && !sales?.last;
   const rows = addressOnly ? all.filter(([, v]) => v) : all;
   async function save() {
     setSaved("busy");
@@ -43,7 +47,7 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
   return (
     <View style={[ui.card, { gap: 10 }]}>
       <View style={{ gap: 2 }}>
-        <Text style={ui.label}>{!addressOnly ? "County record" : r.confirmedBy === "census" ? "Address not confirmed" : "Address confirmed"}</Text>
+        <Text style={ui.label}>{!addressOnly ? "County record" : unproven ? "Address not confirmed" : "Address confirmed"}</Text>
         <Text style={{ color: C.ink, fontSize: 20, fontWeight: "800" }}>{nice(r.address.split(",")[0])}</Text>
         <Text style={ui.note}>{[r.city ? `${nice(r.city)},` : null, r.state, r.zip].filter(Boolean).join(" ")}</Text>
       </View>
@@ -60,12 +64,13 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
           <Text style={[ui.body, { flex: 1 }, !v && { color: C.muted }]}>{v ?? "Not on file"}</Text>
         </View>
       ))}
-      {r.confirmedBy === "census" && <Text style={[ui.body, { color: C.red, fontWeight: "700" }]}>The street and this range of numbers are real, but no public list we can read has this exact house. Check the number first.</Text>}
-      {addressOnly && <Text style={ui.note}>Owner, size and last sale aren't on file for this house yet.</Text>}
+      {sales && <SalesValue sales={sales} zip={r.zip} />}
+      {unproven && <Text style={[ui.body, { color: C.red, fontWeight: "700" }]}>The street and this range of numbers are real, but no public list we can read has this exact house. Check the number first.</Text>}
+      {addressOnly && <Text style={ui.note}>{r.lastSale ? "Owner and size" : "Owner, size and last sale"} aren't on file for this house yet.</Text>}
       {r.signals.length > 0 && <Text style={[ui.body, { color: C.gold, fontWeight: "700" }]}>{r.signals.map((s) => SIGNAL_LABEL[s] ?? s).join(" · ")}</Text>}
       <View style={{ backgroundColor: C.sunk, padding: 12, gap: 4 }}>
         <Text style={[ui.body, { fontWeight: "700" }]}>No fixed-up value or max offer here yet</Text>
-        <Text style={ui.note}>{r.estimate ? "The estimate is for the house as it stands. A max offer needs what it would sell for fixed up, and that isn't tested here yet." : r.why}{r.countyValue ? " The county tax value is for taxes, not what the house would sell for." : ""}</Text>
+        <Text style={ui.note}>{r.estimate || sales?.value ? "The estimate is for the house as it stands. A max offer needs what it would sell for fixed up, and that isn't tested here yet." : r.why}{r.countyValue ? " The county tax value is for taxes, not what the house would sell for." : ""}</Text>
       </View>
       {!viewer && (
         <Pressable style={[ui.button, saved !== "no" && { opacity: 0.7 }]} disabled={saved !== "no"} onPress={save} accessibilityRole="button">

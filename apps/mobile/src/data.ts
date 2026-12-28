@@ -1,3 +1,4 @@
+import type { NearBuyer } from "@ares/engine/src/nearBuyers";
 import type { CloseoutReason, Ended } from "@ares/engine/src/closeout";
 import { nice, niceRuns, timeoutSignal } from "./format";
 import type { LiveAnswer } from "./api";
@@ -515,6 +516,14 @@ export interface FoundBuyers {
 
 export async function findBuyers(tier?: FoundBuyer["tier"], market?: string): Promise<FoundBuyers> {
   const { data, error } = await supabase.functions.invoke<FoundBuyers & { error?: string }>("buyers", { body: { action: "list", tier, market } });
+  if (error || !data || data.error) throw new Error(data?.error ?? "Buyers didn't load. Try again in a moment.");
+  return data;
+}
+
+/** Companies that keep buying homes around one house, best fit first (`buyers` near). It contacts no one. */
+export interface NearBuyers { buyers: NearBuyer[]; area?: "zip" | "around"; note?: string; source?: string; needsPlan?: boolean }
+export async function buyersNear(zip: string, price: number | null): Promise<NearBuyers> {
+  const { data, error } = await supabase.functions.invoke<NearBuyers & { error?: string }>("buyers", { body: { action: "near", zip, price } });
   if (error || !data || data.error) throw new Error(data?.error ?? "Buyers didn't load. Try again in a moment.");
   return data;
 }
