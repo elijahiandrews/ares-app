@@ -14,7 +14,7 @@ const PREFIX: Record<string, number> = { "ia-scott": 4, "sc-greenville": 4, "oh-
 const FIPS: Record<string, string> = { "dc-washington": "11001", "ia-scott": "19163", "sc-greenville": "45045", "oh-clermont": "39025", "oh-stark-parcels": "39151" };
 const NEW = ["co-statewide", "dc-washington", "ia-scott", "ma-statewide", "mn-open-parcels", "mn-hennepin", "nc-guilford", "ok-tulsa", "sc-greenville", "tn-davidson"];
 /** Sales in a separate free file (bench/area-files.ts). in-statewide holds sold homes only, so it has no federal test. */
-const FILES = ["in-statewide", "in-marion", "az-pima", "vt-statewide", "ne-lancaster", "or-multnomah", "ga-augusta", "wi-milwaukee", "ny-nyc", "mo-st-louis-city"];
+const FILES = ["in-statewide", "in-marion", "az-pima", "vt-statewide", "ne-lancaster", "or-multnomah", "ga-augusta", "ga-dekalb", "wi-milwaukee", "ny-nyc", "mo-st-louis-city"];
 /** States that publish no prices (St. Louis City does: it is in FILES). wy-statewide: the state's server hasn't answered. */
 const HIDDEN = ["tx-harris", "tx-bexar", "tx-tarrant", "mo-jackson", "mo-st-louis-county", "nm-bernalillo", "mt-statewide", "wy-statewide"];
 const KNOWN = ["md-statewide", "nj-statewide", "fl-statewide", "oh-lake", "oh-clermont", "oh-stark-parcels", "va-york", "pa-philadelphia"];

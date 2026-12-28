@@ -1,8 +1,8 @@
 // The area estimate: what a house is probably worth where we hold no graded sales with house sizes (Elijah, 2026-12-27:
 // "i need a solve that covers all 36 states in the database"; "Build and test").
 //
-// It is NOT a county-verified value and never feeds one: no max offer, verdict, lead or deal is made from it, and nothing
-// on screen reads it. It starts from the county's own value for the house and corrects it by what nearby homes sold for
+// It is NOT a county-verified value and never feeds one: no max offer, verdict, lead or deal is made from it. A searched
+// house shows it only where `recordEstimate.ts` has a fitted model. It starts from the county's own value for the house and corrects it by what nearby homes sold for
 // against their county values. No house size is needed. A place may use it only once it passes `ESTIMATE_BAR` on real
 // sales it hasn't seen (bench/area-run.ts).
 //
