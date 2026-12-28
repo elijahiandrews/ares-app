@@ -9,7 +9,7 @@ import { C, ui } from "../theme";
 import { SIGNAL_LABEL } from "./Leads";
 import SalesValue from "./SalesValue";
 
-/** A house that's on file but can't be valued yet: what the county published, and nothing guessed. */
+/** A house that's on file with no fixed-up value: what the county published, plus the area estimate where one was tested. */
 export default function RecordCard({ record: r }: { record: CountyRecord }) {
   const nav = useNav();
   const hide = useScreenshotMode();
@@ -51,6 +51,13 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
         <Text style={{ color: C.ink, fontSize: 20, fontWeight: "800" }}>{nice(r.address.split(",")[0])}</Text>
         <Text style={ui.note}>{[r.city ? `${nice(r.city)},` : null, r.state, r.zip].filter(Boolean).join(" ")}</Text>
       </View>
+      {r.estimate && (
+        <View style={{ gap: 2 }}>
+          <Text style={ui.label}>Estimate, as it stands</Text>
+          <Text style={{ color: C.ink, fontSize: 24, fontWeight: "800" }}>{dollars(r.estimate.low)} to {dollars(r.estimate.high)}</Text>
+          <Text style={ui.note}>Around {dollars(r.estimate.mid)}, from the county's {r.estimate.valueYear ? `${r.estimate.valueYear} ` : ""}value for this house and {r.estimate.areaSales.toLocaleString("en-US")} recorded sales in {r.zip} through {niceDate(r.estimate.asOf)}{r.estimate.valueYear ? ", the newest this county has published" : ""}. In tests on newer sales, half of these landed within {Math.round(r.estimate.typicalMiss * 100)}% of the price. A house in rough shape sells for less.</Text>
+        </View>
+      )}
       {rows.map(([k, v]) => (
         <View key={k} style={{ flexDirection: "row", gap: 12, borderTopColor: C.line, borderTopWidth: 1, paddingTop: 8 }}>
           <Text style={[ui.note, { width: 110 }]}>{k}</Text>
@@ -63,7 +70,7 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
       {r.signals.length > 0 && <Text style={[ui.body, { color: C.gold, fontWeight: "700" }]}>{r.signals.map((s) => SIGNAL_LABEL[s] ?? s).join(" · ")}</Text>}
       <View style={{ backgroundColor: C.sunk, padding: 12, gap: 4 }}>
         <Text style={[ui.body, { fontWeight: "700" }]}>No fixed-up value or max offer here yet</Text>
-        <Text style={ui.note}>{r.why}{r.countyValue ? " The county tax value is for taxes, not what the house would sell for." : ""}</Text>
+        <Text style={ui.note}>{r.estimate || sales?.value ? "The estimate is for the house as it stands. A max offer needs what it would sell for fixed up, and that isn't tested here yet." : r.why}{r.countyValue ? " The county tax value is for taxes, not what the house would sell for." : ""}</Text>
       </View>
       {!viewer && (
         <Pressable style={[ui.button, saved !== "no" && { opacity: 0.7 }]} disabled={saved !== "no"} onPress={save} accessibilityRole="button">

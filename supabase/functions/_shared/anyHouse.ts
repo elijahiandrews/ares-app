@@ -9,11 +9,12 @@
 //      They also find houses the first three don't know (Mississippi isn't in the address database).
 //   5. With no state or ZIP typed, Census is asked about every state in one request, so "127 Lopez Ln" still finds the
 //      houses that say so; the person picks theirs unless the city they typed settles it.
-// Nothing here is a price, and no value is made from it. A house is only returned when a source says what was typed;
+// Nothing here is a price, and no value is made from it (the area estimate, where one was tested, is `estimate.ts`). A house is only returned when a source says what was typed;
 // a near miss comes back as a choice. A service that didn't answer is never reported as "no such house".
 import { matchScore, pickHouse, rankHouses, readAddress, sameTown, townReadings, type House, type TypedAddress } from "../../../packages/engine/src/addressSearch";
 import { recordFromAddress, recordFromParcel, type Building, type CountyRecord } from "../../../packages/engine/src/countyRecord";
 import { stateForZip } from "../../../packages/engine/src/coverage";
+import { estimated } from "./estimate";
 import { ARC_COUNTIES, arcCountyParcel, arcPoint } from "../../../packages/engine/src/sources/arcCounties";
 import { LOOKUP_LAYERS, type LookupLayer } from "../../../packages/engine/src/sources/lookupLayers";
 
@@ -309,7 +310,7 @@ export async function findAnywhere(address: string, why: string | null = null, b
       keep(box.then((b) => nadInZip(t, zip, b, left(16_000), f))),
       box.then((b) => (b ? parcelNear(t, state, zip, b, left(12_000), f) : null)),
     ]);
-    if (found && "ref" in found) return done(found, "parcel", { city: null, county: null, building: null });
+    if (found && "ref" in found) return done(await estimated(found, f), "parcel", { city: null, county: null, building: null });
     at = found as Spot | null;
   }
   // some counties list the house without its suffix ("127 LOPEZ"): show the whole street name when Census has it
@@ -323,7 +324,7 @@ export async function findAnywhere(address: string, why: string | null = null, b
     parcelNear(t, where, spot.zip, spot, left(10_000), f),
   ]);
   const more = { city: spot.city, county: spot.county, building };
-  if (parcel) return done(parcel, "parcel", more);
+  if (parcel) return done(await estimated(parcel, f), "parcel", more);
   const by = spot.from === "census" && building ? "building" as const : spot.from;
   return done(recordFromAddress({ ...spot, state: where, ...more, confirmedBy: by }), by, more);
 }

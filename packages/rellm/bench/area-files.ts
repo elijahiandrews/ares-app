@@ -168,6 +168,13 @@ const PLACES: Record<string, () => Promise<void>> = {
     }
     save("ga-augusta", "GA", homes);
   },
+  // DeKalb County, GA: the county's own sales table (Tyler iasWorld), kept current, over the parcel roll. Sale code 0 is the
+  // county's usual good sale; one parcel to the deed; limited or general warranty deeds. Owner names are never read.
+  "ga-dekalb": async () => {
+    const roll = new Map((await layer("https://dcgis.dekalbcountyga.gov/hosted/rest/services/PropertyAppraisal/Parcels_IASWorld/FeatureServer/0", "CLASSDSCRP='R3' AND TOTAPR1>0", "PARCELID,ZIP,NGHBRHDCD,TOTAPR1,LNDVALUE", 2000)).filter((a) => n(a.TOTAPR1) > n(a.LNDVALUE)).map((a) => [key(a.PARCELID), { z: zip5(a.ZIP), ...(process.env.DEKALB_AREA === "nbhd" ? { a: String(a.NGHBRHDCD ?? "") } : {}), c: "13089", i: key(a.PARCELID), v: n(a.TOTAPR1) } as AreaHome]));
+    const s = await layer("https://services2.arcgis.com/IxVN2oUE9EYLSnPE/arcgis/rest/services/TYLER_SALES/FeatureServer/3", `SALEDT>=DATE '${SINCE}' AND PRICE>0 AND SALEVAL='0' AND INSTRTYP IN ('LW','WD')`, "PARID,PRICE,SALEDT,NOPAR", 2000, "ESRI_OID");
+    save("ga-dekalb", "GA", [...roll.values()], lay(roll, s.filter((x) => n(x.NOPAR) <= 1).map((x) => ({ i: key(x.PARID), p: n(x.PRICE), d: ymd(x.SALEDT) })).filter((x) => x.d <= new Date().toISOString().slice(0, 10))));
+  },
   // City of Milwaukee, arm's-length sales by year and the Master Property File (both CC BY)
   "wi-milwaukee": async () => {
     const pkg = async (id: string) => (await (await fetch(`https://data.milwaukee.gov/api/3/action/package_show?id=${id}`)).json() as any).result.resources as any[];

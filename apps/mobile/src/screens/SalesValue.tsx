@@ -17,7 +17,7 @@ export default function SalesValue({ sales: s, zip }: { sales: NonNullable<Count
   const v = s.value, home = nav.app.mode === "homebuyer";
   return (
     <View style={{ gap: 10, borderTopColor: C.line, borderTopWidth: 1, paddingTop: 12 }}>
-      <Text style={ui.label}>What it would likely sell for</Text>
+      <Text style={ui.label}>Estimate, as it stands</Text>
       {v ? (
         <>
           <Text style={{ color: C.ink, fontSize: 26, fontWeight: "800" }}>{dollars(v.low)} to {dollars(v.high)}</Text>
