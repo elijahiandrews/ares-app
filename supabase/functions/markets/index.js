@@ -3300,7 +3300,7 @@ var alleghenySales = {
   state: "PA",
   table: "market_sales",
   label: "Allegheny County (Pittsburgh) property sale transactions, WPRDC: home sales",
-  restDays: 7,
+  restDays: 30,
   months: 24,
   onePagePerRun: true,
   pageUrl: (o, since) => alleghenyPageUrl(since, o),

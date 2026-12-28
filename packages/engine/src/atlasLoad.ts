@@ -292,7 +292,7 @@ const nycSales = (id: string, resource: string, label: string): AtlasLoadSource 
  * page a run: the portal asks for ten seconds between requests.
  */
 const alleghenySales: AtlasLoadSource = {
-  id: "pa-allegheny-sales", state: "PA", table: "market_sales", label: "Allegheny County (Pittsburgh) property sale transactions, WPRDC: home sales", restDays: 7, months: 24, onePagePerRun: true,
+  id: "pa-allegheny-sales", state: "PA", table: "market_sales", label: "Allegheny County (Pittsburgh) property sale transactions, WPRDC: home sales", restDays: 30, months: 24, onePagePerRun: true,
   pageUrl: (o, since) => alleghenyPageUrl(since, o),
   read(page, asOf) {
     const all = alleghenyRows(page);
