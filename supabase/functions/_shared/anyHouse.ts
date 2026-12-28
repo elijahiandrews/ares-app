@@ -7,15 +7,18 @@
 //   3. FEMA USA Structures: the building standing there, its use and its footprint, and a second list of addresses by ZIP.
 //   4. The state's parcel layers in `arcCountyList.ts` and `lookupLayers.ts`, read live, any house and not only leads.
 //      They also find houses the first three don't know (Mississippi isn't in the address database).
+//   5. With no state or ZIP typed, Census is asked about every state in one request, so "127 Lopez Ln" still finds the
+//      houses that say so; the person picks theirs unless the city they typed settles it.
 // Nothing here is a price, and no value is made from it. A house is only returned when a source says what was typed;
 // a near miss comes back as a choice. A service that didn't answer is never reported as "no such house".
-import { matchScore, pickHouse, rankHouses, readAddress, type House, type TypedAddress } from "../../../packages/engine/src/addressSearch";
+import { matchScore, pickHouse, rankHouses, readAddress, sameTown, townReadings, type House, type TypedAddress } from "../../../packages/engine/src/addressSearch";
 import { recordFromAddress, recordFromParcel, type Building, type CountyRecord } from "../../../packages/engine/src/countyRecord";
 import { stateForZip } from "../../../packages/engine/src/coverage";
 import { ARC_COUNTIES, arcCountyParcel, arcPoint } from "../../../packages/engine/src/sources/arcCounties";
 import { LOOKUP_LAYERS, type LookupLayer } from "../../../packages/engine/src/sources/lookupLayers";
 
 const CENSUS = "https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress";
+const CENSUS_BATCH = "https://geocoding.geo.census.gov/geocoder/locations/addressbatch";
 const NAD = "https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/Address_Points_from_National_Address_Database_view/FeatureServer/0/query";
 const FEMA = "https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0/query";
 const ZCTA = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/PUMA_TAD_TAZ_UGA_ZCTA/MapServer/1/query";
@@ -48,6 +51,8 @@ export interface AnyHouse {
   choices: House[];
   /** A source didn't answer, so "not found" can't be said. */
   unsure: boolean;
+  /** The address is in more towns than can be listed. */
+  many?: boolean;
 }
 
 async function get(url: string, params: Record<string, string>, ms: number, f: F): Promise<Attrs> {
@@ -121,7 +126,7 @@ export function roads(line: string): string {
     .replace(/\b(CR|FM|RM|TR|HWY) (\d+[A-Z]?) (?:ROAD|RD|HIGHWAY|HWY)\b/, "$1 $2");
 }
 const read = (t: TypedAddress): TypedAddress => ({ ...t, line: roads(t.line) });
-const asHouse = (s: Spot): House => ({ address: s.address, zip: s.zip, market: "", state: s.state });
+const asHouse = (s: Spot): House => ({ address: s.address, zip: s.zip, market: "", state: s.state, city: s.city });
 const DIR = /^\S+ (?:N|S|E|W|NE|NW|SE|SW|NORTH|SOUTH|EAST|WEST) (?=\S+ \S)|\s(?:N|S|E|W|NE|NW|SE|SW|NORTH|SOUTH|EAST|WEST)$/;
 
 /**
@@ -198,10 +203,62 @@ async function parcelNear(t: TypedAddress, state: string | null, zip: string, wh
 }
 const facts = (r: CountyRecord) => [r.owner, r.sqft, r.yearBuilt, r.countyValue, r.lastSale].filter((v) => v != null).length;
 
+const STATES = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" ");
+/** Most states a tie is opened in: past this the address is too common to list. */
+const TIES = 8;
+const fields = (line: string) => [...line.matchAll(/"((?:[^"]|"")*)"/g)].map((m) => m[1].replace(/""/g, '"'));
+
+interface Country { /** says what was typed, in the town that was typed */ here: Spot[]; /** says what was typed, anywhere */ exact: Spot[]; close: Spot[]; many: boolean }
+/** An address typed with no state or ZIP, looked for in every state at once. */
+export async function acrossStates(input: string, ms = 10_000, f: F = fetch): Promise<Country> {
+  const t = readAddress(input), reads = townReadings(input), clean = (s: string) => s.replace(/[",\r\n]/g, " ").slice(0, 80);
+  const asks = reads.flatMap((r, i) => (r.city ? [{ ...r, i }] : [])).concat(reads[0].city ? [{ street: reads[0].street, city: "", i: 0 }] : reads.filter((r) => !r.city).map((r) => ({ ...r, i: 0 })));
+  const body = new FormData();
+  body.append("benchmark", "Public_AR_Current");
+  body.append("addressFile", new Blob([asks.flatMap((a, k) => STATES.map((s) => `${k}-${s},${clean(a.street)},${clean(a.city)},${s},`)).join("\n")], { type: "text/csv" }), "a.csv");
+  const r = await f(CENSUS_BATCH, { method: "POST", body, signal: AbortSignal.timeout(ms) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const got: { spot: Spot; ask: number }[] = [], ties: { ask: number; state: string }[] = [];
+  for (const row of (await r.text()).split("\n").map(fields)) {
+    const [ask, state] = (row[0] ?? "").split("-");
+    if (row[2] === "Tie") ties.push({ ask: Number(ask), state });
+    if (row[2] !== "Match") continue;
+    const m = (row[4] ?? "").split(",").map((x) => x.trim()), [lng, lat] = (row[5] ?? "").split(",").map(Number);
+    if (m.length === 4 && /^\d{5}$/.test(m[3]) && Number.isFinite(lat)) got.push({ ask: Number(ask), spot: { address: m[0], city: m[1] || null, state: m[2] || null, zip: m[3], county: null, lat, lng, from: "census" } });
+  }
+  // several houses in one state: ask for each, unless there are too many to show. A tie inside the typed town repeats
+  // for states that don't have the town, so a few of those are enough.
+  const open = asks.flatMap((a, k) => { const own = ties.filter((x) => x.ask === k); return a.city ? own.slice(0, 4) : own.length > TIES ? [] : own; });
+  const many = asks.some((a, k) => !a.city && ties.filter((x) => x.ask === k).length > TIES);
+  await Promise.all(open.map(async ({ ask, state }) => {
+    const a = asks[ask];
+    for (const spot of await censusSpots([a.street, a.city, state].filter(Boolean).join(", "), f).catch(() => [])) got.push({ ask, spot });
+  }));
+  const out: Country = { here: [], exact: [], close: [], many };
+  const seen = new Set<string>();
+  const scored = got.map((g) => ({ ...g, score: matchScore(read({ ...t, line: asks[g.ask].street, zip: null }), { address: roads(g.spot.address), zip: g.spot.zip }) }));
+  for (const { spot, ask, score } of scored.sort((a, b) => b.score - a.score || a.ask - b.ask || (a.spot.state ?? "").localeCompare(b.spot.state ?? ""))) {
+    const a = asks[ask];
+    const key = `${spot.address}|${spot.zip}`, inTown = sameTown(a.city, spot.city);
+    // a guessed split only counts when the town is really there
+    if (!score || (a.city && !inTown) || seen.has(key)) continue;
+    seen.add(key);
+    if (inTown && score >= 90) out.here.push(spot);
+    else if (score >= 90) out.exact.push(spot);
+    else out.close.push(spot);
+  }
+  return out;
+}
+
 /** Places for an address someone is still typing, once it has a street and a state or ZIP. */
 export async function placesLike(text: string, f: F = fetch): Promise<Spot[]> {
   const t = readAddress(text);
-  if (!t.number || !(t.zip || t.state) || t.line.replace(/^\S+\s*/, "").length < 3) return [];
+  if (!t.number || t.line.replace(/^\S+\s*/, "").length < 3) return [];
+  if (!t.zip && !t.state && !t.market) {
+    if (t.line.replace(/^\S+\s*/, "").length < 4) return [];
+    const c = await acrossStates(text, 5_000, f).catch(() => null);
+    return c ? (c.here.length ? c.here : c.exact.length ? c.exact : c.close).slice(0, 8) : [];
+  }
   const spots = (await censusSpots(text, f).catch(() => [])).filter((s) => !t.state || !s.state || s.state === t.state);
   const best = rankHouses(read(t), spots.map((s, i) => ({ ...asHouse(s), address: roads(s.address), ref: String(i) })), 3);
   return best.map((h) => spots[Number(h.ref)]);
@@ -219,6 +276,14 @@ const firstFound = <T>(tries: Promise<T | null>[]) => new Promise<T | null>((don
 export async function findAnywhere(address: string, why: string | null = null, budget = BUDGET, f: F = fetch): Promise<AnyHouse> {
   const t = readAddress(address), started = Date.now();
   if (!t.number) return { record: null, choices: [], unsure: false };
+  if (!t.zip && !t.state && !t.market) {
+    const c = await acrossStates(address, 10_000, f).catch(() => null);
+    if (!c) return { record: null, choices: [], unsure: true };
+    // the town that was typed has exactly one: that's the house. Without a town, even a single one is asked about.
+    if (c.here.length === 1) return findAnywhere(`${c.here[0].address}, ${c.here[0].state} ${c.here[0].zip}`, why, budget - (Date.now() - started), f);
+    const say = c.here.length ? c.here : c.exact.length ? c.exact : c.close;
+    return { record: null, choices: say.slice(0, 8).map(asHouse), unsure: false, many: !c.here.length && (c.many || say.length > 8) };
+  }
   const left = (most: number) => Math.max(1_000, Math.min(most, budget - (Date.now() - started)));
   let unsure = false;
   const ask = <T>(p: Promise<T[]>) => p.catch(() => { unsure = true; return [] as T[]; });
@@ -245,6 +310,8 @@ export async function findAnywhere(address: string, why: string | null = null, b
     if (found && "ref" in found) return done(found, "parcel", { city: null, county: null, building: null });
     at = found as Spot | null;
   }
+  // some counties list the house without its suffix ("127 LOPEZ"): show the whole street name when Census has it
+  if (at && placed && placed.address.split(" ").length > at.address.split(" ").length) at = { ...at, address: placed.address };
   at = at ? { ...at, city: at.city ?? placed?.city ?? null, county: at.county ?? placed?.county ?? null, zip: at.zip || zip || "" } : placed;
   if (!at) return { record: null, choices: rankHouses(read(t), listed.concat(census).map(asHouse), 6), unsure };
 
