@@ -160,6 +160,8 @@ const lines = ["| Market | Flips | Trusted values | Median error | Low value 15%
 for (const k of pick.length ? pick : Object.keys(RUNS)) {
   const run = RUNS[k], m = AUTO_MARKETS.find((x) => x.id === run.market)!;
   const sales = (await run.read()).filter((s) => !m.only || s.facts?.style === m.only).map((s) => ({ ...s, lat: null, lng: null })); // live sales are matched by ZIP
+  // BENCH_SAVE=1 keeps the sales for `resale.ts` (parties are already business / person; the file is never committed)
+  if (process.env.BENCH_SAVE) { writeFileSync(`${OUT}/${run.market}.json`, `[${sales.map((s) => JSON.stringify(s)).join(",\n")}]`); continue; }
   let pools: LocalPools | undefined;
   if (run.newestOnly) {
     const newest = new Map<string, Sale>();
