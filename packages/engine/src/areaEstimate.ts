@@ -124,3 +124,41 @@ export function gradeEstimates(rows: { est: AreaEstimate; price: number; value: 
     verdict: rows.length < minTests || copied > COPIED_SALES ? "unproven" : medianError <= ESTIMATE_BAR.medianError && lowOver15 <= ESTIMATE_BAR.lowOver15 ? "pass" : "fail",
   };
 }
+
+// ---------- states that hide sale prices (Elijah, 2026-12-27: "keep the hidden prices") ----------
+// Texas, Missouri, Montana, New Mexico and Wyoming publish no sale prices, so there is nothing nearby to correct a county
+// value with. What is public everywhere is the value of homes bought with a mortgage (HMDA). This version nudges the
+// county value half way toward it, one correction per county. It can't be tested where it would be used, so its result is
+// marked `basis: "federal"` and must never be shown or counted as if it had passed a test in that state.
+
+/** The five states this version is for. */
+export const HIDDEN_PRICE_STATES = ["TX", "MO", "MT", "NM", "WY"] as const;
+
+/** Set by bench/area-run.ts on places whose real prices are known. `low` and `high` are where the middle of real prices fell. */
+export const FEDERAL = { mid: 1.04, low: 0.86, high: 1.24, minRatio: 0.8, maxRatio: 1.5, minLoans: 100, minHomes: 100 } as const;
+
+export interface FederalCounty {
+  /** Median value of single-family homes bought there with a first mortgage (HMDA), and how many. */
+  loanMedian: number;
+  loans: number;
+  /** Median county value of the houses there, and how many it was read from. */
+  valueMedian: number;
+  homes: number;
+}
+export interface FederalEstimate { low: number; mid: number; high: number; basis: "federal" }
+
+/** Mortgage homes against county values. Null when there are too few of either, or when the two are so far apart that the
+ * county's values are out of date or most homes there sell for cash (St. Louis City, 2.0): the federal price is then the
+ * price of a different kind of house. */
+export function federalRatio(c: FederalCounty): number | null {
+  if (!(c.loans >= FEDERAL.minLoans) || !(c.homes >= FEDERAL.minHomes) || !(c.valueMedian > 0)) return null;
+  const r = c.loanMedian / c.valueMedian;
+  return r >= FEDERAL.minRatio && r <= FEDERAL.maxRatio ? r : null;
+}
+
+export function federalEstimate(c: FederalCounty, value: number): FederalEstimate | null {
+  const ratio = federalRatio(c);
+  if (ratio === null || !(value > 1000)) return null;
+  const at = (k: number) => Math.round((value * Math.sqrt(ratio) * k) / 1000) * 1000;
+  return { low: at(FEDERAL.low), mid: at(FEDERAL.mid), high: at(FEDERAL.high), basis: "federal" };
+}
