@@ -14,6 +14,7 @@ import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountySales, arcPoin
 import { floridaHomeSales, floridaSalesPageUrl } from "./sources/florida";
 import { NJ_SR1A, njHomeSales, njSalesPage, type NjPage } from "./sources/newJersey";
 import { NYC_PAGE, NYC_ROLLING, NYC_YEARLY, nycHomeSales, nycPageUrl, nycWhole, type NycRow } from "./sources/newYorkCity";
+import { ALLEGHENY_PAGE, alleghenyHomeSales, alleghenyPageUrl, alleghenyRows, alleghenyWhole } from "./sources/allegheny";
 import { ARC_DISTRESS_LIST, arcDistressPageUrl, arcDistressRecords, type ArcDistress, type DistressRecord } from "./sources/arcDistress";
 import { SODA_DISTRESS_LIST, sodaDistressPageUrl, type SodaDistress } from "./sources/sodaDistress";
 import { toMarketRows } from "./markets";
@@ -286,6 +287,23 @@ const nycSales = (id: string, resource: string, label: string): AtlasLoadSource 
   next: (o, returned, exceeded) => (exceeded && returned > 0 ? o + returned : null),
 });
 
+/**
+ * Allegheny County, PA home sales (`sources/allegheny.ts`), keyed by deed. No buyer, seller or location in the files. One
+ * page a run: the portal asks for ten seconds between requests.
+ */
+const alleghenySales: AtlasLoadSource = {
+  id: "pa-allegheny-sales", state: "PA", table: "market_sales", label: "Allegheny County (Pittsburgh) property sale transactions, WPRDC: home sales", restDays: 7, months: 24, onePagePerRun: true,
+  pageUrl: (o, since) => alleghenyPageUrl(since, o),
+  read(page, asOf) {
+    const all = alleghenyRows(page);
+    const whole = alleghenyWhole(all);
+    const at = new Date(`${asOf}T12:00:00Z`);
+    const rows = alleghenyHomeSales(whole, sinceFor(24, at), at).flatMap((s) => toMarketRows("pa-allegheny", [s]).map((r) => ({ ...r, sale_key: s.deedKey, loaded_at: now() })));
+    return { returned: whole.length, exceeded: all.length >= ALLEGHENY_PAGE, rows };
+  },
+  next: (o, returned, exceeded) => (exceeded && returned > 0 ? o + returned : null),
+};
+
 const LOADS: AtlasLoadSource[] = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
@@ -307,6 +325,7 @@ const LOADS: AtlasLoadSource[] = [
   // also one page a run each; yearly first, so the newer file has the last word
   nycSales("ny-nyc-yearly-sales", NYC_YEARLY, "NYC Department of Finance annualized sales (NYC Open Data w2pb-icbu): home sales"),
   nycSales("ny-nyc-rolling-sales", NYC_ROLLING, "NYC Department of Finance rolling sales, last twelve months (NYC Open Data usep-8jbt): home sales"),
+  alleghenySales,
 ];
 
 /** Every source the `atlas_refresh` action loads, in order. A home whose ZIP belongs to another state is never saved. */
