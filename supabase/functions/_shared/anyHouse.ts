@@ -282,7 +282,9 @@ export async function findAnywhere(address: string, why: string | null = null, b
     // the town that was typed has exactly one: that's the house. Without a town, even a single one is asked about.
     if (c.here.length === 1) return findAnywhere(`${c.here[0].address}, ${c.here[0].state} ${c.here[0].zip}`, why, budget - (Date.now() - started), f);
     const say = c.here.length ? c.here : c.exact.length ? c.exact : c.close;
-    return { record: null, choices: say.slice(0, 8).map(asHouse), unsure: false, many: !c.here.length && (c.many || say.length > 8) };
+    // a common address ("127 MAIN ST") has no short list worth showing
+    if (!c.here.length && c.many) return { record: null, choices: [], unsure: false, many: true };
+    return { record: null, choices: say.slice(0, 8).map(asHouse), unsure: false, many: !c.here.length && say.length > 8 };
   }
   const left = (most: number) => Math.max(1_000, Math.min(most, budget - (Date.now() - started)));
   let unsure = false;

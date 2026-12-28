@@ -426,7 +426,7 @@ async function route(req: Request, userId: string, address: string, ref: string,
   if (any.record) return json({ record: any.record });
   const close = (placeless ? [...choices(any.choices), ...(any.choices.length ? [] : choices(found))] : [...choices(found), ...choices(any.choices)]).filter((c, i, all) => all.findIndex((x) => x.line.toUpperCase() === c.line.toUpperCase()) === i).slice(0, 8);
   if (any.unsure) console.warn("address search: a public service did not answer");
-  if (any.many) return json({ error: "That address is in a lot of towns. Add the city, state or ZIP, or pick one of these.", code: "choose", choices: close }, 404);
+  if (any.many) return close.length ? json({ error: "That address is in a lot of towns. Add the city, state or ZIP, or pick one of these.", code: "choose", choices: close }, 404) : json({ error: "That address is in a lot of towns. Add the city, state or ZIP.", code: "need_place" }, 404);
   if (close.length) return json({ error: close.length === 1 ? "Is this the house?" : "Which house did you mean?", code: "choose", choices: close }, 404);
   if (any.unsure) return json({ error: "The public address records aren't answering right now. Try again in a minute.", code: "try_again" }, 503);
   if (!t.zip && !t.state) return json({ error: "Add the city and state or the ZIP so we can find this house, like 12 Oak St, Tampa, FL.", code: "need_place" }, 404);

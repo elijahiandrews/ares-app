@@ -741,6 +741,18 @@ function dropCity(w) {
   const end = DIRECTION[w[i + 1]] ? i + 2 : i + 1;
   return end >= w.length || /^(APT|UNIT|STE|SUITE|#|\d+[A-Z]?|[A-Z])$/.test(w[end]) ? w : w.slice(0, end);
 }
+function townReadings(input) {
+  const line = readAddress(input).line, w = line.split(" ");
+  const after = words(input.split(",").slice(1).join(" ")).join(" ");
+  if (after) return [{ street: line, city: after }];
+  const cut = dropCity(w);
+  if (cut.length < w.length) return [{ street: cut.join(" "), city: w.slice(cut.length).join(" ") }];
+  if (suffixAt(w) > 0) return [{ street: line, city: "" }];
+  const start = DIRECTION[w[1]] ? 3 : 2;
+  return [{ street: line, city: "" }, ...w.slice(start, start + 3).map((_, i) => ({ street: w.slice(0, start + i).join(" "), city: w.slice(start + i).join(" ") }))];
+}
+var town = (s) => words(s).map((x) => WORD[x] ?? x).join("").replace(/[^A-Z]/g, "");
+var sameTown = (a, b) => !!a && !!b && town(a) === town(b);
 var CITY = { DETROIT: "detroit", CHICAGO: "cook", PHILADELPHIA: "philadelphia", PHILLY: "philadelphia", CLEVELAND: "cuyahoga" };
 var PLACE = { detroit: "Detroit, MI", cook: "Chicago, IL", philadelphia: "Philadelphia, PA", cuyahoga: "Cuyahoga County, OH" };
 var placeName = (market) => PLACE[market] ?? "";
@@ -2257,8 +2269,8 @@ var streetKey = (c, a) => {
   if (!z) return "";
   let street = z.street.map((k) => text2(a[k]).toUpperCase()).filter(Boolean).join(" ");
   if (z.withNumber) street = street.replace(/^\d+[A-Z]?(?:-\d+)?\s+/, "");
-  const town = text2(a[z.town]).toUpperCase();
-  return street && town ? `${street}|${town}` : "";
+  const town2 = text2(a[z.town]).toUpperCase();
+  return street && town2 ? `${street}|${town2}` : "";
 };
 function arcPoint(feature) {
   const g = feature?.centroid ?? feature?.geometry;
@@ -2518,6 +2530,7 @@ var LOOKUP_LAYERS = [
 
 // supabase/functions/_shared/anyHouse.ts
 var CENSUS = "https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress";
+var CENSUS_BATCH = "https://geocoding.geo.census.gov/geocoder/locations/addressbatch";
 var NAD = "https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/Address_Points_from_National_Address_Database_view/FeatureServer/0/query";
 var FEMA = "https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0/query";
 var ZCTA = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/PUMA_TAD_TAZ_UGA_ZCTA/MapServer/1/query";
@@ -2605,7 +2618,7 @@ function roads(line) {
   return line.toUpperCase().replace(/[.#()]/g, " ").replace(/\s+/g, " ").trim().replace(new RegExp(`\\b(?:(?:COUNTY|CNTY|CTY|CO) ${rd}|CR) ${n}`), "CR ").replace(new RegExp(`\\b(?:FARM TO MARKET|FM)(?: ${rd})? ${n}`), "FM ").replace(new RegExp(`\\b(?:RANCH TO MARKET|RANCH|RM|RR)(?: ${rd})? ${n}`), "RM ").replace(new RegExp(`\\b(?:TOWNSHIP|TWP) ${rd} ${n}`), "TR ").replace(new RegExp(`\\b(?:(?:UNITED STATES|U S|US|STATE|ST|${STATE_WORDS}) )?(?:STATE )?(?:HIGHWAY|HWY|ROUTE|RTE|RT) ${n}`), "HWY ").replace(new RegExp(`\\b(?:STATE (?:ROAD|RD)|SR|SH) ${n}`), "HWY ").replace(/\b(CR|FM|RM|TR|HWY) (\d+[A-Z]?) (?:ROAD|RD|HIGHWAY|HWY)\b/, "$1 $2");
 }
 var read = (t) => ({ ...t, line: roads(t.line) });
-var asHouse = (s) => ({ address: s.address, zip: s.zip, market: "", state: s.state });
+var asHouse = (s) => ({ address: s.address, zip: s.zip, market: "", state: s.state, city: s.city });
 var DIR = /^\S+ (?:N|S|E|W|NE|NW|SE|SW|NORTH|SOUTH|EAST|WEST) (?=\S+ \S)|\s(?:N|S|E|W|NE|NW|SE|SW|NORTH|SOUTH|EAST|WEST)$/;
 function pickOne(typed, items) {
   const t = read(typed);
@@ -2672,9 +2685,56 @@ async function parcelNear(t, state, zip, where, ms, f) {
   return got.sort((a, b) => facts(b) - facts(a))[0] ?? null;
 }
 var facts = (r) => [r.owner, r.sqft, r.yearBuilt, r.countyValue, r.lastSale].filter((v) => v != null).length;
+var STATES2 = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" ");
+var TIES = 8;
+var fields = (line) => [...line.matchAll(/"((?:[^"]|"")*)"/g)].map((m) => m[1].replace(/""/g, '"'));
+async function acrossStates(input, ms = 1e4, f = fetch) {
+  const t = readAddress(input), reads = townReadings(input), clean2 = (s) => s.replace(/[",\r\n]/g, " ").slice(0, 80);
+  const asks = reads.flatMap((r2, i) => r2.city ? [{ ...r2, i }] : []).concat(reads[0].city ? [{ street: reads[0].street, city: "", i: 0 }] : reads.filter((r2) => !r2.city).map((r2) => ({ ...r2, i: 0 })));
+  const body = new FormData();
+  body.append("benchmark", "Public_AR_Current");
+  body.append("addressFile", new Blob([asks.flatMap((a, k) => STATES2.map((s) => `${k}-${s},${clean2(a.street)},${clean2(a.city)},${s},`)).join("\n")], { type: "text/csv" }), "a.csv");
+  const r = await f(CENSUS_BATCH, { method: "POST", body, signal: AbortSignal.timeout(ms) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const got = [], ties = [];
+  for (const row of (await r.text()).split("\n").map(fields)) {
+    const [ask, state] = (row[0] ?? "").split("-");
+    if (row[2] === "Tie") ties.push({ ask: Number(ask), state });
+    if (row[2] !== "Match") continue;
+    const m = (row[4] ?? "").split(",").map((x) => x.trim()), [lng, lat] = (row[5] ?? "").split(",").map(Number);
+    if (m.length === 4 && /^\d{5}$/.test(m[3]) && Number.isFinite(lat)) got.push({ ask: Number(ask), spot: { address: m[0], city: m[1] || null, state: m[2] || null, zip: m[3], county: null, lat, lng, from: "census" } });
+  }
+  const open = asks.flatMap((a, k) => {
+    const own = ties.filter((x) => x.ask === k);
+    return a.city ? own.slice(0, 4) : own.length > TIES ? [] : own;
+  });
+  const many = asks.some((a, k) => !a.city && ties.filter((x) => x.ask === k).length > TIES);
+  await Promise.all(open.map(async ({ ask, state }) => {
+    const a = asks[ask];
+    for (const spot of await censusSpots([a.street, a.city, state].filter(Boolean).join(", "), f).catch(() => [])) got.push({ ask, spot });
+  }));
+  const out = { here: [], exact: [], close: [], many };
+  const seen = /* @__PURE__ */ new Set();
+  const scored = got.map((g) => ({ ...g, score: matchScore(read({ ...t, line: asks[g.ask].street, zip: null }), { address: roads(g.spot.address), zip: g.spot.zip }) }));
+  for (const { spot, ask, score } of scored.sort((a, b) => b.score - a.score || a.ask - b.ask || (a.spot.state ?? "").localeCompare(b.spot.state ?? ""))) {
+    const a = asks[ask];
+    const key = `${spot.address}|${spot.zip}`, inTown = sameTown(a.city, spot.city);
+    if (!score || a.city && !inTown || seen.has(key)) continue;
+    seen.add(key);
+    if (inTown && score >= 90) out.here.push(spot);
+    else if (score >= 90) out.exact.push(spot);
+    else out.close.push(spot);
+  }
+  return out;
+}
 async function placesLike(text3, f = fetch) {
   const t = readAddress(text3);
-  if (!t.number || !(t.zip || t.state) || t.line.replace(/^\S+\s*/, "").length < 3) return [];
+  if (!t.number || t.line.replace(/^\S+\s*/, "").length < 3) return [];
+  if (!t.zip && !t.state && !t.market) {
+    if (t.line.replace(/^\S+\s*/, "").length < 4) return [];
+    const c = await acrossStates(text3, 5e3, f).catch(() => null);
+    return c ? (c.here.length ? c.here : c.exact.length ? c.exact : c.close).slice(0, 8) : [];
+  }
   const spots = (await censusSpots(text3, f).catch(() => [])).filter((s) => !t.state || !s.state || s.state === t.state);
   const best = rankHouses(read(t), spots.map((s, i) => ({ ...asHouse(s), address: roads(s.address), ref: String(i) })), 3);
   return best.map((h) => spots[Number(h.ref)]);
@@ -2690,6 +2750,14 @@ var firstFound = (tries) => new Promise((done) => {
 async function findAnywhere(address, why = null, budget = BUDGET, f = fetch) {
   const t = readAddress(address), started = Date.now();
   if (!t.number) return { record: null, choices: [], unsure: false };
+  if (!t.zip && !t.state && !t.market) {
+    const c = await acrossStates(address, 1e4, f).catch(() => null);
+    if (!c) return { record: null, choices: [], unsure: true };
+    if (c.here.length === 1) return findAnywhere(`${c.here[0].address}, ${c.here[0].state} ${c.here[0].zip}`, why, budget - (Date.now() - started), f);
+    const say = c.here.length ? c.here : c.exact.length ? c.exact : c.close;
+    if (!c.here.length && c.many) return { record: null, choices: [], unsure: false, many: true };
+    return { record: null, choices: say.slice(0, 8).map(asHouse), unsure: false, many: !c.here.length && say.length > 8 };
+  }
   const left = (most) => Math.max(1e3, Math.min(most, budget - (Date.now() - started)));
   let unsure = false;
   const ask = (p) => p.catch(() => {
@@ -2719,6 +2787,7 @@ async function findAnywhere(address, why = null, budget = BUDGET, f = fetch) {
     if (found && "ref" in found) return done(found, "parcel", { city: null, county: null, building: null });
     at = found;
   }
+  if (at && placed && placed.address.split(" ").length > at.address.split(" ").length) at = { ...at, address: placed.address };
   at = at ? { ...at, city: at.city ?? placed?.city ?? null, county: at.county ?? placed?.county ?? null, zip: at.zip || zip || "" } : placed;
   if (!at) return { record: null, choices: rankHouses(read(t), listed.concat(census).map(asHouse), 6), unsure };
   const spot = at, where = spot.state ?? stateForZip(spot.zip);
@@ -3074,7 +3143,7 @@ async function housesLike(text3, max = 8, near2 = [], timeoutMs = 4e3) {
 var choices = (hs) => hs.map((h) => ({
   address: streetOf(h.address),
   zip: h.zip,
-  place: placeName(valuedMarket(h.market) ?? h.market) || h.state || "",
+  place: placeName(valuedMarket(h.market) ?? h.market) || [h.city, h.state].filter(Boolean).join(", "),
   line: houseLine({ address: streetOf(h.address), zip: h.zip }),
   ref: h.ref ?? null
 }));
@@ -3111,7 +3180,11 @@ async function route(req, userId, address, ref, started) {
   const t = readAddress(address);
   const byZip = marketForAddress(address);
   const id = t.zip ? byZip ? marketIdForZip(t.zip) : "detroit" : t.market ?? (t.elsewhere || t.state && t.state !== "MI" ? null : "detroit");
-  if (valued(id)) return { address };
+  const placeless = !!t.number && !t.zip && !t.state && !t.market;
+  if (valued(id) && placeless) {
+    const here = await detroitHousesAt(t.number, countyFetch(4e3)).catch(() => null);
+    if (!here || here.some((h) => matchScore(t, h) === 100)) return { address };
+  } else if (valued(id)) return { address };
   const near2 = await zipsOf(req);
   const found = await housesLike(address, 8, near2);
   const hit = pickHouse(t, found);
@@ -3120,10 +3193,12 @@ async function route(req, userId, address, ref, started) {
   if (!await allow(userId, "record", 200)) return json({ error: "That's a lot of address searches in an hour. Try again a little later.", code: "slow_down" }, 429);
   const any = await findAnywhere(address, null, timeLeft(started));
   if (any.record) return json({ record: any.record });
-  const close = [...choices(found), ...choices(any.choices)].filter((c, i, all) => all.findIndex((x) => x.line.toUpperCase() === c.line.toUpperCase()) === i).slice(0, 8);
+  const close = (placeless ? [...choices(any.choices), ...any.choices.length ? [] : choices(found)] : [...choices(found), ...choices(any.choices)]).filter((c, i, all) => all.findIndex((x) => x.line.toUpperCase() === c.line.toUpperCase()) === i).slice(0, 8);
+  if (any.unsure) console.warn("address search: a public service did not answer");
+  if (any.many) return close.length ? json({ error: "That address is in a lot of towns. Add the city, state or ZIP, or pick one of these.", code: "choose", choices: close }, 404) : json({ error: "That address is in a lot of towns. Add the city, state or ZIP.", code: "need_place" }, 404);
   if (close.length) return json({ error: close.length === 1 ? "Is this the house?" : "Which house did you mean?", code: "choose", choices: close }, 404);
   if (any.unsure) return json({ error: "The public address records aren't answering right now. Try again in a minute.", code: "try_again" }, 503);
-  if (!t.zip) return json({ error: "Add the state or the ZIP so we can find this house, like 12 Oak St, Tampa, FL.", code: "need_place" }, 404);
+  if (!t.zip && !t.state) return json({ error: "Add the city and state or the ZIP so we can find this house, like 12 Oak St, Tampa, FL.", code: "need_place" }, 404);
   return json({ error: "No public record we can read has that address. Check the house number, the street and the ZIP. A brand new house may not be listed yet.", code: "not_found" }, 404);
 }
 async function analyze(address, county, boxFor) {
