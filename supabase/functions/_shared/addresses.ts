@@ -1,5 +1,6 @@
 // Every address in the system (migration 0062): loaded properties and recorded sales, found by house number and street.
 import { addressKeys, readAddress, type House, type TypedAddress } from "../../../packages/engine/src/addressSearch";
+import { withEstimate } from "../../../packages/engine/src/recordEstimate";
 import { recordFromDeal, recordFromParcel, type CountyRecord } from "../../../packages/engine/src/countyRecord";
 import { eq, rpc, select } from "./db";
 
@@ -31,7 +32,7 @@ export async function recordByRef(ref: string): Promise<CountyRecord | null> {
   if (!market || !rest.length) return null;
   if (kind === "p") {
     const [row] = await select<Parameters<typeof recordFromParcel>[0]>(`market_parcels?market=${eq(market)}&parcel_id=${eq(rest.join("|"))}&select=market,parcel_id,owner,zip,use_kind,year_built,data,source_as_of&limit=1`);
-    return row ? recordFromParcel(row) : null;
+    return row ? withEstimate(recordFromParcel(row)) : null;
   }
   if (kind !== "d" || rest.length < 2) return null;
   const n = Number(rest[rest.length - 1]), key = rest.slice(0, -1).join("|"); // deal keys hold "|" themselves

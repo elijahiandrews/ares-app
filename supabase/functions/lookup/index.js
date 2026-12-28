@@ -2525,7 +2525,9 @@ var LOOKUP_LAYERS = [
   { id: "wa-statewide", state: "WA", label: "Washington parcels (WaTech, all 39 counties)", layer: "https://services.arcgis.com/jsIt88o09Q0r1j8h/arcgis/rest/services/Current_Parcels/FeatureServer/0", page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PARCEL_ID_NR", address: "SITUS_ADDRESS", zip: "SITUS_ZIP_NR", mail: [], use: "LANDUSE_CD" }, terms: "Open data, any purpose including commercial. No owner names, so state law on lists of people doesn't come up.", checked: "2026-12-27" },
   { id: "ar-statewide", state: "AR", label: "Arkansas parcels (county assessors, Arkansas GIS Office)", layer: "https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Planning_Cadastre/FeatureServer/6", page: 200, order: "objectid", mixed: true, fields: { id: "countyid", address: "adrlabel", zip: "adrzip5", owner: ["ownername"], mail: [], value: "totalvalue", use: "parceltype" }, terms: "None posted.", checked: "2026-12-27" },
   { id: "ut-statewide", state: "UT", label: "Utah parcels (UGRC)", layer: "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/UtahStatewideParcels/FeatureServer/0", page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PARCEL_ID", idScope: "County", address: "PARCEL_ADD", zip: "PARCEL_ZIP", mail: [] }, terms: "CC BY 4.0, Utah Geospatial Resource Center.", checked: "2026-12-27" },
-  { id: "ca-los-angeles", state: "CA", label: "Los Angeles County parcels (Office of the Assessor)", layer: "https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/LACounty_Parcel/MapServer/0", page: 1e3, order: "OBJECTID", mixed: true, fields: { id: "AIN", address: "SitusAddress", zip: "SitusZIP", mail: [], sqft: "SQFTmain1", yearBuilt: "YearBuilt1", use: "UseDescription" }, terms: "None posted on the county's public server. No owner names published.", checked: "2026-12-27" }
+  { id: "ca-los-angeles", state: "CA", label: "Los Angeles County parcels (Office of the Assessor)", layer: "https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/LACounty_Parcel/MapServer/0", page: 1e3, order: "OBJECTID", mixed: true, fields: { id: "AIN", address: "SitusAddress", zip: "SitusZIP", mail: [], sqft: "SQFTmain1", yearBuilt: "YearBuilt1", use: "UseDescription" }, terms: "None posted on the county's public server. No owner names published.", checked: "2026-12-27" },
+  // the lead layer (`ga-fulton`) has fresher owners but no values: this is the finished 2026 digest, with the county's appraisal
+  { id: "ga-fulton-digest", state: "GA", label: "Fulton County (Atlanta), GA: 2026 tax digest", layer: "https://services1.arcgis.com/AQDHTHDrZzfsFsB5/arcgis/rest/services/Tax_Parcels_2026/FeatureServer/1", page: 2e3, where: "LUCode IN ('101','106','107')", order: "OBJECTID", location: "centroid", fields: { id: "ParcelID", address: "Address", owner: ["Owner"], mail: ["OwnerAddr1", "OwnerAddr2"], value: "TotAppr", use: "LUCode" }, zipFromStreet: { street: ["AddrPreDir", "AddrStreet", "AddrSuffix", "AddrPosDir"], town: "TaxDist", mailZip: "OwnerAddr2" }, terms: "None posted.", checked: "2026-12-27" }
 ];
 
 // supabase/functions/_shared/anyHouse.ts
@@ -2801,6 +2803,39 @@ async function findAnywhere(address, why = null, budget = BUDGET, f = fetch) {
   return done(recordFromAddress({ ...spot, state: where, ...more, confirmedBy: by }), by, more);
 }
 
+// packages/engine/src/areaEstimate.ts
+var MIN_AREA_SALES = 8;
+function curveAt(curve, x) {
+  if (x <= curve[0].x) return curve[0].y + (x - curve[0].x);
+  const last = curve[curve.length - 1];
+  if (x >= last.x) return last.y + (x - last.x);
+  const i = curve.findIndex((c) => c.x >= x), a = curve[i - 1], b = curve[i];
+  return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x || 1);
+}
+var midOf = (m, area, value) => Math.exp(curveAt(m.curve, Math.log(value)) + (m.areas[area]?.shift ?? 0));
+function estimateFrom(m, area, value) {
+  const a = m.areas[area];
+  if (!(value > 1e3) || !a || a.sales < MIN_AREA_SALES) return null;
+  const mid = midOf(m, area, value), s = m.spread.find((x) => value <= x.upTo) ?? m.spread[m.spread.length - 1];
+  const r = (n) => Math.round(n / 1e3) * 1e3;
+  return { low: r(mid * s.low), mid: r(mid), high: r(mid * s.high), areaSales: a.sales };
+}
+
+// packages/engine/src/areaModelData.ts
+var AREA_MODELS = {
+  "ga-dekalb": { "asOf": "2026-12-11", "sales": 7156, "minValue": 70456, "maxValue": 1380518, "grade": { "tests": 3831, "medianError": 0.117, "lowOver15": 0.1232, "inRange": 0.5239, "from": "2026-05-21", "to": "2026-11-17" }, "curve": [{ "x": 12.0173, "y": 12.0012 }, { "x": 12.2622, "y": 12.244 }, { "x": 12.3838, "y": 12.3773 }, { "x": 12.501, "y": 12.5071 }, { "x": 12.6406, "y": 12.6387 }, { "x": 12.8158, "y": 12.8353 }, { "x": 13.0311, "y": 13.0655 }, { "x": 13.22, "y": 13.2778 }, { "x": 13.4225, "y": 13.4784 }, { "x": 13.8319, "y": 13.8927 }], "areas": { "30002": { "shift": 0.0182, "sales": 54 }, "30012": { "shift": -0.0861, "sales": 1 }, "30021": { "shift": 0.0246, "sales": 61 }, "30030": { "shift": 4e-3, "sales": 357 }, "30032": { "shift": 75e-4, "sales": 517 }, "30033": { "shift": -27e-4, "sales": 415 }, "30034": { "shift": -5e-3, "sales": 399 }, "30035": { "shift": -0.0303, "sales": 211 }, "30038": { "shift": -0.0384, "sales": 376 }, "30039": { "shift": -0.028, "sales": 13 }, "30058": { "shift": -97e-4, "sales": 598 }, "30072": { "shift": -0.0126, "sales": 13 }, "30079": { "shift": -53e-4, "sales": 63 }, "30083": { "shift": 0.0121, "sales": 426 }, "30084": { "shift": 0.0219, "sales": 294 }, "30087": { "shift": 0.016, "sales": 228 }, "30088": { "shift": -84e-4, "sales": 324 }, "30094": { "shift": 86e-4, "sales": 2 }, "30288": { "shift": 0.0307, "sales": 30 }, "30294": { "shift": 3e-3, "sales": 140 }, "30306": { "shift": 0.0682, "sales": 113 }, "30307": { "shift": 0.0166, "sales": 216 }, "30316": { "shift": -42e-4, "sales": 301 }, "30317": { "shift": 0.0127, "sales": 234 }, "30319": { "shift": 23e-4, "sales": 482 }, "30324": { "shift": -0.0142, "sales": 95 }, "30329": { "shift": -77e-4, "sales": 139 }, "30338": { "shift": 0.0322, "sales": 286 }, "30339": { "shift": -18e-4, "sales": 1 }, "30340": { "shift": -68e-4, "sales": 116 }, "30341": { "shift": -51e-4, "sales": 274 }, "30345": { "shift": -89e-4, "sales": 226 }, "30346": { "shift": -0.0274, "sales": 17 }, "30350": { "shift": 78e-4, "sales": 8 }, "30360": { "shift": -0.0382, "sales": 126 } }, "spread": [{ "upTo": 255200, "low": 0.7356, "high": 1.1819 }, { "upTo": 466100, "low": 0.8546, "high": 1.1128 }, { "upTo": 9007199254740991, "low": 0.8601, "high": 1.1427 }] }
+};
+
+// packages/engine/src/recordEstimate.ts
+var STALE_DAYS = 180;
+function withEstimate(r, today = /* @__PURE__ */ new Date(), models = AREA_MODELS) {
+  const [kind, market] = r.ref.split("|"), m = kind === "p" ? models[market] : void 0;
+  if (!m || !r.countyValue || !/^residential/i.test(r.kind ?? "") || r.countyValue < m.minValue || r.countyValue > m.maxValue) return r;
+  if (today.getTime() - Date.parse(m.asOf) > STALE_DAYS * 864e5) return r;
+  const e = estimateFrom(m, r.zip, r.countyValue);
+  return e ? { ...r, estimate: { ...e, asOf: m.asOf, typicalMiss: m.grade.medianError } } : r;
+}
+
 // supabase/functions/_shared/addresses.ts
 var VALUED = { "pa-philadelphia": "philadelphia", cook: "cook", "oh-cleveland": "cuyahoga" };
 var valuedMarket = (source) => VALUED[source] ?? null;
@@ -2826,7 +2861,7 @@ async function recordByRef(ref) {
   if (!market || !rest.length) return null;
   if (kind === "p") {
     const [row] = await select(`market_parcels?market=${eq(market)}&parcel_id=${eq(rest.join("|"))}&select=market,parcel_id,owner,zip,use_kind,year_built,data,source_as_of&limit=1`);
-    return row ? recordFromParcel(row) : null;
+    return row ? withEstimate(recordFromParcel(row)) : null;
   }
   if (kind !== "d" || rest.length < 2) return null;
   const n = Number(rest[rest.length - 1]), key = rest.slice(0, -1).join("|");
