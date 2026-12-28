@@ -51,7 +51,7 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
         <View style={{ gap: 2 }}>
           <Text style={ui.label}>Estimate, as it stands</Text>
           <Text style={{ color: C.ink, fontSize: 24, fontWeight: "800" }}>{dollars(r.estimate.low)} to {dollars(r.estimate.high)}</Text>
-          <Text style={ui.note}>Around {dollars(r.estimate.mid)}, from the county's value for this house and {r.estimate.areaSales.toLocaleString("en-US")} recorded sales in {r.zip} through {niceDate(r.estimate.asOf)}. In tests on newer sales, half of these landed within {Math.round(r.estimate.typicalMiss * 100)}% of the price. A house in rough shape sells for less.</Text>
+          <Text style={ui.note}>Around {dollars(r.estimate.mid)}, from the county's {r.estimate.valueYear ? `${r.estimate.valueYear} ` : ""}value for this house and {r.estimate.areaSales.toLocaleString("en-US")} recorded sales in {r.zip} through {niceDate(r.estimate.asOf)}{r.estimate.valueYear ? ", the newest this county has published" : ""}. In tests on newer sales, half of these landed within {Math.round(r.estimate.typicalMiss * 100)}% of the price. A house in rough shape sells for less.</Text>
         </View>
       )}
       {rows.map(([k, v]) => (

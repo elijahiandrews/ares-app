@@ -2519,6 +2519,71 @@ async function findTypedHouse(m, address, zip, f = fetch) {
   return hit;
 }
 
+// packages/engine/src/areaModelData.ts
+var AREA_MODELS = {
+  "ga-dekalb": { "asOf": "2026-12-11", "sales": 7156, "minValue": 70456, "maxValue": 1380518, "grade": { "tests": 3831, "medianError": 0.117, "lowOver15": 0.1232, "inRange": 0.5239, "from": "2026-05-21", "to": "2026-11-17" }, "curve": [{ "x": 12.0173, "y": 12.0012 }, { "x": 12.2622, "y": 12.244 }, { "x": 12.3838, "y": 12.3773 }, { "x": 12.501, "y": 12.5071 }, { "x": 12.6406, "y": 12.6387 }, { "x": 12.8158, "y": 12.8353 }, { "x": 13.0311, "y": 13.0655 }, { "x": 13.22, "y": 13.2778 }, { "x": 13.4225, "y": 13.4784 }, { "x": 13.8319, "y": 13.8927 }], "areas": { "30002": { "shift": 0.0182, "sales": 54 }, "30012": { "shift": -0.0861, "sales": 1 }, "30021": { "shift": 0.0246, "sales": 61 }, "30030": { "shift": 4e-3, "sales": 357 }, "30032": { "shift": 75e-4, "sales": 517 }, "30033": { "shift": -27e-4, "sales": 415 }, "30034": { "shift": -5e-3, "sales": 399 }, "30035": { "shift": -0.0303, "sales": 211 }, "30038": { "shift": -0.0384, "sales": 376 }, "30039": { "shift": -0.028, "sales": 13 }, "30058": { "shift": -97e-4, "sales": 598 }, "30072": { "shift": -0.0126, "sales": 13 }, "30079": { "shift": -53e-4, "sales": 63 }, "30083": { "shift": 0.0121, "sales": 426 }, "30084": { "shift": 0.0219, "sales": 294 }, "30087": { "shift": 0.016, "sales": 228 }, "30088": { "shift": -84e-4, "sales": 324 }, "30094": { "shift": 86e-4, "sales": 2 }, "30288": { "shift": 0.0307, "sales": 30 }, "30294": { "shift": 3e-3, "sales": 140 }, "30306": { "shift": 0.0682, "sales": 113 }, "30307": { "shift": 0.0166, "sales": 216 }, "30316": { "shift": -42e-4, "sales": 301 }, "30317": { "shift": 0.0127, "sales": 234 }, "30319": { "shift": 23e-4, "sales": 482 }, "30324": { "shift": -0.0142, "sales": 95 }, "30329": { "shift": -77e-4, "sales": 139 }, "30338": { "shift": 0.0322, "sales": 286 }, "30339": { "shift": -18e-4, "sales": 1 }, "30340": { "shift": -68e-4, "sales": 116 }, "30341": { "shift": -51e-4, "sales": 274 }, "30345": { "shift": -89e-4, "sales": 226 }, "30346": { "shift": -0.0274, "sales": 17 }, "30350": { "shift": 78e-4, "sales": 8 }, "30360": { "shift": -0.0382, "sales": 126 } }, "spread": [{ "upTo": 255200, "low": 0.7356, "high": 1.1819 }, { "upTo": 466100, "low": 0.8546, "high": 1.1128 }, { "upTo": 9007199254740991, "low": 0.8601, "high": 1.1427 }] },
+  "ga-fulton": { "asOf": "2025-12-31", "sales": 10006, "valueYear": 2025, "goodFor": 550, "minValue": 129500, "maxValue": 1904060, "grade": { "tests": 9813, "medianError": 0.1282, "lowOver15": 0.0618, "inRange": 0.5633, "from": "2025-01-01", "to": "2025-12-31" }, "curve": [{ "x": 11.9785, "y": 12.2474 }, { "x": 12.2904, "y": 12.373 }, { "x": 12.5051, "y": 12.5364 }, { "x": 12.6907, "y": 12.7178 }, { "x": 12.8553, "y": 12.9263 }, { "x": 13.0495, "y": 13.1703 }, { "x": 13.2412, "y": 13.3807 }, { "x": 13.4301, "y": 13.5668 }, { "x": 13.6633, "y": 13.8048 }, { "x": 14.1506, "y": 14.283 }], "areas": { "30004": { "shift": 0.0389, "sales": 571 }, "30005": { "shift": 0.077, "sales": 264 }, "30009": { "shift": 0.0268, "sales": 265 }, "30022": { "shift": 0.1227, "sales": 645 }, "30024": { "shift": -0.0988, "sales": 26 }, "30075": { "shift": 0.0916, "sales": 512 }, "30076": { "shift": 0.087, "sales": 427 }, "30097": { "shift": -77e-4, "sales": 190 }, "30213": { "shift": -0.0309, "sales": 372 }, "30268": { "shift": -0.0159, "sales": 82 }, "30291": { "shift": -0.0597, "sales": 181 }, "30296": { "shift": -0.0488, "sales": 48 }, "30303": { "shift": -0.1884, "sales": 20 }, "30305": { "shift": -0.038, "sales": 435 }, "30306": { "shift": 0.0343, "sales": 199 }, "30307": { "shift": 0.0699, "sales": 79 }, "30308": { "shift": -0.0864, "sales": 238 }, "30309": { "shift": -0.0953, "sales": 511 }, "30310": { "shift": 0.0324, "sales": 238 }, "30311": { "shift": 94e-4, "sales": 176 }, "30312": { "shift": -0.0322, "sales": 238 }, "30313": { "shift": -0.1104, "sales": 18 }, "30314": { "shift": 34e-4, "sales": 104 }, "30315": { "shift": -0.0794, "sales": 206 }, "30316": { "shift": -56e-4, "sales": 140 }, "30317": { "shift": -0.0359, "sales": 7 }, "30318": { "shift": -0.0326, "sales": 547 }, "30319": { "shift": -26e-4, "sales": 55 }, "30324": { "shift": -0.0969, "sales": 252 }, "30326": { "shift": -0.0596, "sales": 105 }, "30327": { "shift": 0.0762, "sales": 255 }, "30328": { "shift": 0.0301, "sales": 530 }, "30331": { "shift": -9e-3, "sales": 428 }, "30336": { "shift": -0.0138, "sales": 9 }, "30337": { "shift": 0.0435, "sales": 88 }, "30338": { "shift": 0.0557, "sales": 11 }, "30339": { "shift": -0.0129, "sales": 24 }, "30342": { "shift": 0.0514, "sales": 318 }, "30344": { "shift": -0.0636, "sales": 185 }, "30349": { "shift": -0.0388, "sales": 570 }, "30350": { "shift": 0.0558, "sales": 263 }, "30354": { "shift": -0.0372, "sales": 98 }, "30363": { "shift": -0.1362, "sales": 76 } }, "spread": [{ "upTo": 313100, "low": 0.8542, "high": 1.2056 }, { "upTo": 579500, "low": 0.847, "high": 1.1322 }, { "upTo": 9007199254740991, "low": 0.8326, "high": 1.1432 }] }
+};
+
+// packages/engine/src/areaEstimate.ts
+var MIN_AREA_SALES = 8;
+function curveAt(curve, x) {
+  if (x <= curve[0].x) return curve[0].y + (x - curve[0].x);
+  const last = curve[curve.length - 1];
+  if (x >= last.x) return last.y + (x - last.x);
+  const i = curve.findIndex((c) => c.x >= x), a = curve[i - 1], b = curve[i];
+  return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x || 1);
+}
+var midOf = (m, area, value) => Math.exp(curveAt(m.curve, Math.log(value)) + (m.areas[area]?.shift ?? 0));
+function estimateFrom(m, area, value) {
+  const a = m.areas[area];
+  if (!(value > 1e3) || !a || a.sales < MIN_AREA_SALES) return null;
+  const mid = midOf(m, area, value), s = m.spread.find((x) => value <= x.upTo) ?? m.spread[m.spread.length - 1];
+  const r = (n) => Math.round(n / 1e3) * 1e3;
+  return { low: r(mid * s.low), mid: r(mid), high: r(mid * s.high), areaSales: a.sales };
+}
+
+// packages/engine/src/recordEstimate.ts
+var STALE_DAYS = 180;
+var SAME = { "ga-fulton-digest": "ga-fulton" };
+var modelIdOf = (ref) => {
+  const [kind, market] = ref.split("|");
+  return kind === "p" && market ? SAME[market] ?? market : null;
+};
+function withEstimate(r, today = /* @__PURE__ */ new Date(), models = AREA_MODELS, base2 = null) {
+  const id = modelIdOf(r.ref), m = id ? models[id] : void 0, value = m?.valueYear ? base2 : r.countyValue;
+  if (!m || !value || !/^residential/i.test(r.kind ?? "") || value < m.minValue || value > m.maxValue) return r;
+  if (m.valueYear && r.countyValue && (r.countyValue / value > 1.5 || r.countyValue / value < 2 / 3)) return r;
+  if (today.getTime() - Date.parse(m.asOf) > (m.goodFor ?? STALE_DAYS) * 864e5) return r;
+  const e = estimateFrom(m, r.zip, value);
+  return e ? { ...r, estimate: { ...e, asOf: m.asOf, typicalMiss: m.grade.medianError, ...m.valueYear ? { valueYear: m.valueYear } : {} } } : r;
+}
+
+// supabase/functions/_shared/estimate.ts
+var FULTON = "https://services1.arcgis.com/AQDHTHDrZzfsFsB5/arcgis/rest/services";
+var DIGESTS = {
+  "ga-fulton": { year: 2025, base: `${FULTON}/Tax_Parcels_2025/FeatureServer/0/query`, newest: `${FULTON}/Tax_Parcels_2026/FeatureServer/1/query` }
+};
+async function valueIn(url, parcel, f) {
+  const ids = [.../* @__PURE__ */ new Set([parcel, parcel.replace(/\s+/g, " "), parcel.replace(/\s+LL/, "  LL")])].map((x) => `'${x}'`).join(",");
+  const q = new URLSearchParams({ where: `ParcelID IN (${ids}) AND ImprAppr>0 AND LUCode IN ('101','106','107')`, outFields: "TotAppr", returnGeometry: "false", resultRecordCount: "2", f: "json" });
+  const res = await f(`${url}?${q}`, { signal: AbortSignal.timeout(3500) });
+  const rows = res.ok ? (await res.json()).features ?? [] : [];
+  return rows.length === 1 ? Number(rows[0].attributes.TotAppr) || null : null;
+}
+async function estimated(r, f = fetch) {
+  const id = modelIdOf(r.ref), year = id ? AREA_MODELS[id]?.valueYear : void 0;
+  if (!year) return withEstimate(r);
+  const d = DIGESTS[id], parcel = r.parcelId ?? "";
+  if (d?.year !== year || !/^[\w -]+$/.test(parcel)) return r;
+  try {
+    const [base2, newest] = await Promise.all([valueIn(d.base, parcel, f), r.countyValue ?? valueIn(d.newest, parcel, f)]);
+    return base2 && newest ? withEstimate({ ...r, countyValue: newest }, /* @__PURE__ */ new Date(), AREA_MODELS, base2) : r;
+  } catch {
+    return r;
+  }
+}
+
 // packages/engine/src/sources/lookupLayers.ts
 var LOOKUP_LAYERS = [
   { id: "tx-statewide", state: "TX", label: "Texas land parcels (TxGIO StratMap, from the county appraisal districts)", layer: "https://feature.geographic.texas.gov/arcgis/rest/services/Parcels/stratmap_land_parcels_48_most_recent/MapServer/0", identify: true, page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PROP_ID", idScope: "COUNTY", address: "SITUS_ADDR", zip: "SITUS_ZIP", owner: ["OWNER_NAME"], mail: ["MAIL_LINE2", "MAIL_CITY", "MAIL_STAT", "MAIL_ZIP"], mailState: "MAIL_STAT", yearBuilt: "YEAR_BUILT", value: "MKT_VALUE", use: "STAT_LAND_USE" }, terms: "Public domain (CC0) as published by the State of Texas; paging is switched off on the server, one spot at a time is answered.", checked: "2026-12-27" },
@@ -2786,7 +2851,7 @@ async function findAnywhere(address, why = null, budget = BUDGET, f = fetch) {
       keep(box.then((b) => nadInZip(t, zip, b, left(16e3), f))),
       box.then((b) => b ? parcelNear(t, state, zip, b, left(12e3), f) : null)
     ]);
-    if (found && "ref" in found) return done(found, "parcel", { city: null, county: null, building: null });
+    if (found && "ref" in found) return done(await estimated(found, f), "parcel", { city: null, county: null, building: null });
     at = found;
   }
   if (at && placed && placed.address.split(" ").length > at.address.split(" ").length) at = { ...at, address: placed.address };
@@ -2798,42 +2863,9 @@ async function findAnywhere(address, why = null, budget = BUDGET, f = fetch) {
     parcelNear(t, where, spot.zip, spot, left(1e4), f)
   ]);
   const more = { city: spot.city, county: spot.county, building };
-  if (parcel) return done(parcel, "parcel", more);
+  if (parcel) return done(await estimated(parcel, f), "parcel", more);
   const by = spot.from === "census" && building ? "building" : spot.from;
   return done(recordFromAddress({ ...spot, state: where, ...more, confirmedBy: by }), by, more);
-}
-
-// packages/engine/src/areaEstimate.ts
-var MIN_AREA_SALES = 8;
-function curveAt(curve, x) {
-  if (x <= curve[0].x) return curve[0].y + (x - curve[0].x);
-  const last = curve[curve.length - 1];
-  if (x >= last.x) return last.y + (x - last.x);
-  const i = curve.findIndex((c) => c.x >= x), a = curve[i - 1], b = curve[i];
-  return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x || 1);
-}
-var midOf = (m, area, value) => Math.exp(curveAt(m.curve, Math.log(value)) + (m.areas[area]?.shift ?? 0));
-function estimateFrom(m, area, value) {
-  const a = m.areas[area];
-  if (!(value > 1e3) || !a || a.sales < MIN_AREA_SALES) return null;
-  const mid = midOf(m, area, value), s = m.spread.find((x) => value <= x.upTo) ?? m.spread[m.spread.length - 1];
-  const r = (n) => Math.round(n / 1e3) * 1e3;
-  return { low: r(mid * s.low), mid: r(mid), high: r(mid * s.high), areaSales: a.sales };
-}
-
-// packages/engine/src/areaModelData.ts
-var AREA_MODELS = {
-  "ga-dekalb": { "asOf": "2026-12-11", "sales": 7156, "minValue": 70456, "maxValue": 1380518, "grade": { "tests": 3831, "medianError": 0.117, "lowOver15": 0.1232, "inRange": 0.5239, "from": "2026-05-21", "to": "2026-11-17" }, "curve": [{ "x": 12.0173, "y": 12.0012 }, { "x": 12.2622, "y": 12.244 }, { "x": 12.3838, "y": 12.3773 }, { "x": 12.501, "y": 12.5071 }, { "x": 12.6406, "y": 12.6387 }, { "x": 12.8158, "y": 12.8353 }, { "x": 13.0311, "y": 13.0655 }, { "x": 13.22, "y": 13.2778 }, { "x": 13.4225, "y": 13.4784 }, { "x": 13.8319, "y": 13.8927 }], "areas": { "30002": { "shift": 0.0182, "sales": 54 }, "30012": { "shift": -0.0861, "sales": 1 }, "30021": { "shift": 0.0246, "sales": 61 }, "30030": { "shift": 4e-3, "sales": 357 }, "30032": { "shift": 75e-4, "sales": 517 }, "30033": { "shift": -27e-4, "sales": 415 }, "30034": { "shift": -5e-3, "sales": 399 }, "30035": { "shift": -0.0303, "sales": 211 }, "30038": { "shift": -0.0384, "sales": 376 }, "30039": { "shift": -0.028, "sales": 13 }, "30058": { "shift": -97e-4, "sales": 598 }, "30072": { "shift": -0.0126, "sales": 13 }, "30079": { "shift": -53e-4, "sales": 63 }, "30083": { "shift": 0.0121, "sales": 426 }, "30084": { "shift": 0.0219, "sales": 294 }, "30087": { "shift": 0.016, "sales": 228 }, "30088": { "shift": -84e-4, "sales": 324 }, "30094": { "shift": 86e-4, "sales": 2 }, "30288": { "shift": 0.0307, "sales": 30 }, "30294": { "shift": 3e-3, "sales": 140 }, "30306": { "shift": 0.0682, "sales": 113 }, "30307": { "shift": 0.0166, "sales": 216 }, "30316": { "shift": -42e-4, "sales": 301 }, "30317": { "shift": 0.0127, "sales": 234 }, "30319": { "shift": 23e-4, "sales": 482 }, "30324": { "shift": -0.0142, "sales": 95 }, "30329": { "shift": -77e-4, "sales": 139 }, "30338": { "shift": 0.0322, "sales": 286 }, "30339": { "shift": -18e-4, "sales": 1 }, "30340": { "shift": -68e-4, "sales": 116 }, "30341": { "shift": -51e-4, "sales": 274 }, "30345": { "shift": -89e-4, "sales": 226 }, "30346": { "shift": -0.0274, "sales": 17 }, "30350": { "shift": 78e-4, "sales": 8 }, "30360": { "shift": -0.0382, "sales": 126 } }, "spread": [{ "upTo": 255200, "low": 0.7356, "high": 1.1819 }, { "upTo": 466100, "low": 0.8546, "high": 1.1128 }, { "upTo": 9007199254740991, "low": 0.8601, "high": 1.1427 }] }
-};
-
-// packages/engine/src/recordEstimate.ts
-var STALE_DAYS = 180;
-function withEstimate(r, today = /* @__PURE__ */ new Date(), models = AREA_MODELS) {
-  const [kind, market] = r.ref.split("|"), m = kind === "p" ? models[market] : void 0;
-  if (!m || !r.countyValue || !/^residential/i.test(r.kind ?? "") || r.countyValue < m.minValue || r.countyValue > m.maxValue) return r;
-  if (today.getTime() - Date.parse(m.asOf) > STALE_DAYS * 864e5) return r;
-  const e = estimateFrom(m, r.zip, r.countyValue);
-  return e ? { ...r, estimate: { ...e, asOf: m.asOf, typicalMiss: m.grade.medianError } } : r;
 }
 
 // supabase/functions/_shared/addresses.ts
@@ -2861,7 +2893,7 @@ async function recordByRef(ref) {
   if (!market || !rest.length) return null;
   if (kind === "p") {
     const [row] = await select(`market_parcels?market=${eq(market)}&parcel_id=${eq(rest.join("|"))}&select=market,parcel_id,owner,zip,use_kind,year_built,data,source_as_of&limit=1`);
-    return row ? withEstimate(recordFromParcel(row)) : null;
+    return row ? estimated(recordFromParcel(row)) : null;
   }
   if (kind !== "d" || rest.length < 2) return null;
   const n = Number(rest[rest.length - 1]), key = rest.slice(0, -1).join("|");
