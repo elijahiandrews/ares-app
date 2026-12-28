@@ -15,13 +15,19 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
   const [saved, setSaved] = useState<"no" | "busy" | "yes">("no");
   const viewer = nav.profile.team?.my_role === "viewer";
   const size = [r.sqft ? `${r.sqft.toLocaleString("en-US")} sq ft` : null, r.beds ? `${r.beds} bed` : null, r.baths ? `${r.baths} bath` : null, r.acres ? `${r.acres.toFixed(2)} acres` : null, r.yearBuilt ? `built ${r.yearBuilt}` : null].filter(Boolean).join(" · ");
-  const rows: [string, string | null][] = [
+  // found live by address, with no county property record behind it: show what there is instead of a column of blanks
+  const addressOnly = !!r.confirmedBy && r.confirmedBy !== "parcel";
+  const ground = r.building ? `About ${r.building.footprint.toLocaleString("en-US")} sq ft of ground, seen from the air. Not its living area.` : null;
+  const all: [string, string | null][] = [
     ["Owner", mask(hide, nice(r.owner)) ?? null],
     ["Mails to", mask(hide, nice(r.mailing)) ?? null],
     ["Property", [r.kind, size].filter(Boolean).join(" · ") || null],
     ["Last sale", r.lastSale ? `${niceDate(r.lastSale.date)}${r.lastSale.price ? ` for ${dollars(r.lastSale.price)}` : ", price not on file"}${r.lastSale.buyer ? `, to ${mask(hide, nice(r.lastSale.buyer))}` : ""}` : null],
     ["County tax value", r.countyValue ? dollars(r.countyValue) : null],
+    ...(ground ? [["Building", ground] as [string, string]] : []),
+    ...(r.county ? [["County", nice(r.county)] as [string, string]] : []),
   ];
+  const rows = addressOnly ? all.filter(([, v]) => v) : all;
   async function save() {
     setSaved("busy");
     try {
@@ -37,9 +43,9 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
   return (
     <View style={[ui.card, { gap: 10 }]}>
       <View style={{ gap: 2 }}>
-        <Text style={ui.label}>County record</Text>
+        <Text style={ui.label}>{!addressOnly ? "County record" : r.confirmedBy === "census" ? "Address not confirmed" : "Address confirmed"}</Text>
         <Text style={{ color: C.ink, fontSize: 20, fontWeight: "800" }}>{nice(r.address.split(",")[0])}</Text>
-        <Text style={ui.note}>{[r.state, r.zip].filter(Boolean).join(" ")}</Text>
+        <Text style={ui.note}>{[r.city ? `${nice(r.city)},` : null, r.state, r.zip].filter(Boolean).join(" ")}</Text>
       </View>
       {rows.map(([k, v]) => (
         <View key={k} style={{ flexDirection: "row", gap: 12, borderTopColor: C.line, borderTopWidth: 1, paddingTop: 8 }}>
@@ -47,6 +53,8 @@ export default function RecordCard({ record: r }: { record: CountyRecord }) {
           <Text style={[ui.body, { flex: 1 }, !v && { color: C.muted }]}>{v ?? "Not on file"}</Text>
         </View>
       ))}
+      {r.confirmedBy === "census" && <Text style={[ui.body, { color: C.red, fontWeight: "700" }]}>The street and this range of numbers are real, but no public list we can read has this exact house. Check the number first.</Text>}
+      {addressOnly && <Text style={ui.note}>Owner, size and last sale aren't on file for this house yet.</Text>}
       {r.signals.length > 0 && <Text style={[ui.body, { color: C.gold, fontWeight: "700" }]}>{r.signals.map((s) => SIGNAL_LABEL[s] ?? s).join(" · ")}</Text>}
       <View style={{ backgroundColor: C.sunk, padding: 12, gap: 4 }}>
         <Text style={[ui.body, { fontWeight: "700" }]}>No fixed-up value or max offer here yet</Text>

@@ -549,6 +549,7 @@ var LEAD_SOURCES = {
 var clean = (s) => (s ?? "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 
 // packages/engine/src/marketLeads.ts
+var NO_OWNER_NAME = "Owner name not published";
 function mailsToHouse(mailing, address) {
   const m = clean(mailing.split(",")[0]).split(" ");
   const a = clean(address).split(" ");
@@ -890,8 +891,8 @@ function matchScore(typed, house) {
     return Math.max(0, (h === t ? 100 : 70) - (typed.zip && house.zip && typed.zip !== house.zip.slice(0, 5) ? 25 : 0));
   }
   const a = keyOf(typed.line, typed.unit), b = keyOf(house.address);
-  const lead = (x) => x.split("-")[0];
-  if (lead(a.number) !== lead(b.number) || a.number.includes("-") && b.number.includes("-") && a.number !== b.number || !b.name.length) return 0;
+  const lead2 = (x) => x.split("-")[0];
+  if (lead2(a.number) !== lead2(b.number) || a.number.includes("-") && b.number.includes("-") && a.number !== b.number || !b.name.length) return 0;
   const an = a.name.join(" "), bn = b.name.join(" ");
   if (!an) return a.dir && a.dir !== b.dir ? 0 : 40;
   let s;
@@ -1093,6 +1094,34 @@ function recordFromParcel(row, today = /* @__PURE__ */ new Date()) {
     location: place(d),
     asOf: row.source_as_of,
     why: whyNoValue(zip, state)
+  };
+}
+function recordFromAddress(a) {
+  return {
+    ref: `a|${a.zip}|${a.address}`,
+    address: a.address,
+    zip: a.zip,
+    state: a.state,
+    parcelId: null,
+    owner: null,
+    mailing: null,
+    signals: [],
+    kind: a.building?.use ?? null,
+    yearBuilt: null,
+    sqft: null,
+    beds: null,
+    baths: null,
+    acres: null,
+    countyValue: null,
+    countyValueSource: null,
+    lastSale: null,
+    location: { lat: a.lat, lng: a.lng },
+    asOf: null,
+    why: whyNoValue(a.zip, a.state),
+    city: a.city,
+    county: a.county,
+    building: a.building,
+    confirmedBy: a.confirmedBy
   };
 }
 function recordFromDeal(row, address, n, state) {
@@ -1354,7 +1383,7 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   const rows = [...zipRows, ...nearRows];
   const ids = [...new Set(rows.map((r) => r.parcel_id))];
   const floorArea = {};
-  const facts = /* @__PURE__ */ new Map();
+  const facts2 = /* @__PURE__ */ new Map();
   const batches = [];
   for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100));
   let next = 0;
@@ -1367,12 +1396,12 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
         const b = await r.json().catch(() => ({}));
         for (const f of b.features ?? []) {
           if (f.attributes.total_floor_area > 0) floorArea[f.attributes.parcel_id] = f.attributes.total_floor_area;
-          facts.set(f.attributes.parcel_id, detroitFacts(f.attributes));
+          facts2.set(f.attributes.parcel_id, detroitFacts(f.attributes));
         }
       }
     })
   );
-  return toSales(rows, floorArea).map((s) => s.parcelId && facts.has(s.parcelId) ? { ...s, facts: facts.get(s.parcelId) } : s);
+  return toSales(rows, floorArea).map((s) => s.parcelId && facts2.has(s.parcelId) ? { ...s, facts: facts2.get(s.parcelId) } : s);
 }
 
 // supabase/functions/_shared/db.ts
@@ -1390,8 +1419,8 @@ async function select(path) {
 async function rpc(fn, args) {
   const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  const text2 = await r.text();
-  return text2 ? JSON.parse(text2) : null;
+  const text3 = await r.text();
+  return text3 ? JSON.parse(text3) : null;
 }
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
@@ -1456,13 +1485,13 @@ function countyFetch(timeoutMs = 9e3, kept) {
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
   let down = false;
   let oldest = null;
-  async function read(k) {
+  async function read2(k) {
     if (!db) return null;
     try {
       const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
       if (!r.ok) return null;
-      const text2 = await r.text();
-      return timed(() => JSON.parse(text2))[0] ?? null;
+      const text3 = await r.text();
+      return timed(() => JSON.parse(text3))[0] ?? null;
     } catch {
       return null;
     }
@@ -1482,7 +1511,7 @@ function countyFetch(timeoutMs = 9e3, kept) {
   const ask = async (input) => {
     const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const k = keyOf2(target);
-    const saved = await read(k);
+    const saved = await read2(k);
     if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer2(saved.body);
     const useSaved = () => {
       if (!saved) return null;
@@ -1497,8 +1526,8 @@ function countyFetch(timeoutMs = 9e3, kept) {
     try {
       const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const text2 = await r.text();
-      const body = timed(() => JSON.parse(text2));
+      const text3 = await r.text();
+      const body = timed(() => JSON.parse(text3));
       if (body && body.error) throw new Error("service error");
       await save(k, body);
       return answer2(body);
@@ -1797,15 +1826,15 @@ function cuyahogaStreet(a) {
   return (city ? noState.replace(new RegExp(`\\s+${city}\\s*$`, "i"), "") : noState).trim();
 }
 var oneFamily = (a) => [510, 5100].includes(Number(a.TAX_LUC)) || /ONE.?FAMILY|SINGLE.?FAMILY|1.?FAMILY/i.test(String(a.TAX_LUC_DESCRIPTION ?? ""));
-function cuyahogaToSales(features) {
-  features = features.filter((f) => oneFamily(f.attributes));
+function cuyahogaToSales(features2) {
+  features2 = features2.filter((f) => oneFamily(f.attributes));
   const bundle = /* @__PURE__ */ new Map();
-  for (const f of features) {
+  for (const f of features2) {
     const k = `${iso(f.attributes.SALE_DATE)}|${f.attributes.SALE_AMOUNT}`;
     bundle.set(k, (bundle.get(k) ?? 0) + 1);
   }
   const out = [];
-  for (const f of features) {
+  for (const f of features2) {
     const a = f.attributes;
     const date = iso(a.SALE_DATE), price = num3(a.SALE_AMOUNT);
     if (!date || !price) continue;
@@ -2141,8 +2170,96 @@ var ARC_COUNTY_LIST = [
 ];
 
 // packages/engine/src/sources/arcCounties.ts
+var text2 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var num5 = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
 var STATES = { ALABAMA: "AL", ALASKA: "AK", ARIZONA: "AZ", ARKANSAS: "AR", CALIFORNIA: "CA", COLORADO: "CO", CONNECTICUT: "CT", DELAWARE: "DE", "DISTRICT OF COLUMBIA": "DC", FLORIDA: "FL", GEORGIA: "GA", HAWAII: "HI", IDAHO: "ID", ILLINOIS: "IL", INDIANA: "IN", IOWA: "IA", KANSAS: "KS", KENTUCKY: "KY", LOUISIANA: "LA", MAINE: "ME", MARYLAND: "MD", MASSACHUSETTS: "MA", MICHIGAN: "MI", MINNESOTA: "MN", MISSISSIPPI: "MS", MISSOURI: "MO", MONTANA: "MT", NEBRASKA: "NE", NEVADA: "NV", "NEW HAMPSHIRE": "NH", "NEW JERSEY": "NJ", "NEW MEXICO": "NM", "NEW YORK": "NY", "NORTH CAROLINA": "NC", "NORTH DAKOTA": "ND", OHIO: "OH", OKLAHOMA: "OK", OREGON: "OR", PENNSYLVANIA: "PA", "RHODE ISLAND": "RI", "SOUTH CAROLINA": "SC", "SOUTH DAKOTA": "SD", TENNESSEE: "TN", TEXAS: "TX", UTAH: "UT", VERMONT: "VT", VIRGINIA: "VA", WASHINGTON: "WA", "WEST VIRGINIA": "WV", WISCONSIN: "WI", WYOMING: "WY" };
+function stateOfMailing(mailing) {
+  return text2(mailing).toUpperCase().match(/\b([A-Z]{2})[ ,]+\d{5}(?:[- ]?\d{4})?$/)?.[1] ?? null;
+}
 var STATE_CODES2 = /* @__PURE__ */ new Set([...Object.values(STATES), "PR", "VI", "GU"]);
+function stateAfterCity(mailing) {
+  const st = text2(mailing).toUpperCase().match(/,\s*([A-Z]{2})\s*,\s*\d{5}(?:[- ]?\d{4})?$/)?.[1];
+  return st && STATE_CODES2.has(st) ? st : null;
+}
+function dayOf(v, today = /* @__PURE__ */ new Date()) {
+  if (v == null || v === "") return null;
+  const s = text2(v);
+  const ymd = s.match(/^((?:19|20)\d\d)(\d\d)(\d\d)$/);
+  if (!ymd && typeof v !== "number" && !/(?:19|20)\d\d/.test(s)) return null;
+  const t = ymd ? Date.parse(`${ymd[1]}-${ymd[2]}-${ymd[3]}`) : typeof v === "number" ? v : Date.parse(s);
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t);
+  if (d.getUTCFullYear() <= 1900 || t === 0 || d > today) return null;
+  return d.toISOString().slice(0, 10);
+}
+function yymmdd(v, today = /* @__PURE__ */ new Date()) {
+  const m = text2(v).padStart(6, "0").match(/^(\d\d)(\d\d)(\d\d)$/);
+  if (!m || m[2] === "00" || m[3] === "00") return null;
+  return dayOf(`${Number(m[1]) > today.getUTCFullYear() % 100 ? 19 : 20}${m[1]}${m[2]}${m[3]}`, today);
+}
+function mmddyyyy(v, today = /* @__PURE__ */ new Date()) {
+  const m = text2(v).match(/^(\d\d)(\d\d)((?:19|20)\d\d)$/);
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > 12 || Number(m[2]) < 1 || Number(m[2]) > 31) return null;
+  const iso2 = dayOf(`${m[3]}${m[1]}${m[2]}`, today);
+  return iso2 && iso2.slice(5) === `${m[1]}-${m[2]}` ? iso2 : null;
+}
+var saleDayOf = (f, v, today = /* @__PURE__ */ new Date()) => f.saleDateYYMMDD ? yymmdd(v, today) : f.saleDateMDY ? mmddyyyy(v, today) : dayOf(v, today);
+function arcCountyParcel(c, a, streetZips) {
+  const f = c.fields;
+  const get2 = (k) => k ? text2(a[k]) : "";
+  if (c.residential && !new RegExp(c.residential.match, "i").test(get2(c.residential.field))) return null;
+  if (get2(c.optOut)) return null;
+  const id = get2(f.id) && [get2(f.idScope), get2(f.id)].filter(Boolean).join("|");
+  const address = [f.address].flat().map(get2).filter(Boolean).join(" ").replace(/^0+(?=[1-9]\d*\s)/, "");
+  const zip = (f.zip ? get2(f.zip) : address).match(f.zip ? /^\d{5}/ : /\b\d{5}(?=(?:-\d{4})?$)/)?.[0] ?? streetZips?.get(streetKey(c, a)) ?? "";
+  if (!id || !address || !zip || zip === "00000") return null;
+  const names = [...new Set((f.owner ?? []).map(get2).filter(Boolean))].join(f.ownerParts ? " " : " & ");
+  if (f.owner && !names) return null;
+  const mailing = f.mail.map(get2).filter(Boolean).join(", ");
+  const st = get2(f.mailState).toUpperCase();
+  const sqft = num5(a[f.sqft ?? ""]);
+  return {
+    parcelId: id,
+    address,
+    zip,
+    owner: names || NO_OWNER_NAME,
+    careOf: null,
+    mailing: mailing || null,
+    ownerState: /^[A-Z]{2}$/.test(st) ? st : STATES[st] ?? (f.mailStateCommas ? stateAfterCity(mailing) : stateOfMailing(mailing)),
+    // a layer with no land-use column can't say the parcel is a house, so its class stays blank
+    propertyClass: !c.mixed && (c.where || c.residential) ? "RESIDENTIAL" : "",
+    use: get2(f.use) || null,
+    zoning: null,
+    improved: sqft != null || !!num5(a[f.yearBuilt ?? ""]),
+    acres: 0,
+    assessed: num5(a[f.value ?? ""]) ?? 0,
+    landValue: 0,
+    taxable: true,
+    lastSaleDate: f.saleDate ? saleDayOf(f, a[f.saleDate]) : null,
+    lastSalePrice: num5(a[f.salePrice ?? ""]),
+    floodZone: null,
+    historicDistrict: null,
+    nez: null,
+    relatedParcelId: null,
+    lat: null,
+    lng: null,
+    market: c.id,
+    marketState: c.state,
+    yearBuilt: num5(a[f.yearBuilt ?? ""]),
+    ...f.sqft ? { livingSqft: sqft ?? 0 } : {}
+  };
+}
+var streetKey = (c, a) => {
+  const z = c.zipFromStreet;
+  if (!z) return "";
+  let street = z.street.map((k) => text2(a[k]).toUpperCase()).filter(Boolean).join(" ");
+  if (z.withNumber) street = street.replace(/^\d+[A-Z]?(?:-\d+)?\s+/, "");
+  const town = text2(a[z.town]).toUpperCase();
+  return street && town ? `${street}|${town}` : "";
+};
 function arcPoint(feature) {
   const g = feature?.centroid ?? feature?.geometry;
   const lng = typeof g?.x === "number" ? g.x : NaN, lat = typeof g?.y === "number" ? g.y : NaN;
@@ -2153,7 +2270,7 @@ var ARC_COUNTIES = ARC_COUNTY_LIST;
 // supabase/functions/_shared/autoValues.ts
 var COLS = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
 var chunks2 = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
-var num5 = (v) => {
+var num6 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
@@ -2179,8 +2296,8 @@ async function sizesFromLayer(layerId, ids, f) {
     if (b.error) throw new Error("county service failed: service error");
     for (const x of b.features ?? []) {
       const at = arcPoint(x);
-      const year = num5(x.attributes[c.fields.yearBuilt ?? ""]);
-      out.set(String(x.attributes[c.fields.id]).trim(), { sqft: num5(x.attributes[c.fields.sqft]), yearBuilt: year, lat: at?.lat ?? null, lng: at?.lng ?? null, facts: { yearBuilt: year } });
+      const year = num6(x.attributes[c.fields.yearBuilt ?? ""]);
+      out.set(String(x.attributes[c.fields.id]).trim(), { sqft: num6(x.attributes[c.fields.sqft]), yearBuilt: year, lat: at?.lat ?? null, lng: at?.lng ?? null, facts: { yearBuilt: year } });
     }
   }
   return out;
@@ -2196,12 +2313,12 @@ async function houseSizes(m, ids, f) {
       const rows = await select(
         `market_parcels?market=eq.${s.market}&parcel_id=in.${quoted(part)}&select=parcel_id,year_built,sqft:data->livingSqft,lat:data->lat,lng:data->lng,beds:data->beds,baths:data->baths`
       );
-      for (const r of rows) if (r.sqft != null || !filling) out.set(r.parcel_id, { sqft: num5(r.sqft), yearBuilt: r.year_built, lat: r.lat, lng: r.lng, facts: { yearBuilt: r.year_built, beds: num5(r.beds), baths: num5(r.baths) } });
+      for (const r of rows) if (r.sqft != null || !filling) out.set(r.parcel_id, { sqft: num6(r.sqft), yearBuilt: r.year_built, lat: r.lat, lng: r.lng, facts: { yearBuilt: r.year_built, beds: num6(r.beds), baths: num6(r.baths) } });
     }
     const missing = s.from === "own-sale" ? part : filling ? part.filter((id) => !out.get(id)?.sqft) : [];
     if (missing.length) {
       const rows = await select(`market_sales?market=eq.${m.id}&parcel_id=in.${quoted(missing)}&sqft=gt.0&select=${COLS}&order=sale_date.asc`);
-      for (const r of rows) if (r.parcel_id) out.set(r.parcel_id, { sqft: num5(r.sqft), yearBuilt: r.facts?.yearBuilt ?? null, lat: r.lat, lng: r.lng, facts: r.facts ?? void 0 });
+      for (const r of rows) if (r.parcel_id) out.set(r.parcel_id, { sqft: num6(r.sqft), yearBuilt: r.facts?.yearBuilt ?? null, lat: r.lat, lng: r.lng, facts: r.facts ?? void 0 });
     }
   }
   return out;
@@ -2297,7 +2414,7 @@ var marketSource = (market) => `${LIVE_MARKETS[market]?.source ?? autoMarketById
 // supabase/functions/_shared/findHouse.ts
 var GEOCODER = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress";
 var AROUND = 400;
-var num6 = (v) => {
+var num7 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
@@ -2332,13 +2449,13 @@ async function layerHouses(c, houses, number, zip, at, f) {
   const b = await r.json();
   if (b.error) throw new Error("county service failed: service error");
   return (b.features ?? []).map((x) => {
-    const a = x.attributes, year = num6(a[c.fields.yearBuilt ?? ""]);
+    const a = x.attributes, year = num7(a[c.fields.yearBuilt ?? ""]);
     return {
       parcelId: String(a[c.fields.id] ?? "").trim(),
       address: String(a[col] ?? "").replace(/\s+/g, " ").trim(),
       // New Jersey's layer has no house ZIP: the geocoder already matched the one typed
       zip: c.fields.zip ? String(a[c.fields.zip] ?? "").slice(0, 5) : zip,
-      sqft: c.fields.sqft ? num6(a[c.fields.sqft]) : null,
+      sqft: c.fields.sqft ? num7(a[c.fields.sqft]) : null,
       yearBuilt: year,
       location: arcPoint(x),
       facts: { yearBuilt: year }
@@ -2388,6 +2505,231 @@ async function findTypedHouse(m, address, zip, f = fetch) {
     if (z) hit = { ...hit, sqft: z.sqft, yearBuilt: hit.yearBuilt ?? z.yearBuilt, facts: z.facts ?? hit.facts };
   }
   return hit;
+}
+
+// packages/engine/src/sources/lookupLayers.ts
+var LOOKUP_LAYERS = [
+  { id: "tx-statewide", state: "TX", label: "Texas land parcels (TxGIO StratMap, from the county appraisal districts)", layer: "https://feature.geographic.texas.gov/arcgis/rest/services/Parcels/stratmap_land_parcels_48_most_recent/MapServer/0", identify: true, page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PROP_ID", idScope: "COUNTY", address: "SITUS_ADDR", zip: "SITUS_ZIP", owner: ["OWNER_NAME"], mail: ["MAIL_LINE2", "MAIL_CITY", "MAIL_STAT", "MAIL_ZIP"], mailState: "MAIL_STAT", yearBuilt: "YEAR_BUILT", value: "MKT_VALUE", use: "STAT_LAND_USE" }, terms: "Public domain (CC0) as published by the State of Texas; paging is switched off on the server, one spot at a time is answered.", checked: "2026-12-27" },
+  { id: "wa-statewide", state: "WA", label: "Washington parcels (WaTech, all 39 counties)", layer: "https://services.arcgis.com/jsIt88o09Q0r1j8h/arcgis/rest/services/Current_Parcels/FeatureServer/0", page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PARCEL_ID_NR", address: "SITUS_ADDRESS", zip: "SITUS_ZIP_NR", mail: [], use: "LANDUSE_CD" }, terms: "Open data, any purpose including commercial. No owner names, so state law on lists of people doesn't come up.", checked: "2026-12-27" },
+  { id: "ar-statewide", state: "AR", label: "Arkansas parcels (county assessors, Arkansas GIS Office)", layer: "https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Planning_Cadastre/FeatureServer/6", page: 200, order: "objectid", mixed: true, fields: { id: "countyid", address: "adrlabel", zip: "adrzip5", owner: ["ownername"], mail: [], value: "totalvalue", use: "parceltype" }, terms: "None posted.", checked: "2026-12-27" },
+  { id: "ut-statewide", state: "UT", label: "Utah parcels (UGRC)", layer: "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/UtahStatewideParcels/FeatureServer/0", page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PARCEL_ID", idScope: "County", address: "PARCEL_ADD", zip: "PARCEL_ZIP", mail: [] }, terms: "CC BY 4.0, Utah Geospatial Resource Center.", checked: "2026-12-27" },
+  { id: "ca-los-angeles", state: "CA", label: "Los Angeles County parcels (Office of the Assessor)", layer: "https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/LACounty_Parcel/MapServer/0", page: 1e3, order: "OBJECTID", mixed: true, fields: { id: "AIN", address: "SitusAddress", zip: "SitusZIP", mail: [], sqft: "SQFTmain1", yearBuilt: "YearBuilt1", use: "UseDescription" }, terms: "None posted on the county's public server. No owner names published.", checked: "2026-12-27" }
+];
+
+// supabase/functions/_shared/anyHouse.ts
+var CENSUS = "https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress";
+var NAD = "https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/Address_Points_from_National_Address_Database_view/FeatureServer/0/query";
+var FEMA = "https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0/query";
+var ZCTA = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/PUMA_TAD_TAZ_UGA_ZCTA/MapServer/1/query";
+var AROUND2 = 400;
+var BUDGET = 24e3;
+var LAYERS = [...ARC_COUNTIES, ...LOOKUP_LAYERS];
+var str = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var stated = (v) => /^not stated$/i.test(str(v)) ? "" : str(v);
+async function get(url, params, ms, f) {
+  const r = await f(`${url}?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(ms) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const b = await r.json();
+  if (b.error) throw new Error("service error");
+  return b;
+}
+var features = (b) => b.features ?? [];
+var around = (at, metres) => ({
+  geometry: `${at.lng},${at.lat}`,
+  geometryType: "esriGeometryPoint",
+  inSR: "4326",
+  spatialRel: "esriSpatialRelIntersects",
+  ...metres ? { distance: String(metres), units: "esriSRUnit_Meter" } : {}
+});
+async function censusSpots(address, f = fetch) {
+  const b = await get(CENSUS, { address: address.slice(0, 100), benchmark: "Public_AR_Current", vintage: "Current_Current", layers: "Counties", format: "json" }, 7e3, f);
+  return (b.result?.addressMatches ?? []).map((m) => ({
+    address: str(m.matchedAddress).split(",")[0],
+    city: str(m.addressComponents?.city) || null,
+    state: str(m.addressComponents?.state) || null,
+    zip: str(m.addressComponents?.zip),
+    county: m.geographies?.Counties?.[0]?.NAME ?? null,
+    lat: Number(m.coordinates?.y),
+    lng: Number(m.coordinates?.x),
+    from: "census"
+  })).filter((s) => s.address && /^\d{5}$/.test(s.zip) && Number.isFinite(s.lat) && Number.isFinite(s.lng));
+}
+var lead = (t) => t.number?.match(/^\d+/)?.[0] ?? null;
+async function nadSpots(t, where, ms, f) {
+  const n = lead(t);
+  if (!n) return [];
+  const back = t.number.match(/^\d+-(\d+)$/)?.[1];
+  const b = await get(NAD, {
+    where: back ? `Add_Number IN (${n},${back})` : `Add_Number=${n}`,
+    ...where,
+    returnGeometry: "false",
+    resultRecordCount: "500",
+    f: "json",
+    outFields: "AddNo_Full,StNam_Full,Post_City,Inc_Muni,County,State,Zip_Code,Longitude,Latitude"
+  }, ms, f);
+  return features(b).map(({ attributes: a }) => ({
+    address: `${str(a.AddNo_Full)} ${str(a.StNam_Full)}`.trim(),
+    city: stated(a.Post_City) || stated(a.Inc_Muni) || null,
+    state: str(a.State) || null,
+    zip: str(a.Zip_Code).slice(0, 5),
+    county: stated(a.County) || null,
+    lat: Number(a.Latitude),
+    lng: Number(a.Longitude),
+    from: "nad"
+  })).filter((s) => s.address && s.lat && s.lng);
+}
+async function zipBox(zip, f) {
+  const e = (await get(ZCTA, { where: `ZCTA5='${zip}'`, returnGeometry: "false", returnExtentOnly: "true", outSR: "4326", f: "json" }, 6e3, f)).extent;
+  if (!e || !Number.isFinite(Number(e.xmin))) return null;
+  return { geometry: JSON.stringify({ xmin: e.xmin, ymin: e.ymin, xmax: e.xmax, ymax: e.ymax }), geometryType: "esriGeometryEnvelope", inSR: "4326", spatialRel: "esriSpatialRelIntersects" };
+}
+var nadInZip = async (t, zip, box, ms, f) => box ? (await nadSpots(t, box, ms, f)).filter((s) => !s.zip || s.zip === zip) : [];
+async function femaInZip(t, zip, f) {
+  const n = lead(t);
+  if (!n) return [];
+  const b = await get(FEMA, { where: `PROP_ZIP='${zip}' AND PROP_ADDR LIKE '${t.number.replace(/[^\dA-Z-]/g, "")} %'`, outFields: "PROP_ADDR,PROP_CITY,PROP_CNTY,PROP_ZIP,LATITUDE,LONGITUDE", returnGeometry: "false", resultRecordCount: "500", f: "json" }, 9e3, f);
+  return features(b).map(({ attributes: a }) => ({
+    address: str(a.PROP_ADDR),
+    city: stated(a.PROP_CITY) || null,
+    state: stateForZip(zip),
+    zip,
+    county: stated(a.PROP_CNTY) || null,
+    lat: Number(a.LATITUDE),
+    lng: Number(a.LONGITUDE),
+    from: "fema"
+  })).filter((s) => s.address && s.lat && s.lng);
+}
+var STATE_WORDS = "ALABAMA|ALASKA|ARIZONA|ARKANSAS|CALIFORNIA|COLORADO|IDAHO|INDIANA|IOWA|KANSAS|KENTUCKY|LOUISIANA|MAINE|MICHIGAN|MINNESOTA|MISSISSIPPI|MISSOURI|MONTANA|NEBRASKA|NEVADA|OHIO|OKLAHOMA|OREGON|TENNESSEE|TEXAS|UTAH|VERMONT|VIRGINIA|WISCONSIN|WYOMING|[A-Z]{2}";
+function roads(line) {
+  const n = "(?=\\d+[A-Z]?\\b)", rd = "(?:ROAD|RD|HIGHWAY|HWY|ROUTE|RTE|RT)";
+  return line.toUpperCase().replace(/[.#()]/g, " ").replace(/\s+/g, " ").trim().replace(new RegExp(`\\b(?:(?:COUNTY|CNTY|CTY|CO) ${rd}|CR) ${n}`), "CR ").replace(new RegExp(`\\b(?:FARM TO MARKET|FM)(?: ${rd})? ${n}`), "FM ").replace(new RegExp(`\\b(?:RANCH TO MARKET|RANCH|RM|RR)(?: ${rd})? ${n}`), "RM ").replace(new RegExp(`\\b(?:TOWNSHIP|TWP) ${rd} ${n}`), "TR ").replace(new RegExp(`\\b(?:(?:UNITED STATES|U S|US|STATE|ST|${STATE_WORDS}) )?(?:STATE )?(?:HIGHWAY|HWY|ROUTE|RTE|RT) ${n}`), "HWY ").replace(new RegExp(`\\b(?:STATE (?:ROAD|RD)|SR|SH) ${n}`), "HWY ").replace(/\b(CR|FM|RM|TR|HWY) (\d+[A-Z]?) (?:ROAD|RD|HIGHWAY|HWY)\b/, "$1 $2");
+}
+var read = (t) => ({ ...t, line: roads(t.line) });
+var asHouse = (s) => ({ address: s.address, zip: s.zip, market: "", state: s.state });
+var DIR = /^\S+ (?:N|S|E|W|NE|NW|SE|SW|NORTH|SOUTH|EAST|WEST) (?=\S+ \S)|\s(?:N|S|E|W|NE|NW|SE|SW|NORTH|SOUTH|EAST|WEST)$/;
+function pickOne(typed, items) {
+  const t = read(typed);
+  const hs = items.map((x, i) => ({ address: roads(x.address), zip: x.zip, market: "", ref: String(i) }));
+  const h = pickHouse(t, hs);
+  if (h) return items[Number(h.ref)];
+  if (!DIR.test(t.line)) return null;
+  const close = rankHouses(t, hs.filter((x) => matchScore(t, x) >= 90), 5);
+  return close.length === 1 && matchScore(t, close[0]) === 90 && !DIR.test(close[0].address) ? items[Number(close[0].ref)] : null;
+}
+var pickSpot = (t, spots) => pickOne(t, spots);
+async function buildingAt(t, at, f) {
+  const b = await get(FEMA, { where: "1=1", ...around(at, at.from === "census" ? 150 : 40), outFields: "OCC_CLS,PRIM_OCC,PROP_ADDR,PROP_ZIP,SQFEET,OUTBLDG,LATITUDE,LONGITUDE", returnGeometry: "false", resultRecordCount: "200", f: "json" }, 8e3, f);
+  const all = features(b).map((x) => x.attributes).filter((a2) => Number(a2.SQFEET) > 0);
+  const named = all.filter((a2) => str(a2.PROP_ADDR) && matchScore({ ...read(t), zip: null }, { address: roads(str(a2.PROP_ADDR)), zip: "" }) === 100).sort((x, y) => Number(y.SQFEET) - Number(x.SQFEET));
+  const homes = all.filter((a2) => !str(a2.PROP_ADDR));
+  const a = named[0] ?? (at.from !== "census" && all.length === 1 ? homes[0] : void 0);
+  return a ? { footprint: Math.round(Number(a.SQFEET)), use: stated(a.PRIM_OCC) || stated(a.OCC_CLS) || null } : null;
+}
+async function layerParcels(c, t, zip, where, ms, f) {
+  const x = c.fields, spot = "from" in where && "lat" in where ? where : null;
+  const zips = { get: () => zip };
+  const parcels = (rows) => rows.map((a) => ({ p: arcCountyParcel(c, a, zips), at: null })).filter((r) => r.p != null);
+  if (c.identify) {
+    if (!spot || spot.from === "census") return [];
+    const d = 2e-3;
+    const b2 = await get(`${c.layer.replace(/\/\d+$/, "")}/identify`, { geometry: `${spot.lng},${spot.lat}`, geometryType: "esriGeometryPoint", sr: "4326", layers: `all:${c.layer.split("/").pop()}`, tolerance: "2", mapExtent: [spot.lng - d, spot.lat - d, spot.lng + d, spot.lat + d].join(","), imageDisplay: "600,600,96", returnGeometry: "false", f: "json" }, ms, f);
+    return parcels((b2.results ?? []).map((r) => Object.fromEntries(Object.entries(r.attributes).map(([k, v]) => [k, v === "Null" ? null : v]))));
+  }
+  const cols = [x.id, x.idScope, x.address, x.zip, x.owner, x.mail, x.mailState, x.sqft, x.yearBuilt, x.value, x.saleDate, x.salePrice, x.use, c.residential?.field, c.optOut, c.zipFromStreet?.street, c.zipFromStreet?.town].flat().filter(Boolean);
+  const n = lead(t), one = typeof x.address === "string" ? x.address : null;
+  if (!spot && !one) return [];
+  const filter = [c.where, spot ? null : `(${one} LIKE '${n} %' OR ${one} LIKE '0%${n} %')`].filter(Boolean).map((w) => `(${w})`).join(" AND ") || "1=1";
+  const b = await get(`${c.layer}/query`, {
+    where: filter,
+    ...spot ? around(spot, spot.from === "census" ? AROUND2 : 60) : where,
+    outFields: [...new Set(cols)].join(","),
+    outSR: "4326",
+    f: "json",
+    ...spot ? { returnGeometry: "false" } : c.location === "point" ? { returnGeometry: "true" } : { returnGeometry: "false", returnCentroid: "true" }
+  }, ms, f);
+  if (spot) return parcels(features(b).map((r) => r.attributes));
+  return (b.features ?? []).flatMap((r) => parcels([r.attributes]).map((q) => ({ ...q, at: arcPoint(r) })));
+}
+var asRecord = (c, { p }, zip, at) => recordFromParcel({ market: c.id, parcel_id: p.parcelId, owner: p.owner, zip, use_kind: p.propertyClass || null, year_built: p.yearBuilt ?? null, data: { ...p, marketValue: p.assessed || null, lat: at?.lat ?? null, lng: at?.lng ?? null }, source_as_of: null });
+var layersOf = (state) => LAYERS.filter((c) => c.state === state);
+async function parcelNear(t, state, zip, where, ms, f) {
+  const got = [];
+  let hit = () => {
+  };
+  const first = new Promise((r) => {
+    hit = r;
+  });
+  const all = Promise.all(layersOf(state).map(async (c) => {
+    const all2 = await layerParcels(c, t, zip, where, ms, f).catch(() => []);
+    const spot = "from" in where;
+    const p = pickOne(spot ? { ...t, zip: null } : t, all2.map((r) => ({ address: r.p.address, zip: spot ? "" : r.p.zip, r })));
+    if (p) {
+      got.push(asRecord(c, p.r, zip, spot ? where : p.r.at));
+      hit();
+    }
+  }));
+  await Promise.race([all, first.then(() => new Promise((r) => setTimeout(r, 1500)))]);
+  return got.sort((a, b) => facts(b) - facts(a))[0] ?? null;
+}
+var facts = (r) => [r.owner, r.sqft, r.yearBuilt, r.countyValue, r.lastSale].filter((v) => v != null).length;
+async function placesLike(text3, f = fetch) {
+  const t = readAddress(text3);
+  if (!t.number || !(t.zip || t.state) || t.line.replace(/^\S+\s*/, "").length < 3) return [];
+  const spots = (await censusSpots(text3, f).catch(() => [])).filter((s) => !t.state || !s.state || s.state === t.state);
+  const best = rankHouses(read(t), spots.map((s, i) => ({ ...asHouse(s), address: roads(s.address), ref: String(i) })), 3);
+  return best.map((h) => spots[Number(h.ref)]);
+}
+var firstFound = (tries) => new Promise((done) => {
+  let left = tries.length;
+  const one = (v) => {
+    if (v || --left === 0) done(v);
+  };
+  if (!left) done(null);
+  tries.forEach((p) => p.then(one, () => one(null)));
+});
+async function findAnywhere(address, why = null, budget = BUDGET, f = fetch) {
+  const t = readAddress(address), started = Date.now();
+  if (!t.number) return { record: null, choices: [], unsure: false };
+  const left = (most) => Math.max(1e3, Math.min(most, budget - (Date.now() - started)));
+  let unsure = false;
+  const ask = (p) => p.catch(() => {
+    unsure = true;
+    return [];
+  });
+  const done = (r, by2, more2) => ({ record: { ...r, ...more2, kind: r.kind ?? more2.building?.use ?? null, confirmedBy: by2, why: why ?? r.why }, choices: [], unsure: false });
+  const census = (await ask(censusSpots(address, f))).filter((s) => !t.state || !s.state || s.state === t.state);
+  const placed = pickSpot(t, census);
+  const near2 = placed ?? census[0] ?? null;
+  let listed = near2 ? await ask(nadSpots(t, around(near2, AROUND2), left(8e3), f)) : [];
+  let at = pickSpot(t, listed);
+  const zip = t.zip ?? (new Set(census.map((s) => s.zip)).size === 1 ? census[0].zip : null);
+  const state = t.state ?? (zip ? stateForZip(zip) : null);
+  if (!at && !placed && zip) {
+    const box = zipBox(zip, f).catch(() => null);
+    const keep = async (p) => {
+      const got = await ask(p);
+      listed = [...listed, ...got];
+      return pickSpot(t, got);
+    };
+    const found = await firstFound([
+      keep(femaInZip(t, zip, f)),
+      keep(box.then((b) => nadInZip(t, zip, b, left(16e3), f))),
+      box.then((b) => b ? parcelNear(t, state, zip, b, left(12e3), f) : null)
+    ]);
+    if (found && "ref" in found) return done(found, "parcel", { city: null, county: null, building: null });
+    at = found;
+  }
+  at = at ? { ...at, city: at.city ?? placed?.city ?? null, county: at.county ?? placed?.county ?? null, zip: at.zip || zip || "" } : placed;
+  if (!at) return { record: null, choices: rankHouses(read(t), listed.concat(census).map(asHouse), 6), unsure };
+  const spot = at, where = spot.state ?? stateForZip(spot.zip);
+  const [building, parcel] = await Promise.all([
+    buildingAt(t, spot, f).catch(() => null),
+    parcelNear(t, where, spot.zip, spot, left(1e4), f)
+  ]);
+  const more = { city: spot.city, county: spot.county, building };
+  if (parcel) return done(parcel, "parcel", more);
+  const by = spot.from === "census" && building ? "building" : spot.from;
+  return done(recordFromAddress({ ...spot, state: where, ...more, confirmedBy: by }), by, more);
 }
 
 // supabase/functions/_shared/addresses.ts
@@ -2539,17 +2881,17 @@ async function buyBox(req, action, draft) {
   if (action === "box_rescore" && who.deskId !== who.userId) return json({ error: "Only the account owner changes the buy box." }, 403);
   const userId = who.deskId;
   const h = { Authorization: auth, apikey: anon };
-  const get = async (path, extra = {}) => {
+  const get2 = async (path, extra = {}) => {
     const r = await fetch(`${url}/rest/v1/${path}`, { headers: { ...h, ...extra }, signal: AbortSignal.timeout(15e3) });
     if (!r.ok) throw new Error(`${path.split("?")[0]} ${r.status}`);
     return r;
   };
-  const saved = (await (await get(`profiles?id=eq.${userId}&select=${BOX_FIELDS}`)).json())[0];
+  const saved = (await (await get2(`profiles?id=eq.${userId}&select=${BOX_FIELDS}`)).json())[0];
   if (!saved) return json({ error: "Finish setting up your account first." }, 400);
   const profile = { ...saved, ...action === "box_preview" ? draft ?? {} : {} };
   const rows = [];
   for (let from = 0; from < 1e5; from += 1e3) {
-    const r = await get(`leads?select=id,parcel_id,arv_low,rehab,sqft,comps,max_offer,fits_box,price_note&priced_at=not.is.null&arv_low=not.is.null&status=neq.dismissed&order=id`, { Range: `${from}-${from + 999}` });
+    const r = await get2(`leads?select=id,parcel_id,arv_low,rehab,sqft,comps,max_offer,fits_box,price_note&priced_at=not.is.null&arv_low=not.is.null&status=neq.dismissed&order=id`, { Range: `${from}-${from + 999}` });
     const page = await r.json();
     rows.push(...page);
     if (page.length < 1e3) break;
@@ -2561,7 +2903,7 @@ async function buyBox(req, action, draft) {
   }
   const score = scoreBuyBox(rows, profile);
   if (action === "box_preview") {
-    const c = await get(`leads?select=id&priced_at=is.null&status=neq.dismissed`, { Prefer: "count=exact", Range: "0-0" });
+    const c = await get2(`leads?select=id&priced_at=is.null&status=neq.dismissed`, { Prefer: "count=exact", Range: "0-0" });
     const waiting = Number(c.headers.get("content-range")?.split("/")[1] ?? 0) || 0;
     return json({ total: score.total, fit: score.fit, typical: score.typical, misses: score.misses, waiting });
   }
@@ -2581,7 +2923,7 @@ async function buyBox(req, action, draft) {
     const all = async (path) => {
       const out = [];
       for (let from = 0; from < 1e5; from += 1e3) {
-        const page = await (await get(path, { Range: `${from}-${from + 999}` })).json();
+        const page = await (await get2(path, { Range: `${from}-${from + 999}` })).json();
         out.push(...page);
         if (page.length < 1e3) break;
       }
@@ -2605,7 +2947,9 @@ async function buyBox(req, action, draft) {
   }
   return json({ total: score.total, fit: score.fit, changed: saved_, deals: deals_ });
 }
+var timeLeft = (started) => Math.min(24e3, Math.max(6e3, 32e3 - (Date.now() - started)));
 async function handle(req) {
+  const started = Date.now();
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST with { address }." }, 405);
   let address = "", ref = "";
@@ -2648,7 +2992,7 @@ async function handle(req) {
   if (!address.trim()) return json({ error: "Type an address first." }, 400);
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in to analyze an address." }, 401);
-  const next = await route(req, userId, address.slice(0, 200), ref);
+  const next = await route(req, userId, address.slice(0, 200), ref, started);
   if (next instanceof Response) return next;
   address = next.address;
   try {
@@ -2673,7 +3017,14 @@ async function handle(req) {
   const out = await analyze(address, county, () => callerBox(req, level));
   if (!out.ok) {
     const rec = ref && !out.body.countyDown ? await recordByRef(ref).catch(() => null) : null;
-    return rec ? json({ record: { ...rec, why: out.body.code === "choose" ? "This house can't be valued from the county's sales files." : out.body.error } }) : json(out.body, out.status);
+    const why = out.body.code === "choose" || out.body.code === "not_found" ? "This house can't be valued from the county's sales files." : out.body.error;
+    if (rec) return json({ record: { ...rec, why } });
+    const t = readAddress(address);
+    if (!out.body.countyDown && (t.zip || t.state || t.market || t.elsewhere) && await allow(userId, "record", 200)) {
+      const any = await findAnywhere(t.market && !t.zip && !t.state ? `${t.line}, ${placeName(t.market)}` : address, why, timeLeft(started)).catch(() => null);
+      if (any?.record) return json({ record: any.record });
+    }
+    return json(out.body, out.status);
   }
   if (userId) {
     await saveSearch(req, {
@@ -2706,10 +3057,10 @@ async function zipsOf(req) {
   deskZips.set(userId, { at: Date.now(), zips });
   return zips;
 }
-async function housesLike(text2, max = 8, near2 = [], timeoutMs = 4e3) {
-  const t = readAddress(text2);
+async function housesLike(text3, max = 8, near2 = [], timeoutMs = 4e3) {
+  const t = readAddress(text3);
   if (!canSuggest(t)) return [];
-  const other = marketForAddress(text2);
+  const other = marketForAddress(text3);
   const only = t.zip ? other ? marketIdForZip(t.zip) ?? "none" : "detroit" : t.market ?? (t.elsewhere || t.state && t.state !== "MI" ? "none" : null);
   const live = [...await liveMarkets()].filter((id) => id === only || id in LIVE_MARKETS && (!only || only === "none" && !t.zip));
   const [detroit, sold, all] = await Promise.all([
@@ -2732,9 +3083,16 @@ async function suggest(req, q) {
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in to search." }, 401);
   if (!await allow(userId, "suggest", 900)) return json({ houses: [] });
-  return json({ houses: choices(await housesLike(q.slice(0, 120), 8, await zipsOf(req))) });
+  const text3 = q.slice(0, 120), t = readAddress(text3);
+  const houses = await housesLike(text3, 8, await zipsOf(req));
+  const known = choices(houses);
+  if (houses.some((h) => matchScore(t, h) === 100)) return json({ houses: known });
+  const places = await placesLike(text3);
+  const on = new Set(known.map((h) => h.line.toUpperCase()));
+  const more = places.map((p) => ({ address: p.address, zip: p.zip, place: [p.city, p.state].filter(Boolean).join(", "), line: houseLine({ address: p.address, zip: p.zip }), ref: null })).filter((p) => !on.has(p.line.toUpperCase()));
+  return json({ houses: [...more, ...known].slice(0, 8) });
 }
-async function route(req, userId, address, ref) {
+async function route(req, userId, address, ref, started) {
   const live = await liveMarkets();
   const valued = (id2) => id2 === "detroit" || !!id2 && live.has(id2);
   const record = async (r) => {
@@ -2758,8 +3116,15 @@ async function route(req, userId, address, ref) {
   const found = await housesLike(address, 8, near2);
   const hit = pickHouse(t, found);
   if (hit?.ref) return record(hit.ref);
-  if (found.length) return json({ error: found.length === 1 ? "Is this the house?" : "Which house did you mean?", code: "choose", choices: choices(found) }, 404);
-  return { address };
+  if (!t.number) return found.length ? json({ error: "Which house did you mean?", code: "choose", choices: choices(found) }, 404) : json({ error: "Start with the house number, like 12 Oak St, Tampa, FL.", code: "not_found" }, 404);
+  if (!await allow(userId, "record", 200)) return json({ error: "That's a lot of address searches in an hour. Try again a little later.", code: "slow_down" }, 429);
+  const any = await findAnywhere(address, null, timeLeft(started));
+  if (any.record) return json({ record: any.record });
+  const close = [...choices(found), ...choices(any.choices)].filter((c, i, all) => all.findIndex((x) => x.line.toUpperCase() === c.line.toUpperCase()) === i).slice(0, 8);
+  if (close.length) return json({ error: close.length === 1 ? "Is this the house?" : "Which house did you mean?", code: "choose", choices: close }, 404);
+  if (any.unsure) return json({ error: "The public address records aren't answering right now. Try again in a minute.", code: "try_again" }, 503);
+  if (!t.zip) return json({ error: "Add the state or the ZIP so we can find this house, like 12 Oak St, Tampa, FL.", code: "need_place" }, 404);
+  return json({ error: "No public record we can read has that address. Check the house number, the street and the ZIP. A brand new house may not be listed yet.", code: "not_found" }, 404);
 }
 async function analyze(address, county, boxFor) {
   const fail = (status, error, extra = {}) => ({ ok: false, status, body: { error, ...extra } });

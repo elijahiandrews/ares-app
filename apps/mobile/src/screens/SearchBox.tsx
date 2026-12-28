@@ -78,7 +78,7 @@ export default function SearchBox({ floating, initial = "", onAnalyze }: { float
     });
     const houses = county
       .filter((c) => !mine.houses.some((h) => same(h.address, c.address) && (!h.zip || h.zip === c.zip)))
-      .map<Row>((c) => ({ key: `c${c.ref ?? c.line}`, group: "COUNTY RECORDS", icon: "home", title: nice(c.address), note: `${c.place} ${c.zip}`.trim(), go: { tab: "search", address: c.line, ref: c.ref ?? undefined } }));
+      .map<Row>((c) => ({ key: `c${c.ref ?? c.line}`, group: "HOUSES", icon: "home", title: nice(c.address), note: `${c.place} ${c.zip}`.trim(), go: { tab: "search", address: c.line, ref: c.ref ?? undefined } }));
     const people = mine.contacts.map<Row>((p) => ({ key: `p${p.id}`, group: "CONTACTS", icon: "user", title: mask(hide, p.name) ?? "", note: mask(hide, nicePhone(p.phone) || p.email) ?? "", go: { tab: "buyers", find: p.name } }));
     return readAddress(text).number ? [...own, ...houses, ...people] : [...own, ...people, ...houses];
   }, [text, mine, county, recent, hide, mode]);

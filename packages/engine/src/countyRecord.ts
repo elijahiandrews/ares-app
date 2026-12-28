@@ -30,7 +30,16 @@ export interface CountyRecord {
   asOf: string | null;
   /** Why there's no fixed-up value or max offer here. */
   why: string;
+  /** Set when the house was found live, outside the loaded county files (`_shared/anyHouse.ts`). */
+  city?: string | null;
+  county?: string | null;
+  building?: Building | null;
+  /** What says this house exists. "census" is a street and a range of numbers only: say so. */
+  confirmedBy?: "parcel" | "nad" | "fema" | "building" | "census";
 }
+
+/** A building seen from the air: the ground it covers, which isn't its living area. */
+export interface Building { footprint: number; use: string | null }
 
 const num = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -60,6 +69,15 @@ export function recordFromParcel(row: { market: string; parcel_id: string; owner
     countyValue: num(d.marketValue), countyValueSource: text(d.marketValueSource),
     lastSale: saleDate ? { date: saleDate.slice(0, 10), price: num(d.lastSalePrice), buyer: null } : null,
     location: place(d), asOf: row.source_as_of, why: whyNoValue(zip, state),
+  };
+}
+
+/** A real address with no county property record on file: where it is, the building on it, and nothing guessed. */
+export function recordFromAddress(a: { address: string; zip: string; state: string | null; city: string | null; county: string | null; lat: number; lng: number; building: Building | null; confirmedBy: NonNullable<CountyRecord["confirmedBy"]> }): CountyRecord {
+  return {
+    ref: `a|${a.zip}|${a.address}`, address: a.address, zip: a.zip, state: a.state, parcelId: null, owner: null, mailing: null, signals: [],
+    kind: a.building?.use ?? null, yearBuilt: null, sqft: null, beds: null, baths: null, acres: null, countyValue: null, countyValueSource: null, lastSale: null,
+    location: { lat: a.lat, lng: a.lng }, asOf: null, why: whyNoValue(a.zip, a.state), city: a.city, county: a.county, building: a.building, confirmedBy: a.confirmedBy,
   };
 }
 
