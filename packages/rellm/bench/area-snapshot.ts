@@ -7,8 +7,9 @@ import { ARC_COUNTIES, dayOf, mmddyyyy, yymmdd, type ArcCounty } from "../../eng
 
 const OUT = "packages/rellm/bench/out/area";
 const MAX_PAGES = Number(process.env.AREA_PAGES ?? 150), RUN = 10;
-/** z: ZIP, i: parcel number (its leading digits mark the neighbourhood where there is no ZIP), v: county value, p: price, d: sale day. */
-export interface AreaHome { z: string; i: string; v: number; p?: number; d?: string; y?: number }
+/** z: ZIP, i: parcel number (its leading digits mark the neighbourhood where there is no ZIP), v: county value, p: price, d: sale day,
+ * a and c: neighbourhood and county FIPS, set by bench/area-files.ts where the source gives them. */
+export interface AreaHome { z: string; i: string; v: number; p?: number; d?: string; y?: number; a?: string; c?: string }
 
 type Row = Record<string, unknown>;
 interface Place { id: string; state: string; layer: string; page: number; where: string; order: string; fields: Record<string, string | undefined>; read: (a: Row) => { price: number; day: string | null }; range?: [number, number, number]; byOffset?: boolean }
