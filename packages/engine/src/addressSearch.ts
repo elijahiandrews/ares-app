@@ -167,7 +167,7 @@ export function countyLine(t: TypedAddress, longSaint = false): string {
   return w.join(" ");
 }
 
-interface Key { number: string; dir: string; name: string[]; suffix: string; unit: string }
+export interface Key { number: string; dir: string; name: string[]; suffix: string; unit: string }
 
 /** The street words of a county line, without the city some counties run into it ("2824 Fontainebleau Drive Doraville, GA 30360"). */
 function streetWords(line: string): string[] {
@@ -196,7 +196,7 @@ export const streetOf = (address: string) => {
 };
 
 /** The parts of a county or typed line that identify a house, spelled one way. */
-function keyOf(line: string, unit: string | null = null): Key {
+export function keyOf(line: string, unit: string | null = null): Key {
   let w = streetWords(line);
   w = numberFirst(w) ?? w;
   const number = (w[0] ?? "").replace(/^0+(?=\d)/, "");

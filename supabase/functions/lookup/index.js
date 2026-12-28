@@ -1,6 +1,6 @@
 // packages/engine/src/priceIndex.ts
-var monthIndex = (iso2, start) => {
-  const [y, m] = iso2.split("-").map(Number);
+var monthIndex = (iso3, start) => {
+  const [y, m] = iso3.split("-").map(Number);
   const [y0, m0] = start.split("-").map(Number);
   return (y - y0) * 12 + (m - m0);
 };
@@ -269,8 +269,8 @@ function valueFromSales(subject, sales, opts = {}) {
     trend12: ix && newest ? Math.round(indexFactor(ix, isoMonthsBefore(newest, 12).slice(0, 7), newest.slice(0, 7)) * 1e3) / 1e3 : void 0
   };
 }
-function isoMonthsBefore(iso2, months) {
-  const d = /* @__PURE__ */ new Date(`${iso2.slice(0, 10)}T00:00:00Z`);
+function isoMonthsBefore(iso3, months) {
+  const d = /* @__PURE__ */ new Date(`${iso3.slice(0, 10)}T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() - months);
   return d.toISOString().slice(0, 10);
 }
@@ -570,6 +570,110 @@ function marketParcelSignals(p, today = /* @__PURE__ */ new Date()) {
   }
   return out;
 }
+
+// packages/engine/src/sources/illinois.ts
+var ILLINOIS_SOURCES = {
+  mydec: "https://data.illinois.gov/resource/it54-y4c6.json",
+  lakeParcels: "https://services3.arcgis.com/HESxeTbDliKKvec2/arcgis/rest/services/OpenData_ParcelPolygons/FeatureServer/1/query",
+  winnebagoParcels: "https://rockgis.rockfordil.gov/arcgissvr/rest/services/Parcel_Ownership/FeatureServer/0/query"
+};
+var clean2 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var num = (v) => {
+  const n = Number(String(v ?? "").replace(/[$,]/g, ""));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+var zip5 = (v) => {
+  const d = clean2(v).replace(/\D/g, "");
+  return d.length >= 5 ? d.slice(0, 5) : "";
+};
+var iso = (v) => {
+  const s = clean2(v);
+  if (!s) return null;
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
+};
+var flag = (v) => v === true || /^(true|t|y|yes|1|x)$/i.test(clean2(v));
+function pick(a, names) {
+  const lower = new Map(Object.keys(a).map((k) => [k.toLowerCase(), k]));
+  for (const n of names) {
+    const k = lower.get(n.toLowerCase());
+    if (k != null && clean2(a[k]) !== "") return a[k];
+  }
+  return void 0;
+}
+var MYDEC_CONDITIONS = [
+  "line_10a",
+  "line_10b",
+  "line_10c",
+  "line_10d",
+  "line_10e",
+  "line_10f",
+  "line_10g",
+  "line_10h",
+  "line_10i",
+  "line_10j",
+  "line_10k",
+  "line_10l",
+  "line_10m",
+  "line_10n",
+  "line_10o",
+  "line_10p",
+  "line_10q",
+  "line_10r"
+];
+var DISTRESS_LINES = ["line_10d", "line_10e", "line_10g", "line_10h", "line_10i"];
+function mydecConditions(r) {
+  const keys = Object.keys(r);
+  return MYDEC_CONDITIONS.filter((c) => keys.some((k) => (k.toLowerCase() === c || k.toLowerCase().startsWith(`${c}_`)) && flag(r[k])));
+}
+var lineKey = (r, prefix) => {
+  const k = Object.keys(r).find((x) => x.toLowerCase() === prefix || x.toLowerCase().startsWith(`${prefix}_`));
+  return k == null ? void 0 : r[k];
+};
+var MYDEC_HOME_USES = /* @__PURE__ */ new Set(["B", "C", "D"]);
+function mydecToSales(rows) {
+  const byDoc = /* @__PURE__ */ new Map();
+  for (const r of rows) {
+    if (clean2(r.status) && !/deed recorded/i.test(clean2(r.status))) continue;
+    const doc = clean2(r.document_number) || clean2(r.declaration_id);
+    if (!doc) continue;
+    const prev = byDoc.get(doc);
+    if (!prev || Number(clean2(r.declaration_id)) > Number(clean2(prev.declaration_id))) byDoc.set(doc, r);
+  }
+  const out = [];
+  for (const r of byDoc.values()) {
+    const use = clean2(lineKey(r, "line_8_current_use")).toUpperCase().slice(0, 1);
+    if (!use) continue;
+    const date = iso(r.date_recorded) ?? iso(lineKey(r, "line_4_instrument_date"));
+    const price = num(lineKey(r, "line_13_net_consideration")) ?? num(lineKey(r, "line_11_full_consideration"));
+    if (!date || !price) continue;
+    const parcels = num(lineKey(r, "line_2_total_parcels")) ?? 1;
+    const conditions = mydecConditions(r);
+    const res = lineKey(r, "line_6_principal_residence");
+    out.push({
+      address: clean2(pick(r, ["line_1_street", "line_1_street_address", "address"])),
+      zip: zip5(pick(r, ["line_1_zip_code", "line_1_zip", "zip"])),
+      saleDate: date,
+      price,
+      sqft: null,
+      buyer: clean2(pick(r, ["step_4_buyer_name", "buyer_name", "buyer_organization", "grantee_name"])),
+      seller: clean2(pick(r, ["step_4_seller_name", "seller_name", "seller_organization", "grantor_name"])),
+      armsLength: conditions.length === 0 && parcels <= 1 && price >= 1e4,
+      condition: flag(lineKey(r, "line_9_major_remodeling")) || flag(lineKey(r, "line_9_new_construction")) ? "renovated" : "unknown",
+      parcelId: clean2(pick(r, ["line_1_primary_pin", "primary_pin", "pin"])).replace(/\D/g, "") || void 0,
+      county: clean2(pick(r, ["line_1_county", "county"])),
+      documentNumber: clean2(r.document_number),
+      parcels,
+      use,
+      buyerHome: res == null || clean2(res) === "" ? null : flag(res),
+      remodeled: flag(lineKey(r, "line_9_major_remodeling")) || flag(lineKey(r, "line_9_new_construction")),
+      conditions,
+      distress: conditions.some((c) => DISTRESS_LINES.includes(c))
+    });
+  }
+  return out;
+}
+var mydecHomeSales = (rows) => mydecToSales(rows).filter((s) => MYDEC_HOME_USES.has(s.use));
 
 // packages/engine/src/rehabCondition.ts
 function currentApproval(events) {
@@ -1071,7 +1175,7 @@ var marketById = (id) => MARKETS.find((m) => m.id === id) ?? null;
 var valueOptionsFor = (marketId) => marketId ? marketById(marketId)?.value ?? {} : {};
 
 // packages/engine/src/countyRecord.ts
-var num = (v) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null;
+var num2 = (v) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null;
 var text = (v) => typeof v === "string" && v.trim() ? v.trim() : null;
 var NOT_NAMED = /not published|no owner name/i;
 var plain = (k) => k ? k.toLowerCase().replace(/-/g, ", ").replace(/^./, (c) => c.toUpperCase()) : null;
@@ -1081,7 +1185,7 @@ function whyNoValue(zip, state) {
   const base2 = zip ? c.why.replace(/\s*(Until then, )?VERIFY[^.]*\.\s*$/, "").replace(/ isn't mapped yet \(Atlas adds a state a night\)\.?$/, "'s sale prices aren't loaded yet.") : "";
   return base2 || `${st ?? "This area"}'s sale prices aren't loaded yet.`;
 }
-var place = (d) => num(d.lat) && Number.isFinite(Number(d.lng)) && Number(d.lng) !== 0 ? { lat: Number(d.lat), lng: Number(d.lng) } : null;
+var place = (d) => num2(d.lat) && Number.isFinite(Number(d.lng)) && Number(d.lng) !== 0 ? { lat: Number(d.lat), lng: Number(d.lng) } : null;
 function recordFromParcel(row, today = /* @__PURE__ */ new Date()) {
   const d = row.data, zip = (row.zip ?? "").slice(0, 5), state = text(d.marketState) ?? stateForZip(zip);
   const owner = text(row.owner), mailing = text(d.mailing), saleDate = text(d.lastSaleDate);
@@ -1095,14 +1199,14 @@ function recordFromParcel(row, today = /* @__PURE__ */ new Date()) {
     mailing,
     signals: marketParcelSignals({ parcelId: row.parcel_id, address: text(d.address) ?? "", zip, owner, mailing, ownerState: text(d.ownerState), propertyClass: row.use_kind, marketState: state, lastSaleDate: saleDate, lat: null, lng: null }, today),
     kind: plain(text(row.use_kind) ?? text(d.propertyClass)),
-    yearBuilt: num(row.year_built ?? d.yearBuilt),
-    sqft: num(d.livingSqft),
-    beds: num(d.beds),
-    baths: num(d.baths),
-    acres: num(d.acres),
-    countyValue: num(d.marketValue),
+    yearBuilt: num2(row.year_built ?? d.yearBuilt),
+    sqft: num2(d.livingSqft),
+    beds: num2(d.beds),
+    baths: num2(d.baths),
+    acres: num2(d.acres),
+    countyValue: num2(d.marketValue),
     countyValueSource: text(d.marketValueSource),
-    lastSale: saleDate ? { date: saleDate.slice(0, 10), price: num(d.lastSalePrice), buyer: null } : null,
+    lastSale: saleDate ? { date: saleDate.slice(0, 10), price: num2(d.lastSalePrice), buyer: null } : null,
     location: place(d),
     asOf: row.source_as_of,
     why: whyNoValue(zip, state)
@@ -1156,7 +1260,7 @@ function recordFromDeal(row, address, n, state) {
     acres: null,
     countyValue: null,
     countyValueSource: null,
-    lastSale: { date: String(row.sale_date).slice(0, 10), price: many ? null : num(row.price), buyer: text(row.buyer) },
+    lastSale: { date: String(row.sale_date).slice(0, 10), price: many ? null : num2(row.price), buyer: text(row.buyer) },
     location: many ? null : place(row.data),
     asOf: row.source_as_of,
     why: whyNoValue(zip, st)
@@ -1361,10 +1465,10 @@ function salesQuarters(sinceIso2, today) {
   const out = [];
   const s = /* @__PURE__ */ new Date(`${sinceIso2}T00:00:00Z`);
   let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
-  const iso2 = (yy, m) => `${yy + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, "0")}-01`;
+  const iso3 = (yy, m) => `${yy + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, "0")}-01`;
   const end = today.toISOString().slice(0, 10);
-  while (iso2(y, q * 3) <= end) {
-    out.push({ from: out.length ? iso2(y, q * 3) : sinceIso2, to: iso2(y, q * 3 + 3) });
+  while (iso3(y, q * 3) <= end) {
+    out.push({ from: out.length ? iso3(y, q * 3) : sinceIso2, to: iso3(y, q * 3 + 3) });
     if (++q === 4) {
       q = 0;
       y++;
@@ -1497,7 +1601,7 @@ function countyFetch(timeoutMs = 9e3, kept) {
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
   let down = false;
   let oldest = null;
-  async function read2(k) {
+  async function read3(k) {
     if (!db) return null;
     try {
       const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
@@ -1523,7 +1627,7 @@ function countyFetch(timeoutMs = 9e3, kept) {
   const ask = async (input) => {
     const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const k = keyOf2(target);
-    const saved = await read2(k);
+    const saved = await read3(k);
     if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer2(saved.body);
     const useSaved = () => {
       if (!saved) return null;
@@ -1677,7 +1781,7 @@ var CHICAGO_TOWNSHIPS = ["70", "71", "72", "73", "74", "75", "76", "77"];
 var HOUSE_CLASS = /^2(0[2-9]|10|34|78|95)$/;
 var pin14 = (pin) => String(pin ?? "").replace(/\D/g, "").padStart(14, "0");
 var truthy = (v) => v === true || v === "true" || v === "1" || v === 1;
-var num2 = (v) => {
+var num3 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
@@ -1689,12 +1793,12 @@ function quality(q) {
   return null;
 }
 function cookFacts(c) {
-  const full = num2(c.char_fbath) ?? 0, half = num2(c.char_hbath) ?? 0;
+  const full = num3(c.char_fbath) ?? 0, half = num3(c.char_hbath) ?? 0;
   const t = String(c.char_type_resd ?? "");
   return {
-    yearBuilt: num2(c.char_yrblt),
-    lotSqft: num2(c.char_land_sf),
-    beds: num2(c.char_beds),
+    yearBuilt: num3(c.char_yrblt),
+    lotSqft: num3(c.char_land_sf),
+    beds: num3(c.char_beds),
     baths: full || half ? full + 0.5 * half : null,
     stories: /^1/.test(t) ? 1 : /^2/.test(t) ? 2 : /^3/.test(t) ? 3 : null,
     quality: quality(c.char_cnst_qlty),
@@ -1720,12 +1824,12 @@ function cookToSales(rows, chars, places) {
       zip: String(at?.zip_code ?? "").slice(0, 5),
       saleDate: date,
       price: Number(r.sale_price) || 0,
-      sqft: c ? num2(c.char_bldg_sf) : null,
+      sqft: c ? num3(c.char_bldg_sf) : null,
       buyer: r.buyer_name ?? "",
       seller: r.seller_name ?? "",
       armsLength: arms,
       condition: "unknown",
-      lat: num2(at?.lat),
+      lat: num3(at?.lat),
       lng: at?.lon != null ? Number(at.lon) || null : null,
       parcelId: pin,
       facts: c ? cookFacts(c) : void 0
@@ -1743,16 +1847,16 @@ var ATLAS_SOURCES = {
   alleghenySales: "5bbe6c55-bce6-4edb-9d04-68edeb6bf7b1",
   alleghenyAssessments: "9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5"
 };
-var num3 = (v) => {
+var num4 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
-var iso = (v) => {
+var iso2 = (v) => {
   if (v == null || v === "") return null;
   const t = typeof v === "number" ? v : Date.parse(String(v));
   return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
 };
-var zip5 = (z) => String(z ?? "").replace(/\D/g, "").slice(0, 5);
+var zip52 = (z) => String(z ?? "").replace(/\D/g, "").slice(0, 5);
 function phillySalesSql(sinceIso2, limit, offset, toIso) {
   return `SELECT r.document_id, r.opa_account_num, r.street_address, r.document_date, r.recording_date, r.total_consideration, r.adjusted_total_consideration,
     r.fair_market_value, r.property_count, r.grantors, r.grantees, r.zip_code, o.zip_code AS opa_zip,
@@ -1763,7 +1867,7 @@ function phillySalesSql(sinceIso2, limit, offset, toIso) {
   ORDER BY r.cartodb_id LIMIT ${limit} OFFSET ${offset}`;
 }
 function phillySaleDate(documentDate, recordingDate) {
-  const doc = iso(documentDate), rec = iso(recordingDate);
+  const doc = iso2(documentDate), rec = iso2(recordingDate);
   if (!rec) return doc && doc >= "1990-01-01" ? doc : null;
   if (!doc) return rec;
   const gap = (Date.parse(rec) - Date.parse(doc)) / 864e5;
@@ -1775,30 +1879,30 @@ function phillyToSales(rows) {
   for (const r of rows) {
     if (seen.has(r.document_id)) continue;
     seen.add(r.document_id);
-    const price = num3(r.adjusted_total_consideration) ?? num3(r.total_consideration);
+    const price = num4(r.adjusted_total_consideration) ?? num4(r.total_consideration);
     const date = phillySaleDate(r.document_date, r.recording_date);
     if (!price || !date) continue;
-    const fmv = num3(r.fair_market_value);
+    const fmv = num4(r.fair_market_value);
     const arms = Number(r.property_count ?? 1) <= 1 && price >= 1e4 && (!fmv || price >= 0.5 * fmv);
     out.push({
       address: String(r.street_address || r.opa_account_num),
-      zip: zip5(r.zip_code) || zip5(r.opa_zip),
+      zip: zip52(r.zip_code) || zip52(r.opa_zip),
       saleDate: date,
       price,
-      sqft: num3(r.total_livable_area),
+      sqft: num4(r.total_livable_area),
       buyer: r.grantees ?? "",
       seller: r.grantors ?? "",
       armsLength: arms,
       condition: "unknown",
-      lat: num3(r.lat),
+      lat: num4(r.lat),
       lng: r.lng != null ? Number(r.lng) || null : null,
       parcelId: String(r.opa_account_num),
       facts: {
-        yearBuilt: num3(r.year_built),
-        lotSqft: num3(r.total_area),
-        beds: num3(r.number_of_bedrooms),
-        baths: num3(r.number_of_bathrooms),
-        stories: num3(r.number_stories),
+        yearBuilt: num4(r.year_built),
+        lotSqft: num4(r.total_area),
+        beds: num4(r.number_of_bedrooms),
+        baths: num4(r.number_of_bathrooms),
+        stories: num4(r.number_stories),
         style: r.building_code_description?.trim() || null
       }
     });
@@ -1842,16 +1946,16 @@ function cuyahogaToSales(features2) {
   features2 = features2.filter((f) => oneFamily(f.attributes));
   const bundle = /* @__PURE__ */ new Map();
   for (const f of features2) {
-    const k = `${iso(f.attributes.SALE_DATE)}|${f.attributes.SALE_AMOUNT}`;
+    const k = `${iso2(f.attributes.SALE_DATE)}|${f.attributes.SALE_AMOUNT}`;
     bundle.set(k, (bundle.get(k) ?? 0) + 1);
   }
   const out = [];
   for (const f of features2) {
     const a = f.attributes;
-    const date = iso(a.SALE_DATE), price = num3(a.SALE_AMOUNT);
+    const date = iso2(a.SALE_DATE), price = num4(a.SALE_AMOUNT);
     if (!date || !price) continue;
     const arms = price >= 1e4 && !NON_MARKET_DEED.test(String(a.DEED_TYPE ?? "")) && (bundle.get(`${date}|${a.SALE_AMOUNT}`) ?? 1) === 1;
-    const age = num3(a.MIN_AGE);
+    const age = num4(a.MIN_AGE);
     const at = featurePoint(f);
     out.push({
       // no ZIP field: the ZIP in the address when there is one, else the city (the area comps fall back to)
@@ -1859,7 +1963,7 @@ function cuyahogaToSales(features2) {
       zip: String(a.PCL_ADDR_FULL ?? "").match(/\b(4[34]\d{3})\b/)?.[1] ?? String(a.PAR_CITY ?? "").trim().toUpperCase(),
       saleDate: date,
       price,
-      sqft: num3(a.TOTAL_RES_LIV_AREA),
+      sqft: num4(a.TOTAL_RES_LIV_AREA),
       buyer: "",
       seller: "",
       armsLength: arms,
@@ -1869,10 +1973,10 @@ function cuyahogaToSales(features2) {
       parcelId: String(a.PARCEL_ID),
       facts: {
         yearBuilt: age ? Number(date.slice(0, 4)) - age : null,
-        lotSqft: num3(a.PAR_LOT_SZE),
-        beds: num3(a.RES_BEDROOMS),
-        baths: num3(a.RES_BATHS),
-        stories: num3(a.MAX_RES_HEIGHTS),
+        lotSqft: num4(a.PAR_LOT_SZE),
+        beds: num4(a.RES_BEDROOMS),
+        baths: num4(a.RES_BATHS),
+        stories: num4(a.MAX_RES_HEIGHTS),
         style: a.RES_STYLES?.trim() || null
       }
     });
@@ -1897,7 +2001,7 @@ async function getJson2(url, f, timeoutMs = 2e4, tries = 2) {
   }
   throw new Error(`county service failed: ${last instanceof Error ? last.message : String(last)}`);
 }
-var num4 = (v) => {
+var num5 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
@@ -1933,10 +2037,10 @@ var philly = {
       parcelId: String(r.parcel_number),
       address: String(r.location).trim(),
       zip: String(r.zip_code ?? "").slice(0, 5),
-      sqft: num4(r.total_livable_area),
-      yearBuilt: num4(r.year_built),
+      sqft: num5(r.total_livable_area),
+      yearBuilt: num5(r.year_built),
       location: r.lat != null && r.lng != null ? { lat: Number(r.lat), lng: Number(r.lng) } : null,
-      facts: { yearBuilt: num4(r.year_built), lotSqft: num4(r.total_area), beds: num4(r.number_of_bedrooms), baths: num4(r.number_of_bathrooms), stories: num4(r.number_stories) }
+      facts: { yearBuilt: num5(r.year_built), lotSqft: num5(r.total_area), beds: num5(r.number_of_bedrooms), baths: num5(r.number_of_bathrooms), stories: num5(r.number_stories) }
     };
     return null;
   }
@@ -1968,8 +2072,8 @@ async function cookHouses(pins, f = fetch) {
     const c = chars.get(pin14(pin)), u = places.get(pin14(pin));
     const sale = cookToSales([{ pin: pin14(pin), sale_date: "1900-01-01", sale_price: 1, class: "202" }], chars, places)[0];
     return [pin, {
-      sqft: c ? num4(c.char_bldg_sf) : null,
-      yearBuilt: c ? num4(c.char_yrblt) : null,
+      sqft: c ? num5(c.char_bldg_sf) : null,
+      yearBuilt: c ? num5(c.char_yrblt) : null,
       lat: u?.lat != null ? Number(u.lat) : null,
       lng: u?.lon != null ? Number(u.lon) : null,
       facts: sale?.facts
@@ -2019,8 +2123,8 @@ var cook = {
       parcelId: pin,
       address: String(hit.prop_address_full).trim(),
       zip: String(u?.zip_code ?? hit.prop_address_zipcode_1 ?? "").slice(0, 5),
-      sqft: c ? num4(c.char_bldg_sf) : null,
-      yearBuilt: c ? num4(c.char_yrblt) : null,
+      sqft: c ? num5(c.char_bldg_sf) : null,
+      yearBuilt: c ? num5(c.char_yrblt) : null,
       location: u?.lat != null && u?.lon != null ? { lat: Number(u.lat), lng: Number(u.lon) } : null,
       facts: sale?.facts
     };
@@ -2183,7 +2287,7 @@ var ARC_COUNTY_LIST = [
 
 // packages/engine/src/sources/arcCounties.ts
 var text2 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
-var num5 = (v) => {
+var num6 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
@@ -2215,8 +2319,8 @@ function yymmdd(v, today = /* @__PURE__ */ new Date()) {
 function mmddyyyy(v, today = /* @__PURE__ */ new Date()) {
   const m = text2(v).match(/^(\d\d)(\d\d)((?:19|20)\d\d)$/);
   if (!m || Number(m[1]) < 1 || Number(m[1]) > 12 || Number(m[2]) < 1 || Number(m[2]) > 31) return null;
-  const iso2 = dayOf(`${m[3]}${m[1]}${m[2]}`, today);
-  return iso2 && iso2.slice(5) === `${m[1]}-${m[2]}` ? iso2 : null;
+  const iso3 = dayOf(`${m[3]}${m[1]}${m[2]}`, today);
+  return iso3 && iso3.slice(5) === `${m[1]}-${m[2]}` ? iso3 : null;
 }
 var saleDayOf = (f, v, today = /* @__PURE__ */ new Date()) => f.saleDateYYMMDD ? yymmdd(v, today) : f.saleDateMDY ? mmddyyyy(v, today) : dayOf(v, today);
 function arcCountyParcel(c, a, streetZips) {
@@ -2232,7 +2336,7 @@ function arcCountyParcel(c, a, streetZips) {
   if (f.owner && !names) return null;
   const mailing = f.mail.map(get2).filter(Boolean).join(", ");
   const st = get2(f.mailState).toUpperCase();
-  const sqft = num5(a[f.sqft ?? ""]);
+  const sqft = num6(a[f.sqft ?? ""]);
   return {
     parcelId: id,
     address,
@@ -2245,13 +2349,13 @@ function arcCountyParcel(c, a, streetZips) {
     propertyClass: !c.mixed && (c.where || c.residential) ? "RESIDENTIAL" : "",
     use: get2(f.use) || null,
     zoning: null,
-    improved: sqft != null || !!num5(a[f.yearBuilt ?? ""]),
+    improved: sqft != null || !!num6(a[f.yearBuilt ?? ""]),
     acres: 0,
-    assessed: num5(a[f.value ?? ""]) ?? 0,
+    assessed: num6(a[f.value ?? ""]) ?? 0,
     landValue: 0,
     taxable: true,
     lastSaleDate: f.saleDate ? saleDayOf(f, a[f.saleDate]) : null,
-    lastSalePrice: num5(a[f.salePrice ?? ""]),
+    lastSalePrice: num6(a[f.salePrice ?? ""]),
     floodZone: null,
     historicDistrict: null,
     nez: null,
@@ -2260,7 +2364,7 @@ function arcCountyParcel(c, a, streetZips) {
     lng: null,
     market: c.id,
     marketState: c.state,
-    yearBuilt: num5(a[f.yearBuilt ?? ""]),
+    yearBuilt: num6(a[f.yearBuilt ?? ""]),
     ...f.sqft ? { livingSqft: sqft ?? 0 } : {}
   };
 }
@@ -2282,7 +2386,7 @@ var ARC_COUNTIES = ARC_COUNTY_LIST;
 // supabase/functions/_shared/autoValues.ts
 var COLS = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
 var chunks2 = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
-var num6 = (v) => {
+var num7 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
@@ -2308,8 +2412,8 @@ async function sizesFromLayer(layerId, ids, f) {
     if (b.error) throw new Error("county service failed: service error");
     for (const x of b.features ?? []) {
       const at = arcPoint(x);
-      const year = num6(x.attributes[c.fields.yearBuilt ?? ""]);
-      out.set(String(x.attributes[c.fields.id]).trim(), { sqft: num6(x.attributes[c.fields.sqft]), yearBuilt: year, lat: at?.lat ?? null, lng: at?.lng ?? null, facts: { yearBuilt: year } });
+      const year = num7(x.attributes[c.fields.yearBuilt ?? ""]);
+      out.set(String(x.attributes[c.fields.id]).trim(), { sqft: num7(x.attributes[c.fields.sqft]), yearBuilt: year, lat: at?.lat ?? null, lng: at?.lng ?? null, facts: { yearBuilt: year } });
     }
   }
   return out;
@@ -2325,12 +2429,12 @@ async function houseSizes(m, ids, f) {
       const rows = await select(
         `market_parcels?market=eq.${s.market}&parcel_id=in.${quoted(part)}&select=parcel_id,year_built,sqft:data->livingSqft,lat:data->lat,lng:data->lng,beds:data->beds,baths:data->baths`
       );
-      for (const r of rows) if (r.sqft != null || !filling) out.set(r.parcel_id, { sqft: num6(r.sqft), yearBuilt: r.year_built, lat: r.lat, lng: r.lng, facts: { yearBuilt: r.year_built, beds: num6(r.beds), baths: num6(r.baths) } });
+      for (const r of rows) if (r.sqft != null || !filling) out.set(r.parcel_id, { sqft: num7(r.sqft), yearBuilt: r.year_built, lat: r.lat, lng: r.lng, facts: { yearBuilt: r.year_built, beds: num7(r.beds), baths: num7(r.baths) } });
     }
     const missing = s.from === "own-sale" ? part : filling ? part.filter((id) => !out.get(id)?.sqft) : [];
     if (missing.length) {
       const rows = await select(`market_sales?market=eq.${m.id}&parcel_id=in.${quoted(missing)}&sqft=gt.0&select=${COLS}&order=sale_date.asc`);
-      for (const r of rows) if (r.parcel_id) out.set(r.parcel_id, { sqft: num6(r.sqft), yearBuilt: r.facts?.yearBuilt ?? null, lat: r.lat, lng: r.lng, facts: r.facts ?? void 0 });
+      for (const r of rows) if (r.parcel_id) out.set(r.parcel_id, { sqft: num7(r.sqft), yearBuilt: r.facts?.yearBuilt ?? null, lat: r.lat, lng: r.lng, facts: r.facts ?? void 0 });
     }
   }
   return out;
@@ -2426,7 +2530,7 @@ var marketSource = (market) => `${LIVE_MARKETS[market]?.source ?? autoMarketById
 // supabase/functions/_shared/findHouse.ts
 var GEOCODER = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress";
 var AROUND = 400;
-var num7 = (v) => {
+var num8 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
@@ -2461,13 +2565,13 @@ async function layerHouses(c, houses, number, zip, at, f) {
   const b = await r.json();
   if (b.error) throw new Error("county service failed: service error");
   return (b.features ?? []).map((x) => {
-    const a = x.attributes, year = num7(a[c.fields.yearBuilt ?? ""]);
+    const a = x.attributes, year = num8(a[c.fields.yearBuilt ?? ""]);
     return {
       parcelId: String(a[c.fields.id] ?? "").trim(),
       address: String(a[col] ?? "").replace(/\s+/g, " ").trim(),
       // New Jersey's layer has no house ZIP: the geocoder already matched the one typed
       zip: c.fields.zip ? String(a[c.fields.zip] ?? "").slice(0, 5) : zip,
-      sqft: c.fields.sqft ? num7(a[c.fields.sqft]) : null,
+      sqft: c.fields.sqft ? num8(a[c.fields.sqft]) : null,
       yearBuilt: year,
       location: arcPoint(x),
       facts: { yearBuilt: year }
@@ -2689,11 +2793,11 @@ var STATES2 = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA
 var TIES = 8;
 var fields = (line) => [...line.matchAll(/"((?:[^"]|"")*)"/g)].map((m) => m[1].replace(/""/g, '"'));
 async function acrossStates(input, ms = 1e4, f = fetch) {
-  const t = readAddress(input), reads = townReadings(input), clean2 = (s) => s.replace(/[",\r\n]/g, " ").slice(0, 80);
+  const t = readAddress(input), reads = townReadings(input), clean3 = (s) => s.replace(/[",\r\n]/g, " ").slice(0, 80);
   const asks = reads.flatMap((r2, i) => r2.city ? [{ ...r2, i }] : []).concat(reads[0].city ? [{ street: reads[0].street, city: "", i: 0 }] : reads.filter((r2) => !r2.city).map((r2) => ({ ...r2, i: 0 })));
   const body = new FormData();
   body.append("benchmark", "Public_AR_Current");
-  body.append("addressFile", new Blob([asks.flatMap((a, k) => STATES2.map((s) => `${k}-${s},${clean2(a.street)},${clean2(a.city)},${s},`)).join("\n")], { type: "text/csv" }), "a.csv");
+  body.append("addressFile", new Blob([asks.flatMap((a, k) => STATES2.map((s) => `${k}-${s},${clean3(a.street)},${clean3(a.city)},${s},`)).join("\n")], { type: "text/csv" }), "a.csv");
   const r = await f(CENSUS_BATCH, { method: "POST", body, signal: AbortSignal.timeout(ms) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const got = [], ties = [];
@@ -2837,6 +2941,215 @@ async function recordByRef(ref) {
   ]);
   return deal && at ? recordFromDeal(deal, at.address, n, null) : null;
 }
+
+// packages/engine/src/stateIndex.ts
+var STATE_INDEX_START = 2010;
+var STATE_INDEX = {
+  AK: [2109, 2232, 2249, 2211, 2211, 2237, 2284, 2227, 2154, 2251, 2292, 2263, 2247, 2315, 2314, 2313, 2275, 2370, 2374, 2394, 2381, 2441, 2428, 2446, 2423, 2509, 2491, 2467, 2476, 2506, 2528, 2501, 2528, 2568, 2561, 2533, 2561, 2667, 2669, 2633, 2647, 2755, 2769, 2860, 2868, 3013, 3136, 3161, 3207, 3367, 3430, 3336, 3419, 3505, 3525, 3572, 3560, 3687, 3756, 3689, 3793, 3831, 3787, 3858, 4049, 4092, 4089],
+  AL: [1830, 1824, 1816, 1745, 1702, 1715, 1737, 1702, 1713, 1779, 1750, 1755, 1759, 1809, 1824, 1797, 1811, 1835, 1853, 1843, 1841, 1908, 1912, 1891, 1908, 1959, 1982, 1972, 1987, 2041, 2065, 2068, 2087, 2152, 2176, 2163, 2212, 2263, 2303, 2306, 2370, 2413, 2488, 2568, 2641, 2798, 2928, 3004, 3125, 3250, 3304, 3295, 3356, 3394, 3481, 3425, 3464, 3577, 3590, 3597, 3625, 3702, 3670, 3683, 3706, 3816, 3791],
+  AR: [1780, 1829, 1777, 1747, 1771, 1745, 1759, 1771, 1780, 1827, 1817, 1799, 1858, 1858, 1864, 1827, 1859, 1880, 1891, 1904, 1879, 1924, 1958, 1940, 1959, 1979, 2003, 1990, 2029, 2036, 2074, 2093, 2110, 2134, 2158, 2163, 2199, 2232, 2256, 2248, 2273, 2344, 2417, 2494, 2544, 2694, 2828, 2952, 3030, 3168, 3234, 3229, 3280, 3344, 3404, 3413, 3443, 3527, 3596, 3569, 3567, 3667, 3675, 3708, 3662, 3710, 3738],
+  AZ: [1899, 1866, 1809, 1717, 1656, 1620, 1632, 1658, 1718, 1831, 1935, 1963, 2031, 2163, 2203, 2254, 2267, 2316, 2329, 2346, 2392, 2456, 2503, 2525, 2566, 2648, 2663, 2709, 2762, 2850, 2896, 2923, 3007, 3075, 3116, 3168, 3193, 3286, 3353, 3418, 3502, 3597, 3739, 3902, 4133, 4459, 4766, 4963, 5231, 5524, 5388, 5218, 5249, 5365, 5473, 5518, 5513, 5654, 5640, 5610, 5646, 5646, 5612, 5661, 5666, 5668, 5623],
+  CA: [1653, 1672, 1646, 1596, 1541, 1534, 1536, 1521, 1524, 1595, 1637, 1693, 1767, 1895, 1978, 1997, 2029, 2099, 2132, 2144, 2179, 2243, 2278, 2298, 2331, 2404, 2436, 2455, 2501, 2584, 2632, 2651, 2707, 2762, 2787, 2779, 2797, 2871, 2894, 2902, 2963, 3012, 3111, 3238, 3385, 3614, 3751, 3857, 4032, 4153, 4002, 3904, 3914, 4067, 4089, 4089, 4153, 4229, 4215, 4193, 4231, 4241, 4191, 4172, 4215, 4235, 4217],
+  CO: [2570, 2603, 2544, 2523, 2452, 2488, 2505, 2463, 2456, 2626, 2671, 2669, 2698, 2865, 2901, 2887, 2936, 3072, 3102, 3137, 3260, 3419, 3480, 3461, 3584, 3756, 3813, 3829, 3944, 4127, 4143, 4172, 4353, 4486, 4486, 4456, 4554, 4721, 4724, 4730, 4874, 4965, 5095, 5241, 5508, 5940, 6128, 6185, 6646, 6917, 6631, 6473, 6545, 6758, 6770, 6675, 6765, 6944, 6882, 6823, 6913, 6906, 6835, 6720, 6751, 6872, 6881],
+  CT: [1668, 1709, 1679, 1639, 1603, 1656, 1627, 1593, 1554, 1598, 1607, 1576, 1557, 1621, 1631, 1585, 1588, 1616, 1624, 1582, 1582, 1637, 1631, 1602, 1586, 1637, 1639, 1623, 1613, 1667, 1689, 1657, 1654, 1700, 1719, 1696, 1689, 1744, 1758, 1736, 1749, 1808, 1899, 1970, 2041, 2174, 2230, 2239, 2319, 2466, 2459, 2435, 2498, 2659, 2690, 2713, 2730, 2886, 2918, 2955, 2995, 3105, 3099, 3089, 3138, 3261, 3267],
+  DC: [3091, 3031, 3204, 3116, 3050, 3262, 3190, 3287, 3267, 3368, 3542, 3518, 3673, 3819, 4032, 3856, 4104, 4116, 4067, 4195, 4168, 4361, 4531, 4409, 4351, 4674, 4601, 4732, 4744, 4836, 4946, 5029, 5121, 5271, 5063, 5319, 5114, 5306, 5353, 5581, 5556, 5510, 5778, 5774, 6041, 6300, 6222, 6137, 6377, 6500, 6318, 5889, 6159, 6145, 6201, 5999, 6015, 6337, 6142, 6139, 6198, 6032, 6183, 6108, 6088, 6095, 5917],
+  DE: [1890, 1851, 1827, 1843, 1790, 1730, 1698, 1748, 1685, 1719, 1759, 1743, 1778, 1790, 1809, 1790, 1764, 1831, 1818, 1769, 1816, 1840, 1866, 1864, 1876, 1912, 1913, 1885, 1898, 1931, 1956, 1932, 2034, 2048, 2033, 2008, 1995, 2111, 2135, 2149, 2159, 2209, 2264, 2330, 2456, 2552, 2610, 2689, 2811, 2948, 2843, 3014, 2949, 3031, 3081, 3152, 3279, 3309, 3318, 3264, 3352, 3380, 3435, 3478, 3433, 3505, 3505],
+  FL: [1815, 1799, 1763, 1715, 1641, 1663, 1690, 1684, 1709, 1770, 1810, 1829, 1879, 1962, 2022, 2050, 2061, 2118, 2158, 2191, 2241, 2310, 2364, 2400, 2445, 2525, 2597, 2624, 2672, 2751, 2800, 2832, 2890, 2969, 3018, 3028, 3079, 3132, 3178, 3214, 3298, 3361, 3459, 3595, 3744, 4013, 4302, 4513, 4810, 5139, 5190, 5100, 5161, 5296, 5431, 5416, 5449, 5538, 5502, 5532, 5465, 5465, 5384, 5399, 5454, 5513, 5493],
+  GA: [1617, 1666, 1597, 1512, 1489, 1476, 1484, 1464, 1444, 1523, 1560, 1562, 1593, 1678, 1704, 1705, 1747, 1791, 1798, 1819, 1838, 1912, 1934, 1927, 1943, 2035, 2055, 2059, 2087, 2173, 2187, 2197, 2250, 2335, 2368, 2361, 2394, 2473, 2490, 2518, 2582, 2638, 2717, 2810, 2931, 3091, 3256, 3388, 3561, 3770, 3765, 3762, 3784, 3933, 4001, 4006, 4063, 4158, 4168, 4194, 4235, 4216, 4212, 4197, 4265, 4286, 4256],
+  HI: [1786, 1776, 1723, 1750, 1605, 1695, 1723, 1636, 1698, 1767, 1768, 1807, 1866, 1913, 1946, 1950, 2029, 1974, 2071, 2047, 2136, 2136, 2162, 2190, 2210, 2169, 2206, 2297, 2238, 2362, 2482, 2456, 2422, 2459, 2501, 2518, 2539, 2531, 2567, 2612, 2679, 2708, 2720, 2782, 2870, 3048, 3303, 3354, 3470, 3605, 3688, 3880, 3630, 3828, 3729, 3755, 3993, 3923, 4067, 3858, 3905, 4006, 4258, 3881, 3984, 4237, 4284],
+  IA: [1924, 1973, 1925, 1934, 1865, 1922, 1944, 1919, 1928, 1960, 1987, 1972, 1968, 2031, 2051, 2041, 2029, 2074, 2103, 2087, 2089, 2147, 2172, 2178, 2167, 2233, 2273, 2251, 2259, 2321, 2353, 2342, 2347, 2436, 2460, 2443, 2444, 2496, 2540, 2516, 2532, 2609, 2676, 2723, 2771, 2920, 2999, 3024, 3094, 3285, 3307, 3276, 3318, 3421, 3479, 3466, 3492, 3614, 3639, 3638, 3619, 3777, 3791, 3778, 3756, 3868, 3915],
+  ID: [2064, 2071, 1999, 1876, 1774, 1798, 1857, 1815, 1813, 1969, 2025, 1993, 2036, 2128, 2212, 2145, 2178, 2250, 2282, 2247, 2274, 2409, 2427, 2465, 2481, 2572, 2660, 2641, 2712, 2831, 2884, 2951, 3017, 3190, 3288, 3315, 3429, 3573, 3651, 3747, 3869, 3980, 4229, 4506, 4810, 5381, 5652, 5751, 5999, 6360, 6097, 5875, 5889, 6120, 6103, 5990, 6132, 6195, 6340, 6329, 6303, 6455, 6443, 6281, 6507, 6677, 6619],
+  IL: [1748, 1786, 1760, 1711, 1641, 1657, 1677, 1606, 1581, 1648, 1665, 1615, 1614, 1710, 1726, 1701, 1683, 1764, 1780, 1741, 1733, 1818, 1824, 1786, 1777, 1862, 1885, 1865, 1872, 1926, 1940, 1916, 1927, 1993, 1995, 1961, 1971, 2040, 2036, 2021, 2035, 2090, 2151, 2187, 2241, 2363, 2432, 2450, 2525, 2650, 2644, 2615, 2641, 2787, 2838, 2839, 2891, 3007, 3036, 3048, 3070, 3220, 3252, 3242, 3300, 3407, 3417],
+  IN: [1543, 1586, 1583, 1552, 1505, 1561, 1568, 1557, 1525, 1581, 1577, 1578, 1582, 1630, 1657, 1635, 1627, 1671, 1692, 1677, 1682, 1738, 1746, 1741, 1740, 1814, 1841, 1839, 1840, 1903, 1930, 1950, 1976, 2048, 2075, 2073, 2109, 2175, 2222, 2218, 2268, 2343, 2421, 2492, 2562, 2718, 2806, 2855, 2955, 3116, 3142, 3105, 3143, 3291, 3322, 3328, 3383, 3494, 3544, 3548, 3560, 3657, 3648, 3660, 3708, 3785, 3838],
+  KS: [1886, 1954, 1912, 1896, 1819, 1856, 1874, 1853, 1831, 1888, 1936, 1899, 1869, 1946, 1963, 1916, 1955, 2013, 2033, 2006, 2014, 2076, 2098, 2063, 2107, 2182, 2191, 2191, 2196, 2283, 2291, 2279, 2324, 2395, 2392, 2403, 2430, 2499, 2530, 2530, 2557, 2645, 2751, 2806, 2875, 3076, 3148, 3161, 3298, 3464, 3454, 3418, 3465, 3630, 3705, 3678, 3808, 3875, 3902, 3889, 4008, 4063, 4085, 4051, 4134, 4205, 4249],
+  KY: [1836, 1859, 1860, 1847, 1799, 1819, 1834, 1800, 1806, 1854, 1855, 1846, 1842, 1898, 1916, 1893, 1875, 1942, 1950, 1940, 1950, 2006, 2019, 2036, 2036, 2097, 2130, 2113, 2142, 2223, 2250, 2247, 2270, 2322, 2344, 2359, 2361, 2451, 2463, 2459, 2502, 2571, 2661, 2736, 2786, 2957, 3084, 3119, 3229, 3372, 3363, 3409, 3467, 3556, 3603, 3609, 3648, 3793, 3827, 3835, 3841, 3959, 3981, 3957, 4020, 4124, 4116],
+  LA: [2270, 2302, 2298, 2256, 2201, 2246, 2246, 2227, 2218, 2276, 2309, 2290, 2332, 2383, 2374, 2381, 2389, 2427, 2464, 2446, 2485, 2526, 2554, 2541, 2570, 2602, 2614, 2646, 2640, 2688, 2706, 2705, 2718, 2741, 2751, 2760, 2767, 2814, 2830, 2840, 2850, 2927, 2969, 3016, 3074, 3193, 3283, 3325, 3403, 3524, 3529, 3480, 3429, 3568, 3577, 3551, 3505, 3617, 3541, 3567, 3577, 3660, 3657, 3678, 3627, 3713, 3740],
+  MA: [2122, 2143, 2129, 2119, 2059, 2090, 2083, 2062, 2028, 2079, 2106, 2099, 2106, 2188, 2222, 2204, 2182, 2295, 2308, 2281, 2286, 2388, 2405, 2384, 2396, 2495, 2531, 2521, 2535, 2666, 2693, 2680, 2712, 2821, 2834, 2819, 2851, 2928, 2953, 2971, 3014, 3068, 3199, 3304, 3422, 3649, 3744, 3782, 3915, 4127, 4037, 3971, 4033, 4258, 4316, 4312, 4390, 4540, 4576, 4551, 4629, 4750, 4727, 4665, 4755, 4929, 4864],
+  MD: [2082, 2130, 2071, 2047, 1972, 2001, 2002, 1970, 1942, 2061, 2041, 2048, 2056, 2161, 2171, 2150, 2135, 2216, 2179, 2173, 2152, 2251, 2226, 2199, 2228, 2329, 2295, 2309, 2308, 2404, 2405, 2402, 2414, 2484, 2470, 2437, 2444, 2531, 2532, 2515, 2546, 2623, 2715, 2773, 2879, 3003, 3049, 3071, 3230, 3332, 3279, 3256, 3299, 3468, 3482, 3433, 3507, 3606, 3612, 3633, 3665, 3723, 3690, 3671, 3706, 3757, 3742],
+  ME: [2012, 1981, 2014, 1994, 1937, 1938, 1978, 1972, 1928, 1932, 1931, 1973, 1996, 1993, 2011, 1971, 1999, 2018, 2068, 2025, 2021, 2103, 2107, 2091, 2110, 2150, 2205, 2241, 2214, 2276, 2352, 2329, 2354, 2431, 2487, 2491, 2511, 2578, 2654, 2654, 2687, 2772, 2888, 3028, 3101, 3395, 3567, 3641, 3746, 4116, 4083, 4096, 4088, 4378, 4524, 4348, 4486, 4675, 4691, 4673, 4852, 4944, 4935, 4850, 4984, 5028, 5013],
+  MI: [1405, 1454, 1443, 1426, 1349, 1383, 1413, 1399, 1366, 1461, 1496, 1492, 1507, 1601, 1643, 1618, 1621, 1700, 1747, 1726, 1719, 1814, 1831, 1824, 1828, 1909, 1953, 1938, 1964, 2058, 2096, 2086, 2123, 2211, 2243, 2229, 2247, 2341, 2363, 2355, 2390, 2464, 2561, 2618, 2701, 2890, 2976, 3006, 3117, 3280, 3252, 3196, 3238, 3427, 3493, 3476, 3500, 3693, 3725, 3651, 3743, 3855, 3873, 3868, 3871, 4004, 3999],
+  MN: [2035, 2107, 2079, 2032, 1896, 1944, 1966, 1948, 1899, 2006, 2054, 2053, 2048, 2157, 2218, 2176, 2175, 2272, 2276, 2252, 2229, 2365, 2381, 2369, 2383, 2484, 2525, 2500, 2537, 2648, 2673, 2654, 2707, 2811, 2840, 2799, 2866, 2947, 2973, 2958, 3007, 3107, 3182, 3242, 3339, 3555, 3619, 3639, 3746, 3945, 3876, 3800, 3846, 4036, 4037, 3960, 4029, 4165, 4193, 4136, 4185, 4312, 4330, 4279, 4307, 4427, 4411],
+  MO: [1813, 1879, 1847, 1755, 1713, 1746, 1776, 1734, 1741, 1789, 1800, 1777, 1788, 1849, 1873, 1837, 1834, 1907, 1927, 1913, 1897, 1976, 2005, 1994, 2025, 2066, 2104, 2100, 2102, 2199, 2212, 2208, 2246, 2309, 2341, 2341, 2358, 2428, 2454, 2483, 2512, 2589, 2686, 2740, 2838, 3013, 3099, 3155, 3282, 3459, 3447, 3415, 3466, 3638, 3675, 3657, 3742, 3874, 3886, 3849, 3908, 4014, 4001, 4028, 4072, 4168, 4161],
+  MS: [1739, 1769, 1770, 1728, 1679, 1743, 1736, 1759, 1695, 1742, 1769, 1748, 1761, 1810, 1781, 1762, 1772, 1807, 1815, 1795, 1824, 1857, 1852, 1882, 1877, 1906, 1906, 1935, 1927, 1958, 1979, 1933, 1986, 2025, 2018, 2046, 2049, 2081, 2103, 2111, 2130, 2191, 2248, 2279, 2328, 2426, 2535, 2632, 2694, 2800, 2890, 2824, 2885, 2944, 2960, 3115, 2946, 3044, 3119, 3097, 3126, 3266, 3256, 3194, 3246, 3284, 3274],
+  MT: [2948, 2925, 2908, 2777, 2723, 2831, 2837, 2859, 2837, 2898, 2905, 2994, 3049, 3069, 3079, 3117, 3139, 3186, 3247, 3238, 3279, 3319, 3349, 3361, 3394, 3445, 3481, 3576, 3557, 3656, 3718, 3727, 3772, 3863, 3940, 3895, 3897, 4115, 4124, 4157, 4344, 4339, 4567, 4777, 4992, 5381, 5759, 5929, 6223, 6637, 6511, 6548, 6582, 6877, 6788, 6795, 6892, 7160, 7220, 7349, 7263, 7352, 7331, 7258, 7253, 7542, 7420],
+  NC: [1821, 1844, 1803, 1796, 1704, 1739, 1737, 1734, 1694, 1746, 1745, 1725, 1763, 1800, 1824, 1806, 1801, 1873, 1868, 1854, 1888, 1949, 1979, 1973, 1992, 2055, 2088, 2093, 2103, 2198, 2216, 2230, 2273, 2339, 2367, 2372, 2409, 2482, 2503, 2531, 2589, 2638, 2723, 2833, 2948, 3147, 3320, 3428, 3633, 3890, 3868, 3868, 3923, 4065, 4138, 4098, 4176, 4294, 4290, 4317, 4360, 4434, 4375, 4366, 4396, 4453, 4477],
+  ND: [2225, 2173, 2162, 2223, 2208, 2259, 2289, 2309, 2350, 2432, 2480, 2531, 2550, 2611, 2696, 2681, 2743, 2776, 2882, 2902, 2928, 2941, 2987, 2973, 2968, 3010, 3037, 3017, 2979, 3055, 3087, 3016, 3033, 3092, 3103, 3088, 3138, 3214, 3202, 3150, 3175, 3241, 3329, 3373, 3388, 3539, 3670, 3711, 3770, 3912, 3969, 3936, 3926, 4085, 4066, 4143, 4080, 4218, 4266, 4265, 4246, 4471, 4519, 4533, 4517, 4700, 4754],
+  NE: [1878, 1951, 1923, 1864, 1864, 1892, 1908, 1891, 1895, 1953, 1957, 1981, 1993, 2029, 2041, 2045, 2045, 2102, 2120, 2118, 2146, 2194, 2235, 2212, 2204, 2293, 2327, 2300, 2348, 2434, 2459, 2478, 2521, 2586, 2626, 2609, 2628, 2723, 2767, 2725, 2796, 2876, 2980, 3032, 3129, 3321, 3429, 3468, 3579, 3758, 3769, 3760, 3815, 3958, 4026, 3934, 4066, 4212, 4175, 4217, 4210, 4345, 4348, 4318, 4375, 4442, 4462],
+  NH: [1919, 1965, 1981, 1931, 1838, 1875, 1879, 1888, 1813, 1870, 1873, 1871, 1854, 1951, 1963, 1929, 1947, 1993, 2033, 1987, 2037, 2090, 2125, 2097, 2096, 2191, 2202, 2190, 2264, 2312, 2345, 2354, 2367, 2450, 2477, 2486, 2495, 2604, 2625, 2623, 2682, 2752, 2887, 2998, 3125, 3363, 3482, 3539, 3742, 3913, 3880, 3870, 3950, 4170, 4242, 4217, 4333, 4489, 4558, 4546, 4579, 4759, 4727, 4716, 4741, 4908, 4896],
+  NJ: [2155, 2155, 2146, 2106, 2034, 2035, 2038, 1986, 1943, 1992, 2007, 1975, 1957, 2045, 2060, 2032, 2006, 2081, 2092, 2074, 2059, 2109, 2134, 2103, 2077, 2166, 2184, 2158, 2136, 2227, 2272, 2236, 2261, 2316, 2334, 2316, 2316, 2377, 2407, 2424, 2459, 2494, 2611, 2718, 2804, 2971, 3042, 3125, 3221, 3397, 3409, 3375, 3427, 3630, 3713, 3751, 3845, 3976, 4012, 4080, 4141, 4274, 4241, 4286, 4352, 4468, 4455],
+  NM: [2204, 2151, 2139, 2109, 2041, 2022, 2036, 2006, 1982, 2047, 2058, 2024, 2049, 2074, 2087, 2067, 2054, 2112, 2107, 2116, 2091, 2129, 2194, 2153, 2129, 2215, 2199, 2233, 2238, 2283, 2314, 2344, 2321, 2377, 2418, 2439, 2438, 2510, 2559, 2573, 2623, 2695, 2787, 2867, 2935, 3080, 3216, 3296, 3404, 3607, 3613, 3615, 3650, 3748, 3834, 3805, 3874, 3975, 3979, 4028, 4060, 4187, 4087, 4048, 4147, 4146, 4209],
+  NV: [1310, 1322, 1303, 1244, 1183, 1161, 1155, 1111, 1114, 1208, 1274, 1317, 1390, 1492, 1577, 1604, 1642, 1686, 1748, 1758, 1800, 1848, 1930, 1938, 1987, 2039, 2077, 2119, 2142, 2196, 2286, 2374, 2426, 2546, 2604, 2611, 2667, 2714, 2732, 2728, 2783, 2837, 2931, 3018, 3138, 3396, 3623, 3717, 3914, 4107, 3928, 3826, 3743, 3884, 3967, 3965, 4059, 4151, 4127, 4202, 4226, 4247, 4264, 4236, 4246, 4353, 4268],
+  NY: [2014, 2026, 2024, 2014, 1960, 1974, 1980, 1938, 1933, 1955, 1975, 1953, 1950, 1989, 2017, 2001, 1977, 2013, 2032, 2027, 2021, 2062, 2100, 2080, 2070, 2136, 2172, 2179, 2169, 2229, 2293, 2290, 2309, 2363, 2412, 2395, 2386, 2456, 2494, 2512, 2527, 2584, 2675, 2781, 2853, 3015, 3115, 3151, 3253, 3448, 3432, 3391, 3395, 3590, 3698, 3701, 3746, 3914, 3953, 3976, 4004, 4214, 4228, 4193, 4203, 4380, 4427],
+  OH: [1527, 1553, 1525, 1492, 1428, 1474, 1488, 1457, 1436, 1510, 1524, 1490, 1480, 1553, 1581, 1549, 1548, 1609, 1628, 1614, 1601, 1674, 1688, 1676, 1672, 1747, 1773, 1760, 1770, 1846, 1874, 1863, 1887, 1954, 1987, 1973, 1993, 2073, 2098, 2100, 2131, 2221, 2304, 2357, 2420, 2581, 2644, 2674, 2777, 2940, 2920, 2895, 2940, 3096, 3140, 3144, 3164, 3323, 3359, 3356, 3405, 3500, 3532, 3512, 3534, 3655, 3661],
+  OK: [1891, 1939, 1924, 1906, 1822, 1917, 1883, 1894, 1860, 1931, 1958, 1954, 1970, 2024, 2018, 1983, 2028, 2053, 2078, 2056, 2115, 2147, 2175, 2160, 2146, 2206, 2215, 2194, 2224, 2285, 2306, 2285, 2280, 2349, 2368, 2370, 2404, 2438, 2475, 2470, 2522, 2610, 2641, 2702, 2787, 2937, 3064, 3135, 3227, 3386, 3392, 3435, 3454, 3565, 3599, 3583, 3623, 3709, 3706, 3737, 3788, 3780, 3794, 3863, 3797, 3865, 3831],
+  OR: [2654, 2723, 2613, 2507, 2414, 2411, 2467, 2425, 2380, 2493, 2595, 2555, 2640, 2791, 2838, 2838, 2862, 2977, 3036, 3028, 3057, 3236, 3318, 3342, 3424, 3596, 3659, 3688, 3718, 3899, 3942, 3923, 4042, 4169, 4193, 4155, 4212, 4342, 4380, 4388, 4492, 4586, 4769, 4901, 5146, 5523, 5689, 5746, 6050, 6247, 6102, 5937, 5930, 6145, 6160, 5985, 6144, 6286, 6293, 6180, 6234, 6376, 6315, 6208, 6277, 6389, 6310],
+  PA: [1859, 1876, 1853, 1829, 1792, 1826, 1818, 1773, 1767, 1822, 1822, 1813, 1807, 1875, 1890, 1860, 1847, 1914, 1918, 1891, 1879, 1954, 1970, 1945, 1948, 2017, 2039, 2021, 2029, 2104, 2124, 2114, 2140, 2207, 2220, 2212, 2245, 2311, 2324, 2322, 2365, 2426, 2516, 2575, 2645, 2805, 2876, 2914, 3013, 3136, 3132, 3122, 3154, 3293, 3349, 3340, 3385, 3525, 3539, 3546, 3607, 3700, 3710, 3691, 3755, 3846, 3896],
+  RI: [1798, 1833, 1847, 1814, 1755, 1747, 1711, 1723, 1687, 1710, 1706, 1707, 1688, 1758, 1788, 1759, 1783, 1815, 1837, 1846, 1835, 1887, 1909, 1924, 1903, 1977, 2017, 2032, 2038, 2128, 2138, 2163, 2182, 2277, 2312, 2286, 2287, 2380, 2405, 2429, 2449, 2486, 2626, 2760, 2816, 3070, 3167, 3194, 3296, 3519, 3498, 3368, 3544, 3683, 3797, 3830, 3802, 4030, 4106, 4091, 4232, 4275, 4270, 4283, 4243, 4492, 4440],
+  SC: [1832, 1822, 1795, 1791, 1688, 1699, 1716, 1727, 1666, 1751, 1750, 1715, 1743, 1810, 1838, 1799, 1800, 1863, 1895, 1887, 1936, 1986, 1984, 2018, 2042, 2082, 2117, 2123, 2146, 2198, 2251, 2252, 2294, 2361, 2396, 2399, 2436, 2504, 2528, 2536, 2586, 2656, 2752, 2801, 2903, 3123, 3256, 3387, 3535, 3749, 3829, 3796, 3855, 3980, 4080, 4118, 4182, 4265, 4290, 4342, 4346, 4419, 4459, 4433, 4432, 4536, 4549],
+  SD: [2212, 2203, 2195, 2143, 2158, 2176, 2201, 2207, 2172, 2233, 2263, 2254, 2259, 2320, 2359, 2367, 2367, 2425, 2429, 2457, 2454, 2511, 2536, 2541, 2589, 2624, 2684, 2664, 2674, 2783, 2803, 2793, 2834, 2912, 2981, 2969, 2969, 3086, 3070, 3083, 3106, 3221, 3312, 3389, 3544, 3721, 3918, 3999, 4151, 4398, 4443, 4359, 4478, 4605, 4654, 4639, 4655, 4806, 4813, 4816, 4817, 4977, 4962, 4909, 4969, 5037, 5043],
+  TN: [1821, 1863, 1817, 1797, 1751, 1779, 1802, 1777, 1743, 1821, 1825, 1829, 1836, 1910, 1915, 1912, 1918, 1987, 1989, 1990, 2026, 2084, 2107, 2109, 2140, 2215, 2246, 2262, 2287, 2380, 2409, 2439, 2465, 2542, 2587, 2607, 2636, 2727, 2755, 2781, 2843, 2925, 3026, 3126, 3262, 3501, 3690, 3852, 4056, 4296, 4300, 4242, 4316, 4421, 4461, 4511, 4555, 4654, 4687, 4707, 4686, 4798, 4758, 4736, 4791, 4838, 4840],
+  TX: [1863, 1900, 1886, 1827, 1814, 1864, 1854, 1846, 1860, 1920, 1945, 1955, 1976, 2051, 2064, 2088, 2125, 2177, 2214, 2221, 2260, 2341, 2362, 2364, 2409, 2491, 2527, 2522, 2569, 2672, 2690, 2700, 2752, 2824, 2841, 2838, 2878, 2949, 2966, 2974, 3028, 3085, 3167, 3243, 3388, 3601, 3760, 3870, 4045, 4294, 4269, 4218, 4242, 4342, 4373, 4319, 4369, 4461, 4434, 4419, 4464, 4477, 4436, 4395, 4416, 4500, 4498],
+  UT: [2525, 2578, 2530, 2476, 2346, 2373, 2402, 2363, 2409, 2526, 2561, 2602, 2651, 2787, 2844, 2810, 2838, 2915, 2924, 2925, 2988, 3068, 3110, 3144, 3208, 3322, 3378, 3392, 3469, 3616, 3690, 3725, 3837, 3995, 4040, 4076, 4155, 4304, 4368, 4399, 4560, 4668, 4846, 5080, 5438, 5948, 6264, 6450, 6850, 7151, 6875, 6649, 6574, 6816, 6871, 6783, 6912, 7110, 7108, 7099, 7195, 7306, 7193, 7149, 7244, 7366, 7313],
+  VA: [2073, 2136, 2087, 2037, 1985, 2038, 2042, 1992, 1991, 2076, 2083, 2075, 2064, 2173, 2168, 2122, 2125, 2198, 2194, 2190, 2175, 2248, 2243, 2234, 2246, 2325, 2330, 2315, 2324, 2419, 2423, 2409, 2456, 2520, 2524, 2516, 2539, 2636, 2644, 2649, 2716, 2756, 2848, 2929, 3028, 3200, 3270, 3323, 3481, 3636, 3601, 3595, 3684, 3816, 3850, 3849, 3922, 4092, 4078, 4079, 4199, 4253, 4240, 4234, 4307, 4388, 4345],
+  VT: [2063, 2027, 2017, 2004, 2021, 1985, 1963, 2032, 2045, 2003, 2052, 1982, 2050, 2040, 2086, 2028, 2011, 2102, 2087, 1975, 2012, 2134, 2144, 2039, 2037, 2119, 2165, 2089, 2213, 2205, 2215, 2250, 2213, 2290, 2315, 2311, 2330, 2411, 2438, 2411, 2516, 2473, 2601, 2710, 2768, 3008, 3167, 3209, 3318, 3524, 3567, 3514, 3541, 3774, 4048, 3888, 4011, 4225, 4230, 4157, 4197, 4257, 4201, 4322, 4414, 4531, 4326],
+  WA: [2307, 2318, 2275, 2182, 2101, 2085, 2068, 2008, 1997, 2094, 2139, 2160, 2175, 2277, 2352, 2298, 2316, 2419, 2462, 2443, 2503, 2636, 2678, 2707, 2766, 2907, 2959, 2978, 3067, 3237, 3282, 3304, 3433, 3571, 3597, 3558, 3653, 3771, 3812, 3835, 3982, 4097, 4237, 4373, 4620, 4983, 5119, 5215, 5551, 5788, 5601, 5374, 5428, 5597, 5636, 5560, 5671, 5860, 5827, 5725, 5884, 6008, 5909, 5857, 5872, 5961, 5881],
+  WI: [2026, 2050, 2044, 2025, 1921, 1948, 1965, 1940, 1907, 1951, 1977, 1938, 1937, 2023, 2050, 2019, 1999, 2075, 2099, 2080, 2089, 2160, 2169, 2156, 2170, 2262, 2286, 2275, 2294, 2398, 2427, 2395, 2446, 2555, 2586, 2562, 2589, 2696, 2745, 2728, 2770, 2854, 2951, 3014, 3091, 3313, 3407, 3416, 3549, 3765, 3775, 3743, 3814, 4017, 4100, 4067, 4177, 4341, 4367, 4343, 4450, 4611, 4629, 4584, 4664, 4840, 4872],
+  WV: [1798, 1854, 1880, 1866, 1817, 1787, 1836, 1823, 1890, 1837, 1878, 1907, 1882, 1906, 1909, 1922, 1947, 1966, 2017, 1922, 1930, 2006, 2016, 2041, 1973, 2055, 2050, 2031, 1986, 2057, 2062, 2055, 2032, 2098, 2122, 2051, 2113, 2159, 2193, 2208, 2138, 2187, 2297, 2333, 2372, 2483, 2607, 2625, 2716, 2821, 2816, 2766, 2849, 2887, 3004, 3109, 2949, 3215, 3156, 3219, 3213, 3287, 3331, 3240, 3371, 3493, 3483],
+  WY: [2791, 2850, 2802, 2764, 2783, 2837, 2844, 2760, 2789, 2882, 2946, 2909, 2852, 2971, 3012, 2941, 3047, 3045, 3084, 3107, 3131, 3157, 3226, 3169, 3167, 3202, 3230, 3189, 3188, 3254, 3292, 3270, 3289, 3363, 3397, 3389, 3398, 3555, 3583, 3596, 3677, 3735, 3800, 3891, 3981, 4203, 4404, 4541, 4622, 4902, 4945, 4873, 4906, 5056, 5139, 5008, 5176, 5301, 5400, 5379, 5373, 5552, 5493, 5538, 5521, 5717, 5756]
+};
+
+// packages/engine/src/lastSales.ts
+var SALE_VALUE_PLACES = {
+  // 65,746 homes sold in 2026, each valued from what was recorded before it: typical miss 9.1%, low figure 15%+ over the
+  // real price on 5.9% (Detroit's live bar: 18.1% and 18.7%); all 26 counties with 200+ graded homes pass. It gives a
+  // number for 44% of homes and says why for the rest.
+  IL: { source: "Illinois Department of Revenue sale declarations (MyDec)", grade: { homes: 65746, medianError: 0.091, lowOver15: 0.059 } }
+};
+var saleValueState = (state) => state && state in SALE_VALUE_PLACES ? state : null;
+var SALE_VALUE = {
+  /** Street sales: this many at most, this many at least, no older than this. */
+  k: 8,
+  min: 3,
+  streetDays: 1095,
+  /** Below this a price is a token amount, a lot or a shell. */
+  floor: 2e4,
+  /** A house resold within a year was nearly always fixed up in between: its own price says nothing about today's. */
+  ownMinDays: 365,
+  /** Own sales under this were mostly wrecks: they missed by twice as much as the rest. */
+  ownFloor: 5e4,
+  /** Widest doubt (log points) that still gets a number. */
+  maxDoubt: 0.24,
+  /** The range is the middle, this many doubts either side. */
+  range: 1.1,
+  /** Homes worth less than this sell for anything from a shell to a rehab: they missed by 27% on 2025's sales, so no number. */
+  minValue: 1e5,
+  /** This far under its street, a house was bought cheap. */
+  cheap: 0.25
+};
+var DAY = 864e5;
+var day = (d) => Date.parse(d.slice(0, 10)) / DAY;
+var quantile = (xs, q) => {
+  const s = [...xs].sort((a, b) => a - b), i = (s.length - 1) * q, f = Math.floor(i);
+  return s[f] + (s[Math.min(f + 1, s.length - 1)] - s[f]) * (i - f);
+};
+var quarterOf = (d) => (Number(d.slice(0, 4)) - STATE_INDEX_START) * 4 + Math.floor((Number(d.slice(5, 7)) - 1) / 3);
+function indexAt(state, d, lag = 0) {
+  const xs = STATE_INDEX[state], q = quarterOf(d) - lag;
+  return xs && q >= 0 ? xs[Math.min(q, xs.length - 1)] : null;
+}
+var sameStreet = (a, b) => a.name.join(" ") === b.name.join(" ") && (!a.dir || !b.dir || a.dir === b.dir) && (!a.suffix || !b.suffix || a.suffix === b.suffix);
+var block = (n) => Number(n.match(/\d+/g)?.at(-1) ?? NaN);
+var round = (n) => {
+  const step = n >= 2e5 ? 5e3 : 1e3;
+  return Math.round(n / step) * step;
+};
+var ownDoubt = (years, price) => price < 1e5 ? 0.31 : years < 2 ? 0.21 : years < 6 ? 0.147 : years < 9 ? 0.17 : 0.23;
+var streetDoubt = (spread) => Math.hypot(0.095, 1.05 * spread);
+function valueFromSales2(state, house, all, asOf, lag = 0) {
+  const t = readAddress(house.address), me = keyOf(t.line, t.unit), now = indexAt(state, asOf, lag), today = day(asOf);
+  if (!me.number || !me.name.length || !now) return { value: null, near: [], last: null, why: "This address can't be matched to recorded sales." };
+  const here = all.filter((s) => s.market && s.price >= SALE_VALUE.floor && s.zip === house.zip && day(s.day) < today).map((s) => ({ s, k: keyOf(readAddress(s.address).line, readAddress(s.address).unit), then: indexAt(state, s.day) })).filter((r) => r.then && sameStreet(me, r.k)).map((r) => ({ ...r, now: r.s.price * now / r.then }));
+  const mine = here.filter((r) => house.parcel && r.s.parcel ? r.s.parcel === house.parcel : r.k.number === me.number && r.k.unit === me.unit);
+  const homes = new Set(mine.map((r) => r.s.parcel).filter(Boolean));
+  const last = homes.size > 1 ? null : mine.sort((a, b) => b.s.day.localeCompare(a.s.day))[0] ?? null;
+  const near2 = here.filter((r) => !mine.includes(r) && today - day(r.s.day) <= SALE_VALUE.streetDays && today - day(r.s.day) >= 14).map((r) => ({ ...r, off: Math.floor(Math.abs(block(r.k.number) - block(me.number)) / 100) || 0 })).sort((a, b) => a.off - b.off || b.s.day.localeCompare(a.s.day)).slice(0, SALE_VALUE.k);
+  const facts2 = { near: near2.map((r) => ({ address: r.s.address, day: r.s.day, price: r.s.price })), last: last ? { day: last.s.day, price: last.s.price } : null };
+  const no = (why) => ({ value: null, why, ...facts2 });
+  const logs = near2.map((r) => Math.log(r.now));
+  const st = near2.length >= SALE_VALUE.min ? { at: quantile(logs, 0.5), doubt: streetDoubt(quantile(logs, 0.75) - quantile(logs, 0.25)) } : null;
+  const age = last ? today - day(last.s.day) : 0;
+  const own = last && age >= SALE_VALUE.ownMinDays && last.s.price >= SALE_VALUE.ownFloor ? { at: Math.log(last.now), doubt: ownDoubt(age / 365.25, last.s.price) } : null;
+  if (!own && !st) return no(last ? `It last sold for $${last.s.price.toLocaleString("en-US")} on ${last.s.day}, and too few homes on its street have sold to say more.` : "Too few homes on this street have sold in three years to say what it's worth.");
+  const parts = [own, st].filter((x) => !!x), w = parts.map((p) => 1 / p.doubt ** 2), sum = w[0] + (w[1] ?? 0);
+  const at = parts.reduce((s, p, i) => s + p.at * w[i], 0) / sum;
+  const apart = own && st ? own.at - st.at : 0;
+  const doubt = Math.hypot(Math.sqrt(1 / sum), apart / 3);
+  if (doubt > SALE_VALUE.maxDoubt) return no(own && st ? "Its own last sale and its street's sales point to very different prices." : own ? "Its last sale is too old or too low to say what it's worth today." : "Homes on this street sell for very different prices, so the street can't price this one.");
+  if (Math.exp(at) < SALE_VALUE.minValue) return no("Homes at this price sell for anything from a shell to a finished house, so recorded sales alone can't price it.");
+  const under = own && st && st.doubt <= SALE_VALUE.maxDoubt ? 1 - Math.exp(apart) : 0;
+  return {
+    why: null,
+    ...facts2,
+    value: {
+      low: round(Math.exp(at - SALE_VALUE.range * doubt)),
+      mid: round(Math.exp(at)),
+      high: round(Math.exp(at + SALE_VALUE.range * doubt)),
+      own: own ? { day: last.s.day, price: last.s.price, now: round(last.now) } : null,
+      street: st ? { now: round(Math.exp(st.at)), sales: near2.length } : null,
+      boughtUnder: under >= SALE_VALUE.cheap ? Math.round(under * 100) / 100 : null
+    }
+  };
+}
+
+// supabase/functions/_shared/illinoisSales.ts
+var HOMES = "status = 'Deed Recorded' AND line_8_current_use in ('B','C','D')";
+var COLUMNS = [
+  "status",
+  "declaration_id",
+  "document_number",
+  "date_recorded",
+  "line_1_county",
+  "line_1_street",
+  "line_1_zip_code",
+  "line_1_primary_pin",
+  "line_2_total_parcels",
+  "line_6_principal_residence",
+  "line_8_current_use",
+  "line_9_major_remodeling",
+  "line_9_new_construction",
+  "line_10b_sale_between_related",
+  "line_10c_transfer_of_100",
+  "line_10d_court_ordered_sale",
+  "line_10e_sale_in_lieu_of",
+  "line_10f_condemnation",
+  "line_10g_short_sale",
+  "line_10h_bank_reo",
+  "line_10i_auction_sale",
+  "line_10j_seller_buyer_is",
+  "line_10k_seller_buyer_is",
+  "line_10l_buyer_is_a_real",
+  "line_10m_buyer_is_a_pension",
+  "line_10n_buyer_is_an_adjacent",
+  "line_10o_buyer_is_exercising",
+  "line_10p_trade_of_property",
+  "line_10q_sale_leaseback",
+  "line_10r_other",
+  "line_13_net_consideration",
+  "step_4_buyer_name",
+  "step_4_seller_name"
+];
+var inZip = (start) => `line_1_zip_code >= '${start}' AND line_1_zip_code < '${Number(start) + 1}'`;
+async function read2(where, columns, limit, ms, f) {
+  const p = new URLSearchParams({ $select: columns.join(","), $where: `${HOMES} AND ${where}`, $order: "date_recorded DESC", $limit: String(limit) });
+  const ask = (wait) => f(`${ILLINOIS_SOURCES.mydec}?${p}`, { signal: AbortSignal.timeout(wait) });
+  const r = await ask(ms / 2).catch(() => ask(ms / 2));
+  if (!r.ok) throw new Error(`MyDec ${r.status}`);
+  const by = /* @__PURE__ */ new Map();
+  for (const row of await r.json()) {
+    const k = String(row.line_1_county ?? "");
+    (by.get(k) ?? by.set(k, []).get(k)).push(row);
+  }
+  return [...by.values()].flatMap((rows) => mydecHomeSales(rows));
+}
+async function streetSales(address, zip, ms = 8e3, f = fetch) {
+  const t = readAddress(address), word = [...keyOf(t.line, t.unit).name].sort((a, b) => b.length - a.length)[0]?.replace(/[^A-Z0-9]/g, "");
+  if (!word || !/^\d{5}$/.test(zip)) return [];
+  const rows = await read2(`${inZip(zip)} AND upper(line_1_street) like '%${word}%'`, COLUMNS.filter((c) => !c.startsWith("step_4")), 3e3, ms, f);
+  return rows.map((s) => ({ address: s.address, zip: s.zip, day: s.saleDate, price: s.price, market: s.armsLength, parcel: s.parcelId }));
+}
+async function withSales(rec, ms = 8e3, f = fetch, today = /* @__PURE__ */ new Date()) {
+  const place2 = saleValueState(rec.state);
+  if (!place2 || !rec.zip) return rec;
+  try {
+    const a = valueFromSales2(place2, { address: rec.address, zip: rec.zip }, await streetSales(rec.address, rec.zip, ms, f), today.toISOString().slice(0, 10));
+    if (rec.confirmedBy === "census" && !a.last) return rec;
+    return { ...rec, lastSale: rec.lastSale ?? (a.last ? { date: a.last.day, price: a.last.price, buyer: null } : null), fromSales: { ...a, source: SALE_VALUE_PLACES[place2].source } };
+  } catch (e) {
+    console.error("recorded sales didn't load", e instanceof Error ? e.message : String(e));
+    return { ...rec, fromSales: { value: null, near: [], last: null, why: "The state's sales file isn't answering right now. Search this address again in a minute.", source: SALE_VALUE_PLACES[place2].source } };
+  }
+}
+var COMPANY = ["%LLC%", "%L.L.C%", "%LIMITED%", "% INC%", "% CORP%", "% LP%"].map((w) => `upper(step_4_buyer_name) like '${w}'`).join(" OR ");
 
 // supabase/functions/_shared/cron.ts
 var token = null;
@@ -3017,6 +3330,10 @@ async function buyBox(req, action, draft) {
   return json({ total: score.total, fit: score.fit, changed: saved_, deals: deals_ });
 }
 var timeLeft = (started) => Math.min(24e3, Math.max(6e3, 32e3 - (Date.now() - started)));
+var showRecord = async (rec, started) => {
+  const left = 33e3 - (Date.now() - started);
+  return json({ record: left > 1500 ? await withSales(rec, Math.min(8e3, left)) : rec });
+};
 async function handle(req) {
   const started = Date.now();
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -3087,11 +3404,11 @@ async function handle(req) {
   if (!out.ok) {
     const rec = ref && !out.body.countyDown ? await recordByRef(ref).catch(() => null) : null;
     const why = out.body.code === "choose" || out.body.code === "not_found" ? "This house can't be valued from the county's sales files." : out.body.error;
-    if (rec) return json({ record: { ...rec, why } });
+    if (rec) return showRecord({ ...rec, why }, started);
     const t = readAddress(address);
     if (!out.body.countyDown && (t.zip || t.state || t.market || t.elsewhere) && await allow(userId, "record", 200)) {
       const any = await findAnywhere(t.market && !t.zip && !t.state ? `${t.line}, ${placeName(t.market)}` : address, why, timeLeft(started)).catch(() => null);
-      if (any?.record) return json({ record: any.record });
+      if (any?.record) return showRecord(any.record, started);
     }
     return json(out.body, out.status);
   }
@@ -3167,7 +3484,7 @@ async function route(req, userId, address, ref, started) {
   const record = async (r) => {
     if (!await allow(userId, "record", 200)) return json({ error: "That's a lot of county records in an hour. Try again a little later.", code: "slow_down" }, 429);
     const rec = await recordByRef(r);
-    return rec ? json({ record: rec }) : json({ error: "That county record isn't on file any more. Search the address again.", code: "not_found" }, 404);
+    return rec ? showRecord(rec, started) : json({ error: "That county record isn't on file any more. Search the address again.", code: "not_found" }, 404);
   };
   if (ref) {
     const [kind, source] = ref.split("|");
@@ -3192,7 +3509,7 @@ async function route(req, userId, address, ref, started) {
   if (!t.number) return found.length ? json({ error: "Which house did you mean?", code: "choose", choices: choices(found) }, 404) : json({ error: "Start with the house number, like 12 Oak St, Tampa, FL.", code: "not_found" }, 404);
   if (!await allow(userId, "record", 200)) return json({ error: "That's a lot of address searches in an hour. Try again a little later.", code: "slow_down" }, 429);
   const any = await findAnywhere(address, null, timeLeft(started));
-  if (any.record) return json({ record: any.record });
+  if (any.record) return showRecord(any.record, started);
   const close = (placeless ? [...choices(any.choices), ...any.choices.length ? [] : choices(found)] : [...choices(found), ...choices(any.choices)]).filter((c, i, all) => all.findIndex((x) => x.line.toUpperCase() === c.line.toUpperCase()) === i).slice(0, 8);
   if (any.unsure) console.warn("address search: a public service did not answer");
   if (any.many) return close.length ? json({ error: "That address is in a lot of towns. Add the city, state or ZIP, or pick one of these.", code: "choose", choices: close }, 404) : json({ error: "That address is in a lot of towns. Add the city, state or ZIP.", code: "need_place" }, 404);

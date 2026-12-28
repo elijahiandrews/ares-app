@@ -71,7 +71,7 @@ function inferBuyBox(purchases, today = /* @__PURE__ */ new Date()) {
   };
 }
 var short = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 1)}M` : n >= 1e3 ? `$${Math.round(n / 1e3)}k` : `$${n}`;
-var monthYear = (iso) => iso ? (/* @__PURE__ */ new Date(`${iso}T12:00:00Z`)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }) : "";
+var monthYear = (iso2) => iso2 ? (/* @__PURE__ */ new Date(`${iso2}T12:00:00Z`)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }) : "";
 function buyBoxCard(box) {
   const perYear = Math.round(box.perQuarter * 4);
   const pace = perYear >= 1 ? `Buys about ${perYear} a year` : "Bought";
@@ -140,28 +140,28 @@ function buildBuyerProfiles(sales, today = /* @__PURE__ */ new Date()) {
 }
 function buyerFit(box, target, today = /* @__PURE__ */ new Date()) {
   const why = [];
-  let score = 0;
+  let score2 = 0;
   const shared = target.zips.length ? box.zips.filter((z) => target.zips.includes(z)) : box.zips;
-  if (target.zips.length === 0) score += 20;
+  if (target.zips.length === 0) score2 += 20;
   else if (shared.length) {
-    score += 40;
+    score2 += 40;
     why.push(`buys in ${shared.slice(0, 3).join(", ")}`);
   }
   const lo = target.priceMin ?? 0, hi = target.priceMax ?? Number.POSITIVE_INFINITY;
   if (box.priceHigh >= lo && box.priceLow <= hi) {
-    score += 30;
+    score2 += 30;
     why.push(`pays ${short(box.priceLow)}-${short(box.priceHigh)}`);
   }
   const days = box.lastBuy ? daysBetween(box.lastBuy, today.toISOString().slice(0, 10)) : 9999;
   if (days <= 90) {
-    score += 20;
+    score2 += 20;
     why.push("bought in the last 3 months");
   } else if (days <= 180) {
-    score += 10;
+    score2 += 10;
     why.push("bought in the last 6 months");
   }
-  score += Math.min(10, Math.round(box.perQuarter * 2.5));
-  return { score: Math.min(100, score), why };
+  score2 += Math.min(10, Math.round(box.perQuarter * 2.5));
+  return { score: Math.min(100, score2), why };
 }
 function traceLinks(name, state = "MI") {
   const links = [{ label: "Web search", url: `https://www.google.com/search?q=${encodeURIComponent(`"${name.trim()}" real estate`)}` }];
@@ -173,9 +173,9 @@ function quarters(sinceIso, today = /* @__PURE__ */ new Date()) {
   const out = [];
   const s = /* @__PURE__ */ new Date(`${sinceIso}T00:00:00Z`);
   let y = s.getUTCFullYear(), q = Math.floor(s.getUTCMonth() / 3);
-  const iso = (yy, m) => `${yy + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, "0")}-01`;
-  while (iso(y, q * 3) <= today.toISOString().slice(0, 10)) {
-    out.push({ from: out.length ? iso(y, q * 3) : sinceIso, to: iso(y, q * 3 + 3), tag: `${y}Q${q + 1}` });
+  const iso2 = (yy, m) => `${yy + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, "0")}-01`;
+  while (iso2(y, q * 3) <= today.toISOString().slice(0, 10)) {
+    out.push({ from: out.length ? iso2(y, q * 3) : sinceIso, to: iso2(y, q * 3 + 3), tag: `${y}Q${q + 1}` });
     if (++q === 4) {
       q = 0;
       y++;
@@ -370,7 +370,7 @@ function countyFetch(timeoutMs = 9e3, kept) {
   const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
   let down = false;
   let oldest = null;
-  async function read(k) {
+  async function read2(k) {
     if (!db) return null;
     try {
       const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
@@ -396,7 +396,7 @@ function countyFetch(timeoutMs = 9e3, kept) {
   const ask = async (input) => {
     const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const k = keyOf(target);
-    const saved = await read(k);
+    const saved = await read2(k);
     if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer(saved.body);
     const useSaved = () => {
       if (!saved) return null;
@@ -436,6 +436,277 @@ function countyFetch(timeoutMs = 9e3, kept) {
   f.staleSince = () => oldest;
   f.countyDown = () => down;
   return f;
+}
+
+// packages/engine/src/lastSales.ts
+var SALE_VALUE_PLACES = {
+  // 65,746 homes sold in 2026, each valued from what was recorded before it: typical miss 9.1%, low figure 15%+ over the
+  // real price on 5.9% (Detroit's live bar: 18.1% and 18.7%); all 26 counties with 200+ graded homes pass. It gives a
+  // number for 44% of homes and says why for the rest.
+  IL: { source: "Illinois Department of Revenue sale declarations (MyDec)", grade: { homes: 65746, medianError: 0.091, lowOver15: 0.059 } }
+};
+var saleValueState = (state) => state && state in SALE_VALUE_PLACES ? state : null;
+
+// packages/engine/src/nearBuyers.ts
+var companyName = (s) => s.replace(/\s+/g, " ").replace(/(?<=\S)\s*,?\s+an? [a-z ]{0,30}?(limited liability|liability|corporation|company|llc|l\.l\.c)\b.*$/i, "").replace(/\s*,?\s*(as trustee|not individually|a\/k\/a|f\/k\/a|d\/b\/a)\b.*$/i, "").trim();
+var DAY2 = 864e5;
+function score(b, zip, price, today) {
+  const near = b.purchases.filter((p) => p.zip === zip).length, around = b.purchases.filter((p) => p.zip.slice(0, 3) === zip.slice(0, 3)).length;
+  const logs = b.purchases.filter((p) => (p.parcels ?? 1) === 1).map((p) => Math.log(p.price)).sort((x, y) => x - y);
+  let fit = 1;
+  if (price && logs.length) {
+    const mid = logs[Math.floor(logs.length / 2)], mean = logs.reduce((s, x) => s + x, 0) / logs.length;
+    const spread = logs.length > 2 ? Math.max(0.25, Math.sqrt(logs.reduce((s, x) => s + (x - mean) ** 2, 0) / logs.length)) : 0.45;
+    fit = Math.exp(-0.5 * ((Math.log(price) - mid) / spread) ** 2) / spread + 0.02;
+  }
+  return (near + 0.15 * around + 0.03 * b.buysTotal) * fit * Math.exp(-Math.max(0, today.getTime() - Date.parse(b.box.lastBuy)) / DAY2 / 180);
+}
+function nearBuyers(house, sales, today = /* @__PURE__ */ new Date(), most = 10) {
+  const named = sales.map((s) => ({ ...s, buyer: companyName(s.buyer), seller: companyName(s.seller) })).filter((s) => isBusiness(s.buyer) && !/\btrust\b/i.test(s.buyer));
+  return buildBuyerProfiles(named, today).filter((b) => b.active && b.kind !== "person" && b.kind !== "trust").map((b) => ({ b, s: score(b, house.zip, house.price, today) })).sort((x, y) => y.s - x.s || x.b.key.localeCompare(y.b.key)).slice(0, most).map(({ b }) => ({
+    name: b.name,
+    key: b.key,
+    card: b.card,
+    inZip: b.purchases.filter((p) => p.zip === house.zip).length,
+    buys12m: b.buys12m,
+    lastBuy: b.box.lastBuy,
+    low: b.box.priceLow,
+    high: b.box.priceHigh,
+    priceFits: house.price ? house.price >= b.box.priceLow && house.price <= b.box.priceHigh : null,
+    purchases: b.purchases.slice(0, 5).map((p) => ({ address: p.address, zip: p.zip, day: p.saleDate, price: p.price }))
+  }));
+}
+var ENOUGH_BUYERS = 8;
+
+// packages/engine/src/sources/illinois.ts
+var ILLINOIS_SOURCES = {
+  mydec: "https://data.illinois.gov/resource/it54-y4c6.json",
+  lakeParcels: "https://services3.arcgis.com/HESxeTbDliKKvec2/arcgis/rest/services/OpenData_ParcelPolygons/FeatureServer/1/query",
+  winnebagoParcels: "https://rockgis.rockfordil.gov/arcgissvr/rest/services/Parcel_Ownership/FeatureServer/0/query"
+};
+var clean = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var num = (v) => {
+  const n = Number(String(v ?? "").replace(/[$,]/g, ""));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+var zip5 = (v) => {
+  const d = clean(v).replace(/\D/g, "");
+  return d.length >= 5 ? d.slice(0, 5) : "";
+};
+var iso = (v) => {
+  const s = clean(v);
+  if (!s) return null;
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
+};
+var flag = (v) => v === true || /^(true|t|y|yes|1|x)$/i.test(clean(v));
+function pick(a, names) {
+  const lower = new Map(Object.keys(a).map((k) => [k.toLowerCase(), k]));
+  for (const n of names) {
+    const k = lower.get(n.toLowerCase());
+    if (k != null && clean(a[k]) !== "") return a[k];
+  }
+  return void 0;
+}
+var MYDEC_CONDITIONS = [
+  "line_10a",
+  "line_10b",
+  "line_10c",
+  "line_10d",
+  "line_10e",
+  "line_10f",
+  "line_10g",
+  "line_10h",
+  "line_10i",
+  "line_10j",
+  "line_10k",
+  "line_10l",
+  "line_10m",
+  "line_10n",
+  "line_10o",
+  "line_10p",
+  "line_10q",
+  "line_10r"
+];
+var DISTRESS_LINES = ["line_10d", "line_10e", "line_10g", "line_10h", "line_10i"];
+function mydecConditions(r) {
+  const keys = Object.keys(r);
+  return MYDEC_CONDITIONS.filter((c) => keys.some((k) => (k.toLowerCase() === c || k.toLowerCase().startsWith(`${c}_`)) && flag(r[k])));
+}
+var lineKey = (r, prefix) => {
+  const k = Object.keys(r).find((x) => x.toLowerCase() === prefix || x.toLowerCase().startsWith(`${prefix}_`));
+  return k == null ? void 0 : r[k];
+};
+var MYDEC_HOME_USES = /* @__PURE__ */ new Set(["B", "C", "D"]);
+function mydecToSales(rows) {
+  const byDoc = /* @__PURE__ */ new Map();
+  for (const r of rows) {
+    if (clean(r.status) && !/deed recorded/i.test(clean(r.status))) continue;
+    const doc = clean(r.document_number) || clean(r.declaration_id);
+    if (!doc) continue;
+    const prev = byDoc.get(doc);
+    if (!prev || Number(clean(r.declaration_id)) > Number(clean(prev.declaration_id))) byDoc.set(doc, r);
+  }
+  const out = [];
+  for (const r of byDoc.values()) {
+    const use = clean(lineKey(r, "line_8_current_use")).toUpperCase().slice(0, 1);
+    if (!use) continue;
+    const date = iso(r.date_recorded) ?? iso(lineKey(r, "line_4_instrument_date"));
+    const price = num(lineKey(r, "line_13_net_consideration")) ?? num(lineKey(r, "line_11_full_consideration"));
+    if (!date || !price) continue;
+    const parcels = num(lineKey(r, "line_2_total_parcels")) ?? 1;
+    const conditions = mydecConditions(r);
+    const res = lineKey(r, "line_6_principal_residence");
+    out.push({
+      address: clean(pick(r, ["line_1_street", "line_1_street_address", "address"])),
+      zip: zip5(pick(r, ["line_1_zip_code", "line_1_zip", "zip"])),
+      saleDate: date,
+      price,
+      sqft: null,
+      buyer: clean(pick(r, ["step_4_buyer_name", "buyer_name", "buyer_organization", "grantee_name"])),
+      seller: clean(pick(r, ["step_4_seller_name", "seller_name", "seller_organization", "grantor_name"])),
+      armsLength: conditions.length === 0 && parcels <= 1 && price >= 1e4,
+      condition: flag(lineKey(r, "line_9_major_remodeling")) || flag(lineKey(r, "line_9_new_construction")) ? "renovated" : "unknown",
+      parcelId: clean(pick(r, ["line_1_primary_pin", "primary_pin", "pin"])).replace(/\D/g, "") || void 0,
+      county: clean(pick(r, ["line_1_county", "county"])),
+      documentNumber: clean(r.document_number),
+      parcels,
+      use,
+      buyerHome: res == null || clean(res) === "" ? null : flag(res),
+      remodeled: flag(lineKey(r, "line_9_major_remodeling")) || flag(lineKey(r, "line_9_new_construction")),
+      conditions,
+      distress: conditions.some((c) => DISTRESS_LINES.includes(c))
+    });
+  }
+  return out;
+}
+var mydecHomeSales = (rows) => mydecToSales(rows).filter((s) => MYDEC_HOME_USES.has(s.use));
+
+// supabase/functions/_shared/illinoisSales.ts
+var HOMES = "status = 'Deed Recorded' AND line_8_current_use in ('B','C','D')";
+var COLUMNS = [
+  "status",
+  "declaration_id",
+  "document_number",
+  "date_recorded",
+  "line_1_county",
+  "line_1_street",
+  "line_1_zip_code",
+  "line_1_primary_pin",
+  "line_2_total_parcels",
+  "line_6_principal_residence",
+  "line_8_current_use",
+  "line_9_major_remodeling",
+  "line_9_new_construction",
+  "line_10b_sale_between_related",
+  "line_10c_transfer_of_100",
+  "line_10d_court_ordered_sale",
+  "line_10e_sale_in_lieu_of",
+  "line_10f_condemnation",
+  "line_10g_short_sale",
+  "line_10h_bank_reo",
+  "line_10i_auction_sale",
+  "line_10j_seller_buyer_is",
+  "line_10k_seller_buyer_is",
+  "line_10l_buyer_is_a_real",
+  "line_10m_buyer_is_a_pension",
+  "line_10n_buyer_is_an_adjacent",
+  "line_10o_buyer_is_exercising",
+  "line_10p_trade_of_property",
+  "line_10q_sale_leaseback",
+  "line_10r_other",
+  "line_13_net_consideration",
+  "step_4_buyer_name",
+  "step_4_seller_name"
+];
+var inZip = (start) => `line_1_zip_code >= '${start}' AND line_1_zip_code < '${Number(start) + 1}'`;
+async function read(where, columns, limit, ms, f) {
+  const p = new URLSearchParams({ $select: columns.join(","), $where: `${HOMES} AND ${where}`, $order: "date_recorded DESC", $limit: String(limit) });
+  const ask = (wait) => f(`${ILLINOIS_SOURCES.mydec}?${p}`, { signal: AbortSignal.timeout(wait) });
+  const r = await ask(ms / 2).catch(() => ask(ms / 2));
+  if (!r.ok) throw new Error(`MyDec ${r.status}`);
+  const by = /* @__PURE__ */ new Map();
+  for (const row2 of await r.json()) {
+    const k = String(row2.line_1_county ?? "");
+    (by.get(k) ?? by.set(k, []).get(k)).push(row2);
+  }
+  return [...by.values()].flatMap((rows) => mydecHomeSales(rows));
+}
+var COMPANY = ["%LLC%", "%L.L.C%", "%LIMITED%", "% INC%", "% CORP%", "% LP%"].map((w) => `upper(step_4_buyer_name) like '${w}'`).join(" OR ");
+async function buyersNear(zip, price, f = fetch, today = /* @__PURE__ */ new Date()) {
+  const since = new Date(today.getTime() - 730 * 864e5).toISOString().slice(0, 10);
+  const ask = (start, ms) => read(`${inZip(start)} AND date_recorded >= '${since}T00:00:00' AND (${COMPANY})`, COLUMNS, 12e3, ms, f);
+  const own = nearBuyers({ zip, price }, await ask(zip, 12e3), today);
+  if (own.length >= ENOUGH_BUYERS || zip.startsWith("606")) return { buyers: own, area: "zip" };
+  const wide = await ask(zip.slice(0, 3), 15e3).then((s) => nearBuyers({ zip, price }, s, today)).catch(() => null);
+  return wide && wide.length > own.length ? { buyers: wide, area: "around" } : { buyers: own, area: "zip" };
+}
+
+// packages/engine/src/coverage.ts
+var ZIP3 = [
+  [5, 5, "NY"],
+  [6, 9, "PR"],
+  [10, 27, "MA"],
+  [28, 29, "RI"],
+  [30, 38, "NH"],
+  [39, 49, "ME"],
+  [50, 59, "VT"],
+  [60, 69, "CT"],
+  [70, 89, "NJ"],
+  [100, 149, "NY"],
+  [150, 196, "PA"],
+  [197, 199, "DE"],
+  [200, 200, "DC"],
+  [201, 201, "VA"],
+  [202, 205, "DC"],
+  [206, 219, "MD"],
+  [220, 246, "VA"],
+  [247, 268, "WV"],
+  [270, 289, "NC"],
+  [290, 299, "SC"],
+  [300, 319, "GA"],
+  [320, 349, "FL"],
+  [350, 369, "AL"],
+  [370, 385, "TN"],
+  [386, 397, "MS"],
+  [398, 399, "GA"],
+  [400, 427, "KY"],
+  [430, 459, "OH"],
+  [460, 479, "IN"],
+  [480, 499, "MI"],
+  [500, 528, "IA"],
+  [530, 549, "WI"],
+  [550, 567, "MN"],
+  [569, 569, "DC"],
+  [570, 577, "SD"],
+  [580, 588, "ND"],
+  [590, 599, "MT"],
+  [600, 629, "IL"],
+  [630, 658, "MO"],
+  [660, 679, "KS"],
+  [680, 693, "NE"],
+  [700, 714, "LA"],
+  [716, 729, "AR"],
+  [730, 749, "OK"],
+  [750, 799, "TX"],
+  [800, 816, "CO"],
+  [820, 831, "WY"],
+  [832, 838, "ID"],
+  [840, 847, "UT"],
+  [850, 865, "AZ"],
+  [870, 884, "NM"],
+  [885, 885, "TX"],
+  [889, 898, "NV"],
+  [900, 961, "CA"],
+  [967, 968, "HI"],
+  [970, 979, "OR"],
+  [980, 994, "WA"],
+  [995, 999, "AK"]
+];
+function stateForZip(zip) {
+  const p = Number(String(zip).replace(/\D/g, "").slice(0, 3));
+  if (!Number.isFinite(p)) return null;
+  return ZIP3.find(([a, b]) => p >= a && p <= b)?.[2] ?? null;
 }
 
 // supabase/functions/_shared/cron.ts
@@ -625,6 +896,17 @@ async function handle(req) {
       if (!who) return json({ error: "Sign in again to see buyers." }, 401);
       if (!await seesBuyers(who.deskId)) return json({ buyers: [], note: NO_BUYERS, needsPlan: true });
       return json(await list(who.deskId, b));
+    }
+    if (b.action === "near") {
+      const who = await deskIdFrom(req);
+      if (!who) return json({ error: "Sign in again to see buyers." }, 401);
+      if (!await seesBuyers(who.deskId)) return json({ buyers: [], note: NO_BUYERS, needsPlan: true });
+      const zip = String(b.zip ?? ""), place = /^\d{5}$/.test(zip) ? saleValueState(stateForZip(zip)) : null;
+      if (!place) return json({ buyers: [], note: "Buyers near a house are open in Illinois for now." });
+      if (!await rpc("rate_allow", { p_key: `near:${who.userId}`, p_limit: 120, p_seconds: 3600 }).catch(() => true)) return json({ error: "That's a lot of buyer searches in an hour. Try again a little later." }, 429);
+      const price = Number(b.price) > 0 ? Number(b.price) : null;
+      const near = await buyersNear(zip, price);
+      return json({ ...near, source: SALE_VALUE_PLACES[place].source, ...near.buyers.length ? {} : { note: "No company has bought two or more homes around here in the last 12 months." } });
     }
     return json({ error: "Unknown action." }, 400);
   } catch (e) {
