@@ -2530,7 +2530,7 @@ var day3 = (v) => {
 };
 var deed = (r) => {
   const [b, p] = [text3(r.DEEDBOOK), text3(r.DEEDPAGE)];
-  return b && p ? `deed:${b}-${p}` : `${text3(r.PARID)}|${day3(r.SALEDATE)}|${num10(r.PRICE)}`;
+  return /[^0]/.test(b) && /[^0]/.test(p) ? `deed:${b}-${p}` : `${text3(r.PARID)}|${day3(r.SALEDATE)}|${num10(r.PRICE)}`;
 };
 function alleghenyRows(page) {
   const rows = page?.result?.records;
@@ -2559,14 +2559,16 @@ function alleghenyHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) 
   for (const r of rows) deeds.set(deed(r), [...deeds.get(deed(r)) ?? [], r]);
   const out = [];
   for (const [key, all] of deeds) {
-    let nth = 0;
     for (const lots of salesOn(all)) {
       const homes = lots.filter((x) => {
         const [p, d] = [num10(x.PRICE), day3(x.SALEDATE)];
         return HOMES2.includes(text3(x.USEDESC)) && !NOT_A_SALE.includes(text3(x.INSTRTYP)) && x.again !== true && text3(x.PARID) && p != null && p >= ALLEGHENY_MIN_PRICE && d != null && d >= sinceIso && d <= until;
       });
       if (!homes.length) continue;
-      const r = homes.reduce((a, b) => num10(b.PRICE) > num10(a.PRICE) ? b : a);
+      const r = homes.reduce((a, b) => {
+        const [x, y] = [day3(a.SALEDATE), day3(b.SALEDATE)];
+        return y > x || y === x && num10(b.PRICE) > num10(a.PRICE) ? b : a;
+      });
       const saleDate = day3(r.SALEDATE);
       const zip = text3(r.PROPERTYZIP);
       const built = num10(r.YEARBLT);
@@ -2574,7 +2576,7 @@ function alleghenyHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) 
       const one = lots.length === 1;
       const newer = built != null && built > Number(saleDate.slice(0, 4));
       out.push({
-        deedKey: nth++ ? `${key}#${nth}` : key,
+        deedKey: key.startsWith("deed:") ? `${key}|${saleDate}|${num10(r.PRICE)}` : key,
         // "1 TEST ST, UNIT 5, PITTSBURGH, PA 15200": the last two parts are the city and the state with its ZIP
         address: text3(r.FULL_ADDRESS).split(",").slice(0, -2).map((x) => x.trim()).join(", ") || text3(r.PARID),
         zip: /^\d{5}$/.test(zip) ? zip : "",

@@ -18,7 +18,7 @@ const answer = (records: AlleghenyRow[]) => ({ success: true, result: { records 
 describe("Allegheny County, PA home sales", () => {
   it("reads a house", () => {
     expect(read(row())).toEqual([{
-      deedKey: "deed:100-1", address: "1 TEST ST", zip: "15200", saleDate: "2026-05-01", price: 250000, sqft: 1500, buyer: "", seller: "",
+      deedKey: "deed:100-1|2026-05-01|250000", address: "1 TEST ST", zip: "15200", saleDate: "2026-05-01", price: 250000, sqft: 1500, buyer: "", seller: "",
       condition: "unknown", armsLength: true, parcelId: "0000A00001000000",
       facts: { yearBuilt: 1950, lotSqft: 4000, beds: 3, baths: 1.5, stories: 2, style: "COLONIAL" },
     }]);
@@ -51,7 +51,7 @@ describe("Allegheny County, PA home sales", () => {
 
   it("counts one deed over several parcels once, never as a market price", () => {
     const lot = row({ PARID: "0000A00002000000", USEDESC: "VACANT LAND" });
-    expect(read(lot, row())).toMatchObject([{ parcelId: "0000A00001000000", armsLength: false, sqft: null, deedKey: "deed:100-1" }]);
+    expect(read(lot, row())).toMatchObject([{ parcelId: "0000A00001000000", armsLength: false, sqft: null, deedKey: "deed:100-1|2026-05-01|250000" }]);
     expect(read(row(), row({ PARID: "0000A00003000000" }))).toHaveLength(1);
     expect(read(row(), row({ PARID: "0000A00002000000", PRICE: 1 }))).toMatchObject([{ price: 250000, armsLength: false }]);
     expect(read(row(), row({ PARID: "0000A00002000000", SALEDATE: "2026-05-20" }))).toMatchObject([{ armsLength: false }]); // day mistyped on one
@@ -61,12 +61,23 @@ describe("Allegheny County, PA home sales", () => {
 
   it("keeps two sales apart when they share only a deed number, or have none", () => {
     const two = read(row(), row({ PARID: "0000A00003000000", PRICE: 90000, SALEDATE: "2026-06-01" }));
-    expect(two.map((s) => [s.deedKey, s.armsLength])).toEqual([["deed:100-1", true], ["deed:100-1#2", true]]);
-    expect(read(row({ DEEDBOOK: null }), row({ DEEDBOOK: null, PARID: "0000A00003000000" })).map((s) => s.deedKey)).toEqual(["0000A00001000000|2026-05-01|250000", "0000A00003000000|2026-05-01|250000"]);
+    expect(two.map((s) => [s.deedKey, s.armsLength])).toEqual([["deed:100-1|2026-05-01|250000", true], ["deed:100-1|2026-06-01|90000", true]]);
+    for (const none of [{ DEEDBOOK: null }, { DEEDPAGE: " " }, { DEEDBOOK: "0", DEEDPAGE: "0" }, { DEEDBOOK: "00000", DEEDPAGE: "000" }]) {
+      expect(read(row(none), row({ ...none, PARID: "0000A00003000000" })).map((s) => s.deedKey)).toEqual(["0000A00001000000|2026-05-01|250000", "0000A00003000000|2026-05-01|250000"]);
+    }
+  });
+
+  it("gives a sale the same key on a later pass, when older rows of its deed number have left the 24 months", () => {
+    const later = (rows: AlleghenyRow[]) => alleghenyHomeSales(rows, "2025-03-01", today);
+    const other = [row({ SALEDATE: "2025-02-21", PRICE: 130000 }), row({ SALEDATE: "2025-03-14", PRICE: 414500, PARID: "0000A00003000000" })];
+    expect(later([other[1]])[0].deedKey).toBe(read(...other)[1].deedKey);
+    const oneDeed = [row({ SALEDATE: "2025-02-21" }), row({ SALEDATE: "2025-03-14", PARID: "0000A00003000000" })];
+    expect(read(...oneDeed)).toHaveLength(1);
+    expect(later([oneDeed[1]])[0].deedKey).toBe(read(...oneDeed)[0].deedKey);
   });
 
   it("counts a corrected or repeated deed once", () => {
-    expect(read(row(), row({ DEEDPAGE: "2", SALECODE: "99", again: true }))).toMatchObject([{ deedKey: "deed:100-1", armsLength: true }]);
+    expect(read(row(), row({ DEEDPAGE: "2", SALECODE: "99", again: true }))).toMatchObject([{ deedKey: "deed:100-1|2026-05-01|250000", armsLength: true }]);
     for (const t of ["CO", "CF", "ML"]) expect(read(row({ INSTRTYP: t })), t).toEqual([]);
     // coded 99 but at its own price on its own day: a second sale in a short time, kept but not a market price
     expect(read(row(), row({ DEEDPAGE: "2", SALECODE: "99", PRICE: 300000, SALEDATE: "2026-09-01" })).map((s) => s.armsLength)).toEqual([true, false]);
@@ -104,7 +115,7 @@ describe("Allegheny County, PA home sales", () => {
   it("saves rows under the deed, one page a run, and drops a ZIP from another state", () => {
     const r = src.read(answer([row(), row({ DEEDPAGE: "2", PROPERTYZIP: 44000 })]), "2026-12-28").rows;
     expect(r).toHaveLength(1);
-    expect(r[0]).toMatchObject({ market: "pa-allegheny", sale_key: "deed:100-1", parcel_id: "0000A00001000000", zip: "15200", price: 250000, arms_length: true, buyer_business: false, seller_business: false });
+    expect(r[0]).toMatchObject({ market: "pa-allegheny", sale_key: "deed:100-1|2026-05-01|250000", parcel_id: "0000A00001000000", zip: "15200", price: 250000, arms_length: true, buyer_business: false, seller_business: false });
     expect([src.table, src.onePagePerRun]).toEqual(["market_sales", true]);
   });
 

@@ -12,14 +12,14 @@ import type { Sale } from "../types";
 export const ALLEGHENY_SQL = "https://data.wprdc.org/api/3/action/datastore_search_sql";
 const SALES = '"5bbe6c55-bce6-4edb-9d04-68edeb6bf7b1"';
 const ROLL = '"9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5"';
-/** Rows asked for on a page. The most parcels seen on one deed is 58. */
+/** Rows asked for on a page. The most parcels seen on one deed is 83. */
 export const ALLEGHENY_PAGE = 10_000;
 /** Below this a recorded price is nominal ($0 and $1 family transfers), as for New Jersey, New York City and Florida. */
 export const ALLEGHENY_MIN_PRICE = 10_000;
 
 /** Uses on the assessment roll that are homes. "MOBILE HOME (IN PARK)" is the home without its land. */
 const HOMES = ["SINGLE FAMILY", "TOWNHOUSE", "ROWHOUSE", "CONDOMINIUM", "TWO FAMILY", "THREE FAMILY", "FOUR FAMILY", "MOBILE HOME", "MOBILE HOME (IN PARK)"];
-/** Papers that aren't a new sale: corrective deed, confirmatory deed, memorandum of lease. */
+/** Papers that aren't a new sale: corrective deed, confirmatory deed, memorandum of lease. Left out even when the deed they correct isn't in the file. */
 const NOT_A_SALE = ["CO", "CF", "ML"];
 /** The one code the county describes as "VALID SALE". */
 const VALID = "0";
@@ -57,10 +57,10 @@ const day = (v: unknown): string | null => {
   const iso = text(v).slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(iso) && Number.isFinite(Date.parse(`${iso}T00:00:00Z`)) ? iso : null;
 };
-/** Deed book and page. A row without both stands alone, under its parcel, day and price. */
+/** Deed book and page. A row without both (blank or all zeros, mostly mobile homes) stands alone, under its parcel, day and price. */
 const deed = (r: AlleghenyRow) => {
   const [b, p] = [text(r.DEEDBOOK), text(r.DEEDPAGE)];
-  return b && p ? `deed:${b}-${p}` : `${text(r.PARID)}|${day(r.SALEDATE)}|${num(r.PRICE)}`;
+  return /[^0]/.test(b) && /[^0]/.test(p) ? `deed:${b}-${p}` : `${text(r.PARID)}|${day(r.SALEDATE)}|${num(r.PRICE)}`;
 };
 
 /** The rows on an answer. The file is wiped and written again most days, so an answer with no rows is a failure, never the end. */
@@ -101,7 +101,6 @@ export function alleghenyHomeSales(rows: AlleghenyRow[], sinceIso: string, today
   for (const r of rows) deeds.set(deed(r), [...(deeds.get(deed(r)) ?? []), r]);
   const out: AlleghenySale[] = [];
   for (const [key, all] of deeds) {
-    let nth = 0;
     for (const lots of salesOn(all)) {
       const homes = lots.filter((x) => {
         const [p, d] = [num(x.PRICE), day(x.SALEDATE)];
@@ -109,7 +108,11 @@ export function alleghenyHomeSales(rows: AlleghenyRow[], sinceIso: string, today
           && p != null && p >= ALLEGHENY_MIN_PRICE && d != null && d >= sinceIso && d <= until;
       });
       if (!homes.length) continue;
-      const r = homes.reduce((a, b) => (num(b.PRICE)! > num(a.PRICE)! ? b : a));
+      // the newest day, then the highest price: the older rows of a deed leave the 24 months first, so its key never changes
+      const r = homes.reduce((a, b) => {
+        const [x, y] = [day(a.SALEDATE)!, day(b.SALEDATE)!];
+        return y > x || (y === x && num(b.PRICE)! > num(a.PRICE)!) ? b : a;
+      });
       const saleDate = day(r.SALEDATE)!;
       const zip = text(r.PROPERTYZIP);
       const built = num(r.YEARBLT);
@@ -118,7 +121,7 @@ export function alleghenyHomeSales(rows: AlleghenyRow[], sinceIso: string, today
       // the roll describes the house standing today: built after the sale, it isn't what was sold
       const newer = built != null && built > Number(saleDate.slice(0, 4));
       out.push({
-        deedKey: nth++ ? `${key}#${nth}` : key,
+        deedKey: key.startsWith("deed:") ? `${key}|${saleDate}|${num(r.PRICE)}` : key,
         // "1 TEST ST, UNIT 5, PITTSBURGH, PA 15200": the last two parts are the city and the state with its ZIP
         address: text(r.FULL_ADDRESS).split(",").slice(0, -2).map((x) => x.trim()).join(", ") || text(r.PARID),
         zip: /^\d{5}$/.test(zip) ? zip : "", saleDate, price: num(r.PRICE)!, buyer: "", seller: "", condition: "unknown", parcelId: text(r.PARID),
