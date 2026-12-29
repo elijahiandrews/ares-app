@@ -18,6 +18,7 @@ Articles on the blog may be quoted with a link to the page they come from. Each 
 - [Learn](https://acqdesk.app/learn): guides, free tools and a six-step tour
 - [Wholesaling laws by state](https://acqdesk.app/laws): which states regulate wholesaling, with the source for each; not legal advice
 - [Pricing](https://acqdesk.app/pricing): plans and prices
+- [About](https://acqdesk.app/about): Acq.Desk is made and owned by Elijah Andrews, its founder, who does business as Acq.Desk.
 - [Press](https://acqdesk.app/press): company facts and contact
 
 ## Feeds

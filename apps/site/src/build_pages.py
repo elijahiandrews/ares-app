@@ -69,7 +69,7 @@ def page(path, title, description, body, ld=None, og_type="website", head_extra=
 {body}
 <footer><div class="wrap">
   <span>© 2026 Acq.Desk</span>
-  <span class="links"><a href="/?home">Home</a><a href="/pricing">Pricing</a><a href="/learn">Learn</a><a href="/laws">Wholesaling laws</a><a href="/blog">Blog</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
+  <span class="links"><a href="/?home">Home</a><a href="/pricing">Pricing</a><a href="/learn">Learn</a><a href="/laws">Wholesaling laws</a><a href="/blog">Blog</a><a href="/about">About</a><a href="/press">Press</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/privacy#cookie-choices" data-cookie-choices>Cookie choices</a><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></span>
 </div></footer>
 <script src="/topbar.js" defer></script>
 <script src="/waitlist.js" defer></script>
@@ -128,10 +128,29 @@ def laws_body(rows):
 FEED_LINK = f'<link rel="alternate" type="application/atom+xml" title="The Acq.Desk Blog" href="{BASE}/blog/feed.xml" />\n'
 ORG = {"@type": "Organization", "name": "Acq.Desk", "url": BASE, "logo": {"@type": "ImageObject", "url": f"{BASE}/logo-512.png"}}
 # Blog posts are signed by the founder (Elijah, 2026-12-23: "sign the post with my name Elijah Andrews, the author
-# and founder of acqdesk at the end"). This is the one place a personal name appears on the site. Posts dated
+# and founder of acqdesk at the end"). The name also appears on /about and in the homepage's "Who makes Acq.Desk?"
+# answer, and in the structured data that repeats them; nowhere else on the site. Posts dated
 # before SIGNED_FROM keep the "Acq.Desk Team" byline; a post can opt out with "signed": False.
 FOUNDER = "Elijah Andrews"
 SIGNED_FROM = "2026-12-23"
+# Who makes Acq.Desk, for people and for search and AI engines. The owner is stated the way NOTICE states it.
+# The official accounts are the ones linked in the homepage footer, plus the public code.
+PROFILES = [
+    ("X", "https://x.com/acqdesk"),
+    ("Instagram", "https://www.instagram.com/acqdesk.app/"),
+    ("Facebook", "https://www.facebook.com/profile.php?id=1493022423894511"),
+    ("YouTube", "https://www.youtube.com/channel/UCFCZnuTOGWE1ynSi7PiC-9Q"),
+    ("GitHub", "https://github.com/elijahiandrews/ares-app"),
+]
+MAKER = f"Acq.Desk is made and owned by {FOUNDER}, its founder, who does business as Acq.Desk."
+ABOUT_LEDE = "Acq.Desk (also written AcqDesk) is real estate software for wholesalers, investors and homebuyers. Its eight AI agents find off-market owners in public county records, value houses from dated county sales and work out a maximum offer for the user to approve."
+ABOUT_FAQ = [
+    ("Who created Acq.Desk?", f"{FOUNDER} created Acq.Desk and is its founder."),
+    ("Who owns Acq.Desk?", MAKER),
+    ("Is it Acq.Desk or AcqDesk?", "Both names mean this product. The official website is acqdesk.app."),
+    ("Is Acq.Desk open source?", "Yes. The code is public on GitHub under the Apache 2.0 license."),
+    ("When does Acq.Desk launch?", "Paid plans open on January 1, 2027 for the waitlist and January 2, 2027 for everyone."),
+]
 
 
 def signed(p):
@@ -146,6 +165,59 @@ def sign_off(p):
     if not signed(p):
         return ""
     return f'<p style="margin-top:36px"><b>{FOUNDER}</b><br />Author and founder of Acq.Desk</p>'
+
+
+def maker_graph():
+    """Who makes Acq.Desk, as structured data. Every fact here is printed on /about."""
+    return [
+        {"@type": "Organization", "@id": f"{BASE}/#organization", "name": "Acq.Desk", "alternateName": "AcqDesk", "url": BASE,
+         "logo": f"{BASE}/logo-512.png", "email": "hello@acqdesk.app", "founder": {"@id": f"{BASE}/about#founder"},
+         "sameAs": [u for _, u in PROFILES]},
+        {"@type": "Person", "@id": f"{BASE}/about#founder", "name": FOUNDER, "jobTitle": "Founder", "url": f"{BASE}/about",
+         "worksFor": {"@id": f"{BASE}/#organization"}},
+        {"@type": "SoftwareApplication", "@id": f"{BASE}/#app", "name": "Acq.Desk", "alternateName": "AcqDesk", "url": BASE,
+         "description": ABOUT_LEDE, "applicationCategory": "BusinessApplication", "operatingSystem": "Web",
+         "creator": {"@id": f"{BASE}/about#founder"}, "publisher": {"@id": f"{BASE}/#organization"}},
+    ]
+
+
+def about_body():
+    faq = "\n".join(f"    <h3>{html.escape(q)}</h3>\n    <p>{html.escape(a)}</p>" for q, a in ABOUT_FAQ)
+    links = ", ".join(f'<a href="{html.escape(u)}">{n}</a>' for n, u in PROFILES)
+    return f"""<main class="wrap" id="main">
+  <article class="doc" style="margin-top:40px">
+    <h1>About Acq.Desk</h1>
+    <p class="lede">{html.escape(ABOUT_LEDE)}</p>
+    <p><b>{html.escape(MAKER)}</b></p>
+
+    <h2>Fast facts</h2>
+    <table>
+      <tr><th>Product</th><td>Acq.Desk, a business app that runs on the web</td></tr>
+      <tr><th>Founder and owner</th><td>{FOUNDER}</td></tr>
+      <tr><th>Official website</th><td><a href="/?home">acqdesk.app</a></td></tr>
+      <tr><th>Official accounts</th><td>{links}</td></tr>
+      <tr><th>Contact</th><td><a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a></td></tr>
+    </table>
+
+    <h2>Questions</h2>
+{faq}
+    <p>Writing about Acq.Desk? The <a href="/press">press page</a> has the logo and a short description.</p>
+    {CTA}
+  </article>
+</main>"""
+
+
+def home_maker():
+    """Keeps the homepage's structured data in step with /about (home.html is written by hand)."""
+    path = SITE / "home.html"
+    graph = [{"@type": "WebSite", "@id": f"{BASE}/#website", "name": "Acq.Desk", "alternateName": "AcqDesk", "url": BASE,
+              "publisher": {"@id": f"{BASE}/#organization"}}] + maker_graph()[:2]
+    tag = json.dumps({"@context": "https://schema.org", "@graph": graph})
+    text, n = re.subn(r"(<!-- maker:start[^>]*-->\n).*?(<!-- maker:end -->)",
+                      lambda m: f'{m[1]}<script type="application/ld+json">{tag}</script>\n{m[2]}', path.read_text(), flags=re.S)
+    if n != 1 or MAKER not in text:
+        raise SystemExit("home.html: the maker block or the \"Who makes Acq.Desk?\" answer is missing or out of step")
+    path.write_text(text)
 
 
 def plain(markup):
@@ -260,6 +332,7 @@ def llms_txt(posts):
         f"- [Learn]({BASE}/learn): guides, free tools and a six-step tour",
         f"- [Wholesaling laws by state]({BASE}/laws): which states regulate wholesaling, with the source for each; not legal advice",
         f"- [Pricing]({BASE}/pricing): plans and prices",
+        f"- [About]({BASE}/about): {MAKER}",
         f"- [Press]({BASE}/press): company facts and contact",
         "",
         "## Feeds",
@@ -328,6 +401,7 @@ def build():
     <h2>Fast facts</h2>
     <table>
       <tr><th>Product</th><td>Acq.Desk, an AI acquisitions team for real estate investors and wholesalers</td></tr>
+      <tr><th>Who makes it</th><td>Named on the <a href="/about">About page</a></td></tr>
       <tr><th>Website</th><td><a href="/?home">acqdesk.app</a></td></tr>
       <tr><th>Launch</th><td>January 1, 2027 (waitlist open now)</td></tr>
       <tr><th>Available</th><td>On the web, with iPhone and Android apps coming</td></tr>
@@ -354,6 +428,14 @@ def build():
     ld = {"@context": "https://schema.org", "@type": "Organization", "name": "Acq.Desk", "url": BASE, "logo": f"{BASE}/logo-512.png", "email": "hello@acqdesk.app"}
     (SITE / "press.html").write_text(page("/press", "Press · Acq.Desk", "Acq.Desk press kit: company facts, boilerplate, logos and contact.", press_body, ld))
     written.append(("/press", "2026-11-28"))
+
+    about_ld = {"@context": "https://schema.org", "@graph": maker_graph() + [
+        {"@type": "AboutPage", "@id": f"{BASE}/about", "url": f"{BASE}/about", "name": "About Acq.Desk", "about": {"@id": f"{BASE}/#app"}},
+        {"@type": "FAQPage", "mainEntity": [
+            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in ABOUT_FAQ]}]}
+    (SITE / "about.html").write_text(page("/about", "About · Acq.Desk", f"Who makes Acq.Desk: {MAKER}", about_body(), about_ld))
+    written.append(("/about", "2026-12-29"))
+    home_maker()
 
     rules = wholesale_rules()
     (SITE / "laws.html").write_text(page("/laws", "Wholesaling laws by state, 2026 · Acq.Desk", "Which states regulate real estate wholesaling in 2026, what each requires and the source for each. Dated, sourced, not legal advice.", laws_body(rules)))
