@@ -14,6 +14,11 @@ const SALES = '"5bbe6c55-bce6-4edb-9d04-68edeb6bf7b1"';
 const ROLL = '"9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5"';
 /** Rows asked for on a page. The most parcels seen on one deed is 83. */
 export const ALLEGHENY_PAGE = 10_000;
+/**
+ * Sales the whole file held at the least. It had 511,495 on Dec 28, 2026 and only grows; while the portal writes it again
+ * it is empty, then partly full for many minutes, and a page read then would end the pass early.
+ */
+export const ALLEGHENY_FULL = 505_000;
 /** Below this a recorded price is nominal ($0 and $1 family transfers), as for New Jersey, New York City and Florida. */
 export const ALLEGHENY_MIN_PRICE = 10_000;
 
@@ -41,7 +46,8 @@ export function alleghenyPageUrl(sinceIso: string, offset: number): string {
  EXISTS (SELECT 1 FROM ${SALES} o WHERE o."PARID" = s."PARID" AND o."PRICE" >= ${ALLEGHENY_MIN_PRICE} AND o."INSTRTYP" NOT IN (${NOT_A_SALE.map((x) => `'${x}'`).join(", ")})
   AND (o."DEEDBOOK", o."DEEDPAGE") <> (s."DEEDBOOK", s."DEEDPAGE")
   AND (o."SALEDATE" = s."SALEDATE" OR (o."PRICE" = s."PRICE" AND o."SALEDATE" BETWEEN s."SALEDATE" - 365 AND s."SALEDATE" + 365))
-  AND ${rank("o")} < ${rank("s")}) AS again
+  AND ${rank("o")} < ${rank("s")}) AS again,
+ (SELECT count(*) FROM ${SALES}) AS in_file
  FROM ${SALES} s LEFT JOIN ${ROLL} a ON a."PARID" = s."PARID"
  WHERE s."SALEDATE" >= '${sinceIso}'
  ORDER BY s."DEEDBOOK", s."DEEDPAGE", s."SALEDATE", s."PARID", s."PRICE", s."_id" LIMIT ${ALLEGHENY_PAGE} OFFSET ${offset}`;
@@ -63,10 +69,11 @@ const deed = (r: AlleghenyRow) => {
   return /[^0]/.test(b) && /[^0]/.test(p) ? `deed:${b}-${p}` : `${text(r.PARID)}|${day(r.SALEDATE)}|${num(r.PRICE)}`;
 };
 
-/** The rows on an answer. The file is wiped and written again most days, so an answer with no rows is a failure, never the end. */
+/** The rows on an answer. The file is wiped and written again most days, so an answer with no rows, or from a file only partly written, is a failure, never the end. */
 export function alleghenyRows(page: unknown): AlleghenyRow[] {
   const rows = (page as { result?: { records?: AlleghenyRow[] } } | null)?.result?.records;
   if (!Array.isArray(rows) || !rows.length) throw new Error("no rows in the answer");
+  if (!(Number(rows[0].in_file) >= ALLEGHENY_FULL)) throw new Error(`the sales file is being written again (${rows[0].in_file} rows)`);
   return rows;
 }
 

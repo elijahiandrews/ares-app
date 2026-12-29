@@ -15,6 +15,7 @@ import { ARC_COUNTIES, arcCountyLeads, arcCountyPageUrl, arcCountySales, arcPoin
 import { floridaHomeSales, floridaSalesPageUrl } from "./sources/florida";
 import { NJ_SR1A, njHomeSales, njSalesPage, type NjPage } from "./sources/newJersey";
 import { NYC_PAGE, NYC_ROLLING, NYC_YEARLY, nycHomeSales, nycPageUrl, nycWhole, type NycRow } from "./sources/newYorkCity";
+import { INDIANA_SDF, indianaHomeSales, indianaPage, type IndianaPage } from "./sources/indiana";
 import { ALLEGHENY_PAGE, alleghenyHomeSales, alleghenyPageUrl, alleghenyRows, alleghenyWhole } from "./sources/allegheny";
 import { CITY_HOMES, type CityHomes, type CityPage } from "./sources/cityHomes";
 import { autoMarketById } from "./autoValues";
@@ -215,11 +216,12 @@ export const loadKeyOf = (table: keyof typeof LOAD_KEY, row: Record<string, unkn
  * to `market_sales`, not only the houses that are leads. Only layers whose filter keeps every house, whoever owns it:
  * Minnesota's leaves out owner-occupied homes, so its ZIP prices would be off. Cleveland is left out because its sales
  * already load through `markets.ts`, and St. Charles, MO because its server refuses us. New Jersey is left out because
- * the state's own sales files (`njSales`) carry far more of them, with sizes and a usable / non-usable code.
+ * the state's own sales files (`njSales`) carry far more of them, with sizes and a usable / non-usable code. St. Joseph,
+ * IN is left out for the same reason: its sales are in the state's disclosure forms (`indianaSales`).
  */
 export const ARC_SALES = [
   "md-statewide", "ma-statewide", "ct-statewide", "sc-greenville", "ok-tulsa", "nv-washoe", "nv-clark",
-  "oh-clermont", "in-st-joseph", "va-york", "tn-davidson", "co-statewide",
+  "oh-clermont", "va-york", "tn-davidson", "co-statewide",
 ] as const;
 
 const arcSalesSource = (c: ArcCounty): AtlasLoadSource => ({
@@ -316,6 +318,23 @@ const alleghenySales: AtlasLoadSource = {
   next: (o, returned, exceeded) => (exceeded && returned > 0 ? o + returned : null),
 };
 
+/**
+ * Indiana home sales from the state's sales disclosure forms (`sources/indiana.ts`), keyed by the sale's first form. No
+ * buyer, seller, size or location is read. One page a run: each one unpacks two large files.
+ */
+const indianaSales: AtlasLoadSource = {
+  id: "in-sdf-sales", state: "IN", table: "market_sales", label: "Indiana sales disclosure forms, STATS Indiana and the Department of Local Government Finance: home sales", restDays: 30, months: 24, onePagePerRun: true,
+  pageUrl: () => INDIANA_SDF,
+  getPage: (o, at) => indianaPage(o, at),
+  read(page, asOf) {
+    const p = page as IndianaPage;
+    const at = new Date(`${asOf}T12:00:00Z`);
+    const rows = indianaHomeSales(p, sinceFor(24, at), at).flatMap((s) => toMarketRows("in-statewide", [s]).map((r) => ({ ...r, sale_key: s.saleKey, loaded_at: now() })));
+    return { returned: p.returned, last: p.next ?? undefined, rows };
+  },
+  next: (o, _returned, _exceeded, last) => (last != null && last > o ? last : null),
+};
+
 /** Places read by `sources/cityHomes.ts`: a page of sales, joined to each house's size. A page takes several requests but little work. */
 const citySales = (c: CityHomes, months = 24): AtlasLoadSource => ({
   id: `${c.id}-sales`, state: c.state, table: "market_sales", label: `${autoMarketById(c.id)?.source ?? c.id}: house sales with sizes`, restDays: 30, months, pagesPerRun: 6,
@@ -351,6 +370,7 @@ const LOADS: AtlasLoadSource[] = [
   nycSales("ny-nyc-yearly-sales", NYC_YEARLY, "NYC Department of Finance annualized sales (NYC Open Data w2pb-icbu): home sales"),
   nycSales("ny-nyc-rolling-sales", NYC_ROLLING, "NYC Department of Finance rolling sales, last twelve months (NYC Open Data usep-8jbt): home sales"),
   alleghenySales,
+  indianaSales,
   fultonSalesSource,
   // Columbus is valued as of the end of 2025, from the two years before it
   ...CITY_HOMES.map((c) => citySales(c, c.id === "oh-franklin" ? 38 : 24)),
