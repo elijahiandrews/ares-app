@@ -216,6 +216,20 @@ describe("county layers as settings", () => {
     expect(p({ salesdate: "MAY-19" })?.lastSaleDate).toBeNull();
     expect(new URL(arcCountyPageUrl(M, 2000)).searchParams.get("where")).toBe("(bldgmktvalue>0 AND owner IS NOT NULL AND propertyaddress IS NOT NULL) AND objectid > 2000");
   });
+  it("Alabama: Montgomery County reads the 2026 roll, trims padded ZIPs and classes, and keeps one name when both owner columns repeat it", () => {
+    const M = ARC_COUNTIES.find((c) => c.id === "al-montgomery")!;
+    expect(new URL(arcCountyPageUrl(M, 2000)).searchParams.get("where")).toBe("(TotalImpValue>0 AND OwnerName IS NOT NULL) AND OBJECTID > 2000");
+    expect(ARC_SALES as readonly string[]).not.toContain("al-montgomery");
+    const r = (o: Record<string, unknown> = {}) => ({ OBJECTID: 5, ParcelNo: "00 00 00 0 000 000.000", PropertyAddr1: "100 TEST ST", PropertyZip: "12345              ", OwnerName: "TEST HOLDINGS LLC", OwnerName2: "TEST HOLDINGS LLC", MailAddress1: "9 SAMPLE RD", MailAddress2: "", MailCity: "TESTVILLE", MailState: "GA", MailZip: "12346", TotalValue: 90000, AssessmentClass: "2                  ", ...o });
+    expect(arcCountyParcel(M, r())).toMatchObject({ parcelId: "00 00 00 0 000 000.000", address: "100 TEST ST", zip: "12345", owner: "TEST HOLDINGS LLC", mailing: "9 SAMPLE RD, TESTVILLE, GA, 12346", ownerState: "GA", use: "2", propertyClass: "", lastSaleDate: null, lastSalePrice: null, market: "al-montgomery", marketState: "AL" });
+    // a second owner is joined; a blank mailing street still gives the state; a blank site ZIP is not a lead
+    expect(arcCountyParcel(M, r({ OwnerName2: "TEST OWNER" }))?.owner).toBe("TEST HOLDINGS LLC & TEST OWNER");
+    expect(arcCountyParcel(M, r({ MailAddress1: "", MailAddress2: "" }))?.ownerState).toBe("GA");
+    expect(arcCountyParcel(M, r({ PropertyZip: "                   " }))).toBeNull();
+    // an owner who gets mail at the house is not an absentee lead
+    const home = r({ OBJECTID: 6, ParcelNo: "00 00 00 0 000 001.000", PropertyAddr1: "200 TEST AVE", OwnerName: "TEST OWNER 2", OwnerName2: "", MailAddress1: "200 TEST AVE", MailCity: "TESTVILLE", MailState: "AL", MailZip: "12345", AssessmentClass: "3                  " });
+    expect(arcCountyLeads(M, [r(), home], at).map((l) => l.parcelId)).toEqual(["00 00 00 0 000 000.000"]);
+  });
   it("every configured layer is well formed and listed once", () => {
     expect(new Set(ARC_COUNTIES.map((c) => c.id)).size).toBe(ARC_COUNTIES.length);
     for (const c of ARC_COUNTIES) {
