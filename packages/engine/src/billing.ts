@@ -5,12 +5,16 @@
 import { ENTITLEMENTS, effectivePlan, type Plan } from "./plans";
 
 export type Tier = "founder" | "standard";
+/** How often a plan is billed. Customers read "monthly" and "yearly"; Stripe's keys say `_annual`. */
+export type Interval = "monthly" | "annual";
 /**
- * Stripe lookup keys that exist (live and sandbox).
- * Founder is monthly only: the first 100 monthly subscribers, locked while that subscription stays active.
- * There is no founder annual price, and no self-serve Standard annual price. Custom markets are the annual plan.
+ * Stripe lookup keys. Every plan sold has a monthly and a yearly price since Dec 28 (Elijah), Founder included:
+ * the first 100 Pro subscribers, either way, locked while that subscription stays active.
  */
-export type LookupKey = "founder_monthly" | "standard_monthly" | "home_monthly" | "starter_monthly" | "desk_pro_monthly" | "custom_annual";
+export type LookupKey =
+  | "founder_monthly" | "standard_monthly" | "home_monthly" | "starter_monthly" | "desk_pro_monthly"
+  | "founder_annual" | "standard_annual" | "home_annual" | "desk_pro_annual"
+  | "custom_annual";
 
 /**
  * List prices in cents. Stripe holds the real prices (looked up by lookup key).
@@ -25,11 +29,16 @@ export const PRICES: Record<LookupKey, number> = {
   home_monthly: 5000,
   starter_monthly: 4900,
   desk_pro_monthly: 45000,
+  // Dec 28 (Elijah): yearly is the same rate as monthly, twelve months paid at once. No discount, so never call it a saving.
+  founder_annual: 120000,
+  standard_annual: 180000,
+  home_annual: 60000,
+  desk_pro_annual: 540000,
   custom_annual: 600000,
 };
 
 /** Prices Checkout can sell: Desk (Founder or standard), Desk Pro, and Homebuyer for homebuyer-mode accounts (Dec 22). Custom is off the page; Starter waits. */
-export const CHECKOUT_KEYS = ["founder_monthly", "standard_monthly", "desk_pro_monthly", "home_monthly"] as const;
+export const CHECKOUT_KEYS = ["founder_monthly", "standard_monthly", "desk_pro_monthly", "home_monthly", "founder_annual", "standard_annual", "desk_pro_annual", "home_annual"] as const;
 
 /** One free trial per account: only when the account has never had a subscription. */
 export const trialDaysFor = (hadSubscription: boolean, days = 7): number | null => (hadSubscription ? null : days);
@@ -38,8 +47,13 @@ export const FOUNDER_SEATS = 100;
 /** How long a Founder seat is held while the user is on the Stripe Checkout page. Stripe's minimum session life is 30 minutes. */
 export const SEAT_HOLD_MINUTES = 30;
 
-export const lookupKey = (tier: Tier): "founder_monthly" | "standard_monthly" => (tier === "founder" ? "founder_monthly" : "standard_monthly");
-export const isFounderKey = (k: string): boolean => k === "founder_monthly";
+export const lookupKey = (tier: Tier, interval: Interval = "monthly"): "founder_monthly" | "standard_monthly" | "founder_annual" | "standard_annual" => `${tier}_${interval}`;
+export const isFounderKey = (k: string): boolean => k === "founder_monthly" || k === "founder_annual";
+export const intervalOf = (k: string | null | undefined): Interval => (k?.endsWith("_annual") ? "annual" : "monthly");
+/** The price a checkout or a move up sells. Only Pro has a Founder price. */
+export const planKey = (plan: "home" | "desk" | "desk_pro", tier: Tier, interval: Interval): LookupKey => (plan === "desk" ? lookupKey(tier, interval) : `${plan}_${interval}`);
+/** "a month" or "a year", for a price. */
+export const per = (interval: Interval): string => (interval === "annual" ? "a year" : "a month");
 
 export type Gate = {
   /** When waitlist members may start checking out (ISO). Missing = checkout closed. */
@@ -166,7 +180,7 @@ export function signupAllowed(input: {
 
 // ---------- Homebuyer's 3-month minimum (Elijah, Dec 23) ----------
 
-/** Homebuyer is billed monthly for at least this many months. No other plan has a minimum. */
+/** Homebuyer billed monthly runs for at least this many months. A yearly Homebuyer plan is paid a year at a time and has no minimum; nor does any other plan. */
 export const HOME_MIN_MONTHS = 3;
 
 /** The same moment `months` later: same day of the month, clamped to a shorter month's last day (how Stripe sets renewal dates). */
@@ -192,14 +206,14 @@ export const isUpgradePlan = (p: unknown): p is UpgradePlan => p === "desk" || p
  * so there has to be a live Homebuyer one with nothing owed on it.
  */
 export function upgradeProblem(p: { lookupKey: string | null | undefined; status: string | null | undefined; pausedUntil?: string | null }, now: Date): string | null {
-  if (p.lookupKey !== "home_monthly" || !isLiveStatus(p.status)) return "There's no Starter plan to move up from.";
+  if ((p.lookupKey !== "home_monthly" && p.lookupKey !== "home_annual") || !isLiveStatus(p.status)) return "There's no Starter plan to move up from.";
   if (p.status === "past_due") return "Update your card in Manage billing first. Your last payment didn't go through.";
   if (p.pausedUntil && Date.parse(p.pausedUntil) > now.getTime()) return "Your plan is paused. Resume it first.";
   return null;
 }
 
 /**
- * What moving up costs today, before tax: the price difference for what's left of the month already paid for.
+ * What moving up costs today, before tax: the price difference for what's left of the month (or year) already paid for.
  * Only used when Stripe's own preview can't be read; Stripe's figure is the one charged. Nothing during a free trial.
  */
 export function upgradeEstimate(p: { fromCents: number; toCents: number; periodStart: Date; periodEnd: Date; now: Date; trialing: boolean }): number {
@@ -229,12 +243,17 @@ export function pauseEnd(now: Date, months: number): Date | null {
   return new Date(Date.UTC(y, m, Math.min(d, last), now.getUTCHours(), now.getUTCMinutes()));
 }
 
-/** Why this subscription can't be paused right now, or null. Only a paid, active subscription pauses (not a trial). */
-export function pauseProblem(status: string | null | undefined, pausedUntil: string | null | undefined, now: Date): string | null {
+/**
+ * Why this subscription can't be paused right now, or null. Only a paid, active, monthly subscription pauses (not a trial).
+ * Yearly never pauses: a pause voids the bills that fall in it, so one over the renewal date would give away a whole year,
+ * and any other would stop agents already paid for.
+ */
+export function pauseProblem(status: string | null | undefined, pausedUntil: string | null | undefined, now: Date, interval: Interval = "monthly"): string | null {
   if (pausedUntil && Date.parse(pausedUntil) > now.getTime()) return "Your plan is already paused.";
   if (status === "trialing") return "Your free trial can't be paused. Cancel before day 8 if you don't want to continue.";
   if (status === "past_due") return "Update your card first; a plan with a failed payment can't be paused.";
   if (status !== "active") return "There's no active plan to pause.";
+  if (interval === "annual") return "Yearly plans can't be paused: the year is already paid for.";
   return null;
 }
 

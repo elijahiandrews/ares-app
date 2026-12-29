@@ -1,5 +1,5 @@
 // Pricing ladder approved Dec 3. Stripe prices are created later; these lookup keys are the contract.
-// Founder is not its own plan: founder_monthly is Desk, monthly only, while the subscription stays active.
+// Founder is not its own plan: it is Desk at the Founder price, monthly or yearly (Dec 28), while the subscription stays active.
 // Dec 6 (Elijah): no free plan and no Home or Custom on the page. Desk and Desk Pro start with a 7-day free trial (Dec 14; 30 days Dec 7-14, 7 before)
 // trial (card at checkout). Explore remains only as the no-subscription state: nothing included.
 
@@ -37,7 +37,7 @@ export const ENTITLEMENTS: Record<Plan, Entitlements> = {
   custom: { plan: "custom", analysesPerDay: null, savedDeals: null, zipScans: null, agents: true, scout: true, morningBrief: true, closingChecklists: true, maoTools: true, homebuyerOnly: false, priority: true, csvExport: true, seats: 10, visible: false },
 };
 
-/** Self-serve lookup keys. custom_annual is sales-led. starter and desk_pro exist so billing can map them when those prices are created. */
+/** Monthly lookup keys; the yearly ones end in `_annual` (billing.ts `planKey`). custom_annual is sales-led. starter and desk_pro exist so billing can map them when those prices are created. */
 export const PLAN_LOOKUP_KEYS = {
   home: "home_monthly",
   starter: "starter_monthly",
@@ -51,12 +51,16 @@ export function planFromLookupKey(key: string | null | undefined): Plan | null {
   switch (key) {
     case "founder_monthly":
     case "standard_monthly":
+    case "founder_annual":
+    case "standard_annual":
       return "desk";
     case "home_monthly":
+    case "home_annual":
       return "home";
     case "starter_monthly":
       return "starter";
     case "desk_pro_monthly":
+    case "desk_pro_annual":
       return "desk_pro";
     case "custom_annual":
       return "custom";
@@ -66,7 +70,7 @@ export function planFromLookupKey(key: string | null | undefined): Plan | null {
 }
 
 export function isFounderLookup(key: string | null | undefined): boolean {
-  return key === "founder_monthly";
+  return key === "founder_monthly" || key === "founder_annual";
 }
 
 /** off: ignore plans. shadow: log what would be blocked and allow it. enforce: block. */
