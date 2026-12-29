@@ -13,14 +13,14 @@ describe("coverage", () => {
     expect(coverageFor("48224")).toMatchObject({ tier: "A", valuesHouses: true });
     expect(coverageFor("19103")).toMatchObject({ tier: "A", valuesHouses: false, market: { id: "philadelphia" } });
     expect(coverageFor("44113").market?.id).toBe("cuyahoga");
-    expect(coverageFor("43215").market?.id).toBe("franklin");
-    expect(coverageFor("15213").market?.id).toBe("allegheny");
+    expect(coverageFor("43215").market?.id).toBe("oh-franklin");
+    expect(coverageFor("15213").market?.id).toBe("pa-allegheny");
     expect(coverageFor("60614").market?.id).toBe("cook");
     expect(coverageFor("60126").market).toBeNull();
     expect(coverageFor("49503")).toMatchObject({ tier: "B", valuesHouses: false });
     expect(coverageFor("49503").why).toMatch(/no sale prices outside Detroit/);
     expect(coverageFor("75201").why).toMatch(/doesn't make sale prices public/);
-    expect(coverageFor("80202")).toMatchObject({ tier: "C" });
+    expect(coverageFor("80601")).toMatchObject({ tier: "C" });
   });
 });
 

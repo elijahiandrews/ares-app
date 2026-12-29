@@ -96,17 +96,19 @@ const philly: LiveMarket = {
 };
 
 // ---------- Chicago (Cook County Assessor) ----------
-async function cookPlaces(pins: string[], f: Fetch) {
+/** `strict`: a file that doesn't answer is an error, not a house without a size (the loader tries the page again). */
+export async function cookPlaces(pins: string[], f: Fetch, strict = false) {
+  const miss = (e: unknown): never[] => { if (strict) throw e; return []; };
   const chars = new Map<string, CookCharRow>();
   const places = new Map<string, CookUniverseRow>();
   const streets = new Map<string, string>();
-  for (const b of chunks(pins, 200)) {
+  const one = async (b: string[]) => {
     const list = b.map((p) => `'${p}'`).join(",");
     const q = (base: string, p: Record<string, string>) => `${base}?${new URLSearchParams({ ...p, $limit: "5000" })}`;
     const [c, u, a] = await Promise.all([
-      getJson(q(COOK_HOMES.chars, { $select: "pin,year,card,char_yrblt,char_bldg_sf,char_land_sf,char_beds,char_fbath,char_hbath,char_cnst_qlty,char_type_resd", $where: `pin in (${list}) AND year >= 2023` }), f).catch(() => []),
-      getJson(q(COOK_HOMES.universe, { $select: "pin,lat,lon,zip_code", $where: `pin in (${list})` }), f).catch(() => []),
-      getJson(q(COOK_HOMES.addresses, { $select: "pin,year,prop_address_full", $where: `pin in (${list}) AND year >= 2023` }), f).catch(() => []),
+      getJson(q(COOK_HOMES.chars, { $select: "pin,year,card,char_yrblt,char_bldg_sf,char_land_sf,char_beds,char_fbath,char_hbath,char_cnst_qlty,char_type_resd", $where: `pin in (${list}) AND year >= 2023` }), f).catch(miss),
+      getJson(q(COOK_HOMES.universe, { $select: "pin,lat,lon,zip_code", $where: `pin in (${list})` }), f).catch(miss),
+      getJson(q(COOK_HOMES.addresses, { $select: "pin,year,prop_address_full", $where: `pin in (${list}) AND year >= 2023` }), f).catch(miss),
     ]);
     for (const r of c as CookCharRow[]) {
       const k = pin14(r.pin), prev = chars.get(k);
@@ -114,7 +116,9 @@ async function cookPlaces(pins: string[], f: Fetch) {
     }
     for (const r of u as CookUniverseRow[]) places.set(pin14(r.pin), r);
     for (const r of a as { pin: string; prop_address_full?: string }[]) if (r.prop_address_full) streets.set(pin14(r.pin), r.prop_address_full.trim());
-  }
+  };
+  // the loader (`strict`) reads three batches at a time
+  for (const some of chunks(chunks(pins, 200), strict ? 3 : 1)) await Promise.all(some.map(one));
   return { chars, places, streets };
 }
 

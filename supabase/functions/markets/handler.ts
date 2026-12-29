@@ -208,8 +208,9 @@ export async function atlasRefresh(only?: string, at = new Date()) {
   const asOf = at.toISOString().slice(0, 10);
   const worked: Record<string, unknown> = {};
   for (const s of dueSources(state, at, only ? ATLAS_LOADS.filter((x) => x.id === only) : ATLAS_LOADS)) {
-    if (s.onePagePerRun && Object.keys(worked).length) continue; // heavy: it waits for a run of its own
-    while (Date.now() - t0 < BUDGET_MS) {
+    if ((s.onePagePerRun || s.pagesPerRun) && Object.keys(worked).length) continue; // heavy: it waits for a run of its own
+    // a joined page can take half a minute, so those start no new one after a minute
+    for (let pages = 1; Date.now() - t0 < (s.pagesPerRun ? 60_000 : BUDGET_MS); pages++) {
       const p = state[s.id];
       const offset = p && !p.finished ? p.offset : 0;
       try {
@@ -223,7 +224,7 @@ export async function atlasRefresh(only?: string, at = new Date()) {
       }
       await setAtlasState(state);
       worked[s.id] = state[s.id];
-      if (state[s.id].finished || state[s.id].error || s.onePagePerRun) break;
+      if (state[s.id].finished || state[s.id].error || s.onePagePerRun || (s.pagesPerRun && pages >= s.pagesPerRun)) break;
     }
     if (Date.now() - t0 >= BUDGET_MS) break;
   }

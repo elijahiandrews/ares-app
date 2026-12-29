@@ -63,10 +63,10 @@ function buildLeads(parcels, extra, today = /* @__PURE__ */ new Date(), limit = 
   }
   return leads.sort((a, b) => b.score - a.score).slice(0, limit);
 }
-var zipList = (zips) => zips.map((z) => `'${z.replace(/\D/g, "")}'`).join(",");
+var zipList = (zips2) => zips2.map((z) => `'${z.replace(/\D/g, "")}'`).join(",");
 var q = (url, params) => `${url}?${new URLSearchParams({ returnGeometry: "false", f: "json", ...params })}`;
 var isoDay = (d) => d.toISOString().slice(0, 10);
-function leadQueryUrls(zips, today = /* @__PURE__ */ new Date()) {
+function leadQueryUrls(zips2, today = /* @__PURE__ */ new Date()) {
   const fifteen = new Date(today);
   fifteen.setFullYear(fifteen.getFullYear() - 15);
   const two = new Date(today);
@@ -74,23 +74,23 @@ function leadQueryUrls(zips, today = /* @__PURE__ */ new Date()) {
   const parcelFields = "parcel_id,address,zip_code,taxpayer_1,taxpayer_address,taxpayer_city,taxpayer_state,sale_date,property_class_description,tax_status_description";
   return {
     parcels: q(LEAD_SOURCES.parcels, {
-      where: `zip_code IN (${zipList(zips)}) AND property_class_description='RESIDENTIAL-IMPROVED' AND tax_status_description='TAXABLE' AND (taxpayer_state<>'MI' OR sale_date<DATE '${isoDay(fifteen)}' OR sale_date IS NULL)`,
+      where: `zip_code IN (${zipList(zips2)}) AND property_class_description='RESIDENTIAL-IMPROVED' AND tax_status_description='TAXABLE' AND (taxpayer_state<>'MI' OR sale_date<DATE '${isoDay(fifteen)}' OR sale_date IS NULL)`,
       outFields: parcelFields,
       resultRecordCount: "2000"
     }),
     blight: q(LEAD_SOURCES.blight, {
-      where: `zip_code IN (${zipList(zips)}) AND ticket_issued_date>=DATE '${isoDay(two)}'`,
+      where: `zip_code IN (${zipList(zips2)}) AND ticket_issued_date>=DATE '${isoDay(two)}'`,
       outFields: "parcel_id",
       resultRecordCount: "2000"
     }),
     vacant: q(LEAD_SOURCES.vacant, {
-      where: `zip_code IN (${zipList(zips)})`,
+      where: `zip_code IN (${zipList(zips2)})`,
       outFields: "parcel_id",
       resultRecordCount: "2000"
     }),
     landBank: q(LEAD_SOURCES.landBank, { where: "1=1", outFields: "parcel_id,address,latitude,longitude,program", resultRecordCount: "2000" }),
     parcelsById: (ids) => q(LEAD_SOURCES.parcels, {
-      where: `parcel_id IN (${ids.map((i) => `'${i.replace(/'/g, "")}'`).join(",")}) AND zip_code IN (${zipList(zips)})`,
+      where: `parcel_id IN (${ids.map((i) => `'${i.replace(/'/g, "")}'`).join(",")}) AND zip_code IN (${zipList(zips2)})`,
       outFields: parcelFields
     }),
     parcelFields
@@ -121,8 +121,8 @@ async function get(url, fetchImpl, maxPages = 100) {
   }
   return out;
 }
-async function scoutDetroit(zips, today = /* @__PURE__ */ new Date(), fetchImpl = fetch) {
-  const z = zips.filter((x) => /^\d{5}$/.test(x));
+async function scoutDetroit(zips2, today = /* @__PURE__ */ new Date(), fetchImpl = fetch) {
+  const z = zips2.filter((x) => /^\d{5}$/.test(x));
   if (!z.length) return [];
   const u = leadQueryUrls(z, today);
   const [parcels, blight, vacant, landBank] = await Promise.all([
@@ -317,16 +317,33 @@ function countyFetch(timeoutMs = 9e3, kept) {
 // packages/engine/src/sources/fulton.ts
 var FULTON_ZIPS = ["30004", "30005", "30009", "30022", "30075", "30076", "30097", "30213", "30268", "30291", "30296", "30305", "30308", "30309", "30310", "30311", "30312", "30314", "30315", "30318", "30327", "30328", "30331", "30337", "30342", "30344", "30349", "30350", "30354"];
 
+// packages/engine/src/sources/cityZips.ts
+var zips = (s) => s.split(" ");
+var CITY_ZIPS = {
+  "cook-suburbs": zips("60004 60005 60007 60008 60010 60016 60018 60022 60025 60026 60043 60053 60056 60062 60067 60068 60070 60074 60076 60077 60090 60091 60093 60104 60107 60120 60130 60131 60153 60154 60155 60160 60162 60163 60164 60165 60169 60171 60173 60176 60192 60193 60194 60195 60201 60202 60203 60302 60304 60305 60402 60406 60409 60411 60415 60418 60419 60422 60425 60426 60428 60429 60430 60438 60439 60443 60445 60452 60453 60455 60456 60457 60458 60459 60461 60462 60463 60464 60465 60466 60467 60469 60471 60472 60473 60475 60476 60477 60478 60480 60482 60487 60501 60513 60525 60526 60534 60546 60558 60706 60707 60712 60714 60803 60804 60805 60827"),
+  "ny-nyc": zips("10003 10011 10014 10016 10021 10024 10025 10027 10028 10030 10031 10035 10065 10075 10128 10301 10302 10303 10304 10305 10306 10307 10308 10309 10310 10312 10314 10451 10452 10453 10454 10455 10456 10457 10458 10459 10460 10461 10462 10463 10464 10465 10466 10467 10468 10469 10470 10471 10472 10473 10474 10475 11004 11101 11102 11103 11104 11105 11106 11201 11203 11204 11205 11206 11207 11208 11209 11210 11211 11212 11213 11214 11215 11216 11217 11218 11219 11220 11221 11222 11223 11224 11225 11226 11228 11229 11230 11231 11232 11233 11234 11235 11236 11237 11238 11249 11354 11355 11356 11357 11358 11360 11361 11362 11363 11364 11365 11366 11367 11368 11369 11370 11372 11373 11374 11375 11377 11378 11379 11385 11411 11412 11413 11414 11415 11416 11417 11418 11419 11420 11421 11422 11423 11426 11427 11428 11429 11432 11433 11434 11435 11436 11691 11692 11693 11694"),
+  "co-denver": zips("80202 80203 80204 80205 80206 80207 80209 80210 80211 80212 80216 80218 80219 80220 80222 80223 80224 80230 80231 80236 80237 80238 80239 80246 80247 80249"),
+  "oh-franklin": zips("43004 43016 43017 43026 43054 43081 43085 43119 43123 43125 43201 43202 43203 43204 43205 43206 43207 43209 43211 43212 43213 43214 43215 43219 43220 43221 43222 43223 43224 43227 43228 43229 43230 43231 43232 43235"),
+  "pa-allegheny": zips("15014 15015 15017 15018 15024 15025 15030 15031 15034 15035 15037 15044 15045 15046 15049 15051 15056 15064 15065 15071 15076 15084 15086 15088 15090 15101 15102 15104 15106 15108 15110 15112 15116 15120 15122 15126 15129 15131 15132 15133 15135 15136 15137 15139 15140 15142 15143 15144 15145 15146 15147 15148 15201 15202 15203 15204 15205 15206 15207 15208 15209 15210 15211 15212 15213 15214 15215 15216 15217 15218 15219 15220 15221 15222 15223 15224 15225 15226 15227 15228 15229 15232 15233 15234 15235 15236 15237 15238 15239 15241 15243"),
+  "wi-milwaukee": zips("53202 53204 53205 53206 53207 53208 53209 53210 53211 53212 53213 53214 53215 53216 53218 53219 53220 53221 53222 53223 53224 53225 53226 53227 53228"),
+  "dc-washington": zips("20001 20002 20003 20005 20007 20008 20009 20010 20011 20012 20015 20016 20017 20018 20019 20020 20024 20032 20036 20037")
+};
+
 // packages/engine/src/coverage.ts
 var MARKETS = [
   { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
-  { id: "cook", name: "Chicago", state: "IL", zips: ["606"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true, note: "Graded on the City of Chicago townships; suburban Cook not yet", value: { lowCushion: 0.15 } },
+  { id: "cook", name: "Chicago", state: "IL", zips: ["606"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true, note: "Graded on the City of Chicago townships", value: { lowCushion: 0.15 } },
   { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule", value: { lowCushion: 0.15 } },
-  { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
+  { id: "pa-allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: CITY_ZIPS["pa-allegheny"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
   { id: "va-york", name: "York County", state: "VA", zips: ["23690", "23692", "23693", "23696", "23185", "23188"], tier: "A", status: "bench", prices: "York County property records", sizes: true, note: "Williamsburg ZIPs 23185 and 23188 are shared with James City County, whose houses aren't on York's records", value: { lowCushion: 0.15 } },
   { id: "ga-fulton", name: "Fulton County", state: "GA", zips: FULTON_ZIPS, tier: "A", status: "bench", prices: "Fulton County assessor's yearly sales reports", sizes: true, note: "Sales are published once a year; ZIPs shared with DeKalb are left out", value: { lowCushion: 0.15 } },
-  { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
+  { id: "oh-franklin", name: "Columbus and Franklin County", state: "OH", zips: CITY_ZIPS["oh-franklin"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "Valid sales are published by whole years" },
+  { id: "cook-suburbs", name: "Chicago's suburbs (Cook County)", state: "IL", zips: CITY_ZIPS["cook-suburbs"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true },
+  { id: "ny-nyc", name: "New York City", state: "NY", zips: CITY_ZIPS["ny-nyc"], tier: "A", status: "bench", prices: "NYC Department of Finance sales", sizes: true, note: "One to three family houses only" },
+  { id: "co-denver", name: "Denver", state: "CO", zips: CITY_ZIPS["co-denver"], tier: "A", status: "bench", prices: "City and County of Denver property transfers", sizes: true },
+  { id: "wi-milwaukee", name: "Milwaukee", state: "WI", zips: CITY_ZIPS["wi-milwaukee"], tier: "A", status: "bench", prices: "City of Milwaukee Assessor sales", sizes: true },
+  { id: "dc-washington", name: "Washington", state: "DC", zips: CITY_ZIPS["dc-washington"], tier: "A", status: "bench", prices: "DC Office of Tax and Revenue sales", sizes: true }
 ];
 var NON_DISCLOSURE = /* @__PURE__ */ new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM", "TX", "UT", "WY", "MO"]);
 var STATE_NOTES = {
@@ -527,10 +544,10 @@ async function handle(req) {
     const userId = who.deskId;
     if (!await hasAccess(userId)) return json({ error: NO_ACCESS }, 402);
     const p = await fetch(`${url}/rest/v1/profiles?id=eq.${userId}&select=markets`, { headers: h, signal: AbortSignal.timeout(5e3) });
-    const zips = p.ok ? (await p.json())[0]?.markets ?? [] : [];
-    if (!zips.length) return json({ error: "Add your ZIP codes in Settings first." }, 400);
+    const zips2 = p.ok ? (await p.json())[0]?.markets ?? [] : [];
+    if (!zips2.length) return json({ error: "Add your ZIP codes in Settings first." }, 400);
     const county = countyFetch(2e4);
-    const picked = zips.slice(0, 10);
+    const picked = zips2.slice(0, 10);
     const detroit = picked.filter(isDetroitZip);
     const found = detroit.length ? await scoutDetroit(detroit, /* @__PURE__ */ new Date(), county) : [];
     for (const z of picked.filter((z2) => !isDetroitZip(z2))) found.push(...await scoutZip(z, county));
@@ -548,7 +565,7 @@ async function handle(req) {
         return json({ error: "Scout found leads but couldn't save them. Try again." }, 500);
       }
     }
-    return json({ found: leads.length, zips, countyAsOf: county.staleSince() });
+    return json({ found: leads.length, zips: zips2, countyAsOf: county.staleSince() });
   } catch (e) {
     console.error("scout failed", e instanceof Error ? e.message : String(e));
     return json({ error: "Detroit's county records aren't answering right now. Your saved leads are still here. Try Scout again in a few minutes.", countyDown: true }, 502);

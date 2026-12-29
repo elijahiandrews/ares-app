@@ -16,8 +16,9 @@ describe("where the agents value houses", () => {
   it("a ZIP goes to its own market, never a neighbour's", () => {
     expect(autoMarketFor("33610")?.id).toBe("fl-statewide");
     expect(autoMarketFor("60629")?.id).toBe("cook");
-    expect(autoMarketFor("60126")).toBeNull(); // suburban Cook isn't graded
-    expect(autoMarketFor("43206")).toBeNull(); // Columbus: its sales feed stopped in July 2025
+    expect(autoMarketFor("60126")).toBeNull(); // Elmhurst is DuPage County's
+    expect(autoMarketFor("60453")?.id).toBe("cook-suburbs");
+    expect(autoMarketFor("43206", new Date("2026-12-28"))?.id).toBe("oh-franklin");
     expect(autoMarketFor("48202")).toBeNull();
     expect(autoMarketFor("")).toBeNull();
     expect(valuesOnTheirOwn("48202")).toBe(true);

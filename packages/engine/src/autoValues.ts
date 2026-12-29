@@ -20,7 +20,7 @@ export interface AutoMarket {
   /** How a waiting house's size is read. layer: asked by parcel number from the county or state layer
    * (`arcCountyList` id; only layers that answer that quickly: Florida's doesn't). parcels: saved in `market_parcels`.
    * own-sale: only houses that sold in the loaded months have one. */
-  size: { from: "layer"; layer: string } | { from: "cook" } | { from: "parcels"; market: string; /** Rows saved before sizes were kept wait for the next load; a size on the house's own sale is used meanwhile. */ filling?: boolean } | { from: "own-sale" } | /** Fulton: its own loaded sale, else the county's building file (`sources/fulton.ts`). */ { from: "fulton" };
+  size: { from: "layer"; layer: string } | { from: "cook" } | { from: "parcels"; market: string; /** Rows saved before sizes were kept wait for the next load; a size on the house's own sale is used meanwhile. */ filling?: boolean } | { from: "own-sale" } | /** The place's own house records (`sources/cityHomes.ts`), which also find a typed address. */ { from: "records" } | /** Fulton: its own loaded sale, else the county's building file (`sources/fulton.ts`). */ { from: "fulton" };
   /** Sales are matched by ZIP (and distance when both have a location), or by town where the state's file has no ZIP. */
   area: "zip" | "town";
   /** Only sales of this kind (`facts.style`) are comps, where the file mixes houses with condos and mobile homes. */
@@ -66,6 +66,21 @@ export const AUTO_MARKETS: AutoMarket[] = [
   // the building file, in the ZIPs listed. With sales a year older still (12 to 24 months old): 17.3% and 3.4% on 59.
   { id: "ga-fulton", name: "Fulton County, GA", state: "GA", size: { from: "fulton" }, area: "zip", find: { layer: "ga-fulton-digest", by: "place", where: "LUCode='101'" }, only: "SINGLE FAMILY", source: "Fulton County Board of Assessors sales ratio reports", value: { lowCushion: 0.15 }, salesThrough: "2025-12-31", goodUntil: "2027-07-04",
     grade: { flips: 127, medianError: 0.157, lowOver15: 0.055, on: "29 ZIPs, resales in 2024 and 2025" } },
+  // graded together 2026-12-28, the way they run: matched by ZIP, nothing on or after the resale (`bench/every-market.ts`)
+  { id: "cook-suburbs", name: "Chicago's suburbs (Cook County)", state: "IL", size: { from: "records" }, area: "zip", source: "Cook County Assessor sales", value: { lowCushion: 0.15 },
+    grade: { flips: 1118, medianError: 0.131, lowOver15: 0.087, on: "the 30 townships outside Chicago" } },
+  { id: "ny-nyc", name: "New York City", state: "NY", size: { from: "records" }, area: "zip", source: "NYC Department of Finance sales", value: { lowCushion: 0.15 },
+    grade: { flips: 809, medianError: 0.116, lowOver15: 0.075, on: "one to three family houses, all five boroughs" } },
+  { id: "co-denver", name: "Denver", state: "CO", size: { from: "records" }, area: "zip", source: "City and County of Denver property transfers", value: { lowCushion: 0.15 },
+    grade: { flips: 245, medianError: 0.126, lowOver15: 0.037, on: "houses and rowhouses in the city" } },
+  { id: "oh-franklin", name: "Columbus and Franklin County", state: "OH", size: { from: "records" }, area: "zip", source: "Franklin County Auditor valid sales", value: { lowCushion: 0.15 }, salesThrough: "2025-12-31", goodUntil: "2027-07-04",
+    grade: { flips: 852, medianError: 0.111, lowOver15: 0.095, on: "resales to July 2025, sales up to the December before (13.7% and 10.1% with sales a year older)" } },
+  { id: "pa-allegheny", name: "Pittsburgh and Allegheny County", state: "PA", size: { from: "records" }, area: "zip", source: "Allegheny County property sales (WPRDC)", value: { lowCushion: 0.2 },
+    grade: { flips: 234, medianError: 0.136, lowOver15: 0.175, on: "the county" } },
+  { id: "wi-milwaukee", name: "Milwaukee", state: "WI", size: { from: "records" }, area: "zip", source: "City of Milwaukee Assessor arm's-length sales", value: { lowCushion: 0.15 },
+    grade: { flips: 200, medianError: 0.124, lowOver15: 0.07, on: "the city, two years of resales" } },
+  { id: "dc-washington", name: "Washington, DC", state: "DC", size: { from: "records" }, area: "zip", source: "DC Office of Tax and Revenue sales", value: { lowCushion: 0.15 },
+    grade: { flips: 197, medianError: 0.114, lowOver15: 0.02, on: "the District" } },
 ];
 
 const open = (m: AutoMarket | undefined, at: Date): AutoMarket | null => (m && (!m.goodUntil || at.toISOString().slice(0, 10) <= m.goodUntil) ? m : null);

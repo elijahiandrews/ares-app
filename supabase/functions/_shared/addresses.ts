@@ -5,7 +5,7 @@ import { recordFromDeal, recordFromParcel, type CountyRecord } from "../../../pa
 import { eq, rpc, select } from "./db";
 
 /** The market a parcel source belongs to where houses are valued; the parcel files use their own names. */
-const VALUED: Record<string, string> = { "pa-philadelphia": "philadelphia", cook: "cook", "oh-cleveland": "cuyahoga" };
+const VALUED: Record<string, string> = { "pa-philadelphia": "philadelphia", cook: "cook", "oh-cleveland": "cuyahoga", "oh-franklin": "oh-franklin", "dc-washington": "dc-washington" };
 export const valuedMarket = (source: string) => VALUED[source] ?? null;
 
 interface Found { kind: "p" | "d"; market: string; id: string; n: number; address: string; zip: string | null; state: string | null }
