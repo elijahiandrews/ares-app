@@ -4,6 +4,7 @@ import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../.
 import { HOUSE_NOTES, type AutoMarket } from "../../../packages/engine/src/autoValues";
 import { boxAround, cookHouses, fromMarketRows, type MarketParcel, type MarketSaleRow } from "../../../packages/engine/src/markets";
 import { ARC_COUNTIES, arcPoint } from "../../../packages/engine/src/sources/arcCounties";
+import { cityHomes } from "../../../packages/engine/src/sources/cityHomes";
 import { SALES_MONTHS } from "../../../packages/engine/src/sources/detroit";
 import { FULTON_BUILDINGS, fultonParcelId, fultonSize, type FultonBuilding } from "../../../packages/engine/src/sources/fulton";
 import type { HouseFacts, Sale } from "../../../packages/engine/src/types";
@@ -71,6 +72,11 @@ export async function houseSizes(m: AutoMarket, ids: string[], f: typeof fetch):
   if (s.from === "roll") throw new Error(`${m.id} is valued by typed address only`);
   if (s.from === "layer") return sizesFromLayer(s.layer, ids, f);
   if (s.from === "cook") return cookHouses(ids, f);
+  if (s.from === "records") {
+    // answered in the id each house is waiting under
+    const c = cityHomes(m.id)!, got = new Map((await Promise.all(chunks(ids, 200).map((p) => c.houses({ ids: p }, f)))).flat().map((h) => [h.parcelId, h]));
+    return new Map(ids.flatMap((id) => { const h = got.get(id); return h ? [[id, { sqft: h.sqft, yearBuilt: h.yearBuilt, lat: h.location?.lat ?? null, lng: h.location?.lng ?? null, facts: h.facts }] as const] : []; }));
+  }
   const out = new Map<string, HouseSize>();
   for (const part of chunks(ids, 100)) {
     const filling = s.from === "parcels" && s.filling;

@@ -398,8 +398,8 @@ var roundTo2 = (n, step = 1e3) => Math.round(n / step) * step;
 function investorPurchases(subject, sales, before) {
   const perDeed = /* @__PURE__ */ new Map();
   const deed = (s) => `${s.saleDate}|${s.price}`;
-  const house = (s) => s.parcelId ?? `${s.address}|${s.zip}`;
-  for (const s of sales) (perDeed.get(deed(s)) ?? perDeed.set(deed(s), /* @__PURE__ */ new Set()).get(deed(s))).add(house(s));
+  const house2 = (s) => s.parcelId ?? `${s.address}|${s.zip}`;
+  for (const s of sales) (perDeed.get(deed(s)) ?? perDeed.set(deed(s), /* @__PURE__ */ new Set()).get(deed(s))).add(house2(s));
   const newest = before ?? sales.reduce((d, s) => s.saleDate > d ? s.saleDate : d, "");
   if (!newest) return [];
   const back = /* @__PURE__ */ new Date(`${newest.slice(0, 10)}T00:00:00Z`);
@@ -407,7 +407,7 @@ function investorPurchases(subject, sales, before) {
   const from = back.toISOString().slice(0, 10);
   const seen = /* @__PURE__ */ new Set();
   return sales.filter((s) => s.armsLength && s.price >= INVESTOR_PRICE.floor && pricePerSqft(s) !== null && s.saleDate >= from && (!before || s.saleDate < before)).filter((s) => isBusiness(s.buyer) && !NOT_INVESTORS.test(s.buyer) && perDeed.get(deed(s)).size === 1).filter((s) => {
-    const k = `${house(s)}|${deed(s)}`;
+    const k = `${house2(s)}|${deed(s)}`;
     return !seen.has(k) && !!seen.add(k);
   }).map((s) => ({ ...s, miles: milesFrom(subject, s) })).filter((s) => s.miles !== null && s.miles <= INVESTOR_PRICE.maxMiles).sort((a, b) => a.miles - b.miles || b.saleDate.localeCompare(a.saleDate)).slice(0, INVESTOR_PRICE.k);
 }
@@ -1000,13 +1000,13 @@ function edits(a, b) {
     }
   return Math.min(3, d[a.length][b.length]);
 }
-function matchScore(typed, house) {
+function matchScore(typed, house2) {
   if (!typed.number) {
-    const t = typed.line, h = words(house.address.split(",")[0]).join(" ");
+    const t = typed.line, h = words(house2.address.split(",")[0]).join(" ");
     if (t.length < 4 || /^\d/.test(h) || !h.startsWith(t)) return 0;
-    return Math.max(0, (h === t ? 100 : 70) - (typed.zip && house.zip && typed.zip !== house.zip.slice(0, 5) ? 25 : 0));
+    return Math.max(0, (h === t ? 100 : 70) - (typed.zip && house2.zip && typed.zip !== house2.zip.slice(0, 5) ? 25 : 0));
   }
-  const a = keyOf(typed.line, typed.unit), b = keyOf(house.address);
+  const a = keyOf(typed.line, typed.unit), b = keyOf(house2.address);
   const lead2 = (x) => x.split("-")[0];
   if (lead2(a.number) !== lead2(b.number) || a.number.includes("-") && b.number.includes("-") && a.number !== b.number || !b.name.length) return 0;
   const an = a.name.join(" "), bn = b.name.join(" ");
@@ -1026,7 +1026,7 @@ function matchScore(typed, house) {
   if (a.suffix && b.suffix && a.suffix !== b.suffix) s -= 15;
   if (a.unit && b.unit && a.unit !== b.unit) s -= 15;
   if (a.number !== b.number) s -= 10;
-  if (typed.zip && house.zip && typed.zip !== house.zip.slice(0, 5)) s -= 25;
+  if (typed.zip && house2.zip && typed.zip !== house2.zip.slice(0, 5)) s -= 25;
   return Math.max(0, s);
 }
 var sameHouse = (h) => {
@@ -1084,17 +1084,31 @@ function fultonSize(rows) {
   return sqft >= 400 && sqft <= 1e4 ? { sqft, yearBuilt: year > 1700 ? year : null } : null;
 }
 
+// packages/engine/src/sources/cityZips.ts
+var zips = (s) => s.split(" ");
+var CITY_ZIPS = {
+  "cook-suburbs": zips("60004 60005 60007 60008 60010 60016 60018 60022 60025 60026 60043 60053 60056 60062 60067 60068 60070 60074 60076 60077 60090 60091 60093 60104 60107 60120 60130 60131 60153 60154 60155 60160 60162 60163 60164 60165 60169 60171 60173 60176 60192 60193 60194 60195 60201 60202 60203 60302 60304 60305 60402 60406 60409 60411 60415 60418 60419 60422 60425 60426 60428 60429 60430 60438 60439 60443 60445 60452 60453 60455 60456 60457 60458 60459 60461 60462 60463 60464 60465 60466 60467 60469 60471 60472 60473 60475 60476 60477 60478 60480 60482 60487 60501 60513 60525 60526 60534 60546 60558 60706 60707 60712 60714 60803 60804 60805 60827"),
+  "co-denver": zips("80202 80203 80204 80205 80206 80207 80209 80210 80211 80212 80216 80218 80219 80220 80222 80223 80224 80230 80231 80236 80237 80238 80239 80246 80247 80249"),
+  "oh-franklin": zips("43004 43016 43017 43026 43054 43081 43085 43119 43123 43125 43201 43202 43203 43204 43205 43206 43207 43209 43211 43212 43213 43214 43215 43219 43220 43221 43222 43223 43224 43227 43228 43229 43230 43231 43232 43235"),
+  "wi-milwaukee": zips("53202 53204 53205 53206 53207 53208 53209 53210 53211 53212 53213 53214 53215 53216 53218 53219 53220 53221 53222 53223 53224 53225 53226 53227 53228"),
+  "dc-washington": zips("20001 20002 20003 20005 20007 20008 20009 20010 20011 20012 20015 20016 20017 20018 20019 20020 20024 20032 20036 20037")
+};
+
 // packages/engine/src/coverage.ts
 var MARKETS = [
   { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
-  { id: "cook", name: "Chicago", state: "IL", zips: ["606"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true, note: "Graded on the City of Chicago townships; suburban Cook not yet", value: { lowCushion: 0.15 } },
+  { id: "cook", name: "Chicago", state: "IL", zips: ["606"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true, note: "Graded on the City of Chicago townships", value: { lowCushion: 0.15 } },
   { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule", value: { lowCushion: 0.15 } },
   { id: "pa-allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
   { id: "ny-nyc", name: "New York City outside Manhattan", state: "NY", zips: ["103", "104", "111", "112", "113", "114", "116", "11004"], tier: "A", status: "bench", prices: "New York City Department of Finance sales", sizes: true, note: "Manhattan had too few houses to grade; Queens ZIPs shared with Nassau County are left out", value: { lowCushion: 0.15 } },
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
   { id: "va-york", name: "York County", state: "VA", zips: ["23690", "23692", "23693", "23696", "23185", "23188"], tier: "A", status: "bench", prices: "York County property records", sizes: true, note: "Williamsburg ZIPs 23185 and 23188 are shared with James City County, whose houses aren't on York's records", value: { lowCushion: 0.15 } },
   { id: "ga-fulton", name: "Fulton County", state: "GA", zips: FULTON_ZIPS, tier: "A", status: "bench", prices: "Fulton County assessor's yearly sales reports", sizes: true, note: "Sales are published once a year; ZIPs shared with DeKalb are left out", value: { lowCushion: 0.15 } },
-  { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
+  { id: "oh-franklin", name: "Columbus and Franklin County", state: "OH", zips: CITY_ZIPS["oh-franklin"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "Valid sales are published by whole years" },
+  { id: "cook-suburbs", name: "Chicago's suburbs (Cook County)", state: "IL", zips: CITY_ZIPS["cook-suburbs"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true },
+  { id: "co-denver", name: "Denver", state: "CO", zips: CITY_ZIPS["co-denver"], tier: "A", status: "bench", prices: "City and County of Denver property transfers", sizes: true },
+  { id: "wi-milwaukee", name: "Milwaukee", state: "WI", zips: CITY_ZIPS["wi-milwaukee"], tier: "A", status: "bench", prices: "City of Milwaukee Assessor sales", sizes: true },
+  { id: "dc-washington", name: "Washington", state: "DC", zips: CITY_ZIPS["dc-washington"], tier: "A", status: "bench", prices: "DC Office of Tax and Revenue sales", sizes: true }
 ];
 var NON_DISCLOSURE = /* @__PURE__ */ new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM", "TX", "UT", "WY", "MO"]);
 var STATE_NOTES = {
@@ -1374,9 +1388,9 @@ function detroitFacts(a) {
   };
 }
 function parcelQueryUrl(normalized, exact = true) {
-  const safe2 = normalized.replace(/'/g, "''");
+  const safe3 = normalized.replace(/'/g, "''");
   const p = new URLSearchParams({
-    where: exact ? `address='${safe2}'` : `address LIKE '${safe2}%'`,
+    where: exact ? `address='${safe3}'` : `address LIKE '${safe3}%'`,
     outFields: "parcel_id,address,zip_code,total_floor_area,year_built,taxpayer_1",
     returnGeometry: "true",
     outSR: "4326",
@@ -1443,8 +1457,8 @@ async function findDetroitParcel(input, fetchImpl = fetch) {
     const hit = toParcel(await getJson(parcelQueryUrl(norm), fetchImpl));
     if (hit && (!typed.zip || !hit.zip || hit.zip.slice(0, 5) === typed.zip)) return hit;
   }
-  const house = pickHouse(typed, await detroitHousesAt(typed.number, fetchImpl));
-  return house?.parcelId ? findDetroitParcelById(house.parcelId, fetchImpl) : null;
+  const house2 = pickHouse(typed, await detroitHousesAt(typed.number, fetchImpl));
+  return house2?.parcelId ? findDetroitParcelById(house2.parcelId, fetchImpl) : null;
 }
 async function getJson(url, fetchImpl, tries = 2) {
   let last;
@@ -1518,11 +1532,11 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
     near2 ? Promise.all(quarters2.map((q) => pages3((o) => nearbySalesPageUrl(near2.lat, near2.lng, q.from, q.to, o)).catch(() => []))).then((r) => r.flat()) : Promise.resolve([])
   ]);
   const rows = [...zipRows, ...nearRows];
-  const ids = [...new Set(rows.map((r) => r.parcel_id))];
+  const ids2 = [...new Set(rows.map((r) => r.parcel_id))];
   const floorArea = {};
   const facts2 = /* @__PURE__ */ new Map();
   const batches = [];
-  for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100));
+  for (let i = 0; i < ids2.length; i += 100) batches.push(ids2.slice(i, i + 100));
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(4, batches.length) }, async () => {
@@ -1556,8 +1570,8 @@ async function select(path) {
 async function rpc(fn, args) {
   const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  const text4 = await r.text();
-  return text4 ? JSON.parse(text4) : null;
+  const text5 = await r.text();
+  return text5 ? JSON.parse(text5) : null;
 }
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
@@ -1627,8 +1641,8 @@ function countyFetch(timeoutMs = 9e3, kept) {
     try {
       const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
       if (!r.ok) return null;
-      const text4 = await r.text();
-      return timed(() => JSON.parse(text4))[0] ?? null;
+      const text5 = await r.text();
+      return timed(() => JSON.parse(text5))[0] ?? null;
     } catch {
       return null;
     }
@@ -1663,8 +1677,8 @@ function countyFetch(timeoutMs = 9e3, kept) {
     try {
       const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const text4 = await r.text();
-      const body = timed(() => JSON.parse(text4));
+      const text5 = await r.text();
+      const body = timed(() => JSON.parse(text5));
       if (body && body.error) throw new Error("service error");
       await save(k, body);
       return answer2(body);
@@ -1820,6 +1834,59 @@ var AUTO_MARKETS = [
     salesThrough: "2025-12-31",
     goodUntil: "2027-07-04",
     grade: { flips: 127, medianError: 0.157, lowOver15: 0.055, on: "29 ZIPs, resales in 2024 and 2025" }
+  },
+  // graded together 2026-12-28, the way they run: matched by ZIP, nothing on or after the resale (`bench/every-market.ts`)
+  {
+    id: "cook-suburbs",
+    name: "Chicago's suburbs (Cook County)",
+    state: "IL",
+    size: { from: "records" },
+    area: "zip",
+    source: "Cook County Assessor sales",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 1118, medianError: 0.131, lowOver15: 0.087, on: "the 30 townships outside Chicago" }
+  },
+  {
+    id: "co-denver",
+    name: "Denver",
+    state: "CO",
+    size: { from: "records" },
+    area: "zip",
+    source: "City and County of Denver property transfers",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 245, medianError: 0.126, lowOver15: 0.037, on: "houses and rowhouses in the city" }
+  },
+  {
+    id: "oh-franklin",
+    name: "Columbus and Franklin County",
+    state: "OH",
+    size: { from: "records" },
+    area: "zip",
+    source: "Franklin County Auditor valid sales",
+    value: { lowCushion: 0.15 },
+    salesThrough: "2025-12-31",
+    goodUntil: "2027-07-04",
+    grade: { flips: 852, medianError: 0.111, lowOver15: 0.095, on: "resales to July 2025, sales up to the December before (13.7% and 10.1% with sales a year older)" }
+  },
+  {
+    id: "wi-milwaukee",
+    name: "Milwaukee",
+    state: "WI",
+    size: { from: "records" },
+    area: "zip",
+    source: "City of Milwaukee Assessor arm's-length sales",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 200, medianError: 0.124, lowOver15: 0.07, on: "the city, two years of resales" }
+  },
+  {
+    id: "dc-washington",
+    name: "Washington, DC",
+    state: "DC",
+    size: { from: "records" },
+    area: "zip",
+    source: "DC Office of Tax and Revenue sales",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 197, medianError: 0.114, lowOver15: 0.02, on: "the District" }
   }
 ];
 var open = (m, at) => m && (!m.goodUntil || at.toISOString().slice(0, 10) <= m.goodUntil) ? m : null;
@@ -2108,17 +2175,22 @@ var philly = {
     return null;
   }
 };
-async function cookPlaces(pins, f) {
+async function cookPlaces(pins, f, strict = false) {
+  const miss = (e) => {
+    if (strict) throw e;
+    return [];
+  };
   const chars = /* @__PURE__ */ new Map();
   const places = /* @__PURE__ */ new Map();
   const streets = /* @__PURE__ */ new Map();
-  for (const b of chunks(pins, 200)) {
+  const years = [(/* @__PURE__ */ new Date()).getUTCFullYear() - 2, (/* @__PURE__ */ new Date()).getUTCFullYear() - 1];
+  const one = async (b) => {
     const list = b.map((p) => `'${p}'`).join(",");
     const q = (base2, p) => `${base2}?${new URLSearchParams({ ...p, $limit: "5000" })}`;
     const [c, u, a] = await Promise.all([
-      getJson2(q(COOK_HOMES.chars, { $select: "pin,year,card,char_yrblt,char_bldg_sf,char_land_sf,char_beds,char_fbath,char_hbath,char_cnst_qlty,char_type_resd", $where: `pin in (${list}) AND year >= 2023` }), f).catch(() => []),
-      getJson2(q(COOK_HOMES.universe, { $select: "pin,lat,lon,zip_code", $where: `pin in (${list})` }), f).catch(() => []),
-      getJson2(q(COOK_HOMES.addresses, { $select: "pin,year,prop_address_full", $where: `pin in (${list}) AND year >= 2023` }), f).catch(() => [])
+      getJson2(q(COOK_HOMES.chars, { $select: "pin,year,card,char_yrblt,char_bldg_sf,char_land_sf,char_beds,char_fbath,char_hbath,char_cnst_qlty,char_type_resd", $where: `pin in (${list}) AND year >= 2023` }), f).catch(miss),
+      getJson2(q(COOK_HOMES.universe, { $select: "pin,lat,lon,zip_code", $where: `pin in (${list})` }), f).catch(miss),
+      getJson2(q(COOK_HOMES.addresses, { $select: "pin,year,prop_address_full", $where: strict ? `row_id in (${b.flatMap((p) => years.map((y) => `'${p}${y}'`)).join(",")})` : `pin in (${list}) AND year >= 2023` }), f).catch(miss)
     ]);
     for (const r of c) {
       const k = pin14(r.pin), prev = chars.get(k);
@@ -2126,7 +2198,8 @@ async function cookPlaces(pins, f) {
     }
     for (const r of u) places.set(pin14(r.pin), r);
     for (const r of a) if (r.prop_address_full) streets.set(pin14(r.pin), r.prop_address_full.trim());
-  }
+  };
+  for (const some of chunks(chunks(pins, 200), strict ? 3 : 1)) await Promise.all(some.map(one));
   return { chars, places, streets };
 }
 async function cookHouses(pins, f = fetch) {
@@ -2447,20 +2520,230 @@ function arcPoint(feature) {
 }
 var ARC_COUNTIES = ARC_COUNTY_LIST;
 
+// packages/engine/src/sources/cityHomes.ts
+var text3 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var num7 = (v) => {
+  const n = Number(String(v ?? "").replace(/[$,]/g, ""));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+var size = (v) => {
+  const n = num7(v);
+  return n != null && n >= 300 && n <= 15e3 ? n : null;
+};
+var zip53 = (v) => text3(v).match(/^\d{5}/)?.[0] ?? "";
+var day = (ms) => new Date(Number(ms)).toISOString().slice(0, 10);
+var chunks2 = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+var ids = (xs) => xs.filter((i) => /^[\w .:/-]{1,60}$/.test(i)).map((i) => `'${i}'`).join(",");
+var MIN_PRICE = 1e4;
+async function getJson3(url, f, init = {}, ms = 4e4) {
+  const r = await f(url, { ...init, signal: AbortSignal.timeout(ms) });
+  if (!r.ok) throw new Error(`county service failed: HTTP ${r.status}`);
+  const b = await r.json();
+  if (b?.error) throw new Error("county service failed: service error");
+  return b;
+}
+var arc = async (layer, q, f, ms) => (await getJson3(`${layer}/query`, f, { method: "POST", body: new URLSearchParams({ f: "json", returnGeometry: "false", ...q }) }, ms)).features ?? [];
+async function byId(layer, col, list, fields2, f, where = "1=1") {
+  const parts = chunks2([...new Set(list)], 200), out = [];
+  for (const three of chunks2(parts, 3)) out.push(...(await Promise.all(three.map(async (part) => {
+    const l = ids(part);
+    return l ? (await arc(layer, { where: `${col} IN (${l}) AND (${where})`, outFields: fields2 }, f)).map((x) => x.attributes) : [];
+  }))).flat());
+  return out;
+}
+async function pageOf(layer, where, fields2, after, f, n = 2e3) {
+  const rows = (await arc(layer, { where: `(${where}) AND OBJECTID>${after}`, outFields: `OBJECTID,${fields2}`, orderByFields: "OBJECTID", resultRecordCount: String(n) }, f)).map((x) => x.attributes);
+  const last = Number(rows.at(-1)?.OBJECTID);
+  return { rows, next: rows.length && last > after ? last : null };
+}
+var made = (h, saleDate, price, armsLength, deedKey) => ({
+  address: h.address,
+  zip: h.zip,
+  saleDate,
+  price,
+  sqft: h.sqft,
+  buyer: "",
+  seller: "",
+  armsLength,
+  condition: "unknown",
+  parcelId: h.parcelId,
+  lat: null,
+  lng: null,
+  facts: { yearBuilt: h.yearBuilt },
+  ...deedKey ? { deedKey } : {}
+});
+var house = (o) => {
+  const yearBuilt = num7(o.built);
+  return { parcelId: o.id, address: text3(o.address), zip: o.zip, sqft: size(o.sqft), yearBuilt, location: o.at?.x != null && o.at?.y != null ? { lat: o.at.y, lng: o.at.x } : null, facts: { yearBuilt } };
+};
+var safe = (a) => /^\d{1,6}$/.test(a.number) && /^\d{5}$/.test(a.zip);
+var DENVER = "https://services1.arcgis.com/zdB7qR0BtYrg0Xpl/arcgis/rest/services";
+var DENVER_LOTS = `${DENVER}/ODC_PROP_PARCELS_A/FeatureServer/245`;
+var DENVER_HOUSES = "RES_ABOVE_GRADE_AREA>0 AND TOT_UNITS=1 AND (D_CLASS_CN LIKE 'SFR%' OR D_CLASS_CN='RESIDENTIAL-ROWHOUSE')";
+var DENVER_COLS = "SCHEDNUM,SITUS_ADDRESS_LINE1,SITUS_ZIP,RES_ABOVE_GRADE_AREA,RES_ORIG_YEAR_BUILT";
+var denverHouse = (a, at) => house({ id: text3(a.SCHEDNUM), address: a.SITUS_ADDRESS_LINE1, zip: zip53(a.SITUS_ZIP), sqft: a.RES_ABOVE_GRADE_AREA, built: a.RES_ORIG_YEAR_BUILT, at });
+var DENVER_DEEDS = /^(WD|SW|GW|BS)\b/;
+var denver = {
+  id: "co-denver",
+  state: "CO",
+  /** The parcel file itself: each house's newest sale. The list of every transfer needs a join that can take minutes (it graded 11.7%, this 12.6%). */
+  async page(after, since, f = fetch) {
+    const { rows, next } = await pageOf(DENVER_LOTS, `${DENVER_HOUSES} AND SALE_YEAR>=${since.slice(0, 4)} AND SALE_PRICE>=${MIN_PRICE}`, `${DENVER_COLS},SALE_YEAR,SALE_MONTHDAY,SALE_PRICE,ASAL_INSTR,RECEPTION_NUM`, after, f);
+    const lots = /* @__PURE__ */ new Map();
+    for (const r of rows) lots.set(text3(r.RECEPTION_NUM), (lots.get(text3(r.RECEPTION_NUM)) ?? 0) + 1);
+    return { returned: rows.length, next, sales: rows.flatMap((r) => {
+      const h = denverHouse(r), md = text3(r.SALE_MONTHDAY).padStart(4, "0"), date = `${r.SALE_YEAR}-${md.slice(0, 2)}-${md.slice(2)}`, price = num7(r.SALE_PRICE), deed = text3(r.RECEPTION_NUM);
+      if (!h.zip || !price || date < since || !Number.isFinite(Date.parse(date))) return [];
+      return [made(h, date, price, DENVER_DEEDS.test(text3(r.ASAL_INSTR)) && (!deed || lots.get(deed) === 1), deed ? `deed:${deed}|${date}|${Math.round(price)}` : void 0)];
+    }) };
+  },
+  async houses(ask, f = fetch) {
+    if ("ids" in ask) return (await byId(DENVER_LOTS, "SCHEDNUM", ask.ids, DENVER_COLS, f, DENVER_HOUSES)).map((a) => denverHouse(a));
+    if (!safe(ask)) return [];
+    return (await arc(DENVER_LOTS, { where: `(${DENVER_HOUSES}) AND SITUS_ZIP LIKE '${ask.zip}%' AND SITUS_ADDRESS_LINE1 LIKE '${ask.number} %'`, outFields: DENVER_COLS, returnCentroid: "true", outSR: "4326" }, f, 15e3)).map((x) => denverHouse(x.attributes, x.centroid));
+  }
+};
+var COLUMBUS_SALES = "https://services1.arcgis.com/7r2Wl09a1Apy459r/arcgis/rest/services/ValidSalePoints_CYHV/FeatureServer/0";
+var COLUMBUS_LOTS = "https://gis.franklincountyohio.gov/hosting/rest/services/ParcelFeatures/Parcel_Features/MapServer/0";
+var COLUMBUS_HOUSES = "CLASSCD IN ('510','511')";
+var COLUMBUS_COLS = "PARCELID,SITEADDRESS,ZIPCD,RESFLRAREA_AG,RESYRBLT";
+var columbusHouse = (a) => house({ id: text3(a.PARCELID), address: a.SITEADDRESS, zip: zip53(a.ZIPCD), sqft: a.RESFLRAREA_AG, built: a.RESYRBLT });
+var columbus = {
+  id: "oh-franklin",
+  state: "OH",
+  /** The Auditor's own list of valid sales of one property: every row is a market sale. Each house's newest only. */
+  async page(after, since, f = fetch) {
+    const { rows, next } = await pageOf(COLUMBUS_SALES, `SALE_DATE>=DATE '${since}' AND SALE_PRICE>=${MIN_PRICE}`, "PARCELID,SALE_DATE,SALE_PRICE", after, f);
+    const at = new Map((await byId(COLUMBUS_LOTS, "PARCELID", rows.map((r) => text3(r.PARCELID)), COLUMBUS_COLS, f, COLUMBUS_HOUSES)).map((a) => [text3(a.PARCELID), columbusHouse(a)]));
+    return { returned: rows.length, next, sales: rows.flatMap((r) => {
+      const h = at.get(text3(r.PARCELID)), p = num7(r.SALE_PRICE);
+      return h && p ? [made(h, day(r.SALE_DATE), p, true)] : [];
+    }) };
+  },
+  async houses(ask, f = fetch) {
+    if ("ids" in ask) return (await byId(COLUMBUS_LOTS, "PARCELID", ask.ids, COLUMBUS_COLS, f, COLUMBUS_HOUSES)).map(columbusHouse);
+    if (!safe(ask)) return [];
+    return (await arc(COLUMBUS_LOTS, { where: `${COLUMBUS_HOUSES} AND ZIPCD LIKE '${ask.zip}%' AND SITEADDRESS LIKE '${ask.number} %'`, outFields: COLUMBUS_COLS }, f, 15e3)).map((x) => columbusHouse(x.attributes));
+  }
+};
+var DC = "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA";
+var DC_SALES = `${DC}/Property_and_Land_WebMercator/FeatureServer/57`;
+var DC_SIZES = `${DC}/Property_and_Land_WebMercator/FeatureServer/25`;
+var DC_LOTS = `${DC}/Property_and_Land/MapServer/40`;
+var DC_HOUSES = "USECODE IN ('011','012','013')";
+var dcParcel = (id) => {
+  const [a, b, ...rest] = text3(id).split(" ");
+  return b && !rest.length ? a.padEnd(12 - b.length) + b : text3(id);
+};
+async function dcHouses(lots, f) {
+  const sized = /* @__PURE__ */ new Map();
+  for (const a of await byId(DC_SIZES, "SSL", lots.map((x) => dcParcel(x.SSL)), "SSL,GBA,AYB,BLDG_NUM", f, "BLDG_NUM=1")) sized.set(text3(a.SSL), a);
+  return lots.map((x) => {
+    const a = text3(x.PREMISEADD), z = a.match(/^(.*?) WASHINGTON DC (\d{5})/), s = sized.get(text3(x.SSL));
+    return house({ id: text3(x.SSL), address: z?.[1] ?? a, zip: z?.[2] ?? "", sqft: s?.GBA, built: s?.AYB });
+  });
+}
+var dc = {
+  id: "dc-washington",
+  state: "DC",
+  /** Every recorded sale, with the tax office's mark: Q is a sale it uses as a market price. */
+  async page(after, since, f = fetch) {
+    const { rows, next } = await pageOf(DC_SALES, `SALE_DATE>=DATE '${since}' AND SALE_PRICE>=${MIN_PRICE}`, "SSL,SALE_DATE,SALE_PRICE,QUALIFIED", after, f, 1e3);
+    const lots = await byId(DC_LOTS, "SSL", rows.map((r) => String(r.SSL ?? "")), "SSL,PREMISEADD", f, DC_HOUSES);
+    const at = new Map((await dcHouses(lots, f)).map((h) => [h.parcelId, h]));
+    return { returned: rows.length, next, sales: rows.flatMap((r) => {
+      const h = at.get(text3(r.SSL)), p = num7(r.SALE_PRICE);
+      return h?.zip && p ? [made(h, day(r.SALE_DATE), p, r.QUALIFIED === "Q")] : [];
+    }) };
+  },
+  async houses(ask, f = fetch) {
+    if (!("ids" in ask) && !safe(ask)) return [];
+    const lots = "ids" in ask ? await byId(DC_LOTS, "SSL", ask.ids.map(dcParcel), "SSL,PREMISEADD", f, DC_HOUSES) : (await arc(DC_LOTS, { where: `${DC_HOUSES} AND PREMISEADD LIKE '${ask.number} %' AND PREMISEADD LIKE '% ${ask.zip}%'`, outFields: "SSL,PREMISEADD" }, f, 15e3)).map((x) => x.attributes);
+    return dcHouses(lots, f);
+  }
+};
+var MKE = "https://data.milwaukee.gov/api/3/action/package_show?id=property-sales-data";
+var MKE_LOTS = "https://milwaukeemaps.milwaukee.gov/arcgis/rest/services/property/parcels_mprop/MapServer/2";
+var MKE_HOUSES = "C_A_CLASS='1' AND NR_UNITS=1 AND BLDG_AREA>0";
+var MKE_COLS = "TAXKEY,HOUSE_NR_LO,HOUSE_NR_SFX,SDIR,STREET,STTYPE,GEO_ZIP_CODE,BLDG_AREA,YR_BUILT";
+var mkeId = (key) => `079${text3(key).padStart(10, "0")}`;
+var mkeHouse = (a) => house({ id: mkeId(a.TAXKEY), address: [a.HOUSE_NR_LO, a.HOUSE_NR_SFX, a.SDIR, a.STREET, a.STTYPE].map(text3).filter(Boolean).join(" "), zip: zip53(a.GEO_ZIP_CODE), sqft: a.BLDG_AREA, built: a.YR_BUILT });
+function csvRows(s) {
+  const lines = s.replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean).map((l) => (l.match(/("([^"]|"")*"|[^,]*)(,|$)/g) ?? []).slice(0, l.endsWith(",") ? void 0 : -1).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"').trim()));
+  const head = lines[0] ?? [];
+  return lines.slice(1).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
+}
+var mkeDay = (v) => {
+  const m = text3(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return m ? `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : text3(v).slice(0, 10);
+};
+var milwaukee = {
+  id: "wi-milwaukee",
+  state: "WI",
+  /** One file a year, every row an arm's-length sale by the Assessor's check. A page is a year, oldest first. */
+  async page(year, since, f = fetch) {
+    const from = Number(since.slice(0, 4)), y = Math.max(year, from);
+    const all = (await getJson3(MKE, f)).result?.resources ?? [], years = all.filter((r2) => /^20\d\d$/.test(text3(r2.name)) && Number(r2.name) >= y).sort((a, b) => Number(a.name) - Number(b.name));
+    if (!years.length) throw new Error("no sales file on the city's page");
+    const r = await f(years[0].url, { signal: AbortSignal.timeout(4e4) });
+    if (!r.ok) throw new Error(`county service failed: HTTP ${r.status}`);
+    const rows = csvRows(await r.text()).filter((x) => x.PropType === "Residential" && Number(x.Units) === 1);
+    if (!rows.length) throw new Error("no sales in the city's file");
+    const lots = new Map((await byId(MKE_LOTS, "TAXKEY", rows.map((x) => text3(x.taxkey).padStart(10, "0")), MKE_COLS, f)).map((a) => [mkeId(a.TAXKEY), mkeHouse(a)]));
+    return { returned: rows.length, next: years[1] ? Number(years[1].name) : null, sales: rows.flatMap((x) => {
+      const h = lots.get(mkeId(x.taxkey)), p = num7(x.Sale_price), d = mkeDay(x.Sale_date);
+      return h?.zip && p && p >= MIN_PRICE && d >= since ? [made({ ...h, address: text3(x.Address) || h.address, sqft: size(x.FinishedSqft), yearBuilt: num7(x.Year_Built) }, d, p, true)] : [];
+    }) };
+  },
+  async houses(ask, f = fetch) {
+    if ("ids" in ask) return (await byId(MKE_LOTS, "TAXKEY", ask.ids.map((i) => i.replace(/^079(?=\d{10}$)/, "")), MKE_COLS, f, MKE_HOUSES)).map(mkeHouse);
+    if (!safe(ask)) return [];
+    return (await arc(MKE_LOTS, { where: `${MKE_HOUSES} AND GEO_ZIP_CODE LIKE '${ask.zip}%' AND HOUSE_NR_LO=${ask.number}`, outFields: MKE_COLS }, f, 15e3)).map((x) => mkeHouse(x.attributes));
+  }
+};
+var COOK_PAGE = 1e3;
+var suburbs = {
+  id: "cook-suburbs",
+  state: "IL",
+  /** The same Assessor files and rules as Chicago (`markets.ts` cook), for the 30 townships outside it. */
+  async page(offset, since, f = fetch) {
+    const rows = await getJson3(`${COOK_HOMES.sales}?${new URLSearchParams({
+      $select: "pin,sale_date,sale_price,class,township_code,is_multisale,sale_filter_same_sale_within_365,sale_filter_less_than_10k,sale_filter_deed_type",
+      $where: `sale_date >= '${since}T00:00:00' AND township_code < '70' AND class in ('202','203','204','205','206','207','208','209','210','234','278','295')`,
+      $order: "sale_date,pin,sale_price",
+      $limit: String(COOK_PAGE),
+      $offset: String(offset)
+    })}`, f);
+    const { chars, places, streets } = await cookPlaces([...new Set(rows.map((r) => pin14(r.pin)))], f, true);
+    return { returned: rows.length, next: rows.length >= COOK_PAGE ? offset + rows.length : null, sales: cookToSales(rows, chars, places).filter((s) => s.price >= MIN_PRICE).map((s) => ({ ...s, address: streets.get(s.parcelId) ?? s.address })) };
+  },
+  async houses(ask, f = fetch) {
+    if (!("ids" in ask)) return [];
+    const { chars, places, streets } = await cookPlaces(ask.ids.map(pin14), f, true);
+    return ask.ids.flatMap((id) => {
+      const p = pin14(id), s = cookToSales([{ pin: p, sale_date: "1900-01-01", sale_price: 1, class: "202" }], chars, places)[0];
+      return s ? [{ parcelId: id, address: streets.get(p) ?? p, zip: s.zip, sqft: s.sqft, yearBuilt: s.facts?.yearBuilt ?? null, location: s.lat != null && s.lng != null ? { lat: s.lat, lng: s.lng } : null, facts: s.facts }] : [];
+    });
+  }
+};
+var CITY_HOMES = [milwaukee, columbus, denver, dc, suburbs];
+var cityHomes = (id) => CITY_HOMES.find((c) => c.id === id) ?? null;
+var cookHouse = (address, zip, f) => LIVE_MARKETS.cook.findParcel(address, zip, f);
+
 // supabase/functions/_shared/autoValues.ts
 var COLS = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
-var chunks2 = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
-var num7 = (v) => {
+var chunks3 = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+var num8 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
-var quoted = (ids) => encodeURIComponent(`(${ids.map((i) => `"${i.replace(/["\\]/g, "")}"`).join(",")})`);
-var sqlIds = (ids) => ids.filter((i) => /^[\w .:/-]{1,60}$/.test(i)).map((i) => `'${i}'`).join(",");
-async function sizesFromLayer(layerId, ids, f) {
+var quoted = (ids2) => encodeURIComponent(`(${ids2.map((i) => `"${i.replace(/["\\]/g, "")}"`).join(",")})`);
+var sqlIds = (ids2) => ids2.filter((i) => /^[\w .:/-]{1,60}$/.test(i)).map((i) => `'${i}'`).join(",");
+async function sizesFromLayer(layerId, ids2, f) {
   const c = ARC_COUNTIES.find((x) => x.id === layerId);
   if (!c?.fields.sqft) throw new Error(`no sized layer ${layerId}`);
   const out = /* @__PURE__ */ new Map();
-  for (const part of chunks2(ids, 60)) {
+  for (const part of chunks3(ids2, 60)) {
     const list = sqlIds(part);
     if (!list) continue;
     const p = new URLSearchParams({
@@ -2476,15 +2759,15 @@ async function sizesFromLayer(layerId, ids, f) {
     if (b.error) throw new Error("county service failed: service error");
     for (const x of b.features ?? []) {
       const at = arcPoint(x);
-      const year = num7(x.attributes[c.fields.yearBuilt ?? ""]);
-      out.set(String(x.attributes[c.fields.id]).trim(), { sqft: num7(x.attributes[c.fields.sqft]), yearBuilt: year, lat: at?.lat ?? null, lng: at?.lng ?? null, facts: { yearBuilt: year } });
+      const year = num8(x.attributes[c.fields.yearBuilt ?? ""]);
+      out.set(String(x.attributes[c.fields.id]).trim(), { sqft: num8(x.attributes[c.fields.sqft]), yearBuilt: year, lat: at?.lat ?? null, lng: at?.lng ?? null, facts: { yearBuilt: year } });
     }
   }
   return out;
 }
-async function fultonBuildings(ids, f) {
-  const out = /* @__PURE__ */ new Map(), asked = new Map(ids.map((id) => [fultonParcelId(id), id]));
-  for (const part of chunks2([...asked.keys()], 60)) {
+async function fultonBuildings(ids2, f) {
+  const out = /* @__PURE__ */ new Map(), asked = new Map(ids2.map((id) => [fultonParcelId(id), id]));
+  for (const part of chunks3([...asked.keys()], 60)) {
     const list = sqlIds(part);
     if (!list) continue;
     const p = new URLSearchParams({ where: `ParcelID IN (${list})`, outFields: "ParcelID,AreaSqFt,Stories,YearBuilt", returnGeometry: "false", returnCentroid: "true", outSR: "4326", f: "json" });
@@ -2500,27 +2783,34 @@ async function fultonBuildings(ids, f) {
   }
   return out;
 }
-async function houseSizes(m, ids, f) {
+async function houseSizes(m, ids2, f) {
   const s = m.size;
   if (s.from === "roll") throw new Error(`${m.id} is valued by typed address only`);
-  if (s.from === "layer") return sizesFromLayer(s.layer, ids, f);
-  if (s.from === "cook") return cookHouses(ids, f);
+  if (s.from === "layer") return sizesFromLayer(s.layer, ids2, f);
+  if (s.from === "cook") return cookHouses(ids2, f);
+  if (s.from === "records") {
+    const c = cityHomes(m.id), got = new Map((await Promise.all(chunks3(ids2, 200).map((p) => c.houses({ ids: p }, f)))).flat().map((h) => [h.parcelId, h]));
+    return new Map(ids2.flatMap((id) => {
+      const h = got.get(id);
+      return h ? [[id, { sqft: h.sqft, yearBuilt: h.yearBuilt, lat: h.location?.lat ?? null, lng: h.location?.lng ?? null, facts: h.facts }]] : [];
+    }));
+  }
   const out = /* @__PURE__ */ new Map();
-  for (const part of chunks2(ids, 100)) {
+  for (const part of chunks3(ids2, 100)) {
     const filling = s.from === "parcels" && s.filling;
     if (s.from === "parcels") {
       const rows = await select(
         `market_parcels?market=eq.${s.market}&parcel_id=in.${quoted(part)}&select=parcel_id,year_built,sqft:data->livingSqft,lat:data->lat,lng:data->lng,beds:data->beds,baths:data->baths`
       );
-      for (const r of rows) if (r.sqft != null || !filling) out.set(r.parcel_id, { sqft: num7(r.sqft), yearBuilt: r.year_built, lat: r.lat, lng: r.lng, facts: { yearBuilt: r.year_built, beds: num7(r.beds), baths: num7(r.baths) } });
+      for (const r of rows) if (r.sqft != null || !filling) out.set(r.parcel_id, { sqft: num8(r.sqft), yearBuilt: r.year_built, lat: r.lat, lng: r.lng, facts: { yearBuilt: r.year_built, beds: num8(r.beds), baths: num8(r.baths) } });
     }
     const missing = s.from === "own-sale" || s.from === "fulton" ? part : filling ? part.filter((id) => !out.get(id)?.sqft) : [];
     if (missing.length) {
       const rows = await select(`market_sales?market=eq.${m.id}&parcel_id=in.${quoted(missing)}&sqft=gt.0&select=${COLS}&order=sale_date.asc`);
-      for (const r of rows) if (r.parcel_id) out.set(r.parcel_id, { sqft: num7(r.sqft), yearBuilt: r.facts?.yearBuilt ?? null, lat: r.lat, lng: r.lng, facts: r.facts ?? void 0 });
+      for (const r of rows) if (r.parcel_id) out.set(r.parcel_id, { sqft: num8(r.sqft), yearBuilt: r.facts?.yearBuilt ?? null, lat: r.lat, lng: r.lng, facts: r.facts ?? void 0 });
     }
   }
-  if (s.from === "fulton") for (const [id, z] of await fultonBuildings(ids.filter((id2) => !out.get(id2)?.sqft), f)) out.set(id, z);
+  if (s.from === "fulton") for (const [id, z] of await fultonBuildings(ids2.filter((id2) => !out.get(id2)?.sqft), f)) out.set(id, z);
   return out;
 }
 async function pages(path, max = 3e4) {
@@ -2555,30 +2845,30 @@ async function valueTyped(m, h, box, network, now = /* @__PURE__ */ new Date()) 
 }
 
 // packages/engine/src/sources/rolls.ts
-var text3 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
-var num8 = (v) => {
+var text4 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var num9 = (v) => {
   const n = Number(v);
   return v != null && v !== "" && Number.isFinite(n) && n > 0 ? n : null;
 };
-var size = (v) => {
-  const n = num8(v);
+var size2 = (v) => {
+  const n = num9(v);
   return n != null && n >= 300 && n <= 15e3 ? n : null;
 };
-var safe = (number, zip) => {
+var safe2 = (number, zip) => {
   if (!/^\d[\dA-Z-]{0,9}$/.test(number) || !/^\d{5}$/.test(zip)) throw new Error("not a house number and ZIP");
 };
 var PLUTO = "https://data.cityofnewyork.us/resource/64uk-42ks.json";
 var NYC_HOUSE = /^(A\d|B\d|C0)$/;
 var nyc = {
   url(number, zip) {
-    safe(number, zip);
+    safe2(number, zip);
     return `${PLUTO}?${new URLSearchParams({ $select: "bbl,address,zipcode,bldgclass,bldgarea,yearbuilt,latitude,longitude", $where: `zipcode='${zip}' AND starts_with(address,'${number} ')`, $limit: "500" })}`;
   },
   read(body) {
     if (!Array.isArray(body)) throw new Error("county service failed: no list in the answer");
-    return body.filter((r) => NYC_HOUSE.test(text3(r.bldgclass))).map((r) => {
-      const [lat, lng, yearBuilt] = [Number(r.latitude), Number(r.longitude), num8(r.yearbuilt)];
-      return { parcelId: text3(r.bbl).split(".")[0], address: text3(r.address), zip: text3(r.zipcode), sqft: size(r.bldgarea), yearBuilt, location: lat && lng ? { lat, lng } : null, facts: { yearBuilt } };
+    return body.filter((r) => NYC_HOUSE.test(text4(r.bldgclass))).map((r) => {
+      const [lat, lng, yearBuilt] = [Number(r.latitude), Number(r.longitude), num9(r.yearbuilt)];
+      return { parcelId: text4(r.bbl).split(".")[0], address: text4(r.address), zip: text4(r.zipcode), sqft: size2(r.bldgarea), yearBuilt, location: lat && lng ? { lat, lng } : null, facts: { yearBuilt } };
     }).filter((h) => h.parcelId && h.address);
   }
 };
@@ -2587,7 +2877,7 @@ var ROLL = '"9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5"';
 var PGH_HOUSES = ["SINGLE FAMILY", "TOWNHOUSE", "ROWHOUSE"];
 var allegheny = {
   url(number, zip) {
-    safe(number, zip);
+    safe2(number, zip);
     const sql = `SELECT "PARID", "PROPERTYHOUSENUM", "PROPERTYFRACTION", "PROPERTYADDRESS", "PROPERTYUNIT", "PROPERTYZIP", "FINISHEDLIVINGAREA", "YEARBLT", "LOTAREA", "BEDROOMS", "FULLBATHS", "HALFBATHS", "STORIES", "STYLEDESC"
  FROM ${ROLL} WHERE "PROPERTYHOUSENUM" = '${Number.parseInt(number, 10)}' AND "PROPERTYZIP" = '${zip}' AND "USEDESC" IN (${PGH_HOUSES.map((x) => `'${x}'`).join(", ")}) LIMIT 500`;
     return `${WPRDC}?${new URLSearchParams({ sql: sql.replace(/\n */g, " ") })}`;
@@ -2596,15 +2886,15 @@ var allegheny = {
     const rows = body?.result?.records;
     if (!Array.isArray(rows)) throw new Error("county service failed: no list in the answer");
     return rows.map((r) => {
-      const yearBuilt = num8(r.YEARBLT), unit = text3(r.PROPERTYUNIT);
+      const yearBuilt = num9(r.YEARBLT), unit = text4(r.PROPERTYUNIT);
       return {
-        parcelId: text3(r.PARID),
-        address: [text3(r.PROPERTYHOUSENUM), text3(r.PROPERTYFRACTION), text3(r.PROPERTYADDRESS), unit && !/^(UNIT|APT|#)/i.test(unit) ? `UNIT ${unit}` : unit].filter(Boolean).join(" "),
-        zip: text3(r.PROPERTYZIP),
-        sqft: size(r.FINISHEDLIVINGAREA),
+        parcelId: text4(r.PARID),
+        address: [text4(r.PROPERTYHOUSENUM), text4(r.PROPERTYFRACTION), text4(r.PROPERTYADDRESS), unit && !/^(UNIT|APT|#)/i.test(unit) ? `UNIT ${unit}` : unit].filter(Boolean).join(" "),
+        zip: text4(r.PROPERTYZIP),
+        sqft: size2(r.FINISHEDLIVINGAREA),
         yearBuilt,
         location: null,
-        facts: { yearBuilt, lotSqft: num8(r.LOTAREA), beds: num8(r.BEDROOMS), baths: (num8(r.FULLBATHS) ?? 0) + 0.5 * (num8(r.HALFBATHS) ?? 0) || null, stories: num8(r.STORIES), style: text3(r.STYLEDESC) || null }
+        facts: { yearBuilt, lotSqft: num9(r.LOTAREA), beds: num9(r.BEDROOMS), baths: (num9(r.FULLBATHS) ?? 0) + 0.5 * (num9(r.HALFBATHS) ?? 0) || null, stories: num9(r.STORIES), style: text4(r.STYLEDESC) || null }
       };
     }).filter((h) => h.parcelId && h.address);
   }
@@ -2683,7 +2973,7 @@ var marketSource = (market) => autoMarketById(market)?.salesThrough ? `${autoMar
 // supabase/functions/_shared/findHouse.ts
 var GEOCODER = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress";
 var AROUND = 400;
-var num9 = (v) => {
+var num10 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
@@ -2718,13 +3008,13 @@ async function layerHouses(c, houses, number, zip, at, f) {
   const b = await r.json();
   if (b.error) throw new Error("county service failed: service error");
   return (b.features ?? []).map((x) => {
-    const a = x.attributes, year = num9(a[c.fields.yearBuilt ?? ""]);
+    const a = x.attributes, year = num10(a[c.fields.yearBuilt ?? ""]);
     return {
       parcelId: String(a[c.fields.id] ?? "").trim(),
       address: String(a[col] ?? "").replace(/\s+/g, " ").trim(),
       // New Jersey's layer has no house ZIP: the geocoder already matched the one typed
       zip: c.fields.zip ? String(a[c.fields.zip] ?? "").slice(0, 5) : zip,
-      sqft: c.fields.sqft ? num9(a[c.fields.sqft]) : null,
+      sqft: c.fields.sqft ? num10(a[c.fields.sqft]) : null,
       yearBuilt: year,
       location: arcPoint(x),
       facts: { yearBuilt: year }
@@ -2739,6 +3029,10 @@ function pickParcel(typed, houses) {
 async function findTypedHouse(m, address, zip, f = fetch) {
   const typed = readAddress(address);
   const number = typed.number?.match(/^\d+/)?.[0];
+  if (m.size.from === "records") {
+    if (!number || !/^\d{5}$/.test(zip)) return null;
+    return m.id === "cook-suburbs" ? cookHouse(address, zip, f) : pickParcel(typed, await cityHomes(m.id).houses({ number, zip }, f));
+  }
   if (m.find?.by === "roll") {
     const roll = ROLLS[m.find.layer];
     if (!roll || !typed.number || !/^\d{5}$/.test(zip)) return null;
@@ -2835,8 +3129,8 @@ var DIGESTS = {
   "ga-fulton": { year: 2025, base: `${FULTON}/Tax_Parcels_2025/FeatureServer/0/query`, newest: `${FULTON}/Tax_Parcels_2026/FeatureServer/1/query` }
 };
 async function valueIn(url, parcel, f) {
-  const ids = [.../* @__PURE__ */ new Set([parcel, parcel.replace(/\s+/g, " "), parcel.replace(/\s+LL/, "  LL")])].map((x) => `'${x}'`).join(",");
-  const q = new URLSearchParams({ where: `ParcelID IN (${ids}) AND ImprAppr>0 AND LUCode IN ('101','106','107')`, outFields: "TotAppr", returnGeometry: "false", resultRecordCount: "2", f: "json" });
+  const ids2 = [.../* @__PURE__ */ new Set([parcel, parcel.replace(/\s+/g, " "), parcel.replace(/\s+LL/, "  LL")])].map((x) => `'${x}'`).join(",");
+  const q = new URLSearchParams({ where: `ParcelID IN (${ids2}) AND ImprAppr>0 AND LUCode IN ('101','106','107')`, outFields: "TotAppr", returnGeometry: "false", resultRecordCount: "2", f: "json" });
   const res = await f(`${url}?${q}`, { signal: AbortSignal.timeout(3500) });
   const rows = res.ok ? (await res.json()).features ?? [] : [];
   return rows.length === 1 ? Number(rows[0].attributes.TotAppr) || null : null;
@@ -2966,8 +3260,8 @@ async function buildingAt(t, at, f) {
 }
 async function layerParcels(c, t, zip, where, ms, f) {
   const x = c.fields, spot = "from" in where && "lat" in where ? where : null;
-  const zips = { get: () => zip };
-  const parcels = (rows) => rows.map((a) => ({ p: arcCountyParcel(c, a, zips), at: null })).filter((r) => r.p != null);
+  const zips2 = { get: () => zip };
+  const parcels = (rows) => rows.map((a) => ({ p: arcCountyParcel(c, a, zips2), at: null })).filter((r) => r.p != null);
   if (c.identify) {
     if (!spot || spot.from === "census") return [];
     const d = 2e-3;
@@ -3053,15 +3347,15 @@ async function acrossStates(input, ms = 1e4, f = fetch) {
   }
   return out;
 }
-async function placesLike(text4, f = fetch) {
-  const t = readAddress(text4);
+async function placesLike(text5, f = fetch) {
+  const t = readAddress(text5);
   if (!t.number || t.line.replace(/^\S+\s*/, "").length < 3) return [];
   if (!t.zip && !t.state && !t.market) {
     if (t.line.replace(/^\S+\s*/, "").length < 4) return [];
-    const c = await acrossStates(text4, 5e3, f).catch(() => null);
+    const c = await acrossStates(text5, 5e3, f).catch(() => null);
     return c ? (c.here.length ? c.here : c.exact.length ? c.exact : c.close).slice(0, 8) : [];
   }
-  const spots = (await censusSpots(text4, f).catch(() => [])).filter((s) => !t.state || !s.state || s.state === t.state);
+  const spots = (await censusSpots(text5, f).catch(() => [])).filter((s) => !t.state || !s.state || s.state === t.state);
   const best = rankHouses(read(t), spots.map((s, i) => ({ ...asHouse(s), address: roads(s.address), ref: String(i) })), 3);
   return best.map((h) => spots[Number(h.ref)]);
 }
@@ -3128,7 +3422,7 @@ async function findAnywhere(address, why = null, budget = BUDGET, f = fetch) {
 }
 
 // supabase/functions/_shared/addresses.ts
-var VALUED = { "pa-philadelphia": "philadelphia", cook: "cook", "oh-cleveland": "cuyahoga" };
+var VALUED = { "pa-philadelphia": "philadelphia", cook: "cook", "oh-cleveland": "cuyahoga", "oh-franklin": "oh-franklin", "dc-washington": "dc-washington" };
 var valuedMarket = (source) => VALUED[source] ?? null;
 async function addressesLike(t, near2 = []) {
   const { exact, loose } = addressKeys(t);
@@ -3249,7 +3543,7 @@ var SALE_VALUE = {
   cheap: 0.25
 };
 var DAY = 864e5;
-var day = (d) => Date.parse(d.slice(0, 10)) / DAY;
+var day2 = (d) => Date.parse(d.slice(0, 10)) / DAY;
 var quantile = (xs, q) => {
   const s = [...xs].sort((a, b) => a - b), i = (s.length - 1) * q, f = Math.floor(i);
   return s[f] + (s[Math.min(f + 1, s.length - 1)] - s[f]) * (i - f);
@@ -3267,19 +3561,19 @@ var round = (n) => {
 };
 var ownDoubt = (years, price) => price < 1e5 ? 0.31 : years < 2 ? 0.21 : years < 6 ? 0.147 : years < 9 ? 0.17 : 0.23;
 var streetDoubt = (spread) => Math.hypot(0.095, 1.05 * spread);
-function valueFromSales2(state, house, all, asOf, lag = 0) {
-  const t = readAddress(house.address), me = keyOf(t.line, t.unit), now = indexAt(state, asOf, lag), today = day(asOf);
+function valueFromSales2(state, house2, all, asOf, lag = 0) {
+  const t = readAddress(house2.address), me = keyOf(t.line, t.unit), now = indexAt(state, asOf, lag), today = day2(asOf);
   if (!me.number || !me.name.length || !now) return { value: null, near: [], last: null, why: "This address can't be matched to recorded sales." };
-  const here = all.filter((s) => s.market && s.price >= SALE_VALUE.floor && s.zip === house.zip && day(s.day) < today).map((s) => ({ s, k: keyOf(readAddress(s.address).line, readAddress(s.address).unit), then: indexAt(state, s.day) })).filter((r) => r.then && sameStreet(me, r.k)).map((r) => ({ ...r, now: r.s.price * now / r.then }));
-  const mine = here.filter((r) => house.parcel && r.s.parcel ? r.s.parcel === house.parcel : r.k.number === me.number && r.k.unit === me.unit);
+  const here = all.filter((s) => s.market && s.price >= SALE_VALUE.floor && s.zip === house2.zip && day2(s.day) < today).map((s) => ({ s, k: keyOf(readAddress(s.address).line, readAddress(s.address).unit), then: indexAt(state, s.day) })).filter((r) => r.then && sameStreet(me, r.k)).map((r) => ({ ...r, now: r.s.price * now / r.then }));
+  const mine = here.filter((r) => house2.parcel && r.s.parcel ? r.s.parcel === house2.parcel : r.k.number === me.number && r.k.unit === me.unit);
   const homes = new Set(mine.map((r) => r.s.parcel).filter(Boolean));
   const last = homes.size > 1 ? null : mine.sort((a, b) => b.s.day.localeCompare(a.s.day))[0] ?? null;
-  const near2 = here.filter((r) => !mine.includes(r) && today - day(r.s.day) <= SALE_VALUE.streetDays && today - day(r.s.day) >= 14).map((r) => ({ ...r, off: Math.floor(Math.abs(block(r.k.number) - block(me.number)) / 100) || 0 })).sort((a, b) => a.off - b.off || b.s.day.localeCompare(a.s.day)).slice(0, SALE_VALUE.k);
+  const near2 = here.filter((r) => !mine.includes(r) && today - day2(r.s.day) <= SALE_VALUE.streetDays && today - day2(r.s.day) >= 14).map((r) => ({ ...r, off: Math.floor(Math.abs(block(r.k.number) - block(me.number)) / 100) || 0 })).sort((a, b) => a.off - b.off || b.s.day.localeCompare(a.s.day)).slice(0, SALE_VALUE.k);
   const facts2 = { near: near2.map((r) => ({ address: r.s.address, day: r.s.day, price: r.s.price })), last: last ? { day: last.s.day, price: last.s.price } : null };
   const no = (why) => ({ value: null, why, ...facts2 });
   const logs = near2.map((r) => Math.log(r.now));
   const st = near2.length >= SALE_VALUE.min ? { at: quantile(logs, 0.5), doubt: streetDoubt(quantile(logs, 0.75) - quantile(logs, 0.25)) } : null;
-  const age = last ? today - day(last.s.day) : 0;
+  const age = last ? today - day2(last.s.day) : 0;
   const own = last && age >= SALE_VALUE.ownMinDays && last.s.price >= SALE_VALUE.ownFloor ? { at: Math.log(last.now), doubt: ownDoubt(age / 365.25, last.s.price) } : null;
   if (!own && !st) return no(last ? `It last sold for $${last.s.price.toLocaleString("en-US")} on ${last.s.day}, and too few homes on its street have sold to say more.` : "Too few homes on this street have sold in three years to say what it's worth.");
   const parts = [own, st].filter((x) => !!x), w = parts.map((p) => 1 / p.doubt ** 2), sum = w[0] + (w[1] ?? 0);
@@ -3462,13 +3756,13 @@ async function parcelFromPastSearches(address) {
 }
 var BOX_FIELDS = "strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy";
 async function olderHouses(rows, min) {
-  const ids = [...new Set(rows.map((r) => r.parcel_id).filter((x) => !!x))];
-  const chunks3 = [];
-  for (let i = 0; i < ids.length; i += 200) chunks3.push(ids.slice(i, i + 200));
+  const ids2 = [...new Set(rows.map((r) => r.parcel_id).filter((x) => !!x))];
+  const chunks4 = [];
+  for (let i = 0; i < ids2.length; i += 200) chunks4.push(ids2.slice(i, i + 200));
   const out = /* @__PURE__ */ new Map();
-  for (let i = 0; i < chunks3.length; i += 6) {
+  for (let i = 0; i < chunks4.length; i += 6) {
     const got = await Promise.all(
-      chunks3.slice(i, i + 6).map((c) => {
+      chunks4.slice(i, i + 6).map((c) => {
         const list = `(${c.map((x) => `"${x.replace(/["\\]/g, "\\$&")}"`).join(",")})`;
         return select(`parcel_values?parcel_id=in.${encodeURIComponent(list)}&year_built=lt.${min}&select=parcel_id,year_built`);
       })
@@ -3660,15 +3954,15 @@ async function zipsOf(req) {
   if (kept && Date.now() - kept.at < 3e5) return kept.zips;
   const desk = (await deskIdFrom(req).catch(() => null))?.deskId ?? userId;
   const [p] = await select(`profiles?id=${eq(desk)}&select=markets`).catch(() => []);
-  const zips = (p?.markets ?? []).filter((z) => /^\d{5}$/.test(z));
+  const zips2 = (p?.markets ?? []).filter((z) => /^\d{5}$/.test(z));
   if (deskZips.size > 2e3) deskZips.clear();
-  deskZips.set(userId, { at: Date.now(), zips });
-  return zips;
+  deskZips.set(userId, { at: Date.now(), zips: zips2 });
+  return zips2;
 }
-async function housesLike(text4, max = 8, near2 = [], timeoutMs = 4e3) {
-  const t = readAddress(text4);
+async function housesLike(text5, max = 8, near2 = [], timeoutMs = 4e3) {
+  const t = readAddress(text5);
   if (!canSuggest(t)) return [];
-  const other = marketForAddress(text4);
+  const other = marketForAddress(text5);
   const only = t.zip ? other ? marketIdForZip(t.zip) ?? "none" : "detroit" : t.market ?? (t.elsewhere || t.state && t.state !== "MI" ? "none" : null);
   const live = [...await liveMarkets()].filter((id) => id === only || id in LIVE_MARKETS && (!only || only === "none" && !t.zip));
   const [detroit, sold, all] = await Promise.all([
@@ -3691,11 +3985,11 @@ async function suggest(req, q) {
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in to search." }, 401);
   if (!await allow(userId, "suggest", 900)) return json({ houses: [] });
-  const text4 = q.slice(0, 120), t = readAddress(text4);
-  const houses = await housesLike(text4, 8, await zipsOf(req));
+  const text5 = q.slice(0, 120), t = readAddress(text5);
+  const houses = await housesLike(text5, 8, await zipsOf(req));
   const known = choices(houses);
   if (houses.some((h) => matchScore(t, h) === 100)) return json({ houses: known });
-  const places = await placesLike(text4);
+  const places = await placesLike(text5);
   const on = new Set(known.map((h) => h.line.toUpperCase()));
   const more = places.map((p) => ({ address: p.address, zip: p.zip, place: [p.city, p.state].filter(Boolean).join(", "), line: houseLine({ address: p.address, zip: p.zip }), ref: null })).filter((p) => !on.has(p.line.toUpperCase()));
   return json({ houses: [...more, ...known].slice(0, 8) });

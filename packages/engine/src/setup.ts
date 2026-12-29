@@ -144,13 +144,15 @@ const list = (zips: string[]) => (zips.length <= 3 ? zips.join(", ") : `${zips.l
 /** One plain line per level, for the ZIPs typed so far: what to expect there, said before they finish. */
 export function coverageLines(zips: string[]): string[] {
   const at = (l: ZipLevel) => zips.filter((z) => zipLevel(z) === l);
-  const [auto, check, leads] = [at("auto"), at("check"), at("leads")];
+  const [auto, looked, leads] = [at("auto"), at("check"), at("leads")];
+  const [check, typed] = [looked.filter((z) => !searchOnlyFor(z)), looked.filter((z) => searchOnlyFor(z))];
   // New Jersey publishes no house sizes, only one on each recent sale
   const [nj, all] = [auto.filter((z) => autoMarketFor(z)?.size.from === "own-sale"), auto.filter((z) => autoMarketFor(z)?.size.from !== "own-sale")];
   return [
     ...(all.length ? [`${list(all)}: your agents find owners, value the houses and work out your max offer.`] : []),
     ...(nj.length ? [`${list(nj)}: your agents find owners, and value the houses that sold in the last two years. The state publishes no size for the rest.`] : []),
     ...(check.length ? [`${list(check)}: your agents look for owners. You pick a house, and Acq.Desk values it.`] : []),
+    ...(typed.length ? [`${list(typed)}: owner lists aren't loaded here yet. You pick a house, and Acq.Desk values it.`] : []),
     ...(leads.length ? [`${list(leads)}: your agents look for owners where county records are loaded. Acq.Desk can't value houses here yet.`] : []),
   ];
 }

@@ -16,6 +16,8 @@ import { floridaHomeSales, floridaSalesPageUrl } from "./sources/florida";
 import { NJ_SR1A, njHomeSales, njSalesPage, type NjPage } from "./sources/newJersey";
 import { NYC_PAGE, NYC_ROLLING, NYC_YEARLY, nycHomeSales, nycPageUrl, nycWhole, type NycRow } from "./sources/newYorkCity";
 import { ALLEGHENY_PAGE, alleghenyHomeSales, alleghenyPageUrl, alleghenyRows, alleghenyWhole } from "./sources/allegheny";
+import { CITY_HOMES, type CityHomes, type CityPage } from "./sources/cityHomes";
+import { autoMarketById } from "./autoValues";
 import { ARC_DISTRESS_LIST, arcDistressPageUrl, arcDistressRecords, type ArcDistress, type DistressRecord } from "./sources/arcDistress";
 import { SODA_DISTRESS_LIST, sodaDistressPageUrl, type SodaDistress } from "./sources/sodaDistress";
 import { toMarketRows } from "./markets";
@@ -42,6 +44,8 @@ export interface AtlasLoadSource {
   /** A page is heavy, or the source asks for time between requests: read one per run, in a run that worked on nothing
    * else, so it stays inside the function's compute limit. */
   onePagePerRun?: boolean;
+  /** The same, but light enough for a few pages: this many a run, in a run of its own. */
+  pagesPerRun?: number;
   /** Rows the source returned on a page (for paging) and the table rows to save. */
   read(page: unknown, asOf: string): { returned: number; exceeded?: boolean; last?: number; rows: Record<string, unknown>[] };
   /** Next offset, or null when done. Sources that page by record id get the page's last id and return it as the offset. */
@@ -215,7 +219,7 @@ export const loadKeyOf = (table: keyof typeof LOAD_KEY, row: Record<string, unkn
  */
 export const ARC_SALES = [
   "md-statewide", "ma-statewide", "ct-statewide", "sc-greenville", "ok-tulsa", "nv-washoe", "nv-clark",
-  "oh-clermont", "in-st-joseph", "va-york", "tn-davidson", "dc-washington", "co-statewide",
+  "oh-clermont", "in-st-joseph", "va-york", "tn-davidson", "co-statewide",
 ] as const;
 
 const arcSalesSource = (c: ArcCounty): AtlasLoadSource => ({
@@ -312,6 +316,19 @@ const alleghenySales: AtlasLoadSource = {
   next: (o, returned, exceeded) => (exceeded && returned > 0 ? o + returned : null),
 };
 
+/** Places read by `sources/cityHomes.ts`: a page of sales, joined to each house's size. A page takes several requests but little work. */
+const citySales = (c: CityHomes, months = 24): AtlasLoadSource => ({
+  id: `${c.id}-sales`, state: c.state, table: "market_sales", label: `${autoMarketById(c.id)?.source ?? c.id}: house sales with sizes`, restDays: 30, months, pagesPerRun: 6,
+  pageUrl: () => c.id,
+  getPage: (o, at) => c.page(o, sinceFor(months, at)),
+  read(page) {
+    const p = page as CityPage;
+    const rows = p.sales.flatMap((s) => toMarketRows(c.id, [s]).map((r) => ({ ...r, ...(s.deedKey ? { sale_key: s.deedKey } : {}), loaded_at: now() })));
+    return { returned: p.returned, last: p.next ?? undefined, rows };
+  },
+  next: (o, _returned, _exceeded, last) => (last != null && last > o ? last : null),
+});
+
 const LOADS: AtlasLoadSource[] = [
   // Guilford County, NC is out: its rows have no house numbers in the state file (Dec 22, 2026)
   // Oakland publishes no owner names; Scout reads where the owner's mail goes instead (`several_homes` in marketLeads.ts)
@@ -335,6 +352,8 @@ const LOADS: AtlasLoadSource[] = [
   nycSales("ny-nyc-rolling-sales", NYC_ROLLING, "NYC Department of Finance rolling sales, last twelve months (NYC Open Data usep-8jbt): home sales"),
   alleghenySales,
   fultonSalesSource,
+  // Columbus is valued as of the end of 2025, from the two years before it
+  ...CITY_HOMES.map((c) => citySales(c, c.id === "oh-franklin" ? 38 : 24)),
 ];
 
 /** Every source the `atlas_refresh` action loads, in order. A home whose ZIP belongs to another state is never saved. */

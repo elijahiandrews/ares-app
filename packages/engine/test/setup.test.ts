@@ -75,7 +75,7 @@ describe("what works in a ZIP", () => {
   it("every graded place is automatic, the rest is owners only", () => {
     expect(zipLevel("48202")).toBe("auto");
     for (const z of ["19134", "44105", "60629", "33610", "21218", "06606", "08753"]) expect(zipLevel(z)).toBe("auto");
-    expect(zipLevel("43206")).toBe("leads");
+    expect(zipLevel("45011")).toBe("leads");
     expect(zipLevel("77002")).toBe("leads");
   });
   it("says it per group, and never promises values where there are none", () => {
@@ -110,7 +110,7 @@ describe("where setup ends", () => {
     expect(r).toMatchObject({ kind: "later", title: "Your agents found 1,200 owners" });
   });
   it("where nothing can be valued, it says so and shows the owners", () => {
-    const r = firstDeal({ ...base, zips: ["43206"], leads: 12, topLead: { address: "1 A ST", zip: "43206" }, finished: true });
+    const r = firstDeal({ ...base, zips: ["45011"], leads: 12, topLead: { address: "1 A ST", zip: "45011" }, finished: true });
     expect(r.kind).toBe("leads");
     expect((r as { body: string }).body).toMatch(/can't value/);
   });
@@ -144,7 +144,7 @@ describe("the plan step", () => {
 describe("a quiet home screen outside Detroit", () => {
   const quiet = (zip: string) => quietLine({ zips: [zip], openDeals: 0, level: bestLevel([zip]) });
   it("doesn't say deals are coming where agents can't value houses", () => {
-    expect(quiet("43206").body).toMatch(/can't value/);
+    expect(quiet("45011").body).toMatch(/can't value/);
     expect(quiet("19134").body).toMatch(/looking for deals/);
     expect(quiet("48202").body).toMatch(/looking for deals/);
   });

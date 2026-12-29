@@ -39,10 +39,10 @@ function inferBuyBox(purchases, today = /* @__PURE__ */ new Date()) {
   const zipped = purchases.filter((p) => p.zip);
   for (const p of zipped) byZip.set(p.zip, (byZip.get(p.zip) ?? 0) + 1);
   const ranked = [...byZip].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const zips = [];
+  const zips2 = [];
   let covered = 0;
   for (const [z, n] of ranked) {
-    zips.push(z);
+    zips2.push(z);
     covered += n;
     if (covered >= zipped.length * 0.8) break;
   }
@@ -56,7 +56,7 @@ function inferBuyBox(purchases, today = /* @__PURE__ */ new Date()) {
   const lastBuy = purchases.map((p) => p.saleDate).sort().at(-1) ?? "";
   const medianPrice = quantile(prices, 0.5);
   return {
-    zips,
+    zips: zips2,
     priceLow: quantile(prices, 0.1),
     priceHigh: quantile(prices, 0.9),
     medianPrice,
@@ -187,8 +187,8 @@ var BUYER_MARKETS = [
   { key: "detroit", label: "Detroit", state: "MI", zip: /^482\d{2}$/, source: "City of Detroit sales records, last 24 months", minPrice: 0 },
   { key: "cook", label: "Chicago (Cook County)", state: "IL", zip: /^60[0-8]\d{2}$/, source: "Cook County Assessor sales of $1M+, last 24 months", minPrice: 1e6 }
 ];
-function buyerMarketFor(zips) {
-  for (const m of BUYER_MARKETS) if (zips.some((z) => m.zip.test(z))) return m.key;
+function buyerMarketFor(zips2) {
+  for (const m of BUYER_MARKETS) if (zips2.some((z) => m.zip.test(z))) return m.key;
   return null;
 }
 
@@ -642,7 +642,35 @@ async function buyersNear(zip, price, f = fetch, today = /* @__PURE__ */ new Dat
   return wide && wide.length > own.length ? { buyers: wide, area: "around" } : { buyers: own, area: "zip" };
 }
 
+// packages/engine/src/sources/fulton.ts
+var FULTON_ZIPS = ["30004", "30005", "30009", "30022", "30075", "30076", "30097", "30213", "30268", "30291", "30296", "30305", "30308", "30309", "30310", "30311", "30312", "30314", "30315", "30318", "30327", "30328", "30331", "30337", "30342", "30344", "30349", "30350", "30354"];
+
+// packages/engine/src/sources/cityZips.ts
+var zips = (s) => s.split(" ");
+var CITY_ZIPS = {
+  "cook-suburbs": zips("60004 60005 60007 60008 60010 60016 60018 60022 60025 60026 60043 60053 60056 60062 60067 60068 60070 60074 60076 60077 60090 60091 60093 60104 60107 60120 60130 60131 60153 60154 60155 60160 60162 60163 60164 60165 60169 60171 60173 60176 60192 60193 60194 60195 60201 60202 60203 60302 60304 60305 60402 60406 60409 60411 60415 60418 60419 60422 60425 60426 60428 60429 60430 60438 60439 60443 60445 60452 60453 60455 60456 60457 60458 60459 60461 60462 60463 60464 60465 60466 60467 60469 60471 60472 60473 60475 60476 60477 60478 60480 60482 60487 60501 60513 60525 60526 60534 60546 60558 60706 60707 60712 60714 60803 60804 60805 60827"),
+  "co-denver": zips("80202 80203 80204 80205 80206 80207 80209 80210 80211 80212 80216 80218 80219 80220 80222 80223 80224 80230 80231 80236 80237 80238 80239 80246 80247 80249"),
+  "oh-franklin": zips("43004 43016 43017 43026 43054 43081 43085 43119 43123 43125 43201 43202 43203 43204 43205 43206 43207 43209 43211 43212 43213 43214 43215 43219 43220 43221 43222 43223 43224 43227 43228 43229 43230 43231 43232 43235"),
+  "wi-milwaukee": zips("53202 53204 53205 53206 53207 53208 53209 53210 53211 53212 53213 53214 53215 53216 53218 53219 53220 53221 53222 53223 53224 53225 53226 53227 53228"),
+  "dc-washington": zips("20001 20002 20003 20005 20007 20008 20009 20010 20011 20012 20015 20016 20017 20018 20019 20020 20024 20032 20036 20037")
+};
+
 // packages/engine/src/coverage.ts
+var MARKETS = [
+  { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
+  { id: "cook", name: "Chicago", state: "IL", zips: ["606"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true, note: "Graded on the City of Chicago townships", value: { lowCushion: 0.15 } },
+  { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule", value: { lowCushion: 0.15 } },
+  { id: "pa-allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
+  { id: "ny-nyc", name: "New York City outside Manhattan", state: "NY", zips: ["103", "104", "111", "112", "113", "114", "116", "11004"], tier: "A", status: "bench", prices: "New York City Department of Finance sales", sizes: true, note: "Manhattan had too few houses to grade; Queens ZIPs shared with Nassau County are left out", value: { lowCushion: 0.15 } },
+  { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
+  { id: "va-york", name: "York County", state: "VA", zips: ["23690", "23692", "23693", "23696", "23185", "23188"], tier: "A", status: "bench", prices: "York County property records", sizes: true, note: "Williamsburg ZIPs 23185 and 23188 are shared with James City County, whose houses aren't on York's records", value: { lowCushion: 0.15 } },
+  { id: "ga-fulton", name: "Fulton County", state: "GA", zips: FULTON_ZIPS, tier: "A", status: "bench", prices: "Fulton County assessor's yearly sales reports", sizes: true, note: "Sales are published once a year; ZIPs shared with DeKalb are left out", value: { lowCushion: 0.15 } },
+  { id: "oh-franklin", name: "Columbus and Franklin County", state: "OH", zips: CITY_ZIPS["oh-franklin"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "Valid sales are published by whole years" },
+  { id: "cook-suburbs", name: "Chicago's suburbs (Cook County)", state: "IL", zips: CITY_ZIPS["cook-suburbs"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true },
+  { id: "co-denver", name: "Denver", state: "CO", zips: CITY_ZIPS["co-denver"], tier: "A", status: "bench", prices: "City and County of Denver property transfers", sizes: true },
+  { id: "wi-milwaukee", name: "Milwaukee", state: "WI", zips: CITY_ZIPS["wi-milwaukee"], tier: "A", status: "bench", prices: "City of Milwaukee Assessor sales", sizes: true },
+  { id: "dc-washington", name: "Washington", state: "DC", zips: CITY_ZIPS["dc-washington"], tier: "A", status: "bench", prices: "DC Office of Tax and Revenue sales", sizes: true }
+];
 var ZIP3 = [
   [5, 5, "NY"],
   [6, 9, "PR"],
@@ -783,22 +811,22 @@ function row(p, market, scannedAt) {
 }
 async function scan(final = false) {
   const profiles = await select("profiles?select=markets");
-  const zips = [...new Set(profiles.flatMap((p) => p.markets ?? []).filter((z) => SCANNED.test(z)))].sort();
+  const zips2 = [...new Set(profiles.flatMap((p) => p.markets ?? []).filter((z) => SCANNED.test(z)))].sort();
   const since = /* @__PURE__ */ new Date();
   since.setFullYear(since.getFullYear() - 2);
   const sinceIso = since.toISOString().slice(0, 10);
-  const results = await Promise.allSettled(zips.map((zip) => withDeadline(zipSales(zip, sinceIso, countyFetch(45e3)), 125e3)));
+  const results = await Promise.allSettled(zips2.map((zip) => withDeadline(zipSales(zip, sinceIso, countyFetch(45e3)), 125e3)));
   const sales = [];
   const failed = [];
   results.forEach((r, i) => {
     if (r.status === "fulfilled") sales.push(...r.value);
     else {
-      failed.push(zips[i]);
-      console.error("buyer scan zip failed", zips[i], r.reason instanceof Error ? r.reason.message : String(r.reason));
+      failed.push(zips2[i]);
+      console.error("buyer scan zip failed", zips2[i], r.reason instanceof Error ? r.reason.message : String(r.reason));
     }
   });
-  if (failed.length && !final) return { zips: zips.length, sales: sales.length, saved: false, failedZips: failed };
-  return { zips: zips.length, ...await save("detroit", sales, failed.length === 0), failedZips: failed };
+  if (failed.length && !final) return { zips: zips2.length, sales: sales.length, saved: false, failedZips: failed };
+  return { zips: zips2.length, ...await save("detroit", sales, failed.length === 0), failedZips: failed };
 }
 async function scanCook() {
   const since = /* @__PURE__ */ new Date();
@@ -837,9 +865,9 @@ async function list(deskId, body) {
   const mine = BUYER_MARKETS.find((x) => x.key === buyerMarketFor(myZips));
   const byPrice = [...BUYER_MARKETS].reverse().find((x) => (me.price_min ?? 0) >= x.minPrice) ?? BUYER_MARKETS[0];
   const m = picked ?? mine ?? byPrice;
-  const zips = myZips.filter((z) => m.zip.test(z));
+  const zips2 = myZips.filter((z) => m.zip.test(z));
   const tier = body.tier && ["entry", "mid", "upper", "luxury"].includes(body.tier) ? `&tier=eq.${body.tier}` : "";
-  const inZips = zips.length ? `&zips=ov.{${zips.join(",")}}` : "";
+  const inZips = zips2.length ? `&zips=ov.{${zips2.join(",")}}` : "";
   const rows = await select(
     `market_buyers?market=eq.${m.key}&active=is.true${inZips}${tier}&select=key,name,kind,buys_12m,buys_total,last_buy_at,zips,price_low,price_high,median_price,tier,strategy,condition,per_quarter,card,purchases,scanned_at&order=last_buy_at.desc&limit=300`
   );
@@ -851,7 +879,7 @@ async function list(deskId, body) {
       note: body.tier ? "No active buyers here at this price yet. Try All, or check back after tonight's refresh." : `No active buyers found in ${m.label} yet. The list refreshes every night.`
     };
   }
-  const target = { zips, priceMin: me.price_min, priceMax: me.price_max };
+  const target = { zips: zips2, priceMin: me.price_min, priceMax: me.price_max };
   const ranked = rows.map((r) => {
     const fit = buyerFit(
       { zips: r.zips, priceLow: r.price_low, priceHigh: r.price_high, medianPrice: r.median_price, tier: r.tier, asIsShare: 0, condition: r.condition, strategy: r.strategy, perQuarter: Number(r.per_quarter), lastBuy: r.last_buy_at ?? "", buys12m: r.buys_12m },
@@ -874,7 +902,7 @@ async function list(deskId, body) {
   return {
     ...base2,
     buyers: ranked,
-    note: zips.length ? void 0 : `Buyer lists cover Detroit and Chicago (Cook County) for now, from free county sales records${myZips.length ? `, and ${myZips.join(", ")} ${myZips.length === 1 ? "is" : "are"} outside them` : ""}. Showing every active buyer in ${m.label}, ranked by your price range.`
+    note: zips2.length ? void 0 : `Buyer lists cover Detroit and Chicago (Cook County) for now, from free county sales records${myZips.length ? `, and ${myZips.join(", ")} ${myZips.length === 1 ? "is" : "are"} outside them` : ""}. Showing every active buyer in ${m.label}, ranked by your price range.`
   };
 }
 async function handle(req) {

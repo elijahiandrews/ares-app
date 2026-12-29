@@ -8,6 +8,7 @@ import { fromMarketRows, parcelFromSales, type MarketParcel, type MarketSaleRow 
 import { ARC_COUNTIES, arcPoint, type ArcCounty } from "../../../packages/engine/src/sources/arcCounties";
 import { ROLLS } from "../../../packages/engine/src/sources/rolls";
 import { LOOKUP_LAYERS } from "../../../packages/engine/src/sources/lookupLayers";
+import { cityHomes, cookHouse } from "../../../packages/engine/src/sources/cityHomes";
 import { houseSizes } from "./autoValues";
 import { select } from "./db";
 import { salesHousesAt } from "./markets";
@@ -78,6 +79,10 @@ function pickParcel(typed: TypedAddress, houses: MarketParcel[]): MarketParcel |
 export async function findTypedHouse(m: AutoMarket, address: string, zip: string, f: typeof fetch = fetch): Promise<MarketParcel | null> {
   const typed = readAddress(address);
   const number = typed.number?.match(/^\d+/)?.[0];
+  if (m.size.from === "records") {
+    if (!number || !/^\d{5}$/.test(zip)) return null;
+    return m.id === "cook-suburbs" ? cookHouse(address, zip, f) : pickParcel(typed, await cityHomes(m.id)!.houses({ number, zip }, f));
+  }
   if (m.find?.by === "roll") {
     // the whole number as typed ("111-19"); only the roll says what kind of house it is, so its sales are never asked instead
     const roll = ROLLS[m.find.layer];

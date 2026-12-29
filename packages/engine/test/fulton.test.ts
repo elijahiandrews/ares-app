@@ -81,7 +81,7 @@ describe("valuing a Fulton house", () => {
     expect((await valueTyped(m, h, boxFromProfile({}), [], now)).valuation.highArv).toBeGreaterThan(0);
   });
   it("the database files its values under the same ZIPs", () => {
-    const sql = readFileSync(resolve(__dirname, "../../../supabase/migrations/0077_fulton_market.sql"), "utf8");
+    const sql = readFileSync(resolve(__dirname, "../../../supabase/migrations/0078_city_markets.sql"), "utf8");
     expect(sql.match(/p_zip in \(([^)]*)\) then 'ga-fulton'/)![1].match(/\d{5}/g)).toEqual(FULTON_ZIPS);
   });
   it("only in its own ZIPs, only until the sales are older than was tested", () => {
