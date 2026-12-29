@@ -2751,23 +2751,24 @@ function filing(rows, parcels) {
   const r = checked[checked.length - 1] ?? rows[rows.length - 1];
   const homes = parcels.filter((p) => indianaHome(p.P2_6_Prop_Class_Code) && p.A1_Parcel_Number).sort((a, b) => a.A1_Parcel_Number < b.A1_Parcel_Number ? -1 : 1);
   const [price, date] = [priceOf(r), day3(r.C7_Conveyance_Date)];
-  if (!homes.length || r.B3_Vacant_Land === "Y" || price < INDIANA_MIN_PRICE || !date) return null;
   const home = homes[0];
   const other = rows.map((x) => x.Unique_Sales_ID).find((x) => x && x !== r.SDF_ID);
-  const assessed = Number(home.P2_5_Total_AV) || 0;
+  const assessed = Number(home?.P2_5_Total_AV) || 0;
   const one = new Set(parcels.map((p) => p.A1_Parcel_Number)).size === 1 && !(Number(r.C9_Num_Parcels) > 1) && !other && rows.every((x) => x.C6_Multiple_Forms !== "Y");
   const against = !one || checked.some((x) => x.P2_16_Valid_Trending !== "Y") || new Set(rows.map(priceOf)).size > 1 || rows.some((x) => x.B1_Valuable_Consider === "N" || NOT_ORDINARY.some((k) => x[k] === "Y") || dollars(x.E4_Relationship_Discount) > 0) || assessed > 0 && (price > assessed * FAR || price < assessed / FAR);
-  const zip = home.A5_ZipCode.slice(0, 5);
+  const zip = home?.A5_ZipCode.slice(0, 5) ?? "";
   return {
+    home: !!home && r.B3_Vacant_Land !== "Y" && price >= INDIANA_MIN_PRICE && date != null,
+    parcels: parcels.map((p) => p.A1_Parcel_Number).filter(Boolean),
     id: r.SDF_ID,
     sale: other && WHOLE.test(other) ? other : null,
-    parcel: home.A1_Parcel_Number,
-    date,
+    parcel: home?.A1_Parcel_Number ?? "",
+    date: date ?? "",
     price,
     market: !against && checked.length > 0,
     against,
-    style: indianaHome(home.P2_6_Prop_Class_Code),
-    address: home.A5_Street1.replace(/ +/g, " ").trim() || home.A1_Parcel_Number,
+    style: (home && indianaHome(home.P2_6_Prop_Class_Code)) ?? "",
+    address: home?.A5_Street1.replace(/ +/g, " ").trim() || (home?.A1_Parcel_Number ?? ""),
     zip: /^4[67]\d{3}$/.test(zip) ? zip : ""
   };
 }
@@ -2785,7 +2786,20 @@ function indianaHomeSales(page, sinceIso, today = /* @__PURE__ */ new Date()) {
     return m;
   };
   const parcels = group(page.parcels);
-  const filings = [...group(page.forms)].flatMap(([id, rows]) => filing(rows, parcels.get(id) ?? []) ?? []).sort((a, b) => a.id < b.id ? -1 : 1);
+  const all = [...group(page.forms)].map(([id, rows]) => filing(rows, parcels.get(id) ?? [])).sort((a, b) => a.id < b.id ? -1 : 1);
+  const filings = all.filter((x) => x.home);
+  const numbered = /* @__PURE__ */ new Map();
+  const refused = /* @__PURE__ */ new Map();
+  const put = (m, k, x) => {
+    const g = m.get(k);
+    if (g) g.push(x);
+    else m.set(k, [x]);
+  };
+  for (const x of all) if (!x.home) {
+    put(numbered, x.sale ?? x.id, x);
+    if (x.against) for (const p of x.parcels) put(refused, `${p}|${x.price}`, x);
+  }
+  const spoilt = (x) => (numbered.get(x.sale ?? x.id) ?? []).some((y) => y.date === x.date || y.price === x.price || y.parcels.some((p) => x.parcels.includes(p))) || (refused.get(`${x.parcel}|${x.price}`) ?? []).some((y) => days(y.date, x.date) <= 365);
   const lead = filings.map((_, i) => i);
   const root = (i) => {
     while (lead[i] !== i) i = lead[i];
@@ -2833,7 +2847,7 @@ function indianaHomeSales(page, sinceIso, today = /* @__PURE__ */ new Date()) {
       seller: "",
       condition: "unknown",
       parcelId: x.parcel,
-      armsLength: x.market && g.every((y) => !y.against && y.price === x.price && y.parcel === x.parcel),
+      armsLength: x.market && g.every((y) => !y.against && !spoilt(y) && y.price === x.price && y.parcel === x.parcel),
       sqft: null,
       facts: { style: x.style }
     }];

@@ -98,6 +98,25 @@ describe("Indiana sales disclosure forms", () => {
     expect(read([form(1), form(2, { E1_Sales_Price: "20100000" }), form(3, { C7_Conveyance_Date: "2026-05-02" })], [1, 2, 3].map((k) => lot(k, { A1_Parcel_Number: `01000000000000${1000 + k}` })))).toHaveLength(3);
   });
 
+  it("lets a form that isn't counted itself speak against the sale it belongs to", () => {
+    const land = { P2_6_Prop_Class_Code: "500", A1_Parcel_Number: "010000000000000002" };
+    const beside = (o: Partial<IndianaForm>, p: Partial<IndianaParcel> = {}) => read([form(1), form(9, { E1_Sales_Price: "600000", ...o })], [lot(1), lot(9, { ...land, ...p })]).map((s) => [s.saleKey, s.armsLength]);
+    const [spoilt, fine] = [[["sdf:C01-2026-0000001", false]], [["sdf:C01-2026-0000001", true]]];
+    // the lot next door, on a form of its own under the same sale number: a price of its own, none, or a vacant house class
+    expect(beside({ Unique_Sales_ID: id(1) })).toEqual(spoilt);
+    expect(beside({ Unique_Sales_ID: id(1), E1_Sales_Price: "0" })).toEqual(spoilt);
+    expect(beside({ Unique_Sales_ID: id(1), B3_Vacant_Land: "Y" }, { P2_6_Prop_Class_Code: "510" })).toEqual(spoilt);
+    // the same house at the same price, written up as land and turned down
+    const same = { A1_Parcel_Number: LOT.A1_Parcel_Number };
+    expect(beside({ E1_Sales_Price: "20000000", P2_16_Valid_Trending: "N", C7_Conveyance_Date: "2026-05-15" }, same)).toEqual(spoilt);
+    // says nothing: another sale's lot, a form nobody turned down, the lot sold to the builder that day, the same price long before, a stray number
+    expect(beside({ E1_Sales_Price: "20000000", P2_16_Valid_Trending: "N" })).toEqual(fine);
+    expect(beside({ E1_Sales_Price: "20000000" }, same)).toEqual(fine);
+    expect(beside({ E1_Sales_Price: "4000000", P2_16_Valid_Trending: "N" }, same)).toEqual(fine);
+    expect(beside({ E1_Sales_Price: "20000000", P2_16_Valid_Trending: "N", C7_Conveyance_Date: "2025-03-01" }, same)).toEqual(fine);
+    expect(beside({ Unique_Sales_ID: id(1), C7_Conveyance_Date: "2026-09-01" })).toEqual(fine);
+  });
+
   it("counts a corrected or repeated form once, under the first form's key, as last filed", () => {
     const again = (o: Partial<IndianaForm>) => read([form(1), form(7, o)], [lot(1), lot(7)]);
     expect(again({ E1_Sales_Price: "21000000" })).toMatchObject([{ saleKey: "sdf:C01-2026-0000001", price: 210000, armsLength: false }]); // same day, new price

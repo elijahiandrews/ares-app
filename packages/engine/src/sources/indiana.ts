@@ -219,29 +219,29 @@ const day = (v: string): string | null => {
 };
 
 /** `market`: a market price by this form alone. `against`: something on it says it isn't one, which a later form doesn't undo. */
-interface Filing { id: string; sale: string | null; parcel: string; date: string; price: number; market: boolean; against: boolean; address: string; zip: string; style: string }
+interface Filing { /** A house sold at a real price on a real day. The rest aren't counted, but still speak against a sale they belong to. */ home: boolean; parcels: string[]; id: string; sale: string | null; parcel: string; date: string; price: number; market: boolean; against: boolean; address: string; zip: string; style: string }
 
 /** A whole sale number. A few hundred are broken ("C61-2025-0000-12", on 82 unrelated forms) and tie nothing together. */
 const WHOLE = /^C\d\d-\d{4}-\d{7}$/;
 
-/** One form as a home sale, or null: not a home, a vacant lot, a nominal price or no real day. A form can have several rows, one per round of the assessor's checks. */
-function filing(rows: IndianaForm[], parcels: IndianaParcel[]): Filing | null {
+/** One form, read. It is a home sale unless it is for something else, a vacant lot, a nominal price or no real day. A form can have several rows, one per round of the assessor's checks. */
+function filing(rows: IndianaForm[], parcels: IndianaParcel[]): Filing {
   const checked = rows.filter((r) => r.P2_17_Validation_Complete === "Y");
   const r = checked[checked.length - 1] ?? rows[rows.length - 1];
   const homes = parcels.filter((p) => indianaHome(p.P2_6_Prop_Class_Code) && p.A1_Parcel_Number).sort((a, b) => (a.A1_Parcel_Number < b.A1_Parcel_Number ? -1 : 1));
   const [price, date] = [priceOf(r), day(r.C7_Conveyance_Date)];
-  if (!homes.length || r.B3_Vacant_Land === "Y" || price < INDIANA_MIN_PRICE || !date) return null;
-  const home = homes[0];
+  const home = homes[0] as IndianaParcel | undefined;
   const other = rows.map((x) => x.Unique_Sales_ID).find((x) => x && x !== r.SDF_ID); // another form's number: this one is part of its sale
-  const assessed = Number(home.P2_5_Total_AV) || 0;
+  const assessed = Number(home?.P2_5_Total_AV) || 0;
   const one = new Set(parcels.map((p) => p.A1_Parcel_Number)).size === 1 && !(Number(r.C9_Num_Parcels) > 1) && !other && rows.every((x) => x.C6_Multiple_Forms !== "Y");
   const against = !one || checked.some((x) => x.P2_16_Valid_Trending !== "Y") || new Set(rows.map(priceOf)).size > 1
     || rows.some((x) => x.B1_Valuable_Consider === "N" || NOT_ORDINARY.some((k) => x[k] === "Y") || dollars(x.E4_Relationship_Discount) > 0)
     || (assessed > 0 && (price > assessed * FAR || price < assessed / FAR));
-  const zip = home.A5_ZipCode.slice(0, 5);
+  const zip = home?.A5_ZipCode.slice(0, 5) ?? "";
   return {
-    id: r.SDF_ID, sale: other && WHOLE.test(other) ? other : null, parcel: home.A1_Parcel_Number, date, price, market: !against && checked.length > 0, against, style: indianaHome(home.P2_6_Prop_Class_Code)!,
-    address: home.A5_Street1.replace(/ +/g, " ").trim() || home.A1_Parcel_Number, zip: /^4[67]\d{3}$/.test(zip) ? zip : "",
+    home: !!home && r.B3_Vacant_Land !== "Y" && price >= INDIANA_MIN_PRICE && date != null, parcels: parcels.map((p) => p.A1_Parcel_Number).filter(Boolean),
+    id: r.SDF_ID, sale: other && WHOLE.test(other) ? other : null, parcel: home?.A1_Parcel_Number ?? "", date: date ?? "", price, market: !against && checked.length > 0, against, style: (home && indianaHome(home.P2_6_Prop_Class_Code)) ?? "",
+    address: home?.A5_Street1.replace(/ +/g, " ").trim() || (home?.A1_Parcel_Number ?? ""), zip: /^4[67]\d{3}$/.test(zip) ? zip : "",
   };
 }
 
@@ -261,13 +261,25 @@ const serial = (id: string) => Number(id.slice(9));
  * form, which stays when a correction comes in or older sales leave the 24 months.
  *
  * Arm's length is the county assessor's own answer, "valid for trending" on a finished check, with nothing against it on
- * any form of the sale.
+ * any form of the sale, the forms that aren't counted themselves (a vacant lot, a nominal price) included.
  */
 export function indianaHomeSales(page: Pick<IndianaPage, "forms" | "parcels">, sinceIso: string, today = new Date()): IndianaSale[] {
   const until = today.toISOString().slice(0, 10);
   const group = <T extends { SDF_ID: string }>(rows: T[]) => { const m = new Map<string, T[]>(); for (const r of rows) { const g = m.get(r.SDF_ID); if (g) g.push(r); else m.set(r.SDF_ID, [r]); } return m; };
   const parcels = group(page.parcels);
-  const filings = [...group(page.forms)].flatMap(([id, rows]) => filing(rows, parcels.get(id) ?? []) ?? []).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const all = [...group(page.forms)].map(([id, rows]) => filing(rows, parcels.get(id) ?? [])).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const filings = all.filter((x) => x.home);
+
+  // a form left out (the lot beside the house, say) still shows that a sale held more, or that the assessor turned it down
+  const numbered = new Map<string, Filing[]>();
+  const refused = new Map<string, Filing[]>();
+  const put = (m: Map<string, Filing[]>, k: string, x: Filing) => { const g = m.get(k); if (g) g.push(x); else m.set(k, [x]); };
+  for (const x of all) if (!x.home) {
+    put(numbered, x.sale ?? x.id, x);
+    if (x.against) for (const p of x.parcels) put(refused, `${p}|${x.price}`, x);
+  }
+  const spoilt = (x: Filing) => (numbered.get(x.sale ?? x.id) ?? []).some((y) => y.date === x.date || y.price === x.price || y.parcels.some((p) => x.parcels.includes(p)))
+    || (refused.get(`${x.parcel}|${x.price}`) ?? []).some((y) => days(y.date, x.date) <= 365);
 
   // each filing joins the earlier ones it repeats; `lead[i]` is the first filing of the sale
   const lead = filings.map((_, i) => i);
@@ -300,7 +312,7 @@ export function indianaHomeSales(page: Pick<IndianaPage, "forms" | "parcels">, s
     if (x.date < sinceIso || x.date > until) return [];
     return [{
       saleKey: `sdf:${g[0].id}`, address: x.address, zip: x.zip, saleDate: x.date, price: x.price, buyer: "", seller: "", condition: "unknown", parcelId: x.parcel,
-      armsLength: x.market && g.every((y) => !y.against && y.price === x.price && y.parcel === x.parcel), sqft: null, facts: { style: x.style },
+      armsLength: x.market && g.every((y) => !y.against && !spoilt(y) && y.price === x.price && y.parcel === x.parcel), sqft: null, facts: { style: x.style },
     } satisfies IndianaSale];
   });
 }
