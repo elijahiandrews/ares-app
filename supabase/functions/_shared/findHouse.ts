@@ -6,6 +6,7 @@ import { pickHouse, readAddress, type TypedAddress } from "../../../packages/eng
 import type { AutoMarket } from "../../../packages/engine/src/autoValues";
 import { fromMarketRows, parcelFromSales, type MarketParcel, type MarketSaleRow } from "../../../packages/engine/src/markets";
 import { ARC_COUNTIES, arcPoint, type ArcCounty } from "../../../packages/engine/src/sources/arcCounties";
+import { ROLLS } from "../../../packages/engine/src/sources/rolls";
 import { LOOKUP_LAYERS } from "../../../packages/engine/src/sources/lookupLayers";
 import { cityHomes, cookHouse } from "../../../packages/engine/src/sources/cityHomes";
 import { houseSizes } from "./autoValues";
@@ -80,12 +81,22 @@ export async function findTypedHouse(m: AutoMarket, address: string, zip: string
   const number = typed.number?.match(/^\d+/)?.[0];
   if (m.size.from === "records") {
     if (!number || !/^\d{5}$/.test(zip)) return null;
-    if (m.id === "cook-suburbs") return cookHouse(address, zip, f);
-    const found = await cityHomes(m.id)!.houses({ number, zip }, f);
-    const hit = pickParcel(typed, found);
-    if (hit || m.id !== "ny-nyc" || !/^\d{4,5}$/.test(typed.number!)) return hit;
-    const dashed = typed.number!.replace(/(\d\d)$/, "-$1");
-    return pickParcel({ ...typed, number: dashed, line: typed.line.replace(typed.number!, dashed) }, found);
+    return m.id === "cook-suburbs" ? cookHouse(address, zip, f) : pickParcel(typed, await cityHomes(m.id)!.houses({ number, zip }, f));
+  }
+  if (m.find?.by === "roll") {
+    // the whole number as typed ("111-19"); only the roll says what kind of house it is, so its sales are never asked instead
+    const roll = ROLLS[m.find.layer];
+    if (!roll || !typed.number || !/^\d{5}$/.test(zip)) return null;
+    const look = async (t: TypedAddress) => {
+      const r = await f(roll.url(t.number!, zip), { signal: AbortSignal.timeout(12_000) });
+      if (!r.ok) throw new Error(`county service failed: HTTP ${r.status}`);
+      return pickParcel(t, roll.read(await r.json()));
+    };
+    const hit = await look(typed);
+    if (hit || m.id !== "ny-nyc" || !/^\d{4,5}$/.test(typed.number)) return hit;
+    // Queens writes "111-19 169 ST"; people type "11119 169th St"
+    const dashed = typed.number.replace(/(\d\d)$/, "-$1");
+    return look({ ...typed, number: dashed, line: typed.line.replace(typed.number, dashed) });
   }
   const c = [...ARC_COUNTIES, ...LOOKUP_LAYERS].find((x) => x.id === m.find?.layer);
   if (!number || !c || !/^\d{5}$/.test(zip)) return null;

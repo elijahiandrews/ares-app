@@ -1,15 +1,15 @@
-// Seven more places whose free public files hold dated sales AND house sizes, graded together on 2026-12-28 (Elijah: "do this
+// Five places whose free public files hold dated sales AND house sizes, graded together on 2026-12-28 (Elijah: "do this
 // for every market at once"; `packages/rellm/bench/every-market.ts` has the test). One entry per place, two jobs:
 //   page:   one page of recorded sales, joined to the house's size and ZIP, for the loader (`atlasLoad.ts`);
 //   houses: one house's own record, by parcel number or by house number and ZIP, for the search and the agents.
 // Never asked for: an owner's, buyer's or seller's name.
 //
-// Terms, read 2026-12-28: Milwaukee CC BY, Washington DC CC BY 4.0, Allegheny CC0, New York City no restrictions, Denver as is with
+// Terms, read 2026-12-28: Milwaukee CC BY, Washington DC CC BY 4.0, Denver as is with
 // no limit on use, Cook County open data (the source Chicago already uses), Franklin County none posted.
+// New York City and Pittsburgh passed the same test and are valued for typed addresses through `rolls.ts`.
 // Left out: Fairfax County, VA, which allows only internal or personal use.
 import type { Sale } from "../types";
 import type { MarketParcel } from "../markets";
-import { ALLEGHENY_SQL } from "./allegheny";
 import { COOK_HOMES, cookToSales, pin14, type CookSaleRow } from "./cookHomes";
 import { cookPlaces, LIVE_MARKETS } from "../markets";
 
@@ -21,8 +21,7 @@ export type HouseAsk = { ids: string[] } | { number: string; zip: string };
 export interface CityHomes {
   id: string;
   state: string;
-  /** Null when the sales already load another way (New York City, Allegheny). */
-  page: ((offset: number, sinceIso: string, f?: Fetch) => Promise<CityPage>) | null;
+  page: (offset: number, sinceIso: string, f?: Fetch) => Promise<CityPage>;
   houses(ask: HouseAsk, f?: Fetch): Promise<MarketParcel[]>;
 }
 
@@ -208,39 +207,7 @@ const suburbs: CityHomes = {
   },
 };
 
-// ---------- New York City ----------
-const PLUTO = "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/MAPPLUTO/FeatureServer/0";
-/** One to three family houses, the kinds whose sales carry a size (`newYorkCity.ts`). */
-const NYC_HOUSES = "BldgArea>0 AND NumBldgs<=2 AND (BldgClass LIKE 'A%' OR BldgClass LIKE 'B%' OR BldgClass='C0')", NYC_COLS = "BBL,Address,ZipCode,BldgArea,YearBuilt";
-const nycHouse = (a: Row, at?: { x?: number; y?: number }) => house({ id: String(Math.round(Number(a.BBL))), address: a.Address, zip: zip5(a.ZipCode), sqft: a.BldgArea, built: a.YearBuilt, at });
-const nyc: CityHomes = {
-  id: "ny-nyc", state: "NY", page: null,
-  async houses(ask, f = fetch) {
-    if ("ids" in ask) {
-      const l = ids(ask.ids.filter((i) => /^\d{10}$/.test(i)).slice(0, 200));
-      return l ? (await arc(PLUTO, { where: `BBL IN (${l}) AND (${NYC_HOUSES})`, outFields: NYC_COLS, returnCentroid: "true", outSR: "4326" }, f)).map((x) => nycHouse(x.attributes, x.centroid)) : [];
-    }
-    if (!safe(ask)) return [];
-    // Queens writes "111-19": people type it with the dash (the number is then "111") or without it ("11119")
-    const dashed = /^\d{4,5}$/.test(ask.number) ? ` OR Address LIKE '${ask.number.replace(/(\d\d)$/, "-$1")} %'` : "";
-    return (await arc(PLUTO, { where: `${NYC_HOUSES} AND ZipCode=${ask.zip} AND (Address LIKE '${ask.number} %' OR Address LIKE '${ask.number}-%'${dashed})`, outFields: NYC_COLS, returnCentroid: "true", outSR: "4326" }, f, 15_000)).map((x) => nycHouse(x.attributes, x.centroid));
-  },
-};
-
-// ---------- Pittsburgh (Allegheny County, PA) ----------
-const allegheny: CityHomes = {
-  id: "pa-allegheny", state: "PA", page: null,
-  async houses(ask, f = fetch) {
-    const l = "ids" in ask ? ids(ask.ids.slice(0, 200)) : "";
-    if ("ids" in ask ? !l : !safe(ask)) return [];
-    const where = "ids" in ask ? `"PARID" IN (${l})` : `"PROPERTYHOUSENUM"='${ask.number}' AND "PROPERTYZIP"='${ask.zip}'`;
-    const sql = `SELECT "PARID","PROPERTYHOUSENUM","PROPERTYFRACTION","PROPERTYADDRESS","PROPERTYZIP","FINISHEDLIVINGAREA","YEARBLT" FROM "9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5" WHERE ${where} AND "USEDESC" IN ('SINGLE FAMILY','TOWNHOUSE','ROWHOUSE') LIMIT 300`;
-    const rows = ((await getJson(`${ALLEGHENY_SQL}?${new URLSearchParams({ sql })}`, f, {}, 15_000)).result?.records ?? []) as Row[];
-    return rows.map((a) => house({ id: text(a.PARID), address: [a.PROPERTYHOUSENUM, a.PROPERTYFRACTION, a.PROPERTYADDRESS].map(text).filter(Boolean).join(" "), zip: zip5(a.PROPERTYZIP), sqft: a.FINISHEDLIVINGAREA, built: a.YEARBLT }));
-  },
-};
-
-export const CITY_HOMES: CityHomes[] = [milwaukee, columbus, denver, dc, suburbs, nyc, allegheny];
+export const CITY_HOMES: CityHomes[] = [milwaukee, columbus, denver, dc, suburbs];
 export const cityHomes = (id: string | null | undefined): CityHomes | null => CITY_HOMES.find((c) => c.id === id) ?? null;
 /** Cook's records are searched by the whole street, the way Chicago's are. */
 export const cookHouse = (address: string, zip: string, f: Fetch) => LIVE_MARKETS.cook.findParcel!(address, zip, f);

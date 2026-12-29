@@ -19,8 +19,8 @@ export interface AutoMarket {
   state: string;
   /** How a waiting house's size is read. layer: asked by parcel number from the county or state layer
    * (`arcCountyList` id; only layers that answer that quickly: Florida's doesn't). parcels: saved in `market_parcels`.
-   * own-sale: only houses that sold in the loaded months have one. */
-  size: { from: "layer"; layer: string } | { from: "cook" } | { from: "parcels"; market: string; /** Rows saved before sizes were kept wait for the next load; a size on the house's own sale is used meanwhile. */ filling?: boolean } | { from: "own-sale" } | /** The place's own house records (`sources/cityHomes.ts`), which also find a typed address. */ { from: "records" } | /** Fulton: its own loaded sale, else the county's building file (`sources/fulton.ts`). */ { from: "fulton" };
+   * roll: read with the typed address (`sources/rolls.ts`). own-sale: only houses that sold in the loaded months have one. */
+  size: { from: "layer"; layer: string } | { from: "cook" } | { from: "parcels"; market: string; /** Rows saved before sizes were kept wait for the next load; a size on the house's own sale is used meanwhile. */ filling?: boolean } | { from: "own-sale" } | { from: "roll" } | /** The place's own house records (`sources/cityHomes.ts`), which also find a typed address. */ { from: "records" } | /** Fulton: its own loaded sale, else the county's building file (`sources/fulton.ts`). */ { from: "fulton" };
   /** Sales are matched by ZIP (and distance when both have a location), or by town where the state's file has no ZIP. */
   area: "zip" | "town";
   /** Only sales of this kind (`facts.style`) are comps, where the file mixes houses with condos and mobile homes. */
@@ -28,15 +28,15 @@ export interface AutoMarket {
   source: string;
   /** How a typed address is found in a public parcel layer (`_shared/findHouse.ts`); the city markets have their own way
    * (`markets.ts`). zip: the layer answers "this ZIP, this house number" in about a second. place: it only answers
-   * quickly about a spot on the map, so the address is placed first (Census geocoder). `where` replaces the leads filter. */
-  find?: { layer: string; by: "zip" | "place"; where?: string };
+   * quickly about a spot on the map, so the address is placed first (Census geocoder). roll: `sources/rolls.ts`, not a layer. `where` replaces the leads filter. */
+  find?: { layer: string; by: "zip" | "place" | "roll"; where?: string };
+  /** Only a typed address is valued: no owner leads are loaded there, so the agents have nothing to value. */
+  searchOnly?: boolean;
   value?: Partial<ValueOptions>;
   /** Last day of sales on file, where a county publishes once a year. Houses are valued as of that day, and screens say so. */
   salesThrough?: string;
   /** Not used after this day: the sales behind it are older than was tested. */
   goodUntil?: string;
-  /** No owner leads are loaded here: agents value a house the user picked, and setup never says they look for owners. */
-  noLeads?: boolean;
   /** RE-Bench on real flips, county-verified values only: that is all the agents use. */
   grade: { flips: number; medianError: number; lowOver15: number; on: string };
 }
@@ -57,6 +57,11 @@ export const AUTO_MARKETS: AutoMarket[] = [
   // graded 2026-12-27 on York's own three sales a house (`bench/auto-values.ts` va), arm's length by the county's code
   { id: "va-york", name: "York County, VA", state: "VA", size: { from: "layer", layer: "va-york" }, area: "zip", find: { layer: "va-york", by: "zip" }, source: "York County, Virginia property records", value: { lowCushion: 0.15 },
     grade: { flips: 212, medianError: 0.107, lowOver15: 0.081, on: "the whole county, resales since mid-2024" } },
+  // graded 2026-12-28 on the sales the loader keeps, matched by ZIP (`bench/auto-values.ts` ny, pa)
+  { id: "ny-nyc", name: "New York City outside Manhattan", state: "NY", size: { from: "roll" }, area: "zip", find: { layer: "ny-nyc", by: "roll" }, searchOnly: true, source: "New York City Department of Finance sales", value: { lowCushion: 0.15 },
+    grade: { flips: 851, medianError: 0.114, lowOver15: 0.066, on: "one to three family houses in the Bronx, Brooklyn, Queens and Staten Island" } },
+  { id: "pa-allegheny", name: "Pittsburgh and Allegheny County", state: "PA", size: { from: "roll" }, area: "zip", find: { layer: "pa-allegheny", by: "roll" }, searchOnly: true, source: "Allegheny County sales (WPRDC)", value: { lowCushion: 0.2 },
+    grade: { flips: 236, medianError: 0.133, lowOver15: 0.119, on: "single-family houses, townhouses and rowhouses in the county" } },
   // graded by the "Hestia bench" workflow, last posted 2026-12-23; `value` matches `coverage.ts`
   { id: "cook", name: "Chicago", state: "IL", size: { from: "cook" }, area: "zip", source: "Cook County Assessor sales", value: { lowCushion: 0.15 },
     grade: { flips: 1117, medianError: 0.111, lowOver15: 0.094, on: "City of Chicago" } },
@@ -71,14 +76,10 @@ export const AUTO_MARKETS: AutoMarket[] = [
   // graded together 2026-12-28, the way they run: matched by ZIP, nothing on or after the resale (`bench/every-market.ts`)
   { id: "cook-suburbs", name: "Chicago's suburbs (Cook County)", state: "IL", size: { from: "records" }, area: "zip", source: "Cook County Assessor sales", value: { lowCushion: 0.15 },
     grade: { flips: 1118, medianError: 0.131, lowOver15: 0.087, on: "the 30 townships outside Chicago" } },
-  { id: "ny-nyc", name: "New York City outside Manhattan", state: "NY", size: { from: "records" }, area: "zip", noLeads: true, source: "NYC Department of Finance sales", value: { lowCushion: 0.15 },
-    grade: { flips: 807, medianError: 0.118, lowOver15: 0.073, on: "one to three family houses in the Bronx, Brooklyn, Queens and Staten Island" } },
   { id: "co-denver", name: "Denver", state: "CO", size: { from: "records" }, area: "zip", source: "City and County of Denver property transfers", value: { lowCushion: 0.15 },
     grade: { flips: 245, medianError: 0.126, lowOver15: 0.037, on: "houses and rowhouses in the city" } },
   { id: "oh-franklin", name: "Columbus and Franklin County", state: "OH", size: { from: "records" }, area: "zip", source: "Franklin County Auditor valid sales", value: { lowCushion: 0.15 }, salesThrough: "2025-12-31", goodUntil: "2027-07-04",
     grade: { flips: 852, medianError: 0.111, lowOver15: 0.095, on: "resales to July 2025, sales up to the December before (13.7% and 10.1% with sales a year older)" } },
-  { id: "pa-allegheny", name: "Pittsburgh and Allegheny County", state: "PA", size: { from: "records" }, area: "zip", noLeads: true, source: "Allegheny County property sales (WPRDC)", value: { lowCushion: 0.2 },
-    grade: { flips: 234, medianError: 0.136, lowOver15: 0.137, on: "the county" } },
   { id: "wi-milwaukee", name: "Milwaukee", state: "WI", size: { from: "records" }, area: "zip", source: "City of Milwaukee Assessor arm's-length sales", value: { lowCushion: 0.15 },
     grade: { flips: 200, medianError: 0.124, lowOver15: 0.07, on: "the city, two years of resales" } },
   { id: "dc-washington", name: "Washington, DC", state: "DC", size: { from: "records" }, area: "zip", source: "DC Office of Tax and Revenue sales", value: { lowCushion: 0.15 },
@@ -90,12 +91,16 @@ export const autoMarketById = (id: string | null | undefined, at = new Date()): 
 
 export const isDetroit = (zip: string) => coverageFor(zip).market?.id === "detroit";
 
-/** The graded market a ZIP belongs to, or null (Detroit has its own path and isn't listed). */
+/** The graded market whose waiting houses the agents value in a ZIP, or null (Detroit has its own path and isn't listed). */
 export function autoMarketFor(zip: string | null | undefined, at = new Date()): AutoMarket | null {
   if (!zip || !/^\d{5}$/.test(zip)) return null;
   const c = coverageFor(zip);
-  return autoMarketById(c.market ? c.market.id : `${c.state?.toLowerCase()}-statewide`, at);
+  const m = autoMarketById(c.market ? c.market.id : `${c.state?.toLowerCase()}-statewide`, at);
+  return m?.searchOnly ? null : m;
 }
+
+/** A graded place where only typed addresses are valued. */
+export const searchOnlyFor = (zip: string | null | undefined): AutoMarket | null => AUTO_MARKETS.find((m) => m.searchOnly && zip && m.id === coverageFor(zip).market?.id) ?? null;
 
 /** Do the agents value houses here on their own? */
 export const valuesOnTheirOwn = (zip: string): boolean => isDetroit(zip) || autoMarketFor(zip) != null;
@@ -106,6 +111,7 @@ export const NOT_HERE = "Not valued automatically here yet";
 export function noValueWhy(zip: string | null | undefined): string {
   const state = zip ? stateForZip(zip) : null;
   if (!state) return `${NOT_HERE}: the record has no usable ZIP.`;
+  if (searchOnlyFor(zip)) return `${NOT_HERE}: search the address to value this house.`;
   if (NON_DISCLOSURE.has(state)) return `${NOT_HERE}: ${state} doesn't make sale prices public. Use your own comps.`;
   return `${NOT_HERE}: ${state}'s free records don't yet have sale prices with house sizes that passed our accuracy test. Use your own comps.`;
 }

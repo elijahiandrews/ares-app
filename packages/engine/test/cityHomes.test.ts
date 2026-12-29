@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ATLAS_LOADS, advance } from "../src/atlasLoad";
-import { AUTO_MARKETS, autoMarketById, autoMarketFor } from "../src/autoValues";
+import { MARKETS } from "../src/coverage";
+import { AUTO_MARKETS, autoMarketById, autoMarketFor, searchOnlyFor } from "../src/autoValues";
 import { CITY_HOMES, cityHomes, csvRows, dcParcel } from "../src/sources/cityHomes";
 import { CITY_ZIPS } from "../src/sources/cityZips";
 import { coverageLines, zipLevel } from "../src/setup";
@@ -30,7 +31,7 @@ describe("the places graded together", () => {
     for (const c of CITY_HOMES) {
       expect(autoMarketById(c.id, at)?.size.from, c.id).toBe("records");
       for (const z of CITY_ZIPS[c.id]) { expect(autoMarketFor(z, at)?.id, z).toBe(c.id); expect(seen.has(z), z).toBe(false); seen.add(z); }
-      if (c.page) expect(src(c.id), c.id).toMatchObject({ table: "market_sales", pagesPerRun: 6 });
+      expect(src(c.id), c.id).toMatchObject({ table: "market_sales", pagesPerRun: 6 });
     }
     expect(Object.keys(CITY_ZIPS).sort()).toEqual(CITY_HOMES.map((c) => c.id).sort());
     expect(AUTO_MARKETS.filter((m) => m.size.from === "records")).toHaveLength(CITY_HOMES.length);
@@ -38,6 +39,7 @@ describe("the places graded together", () => {
   it("the database files its values under the same ZIPs", () => {
     const sql = readFileSync(resolve(__dirname, "../../../supabase/migrations/0078_city_markets.sql"), "utf8");
     for (const [id, zips] of Object.entries(CITY_ZIPS)) expect(sql.match(new RegExp(`p_zip in \\(([^)]*)\\) then '${id}'`))![1].match(/\d{5}/g), id).toEqual(zips);
+    for (const id of ["ny-nyc", "pa-allegheny"]) expect(sql.match(new RegExp(`p_zip[^\\n]*then '${id}'`))![0].match(/\d{5}|\d{3}/g), id).toEqual(MARKETS.find((m) => m.id === id)!.zips);
   });
   it("Columbus closes once its sales are older than was tested", () => {
     expect(autoMarketFor("43206", new Date("2027-07-05"))).toBeNull();
@@ -46,7 +48,7 @@ describe("the places graded together", () => {
   it("never asks for a name", async () => {
     for (const c of CITY_HOMES) {
       const { f, asked } = net({ "datacatalog": [], "wprdc": { result: { records: [] } }, "package_show": { result: { resources: [{ name: "2026", url: "https://x/file.csv" }] } }, "file.csv": "PropType,Units,taxkey\nResidential,1,5\n" });
-      await c.page?.(0, SINCE, f); await c.houses({ ids: ["0000000000"] }, f); await c.houses({ number: "12", zip: "00000" }, f);
+      await c.page(0, SINCE, f); await c.houses({ ids: ["0000000000"] }, f); await c.houses({ number: "12", zip: "00000" }, f);
       expect(asked.join(" "), c.id).not.toMatch(/owner|grantee|grantor|seller|buyer/i);
     }
   });
@@ -59,7 +61,7 @@ describe("reading a page of sales", () => {
   it("Denver: a warranty deed on one house is a market price; a quitclaim or a deed on two houses isn't", async () => {
     const r = (o: object) => ({ OBJECTID: 7, SCHEDNUM: "0000000000001", SITUS_ADDRESS_LINE1: "1 N TEST ST", SITUS_ZIP: "80205-0000", RES_ABOVE_GRADE_AREA: 1200, RES_ORIG_YEAR_BUILT: 1920, SALE_YEAR: 2026, SALE_MONTHDAY: 305, SALE_PRICE: 500000, ASAL_INSTR: "WD: WARRANTY", RECEPTION_NUM: "A", ...o });
     const { f } = net({ "/245/query": [r({}), r({ RECEPTION_NUM: "B", ASAL_INSTR: "QC: QUIT CLAIM" }), r({ RECEPTION_NUM: "C", SCHEDNUM: "2" }), r({ RECEPTION_NUM: "C", SCHEDNUM: "3" }), r({ RECEPTION_NUM: "D", SALE_YEAR: 2024, SALE_MONTHDAY: 101, OBJECTID: 9 })] });
-    const p = await cityHomes("co-denver")!.page!(0, SINCE, f);
+    const p = await cityHomes("co-denver")!.page(0, SINCE, f);
     expect(p).toMatchObject({ returned: 5, next: 9 });
     expect(p.sales.map((s) => [s.saleDate, s.zip, s.sqft, s.armsLength])).toEqual([["2026-03-05", "80205", 1200, true], ["2026-03-05", "80205", 1200, false], ["2026-03-05", "80205", 1200, false], ["2026-03-05", "80205", 1200, false]]);
     // the two houses on deed C land on one row
@@ -67,25 +69,25 @@ describe("reading a page of sales", () => {
   });
   it("DC: only the tax office's qualified sales are market prices, under the parcel number our tables keep", async () => {
     const { f, asked } = net({ "/57/query": [{ OBJECTID: 3, SSL: "0001    0002", SALE_DATE: Date.UTC(2026, 1, 3), SALE_PRICE: 700000, QUALIFIED: "Q" }, { OBJECTID: 4, SSL: "0001    0002", SALE_DATE: Date.UTC(2026, 5, 3), SALE_PRICE: 90000, QUALIFIED: "U" }], "/40/query": [{ SSL: "0001    0002", PREMISEADD: "1 TEST ST NW WASHINGTON DC 20011" }], "/25/query": [{ SSL: "0001    0002", GBA: 1500, AYB: 1925, BLDG_NUM: 1 }] });
-    const p = await cityHomes("dc-washington")!.page!(0, SINCE, f);
+    const p = await cityHomes("dc-washington")!.page(0, SINCE, f);
     expect(p.sales).toMatchObject([{ parcelId: "0001 0002", address: "1 TEST ST NW", zip: "20011", sqft: 1500, armsLength: true }, { armsLength: false }]);
     expect(asked.some((x) => x.includes("'0001    0002'"))).toBe(true);
     for (const id of ["0001    0002", "0001E   0002", "PAR 00010002"]) expect(dcParcel(id.replace(/ +/g, " "))).toBe(id);
   });
   it("Milwaukee: a file a year, oldest first, under the state's parcel number", async () => {
     const { f } = net({ "package_show": { result: { resources: [{ name: "2026", url: "https://x/b.csv" }, { name: "2024", url: "https://x/a.csv" }, { name: "2025 ", url: "https://x/c.csv" }, { name: "2002-2018 Master File", url: "https://x/m.csv" }] } }, "/a.csv": 'PropType,Units,taxkey,Address,FinishedSqft,Year_Built,Sale_date,Sale_price\nResidential,1,10000000,"1 N TEST ST, REAR",1100,1950,12/5/2024,"200,000"\nResidential,2,10000000,x,1100,1950,12/5/2024,1\nResidential,1,10000000,x,1100,1950,1/5/2024,150000\n', "/2/query": [{ TAXKEY: "0010000000", HOUSE_NR_LO: 1, SDIR: "N", STREET: "TEST", STTYPE: "ST", GEO_ZIP_CODE: "53218", BLDG_AREA: 1300 }] });
-    const p = await cityHomes("wi-milwaukee")!.page!(0, SINCE, f);
+    const p = await cityHomes("wi-milwaukee")!.page(0, SINCE, f);
     expect(p).toMatchObject({ returned: 2, next: 2025 });
     expect(p.sales).toEqual([expect.objectContaining({ parcelId: "0790010000000", address: "1 N TEST ST, REAR", sqft: 1100, price: 200000, saleDate: "2024-12-05", armsLength: true })]);
     expect(csvRows('a,b,c\n1,"x ""y"", z",\n')).toEqual([{ a: "1", b: 'x "y", z', c: "" }]);
   });
   it("Columbus: every row is the Auditor's valid sale; a parcel that isn't a house is left out", async () => {
     const { f } = net({ "ValidSalePoints": [{ OBJECTID: 1, PARCELID: "010-000001", SALE_DATE: Date.UTC(2025, 11, 31), SALE_PRICE: 250000 }, { OBJECTID: 2, PARCELID: "010-000002", SALE_DATE: Date.UTC(2025, 1, 1), SALE_PRICE: 250000 }], "Parcel_Features": [{ PARCELID: "010-000001", SITEADDRESS: "1 TEST AVE", ZIPCD: "43206", RESFLRAREA_AG: 1400, RESYRBLT: 1910 }] });
-    expect((await cityHomes("oh-franklin")!.page!(0, "2023-11-01", f)).sales).toEqual([expect.objectContaining({ parcelId: "010-000001", saleDate: "2025-12-31", sqft: 1400, armsLength: true })]);
+    expect((await cityHomes("oh-franklin")!.page(0, "2023-11-01", f)).sales).toEqual([expect.objectContaining({ parcelId: "010-000001", saleDate: "2025-12-31", sqft: 1400, armsLength: true })]);
   });
   it("Chicago's suburbs: a file that doesn't answer is a failed page, not houses without sizes", async () => {
     const f = (async (u: string) => (String(u).includes("wvhk-k5uv") ? new Response(JSON.stringify([{ pin: "1", sale_date: "2026-01-02", sale_price: "300000", class: "203" }])) : new Response("", { status: 500 }))) as typeof fetch;
-    await expect(cityHomes("cook-suburbs")!.page!(0, SINCE, f)).rejects.toThrow("county service failed");
+    await expect(cityHomes("cook-suburbs")!.page(0, SINCE, f)).rejects.toThrow("county service failed");
   });
   it("an empty page ends the pass, and progress moves by the source's own place", () => {
     const s = src("co-denver");
@@ -104,18 +106,10 @@ describe("one house's record", () => {
     const z = await houseSizes(m, ["0790010000000", "0790099999999"], f);
     expect([...z.entries()]).toEqual([["0790010000000", expect.objectContaining({ sqft: 1300, yearBuilt: 1950 })]]);
   });
-  it("Queens: a number typed without its dash finds the house, and only that one", async () => {
-    const m = autoMarketById("ny-nyc")!;
-    const lot = (BBL: number, Address: string) => ({ BBL, Address, ZipCode: 11432, BldgArea: 1500, YearBuilt: 1930 });
-    const { f, asked } = net({ "/MAPPLUTO/": [lot(4000010001, "111-19 169 STREET"), lot(4000010002, "111-21 169 STREET")] });
-    for (const typed of ["11119 169th St", "111-19 169th St"]) expect(await findTypedHouse(m, `${typed}, Jamaica, NY 11432`, "11432", f)).toMatchObject({ parcelId: "4000010001", sqft: 1500 });
-    expect(asked[0]).toContain("Address LIKE '111-19 %'");
-    expect(await findTypedHouse(m, "11123 169th St, Jamaica, NY 11432", "11432", f)).toBeNull();
-  });
   it("where no owner leads are loaded, setup says you pick a house, and Manhattan isn't valued", () => {
-    for (const z of ["11432", "15213"]) { expect(zipLevel(z)).toBe("check"); expect(coverageLines([z])).toEqual([expect.stringMatching(/you pick a house.*aren't loaded here yet/)]); expect(autoMarketFor(z)).not.toBeNull(); }
+    for (const z of ["11432", "15213"]) { expect(zipLevel(z)).toBe("check"); expect(coverageLines([z])).toEqual([expect.stringMatching(/aren't loaded here yet. You pick a house/)]); expect(searchOnlyFor(z)).not.toBeNull(); }
     expect(zipLevel("43206")).toBe("auto");
-    for (const z of ["10003", "10027", "10128"]) expect(autoMarketFor(z)).toBeNull();
+    for (const z of ["10003", "10027", "10128"]) expect(searchOnlyFor(z)).toBeNull();
   });
   it("a size no house has is no size", async () => {
     const { f } = net({ "Parcel_Features": [{ PARCELID: "1", SITEADDRESS: "1 TEST AVE", ZIPCD: "43206", RESFLRAREA_AG: 12 }] });

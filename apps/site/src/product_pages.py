@@ -33,12 +33,12 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 .plan .btn2 { margin-top: 18px; } .plan .deal { color: var(--ink); font-weight: 600; min-height: 3.1em; } .plan .btn2 + p { margin-top: 22px; } .plan ul { margin-bottom: 0; } .plan ul + .fine { margin-top: 18px; }
 .plans .price { font-size: 52px; white-space: nowrap; } .plans .price s { font-size: 26px; margin-right: 6px; } .plans .btn2 { padding: 0 16px; }
 @media (max-width: 1040px) and (min-width: 861px) { .plans .price { font-size: 42px; } .plans .price s { font-size: 22px; } .plans .price small { font-size: 15px; } .plans .tile { padding: 24px 20px; } .plan .deal { font-size: 14px; } }
-.bill { display: inline-flex; gap: 4px; margin: 24px 0 0; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
+.bill { display: flex; width: max-content; gap: 4px; margin: 28px auto 0; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
 .bill legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .bill input { position: absolute; opacity: 0; } .bill label { display: flex; align-items: center; min-height: 44px; padding: 0 22px; border-radius: 999px; font-weight: 700; font-size: 16px; cursor: pointer; }
 .bill input:checked + label { background: var(--ink); color: var(--card); } .bill input:focus-visible + label { outline: 3px solid var(--green); outline-offset: 2px; }
 .yr-only, main:has(#bill-year:checked) .mo-only { display: none; } main:has(#bill-year:checked) .yr-only { display: inline; } main:has(#bill-year:checked) p.yr-only { display: block; }
-.plans .price .yr-only { font-size: .82em; }
+.plans .price .yr-only { font-size: .82em; } .bill + .plans { margin-top: 12px; }
 .cmp { width: 100%; border-collapse: collapse; font-size: 16px; min-width: 480px; }
 .cmp th, .cmp td { padding: 14px 16px; border-bottom: 1px solid var(--line); text-align: left; } .cmp tr:last-child > * { border-bottom: 0; }
 .cmp thead th { font-size: 15px; } .cmp tbody th { font-weight: 500; } .cmp td, .cmp thead th + th { text-align: center; width: 24%; }
@@ -144,7 +144,6 @@ def pricing_body():
   </header>
   {OFFER}
   <fieldset class="bill"><legend>How to pay</legend><input type="radio" name="bill" id="bill-month" checked><label for="bill-month">Monthly</label><input type="radio" name="bill" id="bill-year"><label for="bill-year">Yearly</label></fieldset>
-  <p class="fine yr-only" style="margin-top:12px">Same rate as monthly, paid once a year. The full year is charged on day 8, and yearly plans can't be paused.</p>
   <div class="grid g3 plans">
     <section class="tile plan" aria-label="Starter plan">
       <span class="badge" style="background:var(--raise);color:var(--ink)">Buying a home to live in</span>
@@ -175,6 +174,7 @@ def pricing_body():
       <ul><li><b>5 seats:</b> you and 4 teammates, each set to work deals or view only</li><li><b>Bulk analyze:</b> 500 addresses a list, 1,000 a day, with the best deals sorted to the top</li><li><b>Buyer intros</b> in Wholesaler mode: your buyers ranked for the deal and an email drafted to each, sent only when you approve</li><li><b>Priority agent runs</b></li><li><b>Unlimited CSV exports</b></li></ul>
     </section>
   </div>
+  <p class="fine yr-only" style="margin-top:18px"><b>Same rate as monthly, paid once a year.</b> The full year is charged on day 8, and yearly plans can't be paused.</p>
   <p class="fine" style="margin-top:18px">Your card is taken at checkout and charged on day 8 unless you cancel, then every <span class="mo-only">month</span><span class="yr-only">year</span> until you cancel. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
 
   <section class="sec"><h2>What each plan includes</h2>

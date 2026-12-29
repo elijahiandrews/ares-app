@@ -3,7 +3,7 @@
 // Setup then ends on a real deal where the market allows it, and says plainly what works there where it doesn't.
 import { boxFromProfile } from "./agents";
 import { coverageFor, stateForZip } from "./coverage";
-import { autoMarketFor, isDetroit, valuesOnTheirOwn } from "./autoValues";
+import { autoMarketFor, isDetroit, searchOnlyFor, valuesOnTheirOwn } from "./autoValues";
 import { LIVE_MARKETS } from "./markets";
 import { maxOffer } from "./offer";
 
@@ -129,9 +129,8 @@ export function setupLeft(p: { mode: string | null | undefined; full_name?: stri
 export type ZipLevel = "auto" | "check" | "leads";
 export function zipLevel(zip: string): ZipLevel {
   const c = coverageFor(zip);
-  if (autoMarketFor(zip)?.noLeads) return "check";
   if (valuesOnTheirOwn(zip)) return "auto";
-  return c.market && c.market.id in LIVE_MARKETS ? "check" : "leads";
+  return searchOnlyFor(zip) || (c.market && c.market.id in LIVE_MARKETS) ? "check" : "leads";
 }
 
 /** The best level across a buy box, or null with no ZIPs. */
@@ -146,14 +145,14 @@ const list = (zips: string[]) => (zips.length <= 3 ? zips.join(", ") : `${zips.l
 export function coverageLines(zips: string[]): string[] {
   const at = (l: ZipLevel) => zips.filter((z) => zipLevel(z) === l);
   const [auto, looked, leads] = [at("auto"), at("check"), at("leads")];
-  const [check, typed] = [looked.filter((z) => !autoMarketFor(z)?.noLeads), looked.filter((z) => autoMarketFor(z)?.noLeads)];
+  const [check, typed] = [looked.filter((z) => !searchOnlyFor(z)), looked.filter((z) => searchOnlyFor(z))];
   // New Jersey publishes no house sizes, only one on each recent sale
   const [nj, all] = [auto.filter((z) => autoMarketFor(z)?.size.from === "own-sale"), auto.filter((z) => autoMarketFor(z)?.size.from !== "own-sale")];
   return [
     ...(all.length ? [`${list(all)}: your agents find owners, value the houses and work out your max offer.`] : []),
     ...(nj.length ? [`${list(nj)}: your agents find owners, and value the houses that sold in the last two years. The state publishes no size for the rest.`] : []),
     ...(check.length ? [`${list(check)}: your agents look for owners. You pick a house, and Acq.Desk values it.`] : []),
-    ...(typed.length ? [`${list(typed)}: you pick a house, and Acq.Desk values it. Owner lists aren't loaded here yet.`] : []),
+    ...(typed.length ? [`${list(typed)}: owner lists aren't loaded here yet. You pick a house, and Acq.Desk values it.`] : []),
     ...(leads.length ? [`${list(leads)}: your agents look for owners where county records are loaded. Acq.Desk can't value houses here yet.`] : []),
   ];
 }

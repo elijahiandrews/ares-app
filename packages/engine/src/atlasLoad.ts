@@ -320,7 +320,7 @@ const alleghenySales: AtlasLoadSource = {
 const citySales = (c: CityHomes, months = 24): AtlasLoadSource => ({
   id: `${c.id}-sales`, state: c.state, table: "market_sales", label: `${autoMarketById(c.id)?.source ?? c.id}: house sales with sizes`, restDays: 30, months, pagesPerRun: 6,
   pageUrl: () => c.id,
-  getPage: (o, at) => c.page!(o, sinceFor(months, at)),
+  getPage: (o, at) => c.page(o, sinceFor(months, at)),
   read(page) {
     const p = page as CityPage;
     const rows = p.sales.flatMap((s) => toMarketRows(c.id, [s]).map((r) => ({ ...r, ...(s.deedKey ? { sale_key: s.deedKey } : {}), loaded_at: now() })));
@@ -353,7 +353,7 @@ const LOADS: AtlasLoadSource[] = [
   alleghenySales,
   fultonSalesSource,
   // Columbus is valued as of the end of 2025, from the two years before it
-  ...CITY_HOMES.filter((c) => c.page).map((c) => citySales(c, c.id === "oh-franklin" ? 38 : 24)),
+  ...CITY_HOMES.map((c) => citySales(c, c.id === "oh-franklin" ? 38 : 24)),
 ];
 
 /** Every source the `atlas_refresh` action loads, in order. A home whose ZIP belongs to another state is never saved. */
