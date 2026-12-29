@@ -474,7 +474,7 @@ async function analyze(address: string, county: CountyFetch, boxFor: () => Promi
       if (auto) {
         const { box, network } = await boxFor();
         const result = await valueTyped(auto, parcel, box, network);
-        return { ok: true, result, payload: { ...result, source: marketSource(id), market: id, parcelId: parcel.parcelId, location: parcel.location, countyAsOf: null } };
+        return { ok: true, result, payload: { ...result, source: marketSource(id), market: id, parcelId: parcel.parcelId, location: parcel.location, countyAsOf: null, ...(auto.salesThrough ? { salesThrough: auto.salesThrough } : {}) } };
       }
       const [{ box, network }, sales] = await Promise.all([boxFor(), marketSalesNear(id, parcel.location, parcel.zip)]);
       const result = answer(

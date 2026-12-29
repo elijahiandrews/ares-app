@@ -1065,6 +1065,25 @@ function addressKeys(t) {
 }
 var numberForms = (n) => [.../* @__PURE__ */ new Set([n, n.padStart(5, "0")])];
 
+// packages/engine/src/sources/fulton.ts
+var FULTON_BUILDINGS = "https://services1.arcgis.com/AQDHTHDrZzfsFsB5/arcgis/rest/services/Structure_Footprints/FeatureServer/0/query";
+var FULTON_ZIPS = ["30004", "30005", "30009", "30022", "30075", "30076", "30097", "30213", "30268", "30291", "30296", "30305", "30308", "30309", "30310", "30311", "30312", "30314", "30315", "30318", "30327", "30328", "30331", "30337", "30342", "30344", "30349", "30350", "30354"];
+function fultonParcelId(raw) {
+  const s = raw.replace(/\s+/g, "").toUpperCase();
+  const m = s.match(/^(\d\d)(F?)(.+)$/);
+  if (!m) return raw.trim();
+  const ll = m[3].match(/^(\d{4})(LL\d+)$/);
+  return `${m[1]}${m[2] || " "}${ll ? `${ll[1]}  ${ll[2]}` : m[3]}`;
+}
+var FULTON_PER_AREA = { 1: 1, 2: 2.38 };
+function fultonSize(rows) {
+  const real = rows.filter((r) => Number(r.AreaSqFt) > 0);
+  const k = real.length === 1 ? FULTON_PER_AREA[Number(real[0].Stories)] : void 0;
+  if (!k) return null;
+  const sqft = Math.round(Number(real[0].AreaSqFt) * k), year = Number(real[0].YearBuilt);
+  return sqft >= 400 && sqft <= 1e4 ? { sqft, yearBuilt: year > 1700 ? year : null } : null;
+}
+
 // packages/engine/src/coverage.ts
 var MARKETS = [
   { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
@@ -1073,6 +1092,7 @@ var MARKETS = [
   { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
   { id: "va-york", name: "York County", state: "VA", zips: ["23690", "23692", "23693", "23696", "23185", "23188"], tier: "A", status: "bench", prices: "York County property records", sizes: true, note: "Williamsburg ZIPs 23185 and 23188 are shared with James City County, whose houses aren't on York's records", value: { lowCushion: 0.15 } },
+  { id: "ga-fulton", name: "Fulton County", state: "GA", zips: FULTON_ZIPS, tier: "A", status: "bench", prices: "Fulton County assessor's yearly sales reports", sizes: true, note: "Sales are published once a year; ZIPs shared with DeKalb are left out", value: { lowCushion: 0.15 } },
   { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
 ];
 var NON_DISCLOSURE = /* @__PURE__ */ new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM", "TX", "UT", "WY", "MO"]);
@@ -1758,14 +1778,30 @@ var AUTO_MARKETS = [
     area: "zip",
     source: "Cuyahoga County Fiscal Office sales",
     grade: { flips: 712, medianError: 0.116, lowOver15: 0.076, on: "Cuyahoga County" }
+  },
+  // graded 2026-12-28 the way it runs (`bench/fulton-sales.ts`): only sales up to the December before each resale, sizes from
+  // the building file, in the ZIPs listed. With sales a year older still (12 to 24 months old): 17.3% and 3.4% on 59.
+  {
+    id: "ga-fulton",
+    name: "Fulton County, GA",
+    state: "GA",
+    size: { from: "fulton" },
+    area: "zip",
+    find: { layer: "ga-fulton-digest", by: "place", where: "LUCode='101'" },
+    only: "SINGLE FAMILY",
+    source: "Fulton County Board of Assessors sales ratio reports",
+    value: { lowCushion: 0.15 },
+    salesThrough: "2025-12-31",
+    goodUntil: "2027-07-04",
+    grade: { flips: 127, medianError: 0.157, lowOver15: 0.055, on: "29 ZIPs, resales in 2024 and 2025" }
   }
 ];
-var autoMarketById = (id) => AUTO_MARKETS.find((m) => m.id === id) ?? null;
-function autoMarketFor(zip) {
+var open = (m, at) => m && (!m.goodUntil || at.toISOString().slice(0, 10) <= m.goodUntil) ? m : null;
+var autoMarketById = (id, at = /* @__PURE__ */ new Date()) => open(AUTO_MARKETS.find((m) => m.id === id), at);
+function autoMarketFor(zip, at = /* @__PURE__ */ new Date()) {
   if (!zip || !/^\d{5}$/.test(zip)) return null;
   const c = coverageFor(zip);
-  if (c.market) return AUTO_MARKETS.find((m) => m.id === c.market.id) ?? null;
-  return AUTO_MARKETS.find((m) => m.id === `${c.state?.toLowerCase()}-statewide`) ?? null;
+  return autoMarketById(c.market ? c.market.id : `${c.state?.toLowerCase()}-statewide`, at);
 }
 
 // packages/engine/src/sources/cookHomes.ts
@@ -2419,6 +2455,24 @@ async function sizesFromLayer(layerId, ids, f) {
   }
   return out;
 }
+async function fultonBuildings(ids, f) {
+  const out = /* @__PURE__ */ new Map(), asked = new Map(ids.map((id) => [fultonParcelId(id), id]));
+  for (const part of chunks2([...asked.keys()], 60)) {
+    const list = sqlIds(part);
+    if (!list) continue;
+    const p = new URLSearchParams({ where: `ParcelID IN (${list})`, outFields: "ParcelID,AreaSqFt,Stories,YearBuilt", returnGeometry: "false", returnCentroid: "true", outSR: "4326", f: "json" });
+    const r = await f(`${FULTON_BUILDINGS}?${p}`, { signal: AbortSignal.timeout(2e4) });
+    if (!r.ok) throw new Error(`county service failed: HTTP ${r.status}`);
+    const b = await r.json();
+    if (b.error) throw new Error("county service failed: service error");
+    for (const [key, id] of asked) {
+      const own = (b.features ?? []).filter((x) => fultonParcelId(String(x.attributes.ParcelID ?? "")) === key);
+      const z = fultonSize(own.map((x) => x.attributes)), at = own[0] ? arcPoint(own[0]) : null;
+      if (z) out.set(id, { ...z, lat: at?.lat ?? null, lng: at?.lng ?? null, facts: { yearBuilt: z.yearBuilt } });
+    }
+  }
+  return out;
+}
 async function houseSizes(m, ids, f) {
   const s = m.size;
   if (s.from === "layer") return sizesFromLayer(s.layer, ids, f);
@@ -2432,12 +2486,13 @@ async function houseSizes(m, ids, f) {
       );
       for (const r of rows) if (r.sqft != null || !filling) out.set(r.parcel_id, { sqft: num7(r.sqft), yearBuilt: r.year_built, lat: r.lat, lng: r.lng, facts: { yearBuilt: r.year_built, beds: num7(r.beds), baths: num7(r.baths) } });
     }
-    const missing = s.from === "own-sale" ? part : filling ? part.filter((id) => !out.get(id)?.sqft) : [];
+    const missing = s.from === "own-sale" || s.from === "fulton" ? part : filling ? part.filter((id) => !out.get(id)?.sqft) : [];
     if (missing.length) {
       const rows = await select(`market_sales?market=eq.${m.id}&parcel_id=in.${quoted(missing)}&sqft=gt.0&select=${COLS}&order=sale_date.asc`);
       for (const r of rows) if (r.parcel_id) out.set(r.parcel_id, { sqft: num7(r.sqft), yearBuilt: r.facts?.yearBuilt ?? null, lat: r.lat, lng: r.lng, facts: r.facts ?? void 0 });
     }
   }
+  if (s.from === "fulton") for (const [id, z] of await fultonBuildings(ids.filter((id2) => !out.get(id2)?.sqft), f)) out.set(id, z);
   return out;
 }
 async function pages(path, max = 3e4) {
@@ -2450,8 +2505,9 @@ async function pages(path, max = 3e4) {
   return out;
 }
 var areaOf = (m, h) => m.area === "town" ? h.parcel_id.split("_")[0] : h.zip;
+var valuedOn = (m, now) => m.salesThrough && m.salesThrough < now.toISOString().slice(0, 10) ? /* @__PURE__ */ new Date(`${m.salesThrough}T00:00:00Z`) : now;
 async function areaSales(m, area, at, now) {
-  const d = new Date(now);
+  const d = new Date(valuedOn(m, now));
   d.setUTCMonth(d.getUTCMonth() - SALES_MONTHS);
   const base2 = `market_sales?market=eq.${m.id}&sale_date=gte.${d.toISOString().slice(0, 10)}&select=${COLS}&order=sale_date.desc,sale_key`;
   const rows = await pages(m.area === "town" ? `${base2}&parcel_id=like.${encodeURIComponent(`${area}_*`)}` : `${base2}&zip=eq.${area}`);
@@ -2469,6 +2525,17 @@ async function valueTyped(m, h, box, network, now = /* @__PURE__ */ new Date()) 
   const a = answer({ address: h.address, zip: area, sqft: h.sqft, yearBuilt: h.yearBuilt ?? void 0, lat: h.location?.lat ?? null, lng: h.location?.lng ?? null, facts: h.facts }, sales, box, now, network, m.value ?? {});
   return cleaned(a, h.zip);
 }
+
+// packages/engine/src/sources/lookupLayers.ts
+var LOOKUP_LAYERS = [
+  { id: "tx-statewide", state: "TX", label: "Texas land parcels (TxGIO StratMap, from the county appraisal districts)", layer: "https://feature.geographic.texas.gov/arcgis/rest/services/Parcels/stratmap_land_parcels_48_most_recent/MapServer/0", identify: true, page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PROP_ID", idScope: "COUNTY", address: "SITUS_ADDR", zip: "SITUS_ZIP", owner: ["OWNER_NAME"], mail: ["MAIL_LINE2", "MAIL_CITY", "MAIL_STAT", "MAIL_ZIP"], mailState: "MAIL_STAT", yearBuilt: "YEAR_BUILT", value: "MKT_VALUE", use: "STAT_LAND_USE" }, terms: "Public domain (CC0) as published by the State of Texas; paging is switched off on the server, one spot at a time is answered.", checked: "2026-12-27" },
+  { id: "wa-statewide", state: "WA", label: "Washington parcels (WaTech, all 39 counties)", layer: "https://services.arcgis.com/jsIt88o09Q0r1j8h/arcgis/rest/services/Current_Parcels/FeatureServer/0", page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PARCEL_ID_NR", address: "SITUS_ADDRESS", zip: "SITUS_ZIP_NR", mail: [], use: "LANDUSE_CD" }, terms: "Open data, any purpose including commercial. No owner names, so state law on lists of people doesn't come up.", checked: "2026-12-27" },
+  { id: "ar-statewide", state: "AR", label: "Arkansas parcels (county assessors, Arkansas GIS Office)", layer: "https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Planning_Cadastre/FeatureServer/6", page: 200, order: "objectid", mixed: true, fields: { id: "countyid", address: "adrlabel", zip: "adrzip5", owner: ["ownername"], mail: [], value: "totalvalue", use: "parceltype" }, terms: "None posted.", checked: "2026-12-27" },
+  { id: "ut-statewide", state: "UT", label: "Utah parcels (UGRC)", layer: "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/UtahStatewideParcels/FeatureServer/0", page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PARCEL_ID", idScope: "County", address: "PARCEL_ADD", zip: "PARCEL_ZIP", mail: [] }, terms: "CC BY 4.0, Utah Geospatial Resource Center.", checked: "2026-12-27" },
+  { id: "ca-los-angeles", state: "CA", label: "Los Angeles County parcels (Office of the Assessor)", layer: "https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/LACounty_Parcel/MapServer/0", page: 1e3, order: "OBJECTID", mixed: true, fields: { id: "AIN", address: "SitusAddress", zip: "SitusZIP", mail: [], sqft: "SQFTmain1", yearBuilt: "YearBuilt1", use: "UseDescription" }, terms: "None posted on the county's public server. No owner names published.", checked: "2026-12-27" },
+  // the lead layer (`ga-fulton`) has fresher owners but no values: this is the finished 2026 digest, with the county's appraisal
+  { id: "ga-fulton-digest", state: "GA", label: "Fulton County (Atlanta), GA: 2026 tax digest", layer: "https://services1.arcgis.com/AQDHTHDrZzfsFsB5/arcgis/rest/services/Tax_Parcels_2026/FeatureServer/1", page: 2e3, where: "LUCode IN ('101','106','107')", order: "OBJECTID", location: "centroid", fields: { id: "ParcelID", address: "Address", owner: ["Owner"], mail: ["OwnerAddr1", "OwnerAddr2"], value: "TotAppr", use: "LUCode" }, zipFromStreet: { street: ["AddrPreDir", "AddrStreet", "AddrSuffix", "AddrPosDir"], town: "TaxDist", mailZip: "OwnerAddr2" }, terms: "None posted.", checked: "2026-12-27" }
+];
 
 // supabase/functions/_shared/markets.ts
 var COLS2 = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
@@ -2526,7 +2593,7 @@ async function findMarketParcel(market, address, zip, f = fetch) {
   const rows = await select(`market_sales?market=eq.${market}&address=eq.${encodeURIComponent(h.address)}&zip=eq.${h.zip}&select=${COLS2}&order=sale_date.desc&limit=20`);
   return parcelFromSales(fromMarketRows(rows), h.address);
 }
-var marketSource = (market) => `${LIVE_MARKETS[market]?.source ?? autoMarketById(market)?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
+var marketSource = (market) => autoMarketById(market)?.salesThrough ? `${autoMarketById(market).source}, house sales through ${autoMarketById(market).salesThrough}` : `${LIVE_MARKETS[market]?.source ?? autoMarketById(market)?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
 
 // supabase/functions/_shared/findHouse.ts
 var GEOCODER = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress";
@@ -2587,7 +2654,7 @@ function pickParcel(typed, houses) {
 async function findTypedHouse(m, address, zip, f = fetch) {
   const typed = readAddress(address);
   const number = typed.number?.match(/^\d+/)?.[0];
-  const c = ARC_COUNTIES.find((x) => x.id === m.find?.layer);
+  const c = [...ARC_COUNTIES, ...LOOKUP_LAYERS].find((x) => x.id === m.find?.layer);
   if (!number || !c || !/^\d{5}$/.test(zip)) return null;
   let hit = null, failed = null;
   if (m.find.by === "zip") {
@@ -2617,7 +2684,7 @@ async function findTypedHouse(m, address, zip, f = fetch) {
     }
   }
   if (!hit && failed) throw failed;
-  if (hit && !hit.sqft && m.size.from === "own-sale") {
+  if (hit && !hit.sqft && (m.size.from === "own-sale" || m.size.from === "fulton")) {
     const z = (await houseSizes(m, [hit.parcelId], f)).get(hit.parcelId);
     if (z) hit = { ...hit, sqft: z.sqft, yearBuilt: hit.yearBuilt ?? z.yearBuilt, facts: z.facts ?? hit.facts };
   }
@@ -2688,17 +2755,6 @@ async function estimated(r, f = fetch) {
     return r;
   }
 }
-
-// packages/engine/src/sources/lookupLayers.ts
-var LOOKUP_LAYERS = [
-  { id: "tx-statewide", state: "TX", label: "Texas land parcels (TxGIO StratMap, from the county appraisal districts)", layer: "https://feature.geographic.texas.gov/arcgis/rest/services/Parcels/stratmap_land_parcels_48_most_recent/MapServer/0", identify: true, page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PROP_ID", idScope: "COUNTY", address: "SITUS_ADDR", zip: "SITUS_ZIP", owner: ["OWNER_NAME"], mail: ["MAIL_LINE2", "MAIL_CITY", "MAIL_STAT", "MAIL_ZIP"], mailState: "MAIL_STAT", yearBuilt: "YEAR_BUILT", value: "MKT_VALUE", use: "STAT_LAND_USE" }, terms: "Public domain (CC0) as published by the State of Texas; paging is switched off on the server, one spot at a time is answered.", checked: "2026-12-27" },
-  { id: "wa-statewide", state: "WA", label: "Washington parcels (WaTech, all 39 counties)", layer: "https://services.arcgis.com/jsIt88o09Q0r1j8h/arcgis/rest/services/Current_Parcels/FeatureServer/0", page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PARCEL_ID_NR", address: "SITUS_ADDRESS", zip: "SITUS_ZIP_NR", mail: [], use: "LANDUSE_CD" }, terms: "Open data, any purpose including commercial. No owner names, so state law on lists of people doesn't come up.", checked: "2026-12-27" },
-  { id: "ar-statewide", state: "AR", label: "Arkansas parcels (county assessors, Arkansas GIS Office)", layer: "https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Planning_Cadastre/FeatureServer/6", page: 200, order: "objectid", mixed: true, fields: { id: "countyid", address: "adrlabel", zip: "adrzip5", owner: ["ownername"], mail: [], value: "totalvalue", use: "parceltype" }, terms: "None posted.", checked: "2026-12-27" },
-  { id: "ut-statewide", state: "UT", label: "Utah parcels (UGRC)", layer: "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/UtahStatewideParcels/FeatureServer/0", page: 2e3, order: "OBJECTID", mixed: true, fields: { id: "PARCEL_ID", idScope: "County", address: "PARCEL_ADD", zip: "PARCEL_ZIP", mail: [] }, terms: "CC BY 4.0, Utah Geospatial Resource Center.", checked: "2026-12-27" },
-  { id: "ca-los-angeles", state: "CA", label: "Los Angeles County parcels (Office of the Assessor)", layer: "https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/LACounty_Parcel/MapServer/0", page: 1e3, order: "OBJECTID", mixed: true, fields: { id: "AIN", address: "SitusAddress", zip: "SitusZIP", mail: [], sqft: "SQFTmain1", yearBuilt: "YearBuilt1", use: "UseDescription" }, terms: "None posted on the county's public server. No owner names published.", checked: "2026-12-27" },
-  // the lead layer (`ga-fulton`) has fresher owners but no values: this is the finished 2026 digest, with the county's appraisal
-  { id: "ga-fulton-digest", state: "GA", label: "Fulton County (Atlanta), GA: 2026 tax digest", layer: "https://services1.arcgis.com/AQDHTHDrZzfsFsB5/arcgis/rest/services/Tax_Parcels_2026/FeatureServer/1", page: 2e3, where: "LUCode IN ('101','106','107')", order: "OBJECTID", location: "centroid", fields: { id: "ParcelID", address: "Address", owner: ["Owner"], mail: ["OwnerAddr1", "OwnerAddr2"], value: "TotAppr", use: "LUCode" }, zipFromStreet: { street: ["AddrPreDir", "AddrStreet", "AddrSuffix", "AddrPosDir"], town: "TaxDist", mailZip: "OwnerAddr2" }, terms: "None posted.", checked: "2026-12-27" }
-];
 
 // supabase/functions/_shared/anyHouse.ts
 var CENSUS = "https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress";
@@ -2876,12 +2932,12 @@ async function acrossStates(input, ms = 1e4, f = fetch) {
     const m = (row[4] ?? "").split(",").map((x) => x.trim()), [lng, lat] = (row[5] ?? "").split(",").map(Number);
     if (m.length === 4 && /^\d{5}$/.test(m[3]) && Number.isFinite(lat)) got.push({ ask: Number(ask), spot: { address: m[0], city: m[1] || null, state: m[2] || null, zip: m[3], county: null, lat, lng, from: "census" } });
   }
-  const open = asks.flatMap((a, k) => {
+  const open2 = asks.flatMap((a, k) => {
     const own = ties.filter((x) => x.ask === k);
     return a.city ? own.slice(0, 4) : own.length > TIES ? [] : own;
   });
   const many = asks.some((a, k) => !a.city && ties.filter((x) => x.ask === k).length > TIES);
-  await Promise.all(open.map(async ({ ask, state }) => {
+  await Promise.all(open2.map(async ({ ask, state }) => {
     const a = asks[ask];
     for (const spot of await censusSpots([a.street, a.city, state].filter(Boolean).join(", "), f).catch(() => [])) got.push({ ask, spot });
   }));
@@ -3609,7 +3665,7 @@ async function analyze(address, county, boxFor) {
       if (auto) {
         const { box: box2, network: network2 } = await boxFor();
         const result2 = await valueTyped(auto, parcel, box2, network2);
-        return { ok: true, result: result2, payload: { ...result2, source: marketSource(id), market: id, parcelId: parcel.parcelId, location: parcel.location, countyAsOf: null } };
+        return { ok: true, result: result2, payload: { ...result2, source: marketSource(id), market: id, parcelId: parcel.parcelId, location: parcel.location, countyAsOf: null, ...auto.salesThrough ? { salesThrough: auto.salesThrough } : {} } };
       }
       const [{ box, network }, sales] = await Promise.all([boxFor(), marketSalesNear(id, parcel.location, parcel.zip)]);
       const result = answer(

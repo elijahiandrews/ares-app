@@ -87,6 +87,22 @@ var AUTO_MARKETS = [
     area: "zip",
     source: "Cuyahoga County Fiscal Office sales",
     grade: { flips: 712, medianError: 0.116, lowOver15: 0.076, on: "Cuyahoga County" }
+  },
+  // graded 2026-12-28 the way it runs (`bench/fulton-sales.ts`): only sales up to the December before each resale, sizes from
+  // the building file, in the ZIPs listed. With sales a year older still (12 to 24 months old): 17.3% and 3.4% on 59.
+  {
+    id: "ga-fulton",
+    name: "Fulton County, GA",
+    state: "GA",
+    size: { from: "fulton" },
+    area: "zip",
+    find: { layer: "ga-fulton-digest", by: "place", where: "LUCode='101'" },
+    only: "SINGLE FAMILY",
+    source: "Fulton County Board of Assessors sales ratio reports",
+    value: { lowCushion: 0.15 },
+    salesThrough: "2025-12-31",
+    goodUntil: "2027-07-04",
+    grade: { flips: 127, medianError: 0.157, lowOver15: 0.055, on: "29 ZIPs, resales in 2024 and 2025" }
   }
 ];
 

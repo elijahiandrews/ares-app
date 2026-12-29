@@ -20,7 +20,7 @@ export interface AutoMarket {
   /** How a waiting house's size is read. layer: asked by parcel number from the county or state layer
    * (`arcCountyList` id; only layers that answer that quickly: Florida's doesn't). parcels: saved in `market_parcels`.
    * own-sale: only houses that sold in the loaded months have one. */
-  size: { from: "layer"; layer: string } | { from: "cook" } | { from: "parcels"; market: string; /** Rows saved before sizes were kept wait for the next load; a size on the house's own sale is used meanwhile. */ filling?: boolean } | { from: "own-sale" };
+  size: { from: "layer"; layer: string } | { from: "cook" } | { from: "parcels"; market: string; /** Rows saved before sizes were kept wait for the next load; a size on the house's own sale is used meanwhile. */ filling?: boolean } | { from: "own-sale" } | /** Fulton: its own loaded sale, else the county's building file (`sources/fulton.ts`). */ { from: "fulton" };
   /** Sales are matched by ZIP (and distance when both have a location), or by town where the state's file has no ZIP. */
   area: "zip" | "town";
   /** Only sales of this kind (`facts.style`) are comps, where the file mixes houses with condos and mobile homes. */
@@ -31,6 +31,10 @@ export interface AutoMarket {
    * quickly about a spot on the map, so the address is placed first (Census geocoder). `where` replaces the leads filter. */
   find?: { layer: string; by: "zip" | "place"; where?: string };
   value?: Partial<ValueOptions>;
+  /** Last day of sales on file, where a county publishes once a year. Houses are valued as of that day, and screens say so. */
+  salesThrough?: string;
+  /** Not used after this day: the sales behind it are older than was tested. */
+  goodUntil?: string;
   /** RE-Bench on real flips, county-verified values only: that is all the agents use. */
   grade: { flips: number; medianError: number; lowOver15: number; on: string };
 }
@@ -58,18 +62,22 @@ export const AUTO_MARKETS: AutoMarket[] = [
     grade: { flips: 1686, medianError: 0.128, lowOver15: 0.144, on: "the city" } },
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", size: { from: "layer", layer: "oh-cleveland" }, area: "zip", source: "Cuyahoga County Fiscal Office sales",
     grade: { flips: 712, medianError: 0.116, lowOver15: 0.076, on: "Cuyahoga County" } },
+  // graded 2026-12-28 the way it runs (`bench/fulton-sales.ts`): only sales up to the December before each resale, sizes from
+  // the building file, in the ZIPs listed. With sales a year older still (12 to 24 months old): 17.3% and 3.4% on 59.
+  { id: "ga-fulton", name: "Fulton County, GA", state: "GA", size: { from: "fulton" }, area: "zip", find: { layer: "ga-fulton-digest", by: "place", where: "LUCode='101'" }, only: "SINGLE FAMILY", source: "Fulton County Board of Assessors sales ratio reports", value: { lowCushion: 0.15 }, salesThrough: "2025-12-31", goodUntil: "2027-07-04",
+    grade: { flips: 127, medianError: 0.157, lowOver15: 0.055, on: "29 ZIPs, resales in 2024 and 2025" } },
 ];
 
-export const autoMarketById = (id: string | null | undefined): AutoMarket | null => AUTO_MARKETS.find((m) => m.id === id) ?? null;
+const open = (m: AutoMarket | undefined, at: Date): AutoMarket | null => (m && (!m.goodUntil || at.toISOString().slice(0, 10) <= m.goodUntil) ? m : null);
+export const autoMarketById = (id: string | null | undefined, at = new Date()): AutoMarket | null => open(AUTO_MARKETS.find((m) => m.id === id), at);
 
 export const isDetroit = (zip: string) => coverageFor(zip).market?.id === "detroit";
 
 /** The graded market a ZIP belongs to, or null (Detroit has its own path and isn't listed). */
-export function autoMarketFor(zip: string | null | undefined): AutoMarket | null {
+export function autoMarketFor(zip: string | null | undefined, at = new Date()): AutoMarket | null {
   if (!zip || !/^\d{5}$/.test(zip)) return null;
   const c = coverageFor(zip);
-  if (c.market) return AUTO_MARKETS.find((m) => m.id === c.market!.id) ?? null;
-  return AUTO_MARKETS.find((m) => m.id === `${c.state?.toLowerCase()}-statewide`) ?? null;
+  return autoMarketById(c.market ? c.market.id : `${c.state?.toLowerCase()}-statewide`, at);
 }
 
 /** Do the agents value houses here on their own? */

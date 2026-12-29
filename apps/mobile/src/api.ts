@@ -16,6 +16,8 @@ export type LiveAnswer = DealAnswer & {
   location?: { lat: number; lng: number } | null;
   /** Set when the county didn't answer and saved county data was used: when that data was pulled. */
   countyAsOf?: string | null;
+  /** Last day of sales on file, where the county publishes them once a year. */
+  salesThrough?: string | null;
 };
 
 /** The county's servers are down or slow and there's nothing saved for this address. */

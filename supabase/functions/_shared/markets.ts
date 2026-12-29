@@ -78,5 +78,5 @@ export async function findMarketParcel(market: string, address: string, zip: str
   return parcelFromSales(fromMarketRows(rows), h.address);
 }
 
-export const marketSource = (market: string) => `${LIVE_MARKETS[market]?.source ?? autoMarketById(market)?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
+export const marketSource = (market: string) => autoMarketById(market)?.salesThrough ? `${autoMarketById(market)!.source}, house sales through ${autoMarketById(market)!.salesThrough}` : `${LIVE_MARKETS[market]?.source ?? autoMarketById(market)?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
 export { valueOptionsFor };
