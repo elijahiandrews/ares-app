@@ -95,7 +95,14 @@ COMPARE = [
     ("Scout, the morning brief and closing checklists", True, True, True),
     ("All eight agents, every day", False, True, True),
     ("What to offer, ready for your approval", "An offer range at or under what the home is worth", "Your max offer", "Your max offer"),
-    ("Call scripts and seller emails", False, "Unlimited", "Unlimited"),
+    ("Up to 3 best deals a day, with the next step on each", False, True, True),
+    ("Active buyers from recorded sales, in Detroit and Illinois", False, True, True),
+    ("Call script and 4 seller emails for each owner", False, True, True),
+    ("Bulk analyze", False, False, "500 addresses a list, 1,000 a day"),
+    ("Buyer intros in Wholesaler mode", False, False, True),
+    ("Priority agent runs", False, False, True),
+    ("CSV export", False, False, True),
+    ("Seats", "1", "1", "5, with roles"),
     ("Address checks", "7 a day", "Unlimited", "Unlimited"),
     ("ZIP codes Scout watches", "3", "Unlimited", "Unlimited"),
     ("Off-market leads", "In your 3 ZIP codes", "Unlimited", "Unlimited"),
@@ -103,11 +110,6 @@ COMPARE = [
     ("Free trial", "7 days", "7 days", "7 days"),
     ("Pay monthly or yearly", True, True, True),
     ("Pause for 1 to 3 months and keep your price", "On monthly, after the minimum", "On monthly", "On monthly"),
-    ("Bulk analyze", False, False, "500 addresses a list, 1,000 a day"),
-    ("Buyer intros in Wholesaler mode", False, False, True),
-    ("Priority agent runs", False, False, True),
-    ("CSV export", False, False, "Unlimited"),
-    ("Seats", "1", "1", "5, with roles"),
 ]
 
 
@@ -153,7 +155,7 @@ def pricing_body():
       <p class="deal">7 days free,<br><span class="mo-only">then a 3-month minimum.</span><span class="yr-only">then a full year.</span> <a href="/terms#billing">Terms</a></p>
       {button(True)}
       <p><b>Don't overpay for your home.</b> Walk into every offer knowing what it's really worth, with or without an agent.</p>
-      <ul><li>Check 7 homes a day against real county sales</li><li>See what the neighbors paid, sale by sale</li><li>An offer range that never tops the home's value or your budget</li><li>Scout watches 3 ZIP codes, with a brief every morning</li><li>Unlimited saved homes and a closing checklist, agent or no agent</li></ul>
+      <ul><li><b>Know what to offer:</b> a range that never tops the home's value or your budget</li><li><b>See what the neighbors paid,</b> sale by sale</li><li><b>7 homes a day</b> checked against real county sales</li><li><b>Scout</b> watches 3 ZIP codes, with a brief every morning</li><li><b>A closing checklist,</b> agent or no agent</li></ul>
       <p class="fine">Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
     </section>
     <section class="tile plan sage" aria-label="Pro plan">
@@ -163,7 +165,7 @@ def pricing_body():
       <p class="deal">7 days free.<br><span class="founder-only">Founders save $600 every year.</span></p>
       {button()}
       <p><b>Eight agents working your deals every day.</b> <span class="founder-only"><span class="mo-only">$100</span><span class="yr-only">$1,200</span> is the Founder price: yours for life while the subscription stays active. After the first 100, it's <span class="mo-only">$150 a month.</span><span class="yr-only">$1,800 a year.</span></span></p>
-      <ul><li>Unlimited ZIP codes, in every market we cover</li><li>Unlimited off-market leads from public records</li><li>Unlimited address checks and saved deals</li><li>Unlimited max offers, each ready for you to approve</li><li>Unlimited call scripts, seller emails and closing checklists</li></ul>
+      <ul><li><b>Your best deals first:</b> up to 3 a day, each with its next step</li><li><b>Off-market owners</b> Scout finds in public records</li><li><b>Your max offer</b> on each deal, with the dated county sales behind it. You approve it.</li><li><b>Active buyers:</b> who's buying and what they pay, from recorded sales in Detroit and Illinois</li><li><b>Reach the owner:</b> a call script and 4 seller emails for each deal, sent by you</li><li><b>No limits</b> on ZIP codes, leads or address checks</li></ul>
     </section>
     <section class="tile plan" aria-label="Ultra plan">
       <span class="badge" style="background:var(--raise);color:var(--ink)">For teams and volume</span>
@@ -171,8 +173,8 @@ def pricing_body():
       <div class="price"><span class="mo-only">$450 <small>/ month</small></span><span class="yr-only">$5,400 <small>/ year</small></span></div>
       <p class="deal">7 days free.<br>5 seats: <span class="mo-only">$90</span><span class="yr-only">$1,080</span> each when full.</p>
       {button(True)}
-      <p><b>Drop in 500 addresses. Get back the best deals first.</b> One desk for your whole team. Everything unlimited in Pro, plus:</p>
-      <ul><li><b>5 seats:</b> you and 4 teammates, each set to work deals or view only</li><li><b>Bulk analyze:</b> 500 addresses a list, 1,000 a day, with the best deals sorted to the top</li><li><b>Buyer intros</b> in Wholesaler mode: your buyers ranked for the deal and an email drafted to each, sent only when you approve</li><li><b>Priority agent runs</b></li><li><b>Unlimited CSV exports</b></li></ul>
+      <p><b>Drop in 500 addresses. Get back the best deals first.</b> One desk for your whole team. Everything in Pro, plus:</p>
+      <ul><li><b>5 seats:</b> you and 4 teammates, each set to work deals or view only</li><li><b>Bulk analyze:</b> 500 addresses a list, 1,000 a day, with the best deals sorted to the top</li><li><b>Buyer intros</b> in Wholesaler mode: your buyers ranked for the deal and an email drafted to each, sent only when you approve</li><li><b>Priority agent runs:</b> your desk goes to the front of the line</li><li><b>CSV export</b> of your leads and deals</li></ul>
     </section>
   </div>
   <p class="fine" style="margin-top:18px">Your card is taken at checkout and charged on day 8 unless you cancel, then every <span class="mo-only">month</span><span class="yr-only">year</span> until you cancel. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
