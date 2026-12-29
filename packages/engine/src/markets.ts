@@ -102,13 +102,15 @@ export async function cookPlaces(pins: string[], f: Fetch, strict = false) {
   const chars = new Map<string, CookCharRow>();
   const places = new Map<string, CookUniverseRow>();
   const streets = new Map<string, string>();
+  // by row number (parcel and tax year) the address file answers in 3 s; by parcel and "year from" it took 18 to 24
+  const years = [new Date().getUTCFullYear() - 2, new Date().getUTCFullYear() - 1];
   const one = async (b: string[]) => {
     const list = b.map((p) => `'${p}'`).join(",");
     const q = (base: string, p: Record<string, string>) => `${base}?${new URLSearchParams({ ...p, $limit: "5000" })}`;
     const [c, u, a] = await Promise.all([
       getJson(q(COOK_HOMES.chars, { $select: "pin,year,card,char_yrblt,char_bldg_sf,char_land_sf,char_beds,char_fbath,char_hbath,char_cnst_qlty,char_type_resd", $where: `pin in (${list}) AND year >= 2023` }), f).catch(miss),
       getJson(q(COOK_HOMES.universe, { $select: "pin,lat,lon,zip_code", $where: `pin in (${list})` }), f).catch(miss),
-      getJson(q(COOK_HOMES.addresses, { $select: "pin,year,prop_address_full", $where: `pin in (${list}) AND year >= 2023` }), f).catch(miss),
+      getJson(q(COOK_HOMES.addresses, { $select: "pin,year,prop_address_full", $where: strict ? `row_id in (${b.flatMap((p) => years.map((y) => `'${p}${y}'`)).join(",")})` : `pin in (${list}) AND year >= 2023` }), f).catch(miss),
     ]);
     for (const r of c as CookCharRow[]) {
       const k = pin14(r.pin), prev = chars.get(k);

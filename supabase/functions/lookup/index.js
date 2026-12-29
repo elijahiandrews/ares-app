@@ -2179,13 +2179,14 @@ async function cookPlaces(pins, f, strict = false) {
   const chars = /* @__PURE__ */ new Map();
   const places = /* @__PURE__ */ new Map();
   const streets = /* @__PURE__ */ new Map();
+  const years = [(/* @__PURE__ */ new Date()).getUTCFullYear() - 2, (/* @__PURE__ */ new Date()).getUTCFullYear() - 1];
   const one = async (b) => {
     const list = b.map((p) => `'${p}'`).join(",");
     const q = (base2, p) => `${base2}?${new URLSearchParams({ ...p, $limit: "5000" })}`;
     const [c, u, a] = await Promise.all([
       getJson2(q(COOK_HOMES.chars, { $select: "pin,year,card,char_yrblt,char_bldg_sf,char_land_sf,char_beds,char_fbath,char_hbath,char_cnst_qlty,char_type_resd", $where: `pin in (${list}) AND year >= 2023` }), f).catch(miss),
       getJson2(q(COOK_HOMES.universe, { $select: "pin,lat,lon,zip_code", $where: `pin in (${list})` }), f).catch(miss),
-      getJson2(q(COOK_HOMES.addresses, { $select: "pin,year,prop_address_full", $where: `pin in (${list}) AND year >= 2023` }), f).catch(miss)
+      getJson2(q(COOK_HOMES.addresses, { $select: "pin,year,prop_address_full", $where: strict ? `row_id in (${b.flatMap((p) => years.map((y) => `'${p}${y}'`)).join(",")})` : `pin in (${list}) AND year >= 2023` }), f).catch(miss)
     ]);
     for (const r of c) {
       const k = pin14(r.pin), prev = chars.get(k);
