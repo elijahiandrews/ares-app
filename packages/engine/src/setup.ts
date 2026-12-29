@@ -151,9 +151,9 @@ export function coverageLines(zips: string[]): string[] {
   return [
     ...(all.length ? [`${list(all)}: your agents find owners, value the houses and work out your max offer.`] : []),
     ...(nj.length ? [`${list(nj)}: your agents find owners, and value the houses that sold in the last two years. The state publishes no size for the rest.`] : []),
-    ...(check.length ? [`${list(check)}: your agents look for owners. You pick a house, and Acq.Desk values it.`] : []),
-    ...(typed.length ? [`${list(typed)}: owner lists aren't loaded here yet. You pick a house, and Acq.Desk values it.`] : []),
-    ...(leads.length ? [`${list(leads)}: your agents look for owners where county records are loaded. Acq.Desk can't value houses here yet.`] : []),
+    ...(check.length ? [`${list(check)}: your agents look for owners. You pick a house, and AcqDesk values it.`] : []),
+    ...(typed.length ? [`${list(typed)}: owner lists aren't loaded here yet. You pick a house, and AcqDesk values it.`] : []),
+    ...(leads.length ? [`${list(leads)}: your agents look for owners where county records are loaded. AcqDesk can't value houses here yet.`] : []),
   ];
 }
 
@@ -198,7 +198,7 @@ export function firstDeal(p: FirstDealInput): FirstDeal {
       kind: "check",
       address: searchAddress(p.topLead.address, p.topLead.zip),
       title: `Your agents found ${owners}`,
-      body: "Start with the strongest one. Acq.Desk values it from county sales and works out your max offer.",
+      body: "Start with the strongest one. AcqDesk values it from county sales and works out your max offer.",
     };
   if (bestLevel(p.zips) === "auto" && (p.priced ?? 0) > 0 && p.fits === 0)
     return {
@@ -218,7 +218,7 @@ export function firstDeal(p: FirstDealInput): FirstDeal {
     return {
       kind: "leads",
       title: `Your agents found ${owners}`,
-      body: "You can see who owns each house and why they might sell. Acq.Desk can't value houses here yet, so use your own numbers before you offer.",
+      body: "You can see who owns each house and why they might sell. AcqDesk can't value houses here yet, so use your own numbers before you offer.",
     };
   if (p.timedOut) return { kind: "later", title: "Your agents are still working", body: "They're reading county records for your ZIPs. Anything they find lands in Leads." };
   return {

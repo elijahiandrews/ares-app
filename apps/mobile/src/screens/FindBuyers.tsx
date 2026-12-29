@@ -120,7 +120,7 @@ export default function FindBuyers({ wholesale, onAdded }: { wholesale: boolean;
         </View>
       ))}
       {res && res.buyers.length > 0 && (
-        <Text style={[ui.note, { fontSize: 12 }]}>From county deed records, last 24 months. Market evidence only: Acq.Desk doesn't contact these buyers for you.</Text>
+        <Text style={[ui.note, { fontSize: 12 }]}>From county deed records, last 24 months. Market evidence only: AcqDesk doesn't contact these buyers for you.</Text>
       )}
     </View>
   );

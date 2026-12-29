@@ -14,7 +14,7 @@ const STATUSES: { key: TaxStatus; label: string }[] = [
 
 /**
  * TAXES AND LIENS (from the retired desk): what the user found at the county treasurer, with its source and date.
- * Acq.Desk never estimates back taxes; Closer puts the recorded payoff on the checklist, and title confirms it.
+ * AcqDesk never estimates back taxes; Closer puts the recorded payoff on the checklist, and title confirms it.
  */
 export default function TaxesPanel({ deal, mode, onDeal }: { deal: DealRow; mode: Mode; onDeal: (d: DealRow) => void }) {
   const nav = useNav();

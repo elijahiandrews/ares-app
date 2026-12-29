@@ -52,7 +52,7 @@ function FeatureList({ title, items }: { title?: string; items: string[] }) {
     </View>
   );
 }
-const planName = (plan: string | null | undefined) => (plan && PLAN_NAMES[plan]) || "Acq.Desk";
+const planName = (plan: string | null | undefined) => (plan && PLAN_NAMES[plan]) || "AcqDesk";
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " Central" : "soon";
 const STATUS: Record<string, string> = {

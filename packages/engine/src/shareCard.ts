@@ -1,5 +1,5 @@
 // The share card (2026-12-23): a deal's numbers as a picture the user can post or send. It is the user's own
-// output with Acq.Desk's name on it, so it has to be safe to show anyone and true as shown:
+// output with AcqDesk's name on it, so it has to be safe to show anyone and true as shown:
 //   - It never carries the address, the owner, anyone's name, the price offered or accepted, or the fee.
 //     This file is never given them (see CardDeal), so no caller can leak them by mistake.
 //   - Only a GO deal gets a card: 3+ renovated county sales that agree. A VERIFY or PASS deal gets none.
@@ -64,7 +64,7 @@ export function shareCard(d: CardDeal, n: { verdict: "GO" | "VERIFY" | "PASS"; c
   ];
   const parts = all.filter((p) => p.value > 0);
   const basis = `Fixed-up value from ${comps} renovated county sales${where}, last 12 months.`;
-  const caption = `Max offer ${amount} on a house${where}. Fixed-up value ${value}, repairs ${usd(d.rehab)}, from ${comps} dated county sales. Priced on Acq.Desk: ${CARD_SITE}`;
-  const alt = `Acq.Desk deal card. Max offer ${amount}. Fixed-up value ${value}. Repairs ${usd(d.rehab)}. ${basis}`;
+  const caption = `Max offer ${amount} on a house${where}. Fixed-up value ${value}, repairs ${usd(d.rehab)}, from ${comps} dated county sales. Priced on AcqDesk: ${CARD_SITE}`;
+  const alt = `AcqDesk deal card. Max offer ${amount}. Fixed-up value ${value}. Repairs ${usd(d.rehab)}. ${basis}`;
   return { label: "Max offer", amount, value, basis, parts, caption, alt };
 }

@@ -1,5 +1,5 @@
 // Talk to your agents: run one plain-language order for one account and save it with the reply in agent_commands.
-// Used by `agents` (the command center's Talk panel), `telnyx-voice` (the user calling their own Acq.Desk number)
+// Used by `agents` (the command center's Talk panel), `telnyx-voice` (the user calling their own AcqDesk number)
 // and `telnyx-hook` (the user texting it). The rules are in packages/engine/src/commands.ts (tested).
 // Nothing here sends, signs or spends. Notes, reminders and a run of the agents happen on the user's word; approving a
 // formula max offer and passing on a deal wait for a YES.
