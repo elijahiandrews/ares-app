@@ -1,4 +1,4 @@
-// `npx tsx bench/auto-values.ts <outDir> [md|ct|nj|fl|va ...]`: the grades written in engine `autoValues.ts`.
+// `npx tsx bench/auto-values.ts <outDir> [md|ct|nj|fl|va|ny|pa ...]`: the grades written in engine `autoValues.ts`.
 // The statewide layers list one or two sales a house, so most can't show a flip on their own. These read the states' fuller
 // sale lists to find real flips, then value each one from what the live table holds: every house's newest sale (Maryland,
 // Connecticut), matched by ZIP, nothing on or after the resale. New Jersey and Florida are graded on the sales they load.
@@ -8,6 +8,8 @@ import { AUTO_MARKETS } from "../../engine/src/autoValues";
 import { ARC_COUNTIES, arcCountyPageUrl, arcCountySales, arcPoint } from "../../engine/src/sources/arcCounties";
 import { FL_SALES_LAYER, floridaHomeSales, floridaSalesPageUrl } from "../../engine/src/sources/florida";
 import { NJ_LINE, NJ_SR1A, njFiles, njHomeSales, zipEntry } from "../../engine/src/sources/newJersey";
+import { ALLEGHENY_PAGE, alleghenyHomeSales, alleghenyPageUrl, alleghenyRows, alleghenyWhole } from "../../engine/src/sources/allegheny";
+import { NYC_PAGE, NYC_ROLLING, NYC_YEARLY, nycHomeSales, nycPageUrl, nycWhole } from "../../engine/src/sources/newYorkCity";
 import type { Sale } from "../../engine/src/types";
 import { arvBacktest, currentValuer, LocalPools } from "./arv";
 
@@ -149,7 +151,35 @@ async function york(): Promise<Sale[]> {
   }
 }
 
-const RUNS: Record<string, { market: string; read: () => Promise<Sale[]>; newestOnly: boolean; windowDays?: number }> = {
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** New York City: the loader's own reader over the yearly and rolling files. Manhattan is left out: 5 flips to grade. */
+async function newYork(): Promise<Sale[]> {
+  const out = new Map<string, Sale>();
+  for (const file of [NYC_YEARLY, NYC_ROLLING]) for (let o = 0; ; ) {
+    const all: any[] = await getJson(nycPageUrl(file, SINCE, o)), whole = nycWhole(all);
+    for (const s of nycHomeSales(whole, SINCE, NOW)) out.set(s.deedKey, s);
+    if (all.length < NYC_PAGE) break;
+    o += whole.length;
+    await wait(1000);
+  }
+  return [...out.values()].filter((s) => !s.parcelId!.startsWith("1"));
+}
+
+/** Pittsburgh: the loader's own reader. Condos and small multi-family homes stay as comps, as they do live, and aren't graded. */
+async function pittsburgh(): Promise<Sale[]> {
+  const out = new Map<string, Sale>();
+  for (let o = 0; ; ) {
+    const all = alleghenyRows(await getJson(alleghenyPageUrl(SINCE, o))), whole = alleghenyWhole(all);
+    for (const s of alleghenyHomeSales(whole, SINCE, NOW)) out.set(s.deedKey, s);
+    if (all.length < ALLEGHENY_PAGE) return [...out.values()];
+    o += whole.length;
+    await wait(10_500); // the portal asks for ten seconds between requests
+  }
+}
+
+const RUNS: Record<string, { market: string; read: () => Promise<Sale[]>; newestOnly: boolean; windowDays?: number; filter?: (t: Sale) => boolean }> = {
+  ny: { market: "ny-nyc", read: newYork, newestOnly: false },
+  pa: { market: "pa-allegheny", read: pittsburgh, newestOnly: false, filter: (t) => !/CONDO|MULTI/.test(t.facts?.style ?? "") },
   md: { market: "md-statewide", read: maryland, newestOnly: true }, ct: { market: "ct-statewide", read: connecticut, newestOnly: true },
   va: { market: "va-york", read: york, newestOnly: true, windowDays: 900 }, // a small county: two and a half years of resales
   nj: { market: "nj-statewide", read: newJersey, newestOnly: false }, fl: { market: "fl-statewide", read: florida, newestOnly: false },
@@ -168,7 +198,7 @@ for (const k of pick.length ? pick : Object.keys(RUNS)) {
     for (const s of sales) if (!(newest.get(s.parcelId!)?.saleDate! >= s.saleDate)) newest.set(s.parcelId!, s);
     pools = new LocalPools([...newest.values()].map((s) => ({ ...s, armsLength: true }))); // the layer carries no validity code
   }
-  const r = arvBacktest(sales, { valuer: currentValuer(m.value), pools, windowDays: run.windowDays });
+  const r = arvBacktest(sales, { valuer: currentValuer(m.value), pools, windowDays: run.windowDays, filter: run.filter });
   lines.push(`| ${m.name} | ${r.targets} | ${r.verified.n} | ${pct(r.verified.medianAbsErrHigh)} | ${pct(r.verified.lowOver15)} | ${pct(m.grade.medianError)} / ${pct(m.grade.lowOver15)} |`);
 }
 console.log(lines.join("\n"));
