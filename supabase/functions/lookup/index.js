@@ -1070,7 +1070,8 @@ var MARKETS = [
   { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
   { id: "cook", name: "Chicago", state: "IL", zips: ["606"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true, note: "Graded on the City of Chicago townships; suburban Cook not yet", value: { lowCushion: 0.15 } },
   { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule", value: { lowCushion: 0.15 } },
-  { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
+  { id: "pa-allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
+  { id: "ny-nyc", name: "New York City outside Manhattan", state: "NY", zips: ["103", "104", "111", "112", "113", "114", "116", "11004"], tier: "A", status: "bench", prices: "New York City Department of Finance sales", sizes: true, note: "Manhattan had too few houses to grade; Queens ZIPs shared with Nassau County are left out", value: { lowCushion: 0.15 } },
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
   { id: "va-york", name: "York County", state: "VA", zips: ["23690", "23692", "23693", "23696", "23185", "23188"], tier: "A", status: "bench", prices: "York County property records", sizes: true, note: "Williamsburg ZIPs 23185 and 23188 are shared with James City County, whose houses aren't on York's records", value: { lowCushion: 0.15 } },
   { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
@@ -1353,9 +1354,9 @@ function detroitFacts(a) {
   };
 }
 function parcelQueryUrl(normalized, exact = true) {
-  const safe = normalized.replace(/'/g, "''");
+  const safe2 = normalized.replace(/'/g, "''");
   const p = new URLSearchParams({
-    where: exact ? `address='${safe}'` : `address LIKE '${safe}%'`,
+    where: exact ? `address='${safe2}'` : `address LIKE '${safe2}%'`,
     outFields: "parcel_id,address,zip_code,total_floor_area,year_built,taxpayer_1",
     returnGeometry: "true",
     outSR: "4326",
@@ -1535,8 +1536,8 @@ async function select(path) {
 async function rpc(fn, args) {
   const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  const text3 = await r.text();
-  return text3 ? JSON.parse(text3) : null;
+  const text4 = await r.text();
+  return text4 ? JSON.parse(text4) : null;
 }
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
@@ -1606,8 +1607,8 @@ function countyFetch(timeoutMs = 9e3, kept) {
     try {
       const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
       if (!r.ok) return null;
-      const text3 = await r.text();
-      return timed(() => JSON.parse(text3))[0] ?? null;
+      const text4 = await r.text();
+      return timed(() => JSON.parse(text4))[0] ?? null;
     } catch {
       return null;
     }
@@ -1642,8 +1643,8 @@ function countyFetch(timeoutMs = 9e3, kept) {
     try {
       const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const text3 = await r.text();
-      const body = timed(() => JSON.parse(text3));
+      const text4 = await r.text();
+      const body = timed(() => JSON.parse(text4));
       if (body && body.error) throw new Error("service error");
       await save(k, body);
       return answer2(body);
@@ -1729,6 +1730,31 @@ var AUTO_MARKETS = [
     value: { lowCushion: 0.15 },
     grade: { flips: 212, medianError: 0.107, lowOver15: 0.081, on: "the whole county, resales since mid-2024" }
   },
+  // graded 2026-12-28 on the sales the loader keeps, matched by ZIP (`bench/auto-values.ts` ny, pa)
+  {
+    id: "ny-nyc",
+    name: "New York City outside Manhattan",
+    state: "NY",
+    size: { from: "roll" },
+    area: "zip",
+    find: { layer: "ny-nyc", by: "roll" },
+    searchOnly: true,
+    source: "New York City Department of Finance sales",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 851, medianError: 0.114, lowOver15: 0.066, on: "one to three family houses in the Bronx, Brooklyn, Queens and Staten Island" }
+  },
+  {
+    id: "pa-allegheny",
+    name: "Pittsburgh and Allegheny County",
+    state: "PA",
+    size: { from: "roll" },
+    area: "zip",
+    find: { layer: "pa-allegheny", by: "roll" },
+    searchOnly: true,
+    source: "Allegheny County sales (WPRDC)",
+    value: { lowCushion: 0.2 },
+    grade: { flips: 236, medianError: 0.133, lowOver15: 0.119, on: "single-family houses, townhouses and rowhouses in the county" }
+  },
   // graded by the "Hestia bench" workflow, last posted 2026-12-23; `value` matches `coverage.ts`
   {
     id: "cook",
@@ -1764,7 +1790,7 @@ var autoMarketById = (id) => AUTO_MARKETS.find((m) => m.id === id) ?? null;
 function autoMarketFor(zip) {
   if (!zip || !/^\d{5}$/.test(zip)) return null;
   const c = coverageFor(zip);
-  if (c.market) return AUTO_MARKETS.find((m) => m.id === c.market.id) ?? null;
+  if (c.market) return AUTO_MARKETS.find((m) => m.id === c.market.id && !m.searchOnly) ?? null;
   return AUTO_MARKETS.find((m) => m.id === `${c.state?.toLowerCase()}-statewide`) ?? null;
 }
 
@@ -2421,6 +2447,7 @@ async function sizesFromLayer(layerId, ids, f) {
 }
 async function houseSizes(m, ids, f) {
   const s = m.size;
+  if (s.from === "roll") throw new Error(`${m.id} is valued by typed address only`);
   if (s.from === "layer") return sizesFromLayer(s.layer, ids, f);
   if (s.from === "cook") return cookHouses(ids, f);
   const out = /* @__PURE__ */ new Map();
@@ -2469,6 +2496,63 @@ async function valueTyped(m, h, box, network, now = /* @__PURE__ */ new Date()) 
   const a = answer({ address: h.address, zip: area, sqft: h.sqft, yearBuilt: h.yearBuilt ?? void 0, lat: h.location?.lat ?? null, lng: h.location?.lng ?? null, facts: h.facts }, sales, box, now, network, m.value ?? {});
   return cleaned(a, h.zip);
 }
+
+// packages/engine/src/sources/rolls.ts
+var text3 = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+var num8 = (v) => {
+  const n = Number(v);
+  return v != null && v !== "" && Number.isFinite(n) && n > 0 ? n : null;
+};
+var size = (v) => {
+  const n = num8(v);
+  return n != null && n >= 300 && n <= 15e3 ? n : null;
+};
+var safe = (number, zip) => {
+  if (!/^\d[\dA-Z-]{0,9}$/.test(number) || !/^\d{5}$/.test(zip)) throw new Error("not a house number and ZIP");
+};
+var PLUTO = "https://data.cityofnewyork.us/resource/64uk-42ks.json";
+var NYC_HOUSE = /^(A\d|B\d|C0)$/;
+var nyc = {
+  url(number, zip) {
+    safe(number, zip);
+    return `${PLUTO}?${new URLSearchParams({ $select: "bbl,address,zipcode,bldgclass,bldgarea,yearbuilt,latitude,longitude", $where: `zipcode='${zip}' AND starts_with(address,'${number} ')`, $limit: "500" })}`;
+  },
+  read(body) {
+    if (!Array.isArray(body)) throw new Error("county service failed: no list in the answer");
+    return body.filter((r) => NYC_HOUSE.test(text3(r.bldgclass))).map((r) => {
+      const [lat, lng, yearBuilt] = [Number(r.latitude), Number(r.longitude), num8(r.yearbuilt)];
+      return { parcelId: text3(r.bbl).split(".")[0], address: text3(r.address), zip: text3(r.zipcode), sqft: size(r.bldgarea), yearBuilt, location: lat && lng ? { lat, lng } : null, facts: { yearBuilt } };
+    }).filter((h) => h.parcelId && h.address);
+  }
+};
+var WPRDC = "https://data.wprdc.org/api/3/action/datastore_search_sql";
+var ROLL = '"9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5"';
+var PGH_HOUSES = ["SINGLE FAMILY", "TOWNHOUSE", "ROWHOUSE"];
+var allegheny = {
+  url(number, zip) {
+    safe(number, zip);
+    const sql = `SELECT "PARID", "PROPERTYHOUSENUM", "PROPERTYFRACTION", "PROPERTYADDRESS", "PROPERTYUNIT", "PROPERTYZIP", "FINISHEDLIVINGAREA", "YEARBLT", "LOTAREA", "BEDROOMS", "FULLBATHS", "HALFBATHS", "STORIES", "STYLEDESC"
+ FROM ${ROLL} WHERE "PROPERTYHOUSENUM" = '${Number.parseInt(number, 10)}' AND "PROPERTYZIP" = '${zip}' AND "USEDESC" IN (${PGH_HOUSES.map((x) => `'${x}'`).join(", ")}) LIMIT 500`;
+    return `${WPRDC}?${new URLSearchParams({ sql: sql.replace(/\n */g, " ") })}`;
+  },
+  read(body) {
+    const rows = body?.result?.records;
+    if (!Array.isArray(rows)) throw new Error("county service failed: no list in the answer");
+    return rows.map((r) => {
+      const yearBuilt = num8(r.YEARBLT), unit = text3(r.PROPERTYUNIT);
+      return {
+        parcelId: text3(r.PARID),
+        address: [text3(r.PROPERTYHOUSENUM), text3(r.PROPERTYFRACTION), text3(r.PROPERTYADDRESS), unit && !/^(UNIT|APT|#)/i.test(unit) ? `UNIT ${unit}` : unit].filter(Boolean).join(" "),
+        zip: text3(r.PROPERTYZIP),
+        sqft: size(r.FINISHEDLIVINGAREA),
+        yearBuilt,
+        location: null,
+        facts: { yearBuilt, lotSqft: num8(r.LOTAREA), beds: num8(r.BEDROOMS), baths: (num8(r.FULLBATHS) ?? 0) + 0.5 * (num8(r.HALFBATHS) ?? 0) || null, stories: num8(r.STORIES), style: text3(r.STYLEDESC) || null }
+      };
+    }).filter((h) => h.parcelId && h.address);
+  }
+};
+var ROLLS = { "ny-nyc": nyc, "pa-allegheny": allegheny };
 
 // supabase/functions/_shared/markets.ts
 var COLS2 = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
@@ -2531,7 +2615,7 @@ var marketSource = (market) => `${LIVE_MARKETS[market]?.source ?? autoMarketById
 // supabase/functions/_shared/findHouse.ts
 var GEOCODER = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress";
 var AROUND = 400;
-var num8 = (v) => {
+var num9 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
@@ -2566,13 +2650,13 @@ async function layerHouses(c, houses, number, zip, at, f) {
   const b = await r.json();
   if (b.error) throw new Error("county service failed: service error");
   return (b.features ?? []).map((x) => {
-    const a = x.attributes, year = num8(a[c.fields.yearBuilt ?? ""]);
+    const a = x.attributes, year = num9(a[c.fields.yearBuilt ?? ""]);
     return {
       parcelId: String(a[c.fields.id] ?? "").trim(),
       address: String(a[col] ?? "").replace(/\s+/g, " ").trim(),
       // New Jersey's layer has no house ZIP: the geocoder already matched the one typed
       zip: c.fields.zip ? String(a[c.fields.zip] ?? "").slice(0, 5) : zip,
-      sqft: c.fields.sqft ? num8(a[c.fields.sqft]) : null,
+      sqft: c.fields.sqft ? num9(a[c.fields.sqft]) : null,
       yearBuilt: year,
       location: arcPoint(x),
       facts: { yearBuilt: year }
@@ -2587,6 +2671,19 @@ function pickParcel(typed, houses) {
 async function findTypedHouse(m, address, zip, f = fetch) {
   const typed = readAddress(address);
   const number = typed.number?.match(/^\d+/)?.[0];
+  if (m.find?.by === "roll") {
+    const roll = ROLLS[m.find.layer];
+    if (!roll || !typed.number || !/^\d{5}$/.test(zip)) return null;
+    const look = async (t) => {
+      const r = await f(roll.url(t.number, zip), { signal: AbortSignal.timeout(12e3) });
+      if (!r.ok) throw new Error(`county service failed: HTTP ${r.status}`);
+      return pickParcel(t, roll.read(await r.json()));
+    };
+    const hit2 = await look(typed);
+    if (hit2 || m.id !== "ny-nyc" || !/^\d{4,5}$/.test(typed.number)) return hit2;
+    const dashed = typed.number.replace(/(\d\d)$/, "-$1");
+    return look({ ...typed, number: dashed, line: typed.line.replace(typed.number, dashed) });
+  }
   const c = ARC_COUNTIES.find((x) => x.id === m.find?.layer);
   if (!number || !c || !/^\d{5}$/.test(zip)) return null;
   let hit = null, failed = null;
@@ -2899,15 +2996,15 @@ async function acrossStates(input, ms = 1e4, f = fetch) {
   }
   return out;
 }
-async function placesLike(text3, f = fetch) {
-  const t = readAddress(text3);
+async function placesLike(text4, f = fetch) {
+  const t = readAddress(text4);
   if (!t.number || t.line.replace(/^\S+\s*/, "").length < 3) return [];
   if (!t.zip && !t.state && !t.market) {
     if (t.line.replace(/^\S+\s*/, "").length < 4) return [];
-    const c = await acrossStates(text3, 5e3, f).catch(() => null);
+    const c = await acrossStates(text4, 5e3, f).catch(() => null);
     return c ? (c.here.length ? c.here : c.exact.length ? c.exact : c.close).slice(0, 8) : [];
   }
-  const spots = (await censusSpots(text3, f).catch(() => [])).filter((s) => !t.state || !s.state || s.state === t.state);
+  const spots = (await censusSpots(text4, f).catch(() => [])).filter((s) => !t.state || !s.state || s.state === t.state);
   const best = rankHouses(read(t), spots.map((s, i) => ({ ...asHouse(s), address: roads(s.address), ref: String(i) })), 3);
   return best.map((h) => spots[Number(h.ref)]);
 }
@@ -3511,10 +3608,10 @@ async function zipsOf(req) {
   deskZips.set(userId, { at: Date.now(), zips });
   return zips;
 }
-async function housesLike(text3, max = 8, near2 = [], timeoutMs = 4e3) {
-  const t = readAddress(text3);
+async function housesLike(text4, max = 8, near2 = [], timeoutMs = 4e3) {
+  const t = readAddress(text4);
   if (!canSuggest(t)) return [];
-  const other = marketForAddress(text3);
+  const other = marketForAddress(text4);
   const only = t.zip ? other ? marketIdForZip(t.zip) ?? "none" : "detroit" : t.market ?? (t.elsewhere || t.state && t.state !== "MI" ? "none" : null);
   const live = [...await liveMarkets()].filter((id) => id === only || id in LIVE_MARKETS && (!only || only === "none" && !t.zip));
   const [detroit, sold, all] = await Promise.all([
@@ -3537,11 +3634,11 @@ async function suggest(req, q) {
   const userId = userIdFrom(req);
   if (!userId) return json({ error: "Sign in to search." }, 401);
   if (!await allow(userId, "suggest", 900)) return json({ houses: [] });
-  const text3 = q.slice(0, 120), t = readAddress(text3);
-  const houses = await housesLike(text3, 8, await zipsOf(req));
+  const text4 = q.slice(0, 120), t = readAddress(text4);
+  const houses = await housesLike(text4, 8, await zipsOf(req));
   const known = choices(houses);
   if (houses.some((h) => matchScore(t, h) === 100)) return json({ houses: known });
-  const places = await placesLike(text3);
+  const places = await placesLike(text4);
   const on = new Set(known.map((h) => h.line.toUpperCase()));
   const more = places.map((p) => ({ address: p.address, zip: p.zip, place: [p.city, p.state].filter(Boolean).join(", "), line: houseLine({ address: p.address, zip: p.zip }), ref: null })).filter((p) => !on.has(p.line.toUpperCase()));
   return json({ houses: [...more, ...known].slice(0, 8) });

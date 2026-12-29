@@ -27,7 +27,7 @@ describe("a typed address in a graded state", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("every place searched this way has a real layer, and a ZIP leads to it", () => {
-    for (const m of AUTO_MARKETS.filter((x) => x.find)) {
+    for (const m of AUTO_MARKETS.filter((x) => x.find && x.find.by !== "roll")) {
       const c = ARC_COUNTIES.find((x) => x.id === m.find!.layer);
       expect(c, m.id).toBeTruthy();
       expect(typeof c!.fields.address, m.id).toBe("string");

@@ -6,6 +6,7 @@ import { pickHouse, readAddress, type TypedAddress } from "../../../packages/eng
 import type { AutoMarket } from "../../../packages/engine/src/autoValues";
 import { fromMarketRows, parcelFromSales, type MarketParcel, type MarketSaleRow } from "../../../packages/engine/src/markets";
 import { ARC_COUNTIES, arcPoint, type ArcCounty } from "../../../packages/engine/src/sources/arcCounties";
+import { ROLLS } from "../../../packages/engine/src/sources/rolls";
 import { houseSizes } from "./autoValues";
 import { select } from "./db";
 import { salesHousesAt } from "./markets";
@@ -76,6 +77,21 @@ function pickParcel(typed: TypedAddress, houses: MarketParcel[]): MarketParcel |
 export async function findTypedHouse(m: AutoMarket, address: string, zip: string, f: typeof fetch = fetch): Promise<MarketParcel | null> {
   const typed = readAddress(address);
   const number = typed.number?.match(/^\d+/)?.[0];
+  if (m.find?.by === "roll") {
+    // the whole number as typed ("111-19"); only the roll says what kind of house it is, so its sales are never asked instead
+    const roll = ROLLS[m.find.layer];
+    if (!roll || !typed.number || !/^\d{5}$/.test(zip)) return null;
+    const look = async (t: TypedAddress) => {
+      const r = await f(roll.url(t.number!, zip), { signal: AbortSignal.timeout(12_000) });
+      if (!r.ok) throw new Error(`county service failed: HTTP ${r.status}`);
+      return pickParcel(t, roll.read(await r.json()));
+    };
+    const hit = await look(typed);
+    if (hit || m.id !== "ny-nyc" || !/^\d{4,5}$/.test(typed.number)) return hit;
+    // Queens writes "111-19 169 ST"; people type "11119 169th St"
+    const dashed = typed.number.replace(/(\d\d)$/, "-$1");
+    return look({ ...typed, number: dashed, line: typed.line.replace(typed.number, dashed) });
+  }
   const c = ARC_COUNTIES.find((x) => x.id === m.find?.layer);
   if (!number || !c || !/^\d{5}$/.test(zip)) return null;
   let hit: MarketParcel | null = null, failed: unknown = null;
