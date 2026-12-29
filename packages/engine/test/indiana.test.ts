@@ -95,6 +95,11 @@ describe("Indiana sales disclosure forms", () => {
     const split = (n: number, price: string, county = "01") => [{ ...FORM, SDF_ID: id(n, county), Unique_Sales_ID: id(n, county), E1_Sales_Price: price }, { ...LOT, SDF_ID: id(n, county), A1_Parcel_Number: `${county}00000000000000${10 + n}` }] as const;
     const parts = [split(1, "5263200"), split(9, "5263300"), split(40, "5263200"), split(41, "5263200", "02")];
     expect(read(parts.map((x) => x[0]), parts.map((x) => x[1])).map((s) => [s.saleKey, s.armsLength])).toEqual([["sdf:C01-2026-0000001", false], ["sdf:C02-2026-0000041", true]]);
+    // but a price a dollar off a round one is another house, whichever was filed first
+    for (const [a, b] of [["20000000", "19999900"], ["19999900", "20000000"], ["23500000", "23500100"], ["23500100", "23500000"]]) {
+      const two = [split(1, a), split(2, b)];
+      expect(read(two.map((x) => x[0]), two.map((x) => x[1])).map((s) => s.armsLength), `${a} ${b}`).toEqual([true, true]);
+    }
     expect(read([form(1), form(2, { E1_Sales_Price: "20100000" }), form(3, { C7_Conveyance_Date: "2026-05-02" })], [1, 2, 3].map((k) => lot(k, { A1_Parcel_Number: `01000000000000${1000 + k}` })))).toHaveLength(3);
   });
 

@@ -219,7 +219,9 @@ const day = (v: string): string | null => {
 };
 
 /** `market`: a market price by this form alone. `against`: something on it says it isn't one, which a later form doesn't undo. */
-interface Filing { /** A house sold at a real price on a real day. The rest aren't counted, but still speak against a sale they belong to. */ home: boolean; parcels: string[]; id: string; sale: string | null; parcel: string; date: string; price: number; market: boolean; against: boolean; address: string; zip: string; style: string }
+interface Filing { /** A house sold at a real price on a real day. The rest aren't counted, but still speak against a sale they belong to. */ home: boolean; /** Every parcel on it, when there is more than `parcel`. */ parcels: string[]; id: string; sale: string | null; parcel: string; date: string; price: number; market: boolean; against: boolean; address: string; zip: string; style: string }
+
+const NONE: string[] = [];
 
 /** A whole sale number. A few hundred are broken ("C61-2025-0000-12", on 82 unrelated forms) and tie nothing together. */
 const WHOLE = /^C\d\d-\d{4}-\d{7}$/;
@@ -239,7 +241,7 @@ function filing(rows: IndianaForm[], parcels: IndianaParcel[]): Filing {
     || (assessed > 0 && (price > assessed * FAR || price < assessed / FAR));
   const zip = home?.A5_ZipCode.slice(0, 5) ?? "";
   return {
-    home: !!home && r.B3_Vacant_Land !== "Y" && price >= INDIANA_MIN_PRICE && date != null, parcels: parcels.map((p) => p.A1_Parcel_Number).filter(Boolean),
+    home: !!home && r.B3_Vacant_Land !== "Y" && price >= INDIANA_MIN_PRICE && date != null, parcels: homes.length === 1 && parcels.length === 1 ? NONE : parcels.map((p) => p.A1_Parcel_Number).filter(Boolean),
     id: r.SDF_ID, sale: other && WHOLE.test(other) ? other : null, parcel: home?.A1_Parcel_Number ?? "", date: date ?? "", price, market: !against && checked.length > 0, against, style: (home && indianaHome(home.P2_6_Prop_Class_Code)) ?? "",
     address: home?.A5_Street1.replace(/ +/g, " ").trim() || (home?.A1_Parcel_Number ?? ""), zip: /^4[67]\d{3}$/.test(zip) ? zip : "",
   };
@@ -255,7 +257,7 @@ const serial = (id: string) => Number(id.slice(9));
  *  - on several forms under one sale number. The number is trusted only between forms that share a day, a price or a parcel;
  *  - on a form for each house of a package, with nothing to say so: the same county, day and price, and either form
  *    numbers at most 2 apart or a price that isn't in whole hundreds, as an even split gives ($1,000,000 over 19 houses
- *    is $52,632, or $52,633 on some). Two houses really sold that way count as one, which is the safe side;
+ *    is $52,632, or $52,633 on some, so a dollar between two such prices is allowed). Two houses really sold that way count as one, which is the safe side;
  *  - again as a correction: the same parcel on the same day, or at the same price within a year.
  * It is shown as last filed, and is a market price only when it was one house at one price. A sale is keyed by its first
  * form, which stays when a correction comes in or older sales leave the 24 months.
@@ -276,9 +278,9 @@ export function indianaHomeSales(page: Pick<IndianaPage, "forms" | "parcels">, s
   const put = (m: Map<string, Filing[]>, k: string, x: Filing) => { const g = m.get(k); if (g) g.push(x); else m.set(k, [x]); };
   for (const x of all) if (!x.home) {
     put(numbered, x.sale ?? x.id, x);
-    if (x.against) for (const p of x.parcels) put(refused, `${p}|${x.price}`, x);
+    if (x.against) for (const p of x.parcels.length ? x.parcels : [x.parcel]) put(refused, `${p}|${x.price}`, x);
   }
-  const spoilt = (x: Filing) => (numbered.get(x.sale ?? x.id) ?? []).some((y) => y.date === x.date || y.price === x.price || y.parcels.some((p) => x.parcels.includes(p)))
+  const spoilt = (x: Filing) => (numbered.get(x.sale ?? x.id) ?? []).some((y) => y.date === x.date || y.price === x.price || (y.parcel === x.parcel || y.parcels.includes(x.parcel)))
     || (refused.get(`${x.parcel}|${x.price}`) ?? []).some((y) => days(y.date, x.date) <= 365);
 
   // each filing joins the earlier ones it repeats; `lead[i]` is the first filing of the sale
@@ -295,7 +297,8 @@ export function indianaHomeSales(page: Pick<IndianaPage, "forms" | "parcels">, s
     bySale.set(key, [...tied, i]);
     const deal = (p: number) => `${x.id.slice(0, 3)}|${x.date}|${p}`;
     const price = Math.round(x.price);
-    for (const p of price % 100 ? [price - 1, price, price + 1] : [price]) {
+    // a dollar either way only between two uneven prices: a $199,999 house isn't part of a $200,000 one
+    for (const p of price % 100 ? [price - 1, price, price + 1].filter((n) => n % 100) : [price]) {
       const j = byPrice.get(deal(p));
       if (j != null && (price % 100 || serial(x.id) - serial(filings[j].id) <= 2)) join(j, i);
     }

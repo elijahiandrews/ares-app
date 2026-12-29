@@ -2745,6 +2745,7 @@ var day3 = (v) => {
   const t = /^\d{4}-\d{2}-\d{2}$/.test(iso7) ? Date.parse(`${iso7}T00:00:00Z`) : NaN;
   return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === iso7 ? iso7 : null;
 };
+var NONE = [];
 var WHOLE = /^C\d\d-\d{4}-\d{7}$/;
 function filing(rows, parcels) {
   const checked = rows.filter((r2) => r2.P2_17_Validation_Complete === "Y");
@@ -2759,7 +2760,7 @@ function filing(rows, parcels) {
   const zip = home?.A5_ZipCode.slice(0, 5) ?? "";
   return {
     home: !!home && r.B3_Vacant_Land !== "Y" && price >= INDIANA_MIN_PRICE && date != null,
-    parcels: parcels.map((p) => p.A1_Parcel_Number).filter(Boolean),
+    parcels: homes.length === 1 && parcels.length === 1 ? NONE : parcels.map((p) => p.A1_Parcel_Number).filter(Boolean),
     id: r.SDF_ID,
     sale: other && WHOLE.test(other) ? other : null,
     parcel: home?.A1_Parcel_Number ?? "",
@@ -2797,9 +2798,9 @@ function indianaHomeSales(page, sinceIso, today = /* @__PURE__ */ new Date()) {
   };
   for (const x of all) if (!x.home) {
     put(numbered, x.sale ?? x.id, x);
-    if (x.against) for (const p of x.parcels) put(refused, `${p}|${x.price}`, x);
+    if (x.against) for (const p of x.parcels.length ? x.parcels : [x.parcel]) put(refused, `${p}|${x.price}`, x);
   }
-  const spoilt = (x) => (numbered.get(x.sale ?? x.id) ?? []).some((y) => y.date === x.date || y.price === x.price || y.parcels.some((p) => x.parcels.includes(p))) || (refused.get(`${x.parcel}|${x.price}`) ?? []).some((y) => days(y.date, x.date) <= 365);
+  const spoilt = (x) => (numbered.get(x.sale ?? x.id) ?? []).some((y) => y.date === x.date || y.price === x.price || (y.parcel === x.parcel || y.parcels.includes(x.parcel))) || (refused.get(`${x.parcel}|${x.price}`) ?? []).some((y) => days(y.date, x.date) <= 365);
   const lead = filings.map((_, i) => i);
   const root = (i) => {
     while (lead[i] !== i) i = lead[i];
@@ -2819,7 +2820,7 @@ function indianaHomeSales(page, sinceIso, today = /* @__PURE__ */ new Date()) {
     bySale.set(key, [...tied, i]);
     const deal = (p) => `${x.id.slice(0, 3)}|${x.date}|${p}`;
     const price = Math.round(x.price);
-    for (const p of price % 100 ? [price - 1, price, price + 1] : [price]) {
+    for (const p of price % 100 ? [price - 1, price, price + 1].filter((n2) => n2 % 100) : [price]) {
       const j = byPrice.get(deal(p));
       if (j != null && (price % 100 || serial(x.id) - serial(filings[j].id) <= 2)) join(j, i);
     }
