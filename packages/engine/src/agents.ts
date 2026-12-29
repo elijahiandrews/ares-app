@@ -411,10 +411,16 @@ export function scoreBuyBox(rows: BoxLead[], p: BuyBoxProfile) {
   };
 }
 
-// ---------- rank, don't flood (Command request 20261205-rank-not-flood) ----------
+// ---------- every fitting lead becomes a deal (Elijah, Dec 28, 2026; before that at most 5 a day) ----------
 
-/** Most deals Offer adds to one account's pipeline in a day. The rest wait, best first, for the next day. */
-export const PIPELINE_ADDS_PER_DAY = 5;
+/** Homebuyers weigh up a few homes at a time: at most this many join "My homes" in a day. */
+export const HOMES_PER_DAY = 5;
+/** Most deals one run adds, best first, so a run stays short. The next run follows at once while more are waiting. */
+export const DEALS_PER_BATCH = 100;
+
+/** How many fitting leads this run may turn into deals. Investors and wholesalers have no daily limit. */
+export const pipelineRoom = (mode: string | null | undefined, addedToday: number): number =>
+  mode === "homebuyer" ? Math.max(0, HOMES_PER_DAY - Math.max(0, addedToday)) : DEALS_PER_BATCH;
 
 export interface PipelineCandidate {
   id: string;
@@ -427,14 +433,13 @@ export interface PipelineCandidate {
 /** Projected room in a fitting lead: low fixed-up value - repairs - max offer (what the deal leaves after buying and fixing). */
 export const candidateUpside = (c: PipelineCandidate) => Math.max(0, (c.arv_low ?? 0) - (c.rehab ?? 0) - (c.max_offer ?? 0));
 
-/** Which fitting leads join the pipeline today: best upside first (then lead score), no more than the day's room. */
-export function pickForPipeline<T extends PipelineCandidate>(fitting: T[], addedToday: number, cap = PIPELINE_ADDS_PER_DAY): T[] {
-  const room = Math.max(0, cap - Math.max(0, addedToday));
+/** Which fitting leads join the pipeline now: best upside first (then lead score), no more than `room`. */
+export function pickForPipeline<T extends PipelineCandidate>(fitting: T[], room: number): T[] {
   return fitting
     .filter((c) => (c.max_offer ?? 0) > 0)
     .map((c, n) => ({ c, n }))
     .sort((a, b) => candidateUpside(b.c) - candidateUpside(a.c) || (b.c.score ?? 0) - (a.c.score ?? 0) || a.n - b.n)
-    .slice(0, room)
+    .slice(0, Math.max(0, room))
     .map((p) => p.c);
 }
 

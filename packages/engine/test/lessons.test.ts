@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PIPELINE_ADDS_PER_DAY } from "../src/agents";
+import { DEALS_PER_BATCH } from "../src/agents";
 import { failureKind, GENTLE_AFTER, learn, lessonFromRow, lessonLine, lessonPlan, lessonToRow, RETIRE_AFTER_MS, REVIEW_MAX_ADDS, reviewRun, runOutcome, RUN_STEPS, STALLED_AFTER, WAIT_AFTER, WAIT_FIRST_MS, WAIT_MAX_MS, waitMs, type Lesson, type StepResult } from "../src/lessons";
 
 const T0 = new Date("2026-12-23T12:00:00Z");
@@ -114,14 +114,14 @@ describe("the reviewer pass", () => {
   });
   it("catches a report that can't be right", () => {
     expect(reviewRun({ priced: 2, fits: 3 }, all)).toEqual(["more leads marked as fitting than were valued"]);
-    expect(reviewRun({ priced: 9, fits: 9, added: REVIEW_MAX_ADDS + 1 }, all)[0]).toMatch(/limit is 5 a day/);
+    expect(reviewRun({ priced: 9, fits: 9, added: REVIEW_MAX_ADDS + 1 }, all)[0]).toMatch(/limit is 100/);
     expect(reviewRun({ priced: -1 }, all)[0]).toMatch(/priced is not a whole number/);
     expect(reviewRun({ drafts: 2 }, all.filter((r) => r.step !== "envoy"))).toEqual(["replies were drafted but the Envoy step didn't run"]);
     expect(reviewRun({}, [{ step: "deals", ran: true, error: "boom" }])).toEqual(['step "deals" failed but the report doesn\'t say so']);
     expect(reviewRun({ dealsError: "boom" }, [{ step: "deals", ran: true, error: "boom" }])).toEqual([]);
   });
-  it("uses the same daily limit as Offer", () => {
-    expect(REVIEW_MAX_ADDS).toBe(PIPELINE_ADDS_PER_DAY);
+  it("uses the same limit as Offer", () => {
+    expect(REVIEW_MAX_ADDS).toBe(DEALS_PER_BATCH);
   });
 });
 

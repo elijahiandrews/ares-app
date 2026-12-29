@@ -526,11 +526,12 @@ function morningBrief(counts, newLeads, fits, dueToday, drafts) {
   if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);
   return parts.length ? `Morning brief: ${parts.join(", ")}.` : "Morning brief: a quiet night. Your agents are watching your markets.";
 }
-var PIPELINE_ADDS_PER_DAY = 5;
+var HOMES_PER_DAY = 5;
+var DEALS_PER_BATCH = 100;
+var pipelineRoom = (mode, addedToday) => mode === "homebuyer" ? Math.max(0, HOMES_PER_DAY - Math.max(0, addedToday)) : DEALS_PER_BATCH;
 var candidateUpside = (c) => Math.max(0, (c.arv_low ?? 0) - (c.rehab ?? 0) - (c.max_offer ?? 0));
-function pickForPipeline(fitting, addedToday, cap = PIPELINE_ADDS_PER_DAY) {
-  const room = Math.max(0, cap - Math.max(0, addedToday));
-  return fitting.filter((c) => (c.max_offer ?? 0) > 0).map((c, n) => ({ c, n })).sort((a, b) => candidateUpside(b.c) - candidateUpside(a.c) || (b.c.score ?? 0) - (a.c.score ?? 0) || a.n - b.n).slice(0, room).map((p) => p.c);
+function pickForPipeline(fitting, room) {
+  return fitting.filter((c) => (c.max_offer ?? 0) > 0).map((c, n) => ({ c, n })).sort((a, b) => candidateUpside(b.c) - candidateUpside(a.c) || (b.c.score ?? 0) - (a.c.score ?? 0) || a.n - b.n).slice(0, Math.max(0, room)).map((p) => p.c);
 }
 var OWNERS_TASK_KEY = "reach-owners";
 function ownersTaskBody(leadDeals) {
@@ -1397,7 +1398,7 @@ function runOutcome(results, lessonsAfter, gateAllowed = true) {
   if (failed.length || held.length) return "partial";
   return "done";
 }
-var REVIEW_MAX_ADDS = 5;
+var REVIEW_MAX_ADDS = 100;
 function reviewRun(summary, results) {
   const problems = [];
   const n = (k2) => summary[k2] == null ? 0 : Number(summary[k2]);
@@ -1405,7 +1406,7 @@ function reviewRun(summary, results) {
     if (summary[k2] != null && !(Number.isInteger(n(k2)) && n(k2) >= 0)) problems.push(`${k2} is not a whole number of zero or more`);
   }
   if (n("fits") > n("priced")) problems.push("more leads marked as fitting than were valued");
-  if (n("added") > REVIEW_MAX_ADDS) problems.push(`added ${n("added")} deals in one run; the limit is ${REVIEW_MAX_ADDS} a day`);
+  if (n("added") > REVIEW_MAX_ADDS) problems.push(`added ${n("added")} deals in one run; the limit is ${REVIEW_MAX_ADDS}`);
   if (n("brief") > 1) problems.push("more than one morning brief in one run");
   const did = (step) => results.some((r) => r.step === step && r.ran);
   if ((n("priced") > 0 || n("added") > 0) && !did("analyst")) problems.push("leads were valued or added but the Analyst step didn't run");
@@ -2849,35 +2850,39 @@ async function runUser(p, deadline) {
       const fitting = await select(
         `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`
       );
-      const addedToday = fitting.length ? (await select(`deal_events?user_id=${eq(p.id)}&agent=eq.offer&kind=eq.stage&created_at=gt.${new Date(Date.now() - 24 * HOUR2).toISOString()}&select=id`)).length : 0;
-      for (const l of pickForPipeline(fitting, addedToday)) {
+      const addedToday = fitting.length && p.mode === "homebuyer" ? (await select(`deal_events?user_id=${eq(p.id)}&agent=eq.offer&kind=eq.stage&created_at=gt.${new Date(Date.now() - 24 * HOUR2).toISOString()}&select=id`)).length : 0;
+      for (const l of pickForPipeline(fitting, pipelineRoom(p.mode, addedToday))) {
         if (left() < 25e3) break;
-        const existing = await select(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
-        let dealId = existing[0]?.id ?? null;
-        if (!dealId) {
-          const [d] = await insert("deals", {
-            user_id: p.id,
-            address: l.address,
-            zip: l.zip,
-            lat: l.lat,
-            lng: l.lng,
-            sqft: l.sqft,
-            arv_low: l.arv_low,
-            arv_high: l.arv_high,
-            rehab: l.rehab,
-            rehab_level: DEFAULT_REPAIR_LEVEL,
-            max_offer: l.max_offer,
-            buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee),
-            stage: "lead",
-            next_step: REACH_OWNER_STEP
-          });
-          dealId = d?.id ?? null;
-          if (dealId) {
-            added++;
-            await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(l.arv_low ?? 0)}\u2013${money4(l.arv_high ?? l.arv_low ?? 0)}, offer up to ${money4(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
+        try {
+          const existing = await select(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}${l.zip ? `&or=(zip.eq.${encodeURIComponent(l.zip)},zip.is.null)` : ""}&select=id&order=created_at.desc&limit=1`);
+          let dealId = existing[0]?.id ?? null;
+          if (!dealId) {
+            const [d] = await insert("deals", {
+              user_id: p.id,
+              address: l.address,
+              zip: l.zip,
+              lat: l.lat,
+              lng: l.lng,
+              sqft: l.sqft,
+              arv_low: l.arv_low,
+              arv_high: l.arv_high,
+              rehab: l.rehab,
+              rehab_level: DEFAULT_REPAIR_LEVEL,
+              max_offer: l.max_offer,
+              buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee),
+              stage: "lead",
+              next_step: REACH_OWNER_STEP
+            });
+            dealId = d?.id ?? null;
+            if (dealId) {
+              added++;
+              await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(l.arv_low ?? 0)}\u2013${money4(l.arv_high ?? l.arv_low ?? 0)}, offer up to ${money4(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
+            }
           }
+          await update("leads", `id=${eq(l.id)}`, { status: "deal" });
+        } catch (e) {
+          s.pricerError = `add to deals: ${String(e).slice(0, 180)}`;
         }
-        await update("leads", `id=${eq(l.id)}`, { status: "deal" });
       }
     }
     if (left() > 15e3) await rollOwnersTask(p.id);
