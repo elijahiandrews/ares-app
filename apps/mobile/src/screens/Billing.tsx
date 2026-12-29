@@ -33,6 +33,25 @@ const priceOf = (s: BillingStatus, k: PriceKind, i: Interval): number => {
   const monthly = s.prices[`${k}_monthly`] ?? FALLBACK[k];
   return i === "annual" ? s.prices[`${k}_annual`] ?? monthly * 12 : monthly;
 };
+/** Each plan's best features, in the words of the /pricing cards (apps/site/src/product_pages.py): change them together. */
+const FEATURES: Record<"home" | "desk" | "desk_pro", string[]> = {
+  home: ["4 AI agents: Scout, Analyst, Logger and Closer", "Analyze a house: search an address, 7 a day", "An offer range that never tops the home's value or your budget", "What the neighbors paid, sale by sale", "3 ZIP codes watched, with a brief every morning", "A closing checklist, with or without a real estate agent"],
+  desk: ["All 8 AI agents: Scout, Analyst, Offer, Matchmaker, Envoy, Logger, Auditor and Closer", "Analyze a house: search any U.S. address", "Your best deals first, starting with 3 a day, each with its next step", "Off-market owners found in public records", "Your max offer on each deal, with the county sales behind it", "Active buyers from recorded sales, in Detroit and Illinois", "A call script and 4 seller emails for each owner", "No limits on ZIP codes, leads or searches"],
+  desk_pro: ["All 8 AI agents, with priority runs", "5 seats, each Acquisitions or Viewer", "Bulk analyze, up to 500 addresses a list", "Buyer intros in Wholesaler mode", "CSV export of leads and deals"],
+};
+function FeatureList({ title, items }: { title?: string; items: string[] }) {
+  return (
+    <View style={{ gap: 6, marginVertical: 6 }}>
+      {title && <Text style={{ color: C.ink, fontSize: 15, fontWeight: "700" }}>{title}</Text>}
+      {items.map((t) => (
+        <View key={t} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+          <Feather name="check" size={16} color={C.gold} style={{ marginTop: 3 }} />
+          <Text style={{ color: C.ink, fontSize: 15, lineHeight: 21, flex: 1 }}>{t}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
 const planName = (plan: string | null | undefined) => (plan && PLAN_NAMES[plan]) || "Acq.Desk";
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " Central" : "soon";
@@ -119,12 +138,20 @@ export default function Billing() {
       {yearly && <Text style={ui.note}>Same rate as monthly, paid once a year. The full year is charged on day 8. Yearly plans can't be paused.</Text>}
     </View>
   ) : null;
-  const starterPitch = `Starter is for buying a home to live in: 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists. It starts with 7 days free: cancel before they end and you pay nothing. ${
+  const starterPitch = `Starter is for buying a home to live in. It starts with 7 days free: cancel before they end and you pay nothing. ${
     yearly
       ? `After that your card is charged ${cost("home")}, plus tax, on day 8 for a full year, then every year until you cancel.`
       : `After that there is a ${HOME_MIN_MONTHS}-month minimum: your card is charged ${cost("home")} on day 8 and every month after, for at least ${HOME_MIN_MONTHS} months (${s ? usd(priceOf(s, "home", "monthly") * HOME_MIN_MONTHS) : ""} in all, plus tax), then until you cancel.`
   }`;
-  const deskPitch = `Pro is the full eight-agent desk. Ultra adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for ${cost("desk_pro")} ${per(each)}. Both start with 7 days free: your card is taken at checkout and charged ${yearly ? "for the full year " : ""}on day 8 unless you cancel.`;
+  const deskPitch = `Pro is the full eight-agent desk. Ultra is for teams and volume, at ${cost("desk_pro")} ${per(each)}. Both start with 7 days free: your card is taken at checkout and charged ${yearly ? "for the full year " : ""}on day 8 unless you cancel.`;
+  const planLists = homebuyer ? (
+    <FeatureList items={FEATURES.home} />
+  ) : (
+    <>
+      <FeatureList title="Pro" items={FEATURES.desk} />
+      <FeatureList title="Ultra: everything in Pro, plus" items={FEATURES.desk_pro} />
+    </>
+  );
   const founderNote = founder
     ? `${s?.founderSeatsLeft} of 100 Founder seats left. The first 100 Pro subscribers, monthly or yearly, keep ${cost("founder")} ${per(each)} for life while the subscription stays active. After that, Pro is ${cost("standard")} ${per(each)}.`
     : `All 100 Founder seats are taken. Pro is ${cost("standard")} ${per(each)}.`;
@@ -161,11 +188,7 @@ export default function Billing() {
     const name = s ? (s.founder ? "Pro, at the Founder price" : planName(s.plan)) : "";
     const kind: PriceKind | null = s?.founder ? "founder" : pro ? "desk_pro" : s?.plan === "home" ? "home" : s?.plan === "desk" || !s?.plan ? "standard" : null;
     const cents = s && kind ? priceOf(s, kind, each) : undefined;
-    const has = pro
-      ? ["All eight agents, on every deal", "5 seats, each Acquisitions or Viewer", "Bulk analyze, up to 500 addresses a list", "Buyer intros on deals under contract", "CSV export and priority agent runs"]
-      : s?.plan === "home"
-        ? ["7 address checks a day", "Scout in 3 ZIP codes", "Morning brief and closing checklists"]
-        : ["All eight agents, on every deal", "Your buy box, max offers and follow-ups", "Texts and calls kept on each deal"];
+    const has = pro ? ["Everything in Pro", ...FEATURES.desk_pro] : s?.plan === "home" ? FEATURES.home : FEATURES.desk;
     const member = nav.profile.team?.role === "member";
     const title = !s
       ? "Plan and billing."
@@ -246,14 +269,7 @@ export default function Billing() {
                       <Text style={{ color: C.muted, fontSize: 16, paddingBottom: 10 }}>{per(each)}</Text>
                     </View>
                   )}
-                  <View style={{ gap: 6, marginVertical: 6 }}>
-                    {has.map((t) => (
-                      <View key={t} style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-                        <Feather name="check" size={16} color={C.gold} />
-                        <Text style={{ color: C.ink, fontSize: 15 }}>{t}</Text>
-                      </View>
-                    ))}
-                  </View>
+                  <FeatureList items={has} />
                   {s.founder && <Text style={ui.note}>Your Founder price is locked for life as long as your subscription stays active.</Text>}
                   <Pressable style={[ui.button, { alignSelf: "flex-start", paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => go(openPortal)} disabled={busy} accessibilityRole="button">
                     {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Manage billing</Text>}
@@ -284,6 +300,7 @@ export default function Billing() {
                   <Text style={ui.body}>
                     {homebuyer ? starterPitch : deskPitch}
                   </Text>
+                  {planLists}
                   {!homebuyer && <Text style={ui.note}>{founderNote}</Text>}
                   {s.gate.open && chooser}
                   {!s.gate.open ? (
@@ -429,6 +446,7 @@ export default function Billing() {
           <Text style={ui.note}>
             {homebuyer ? starterPitch : deskPitch}
           </Text>
+          {planLists}
           {!homebuyer && <Text style={ui.note}>{founderNote}</Text>}
           {web && s.gate.open && chooser}
 

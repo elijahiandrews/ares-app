@@ -91,23 +91,24 @@ def button(quiet=False):
 # 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists.
 COMPARE = [
     ("Who it's for", "Buying a home to live in", "Investors and wholesalers", "Teams and volume"),
+    ("AI agents working for you", "4: Scout, Analyst, Logger and Closer", "All 8", "All 8, with priority"),
+    ("Analyze a house: search any U.S. address", "7 a day", "Unlimited", "Unlimited"),
     ("Values from dated county sales, with every sale shown", True, True, True),
     ("Scout, the morning brief and closing checklists", True, True, True),
-    ("All eight agents, every day", False, True, True),
     ("What to offer, ready for your approval", "An offer range at or under what the home is worth", "Your max offer", "Your max offer"),
-    ("Call scripts and seller emails", False, "Unlimited", "Unlimited"),
-    ("Address checks", "7 a day", "Unlimited", "Unlimited"),
+    ("Your best deals first, starting with 3 a day", False, True, True),
+    ("Active buyers from recorded sales, in Detroit and Illinois", False, True, True),
+    ("Call script and 4 seller emails for each owner", False, True, True),
+    ("Bulk analyze", False, False, "500 addresses a list, 1,000 a day"),
+    ("Buyer intros in Wholesaler mode", False, False, True),
+    ("CSV export", False, False, True),
+    ("Seats", "1", "1", "5, with roles"),
     ("ZIP codes Scout watches", "3", "Unlimited", "Unlimited"),
     ("Off-market leads", "In your 3 ZIP codes", "Unlimited", "Unlimited"),
     ("Saved homes and deals", "Unlimited", "Unlimited", "Unlimited"),
     ("Free trial", "7 days", "7 days", "7 days"),
     ("Pay monthly or yearly", True, True, True),
     ("Pause for 1 to 3 months and keep your price", "On monthly, after the minimum", "On monthly", "On monthly"),
-    ("Bulk analyze", False, False, "500 addresses a list, 1,000 a day"),
-    ("Buyer intros in Wholesaler mode", False, False, True),
-    ("Priority agent runs", False, False, True),
-    ("CSV export", False, False, "Unlimited"),
-    ("Seats", "1", "1", "5, with roles"),
 ]
 
 
@@ -152,7 +153,7 @@ def pricing_body():
       <p class="deal">7 days free,<br><span class="mo-only">then a 3-month minimum.</span><span class="yr-only">then a full year.</span> <a href="/terms#billing">Terms</a></p>
       {button(True)}
       <p><b>Don't overpay for your home.</b> Walk into every offer knowing what it's really worth, with or without an agent.</p>
-      <ul><li>Check 7 homes a day against real county sales</li><li>See what the neighbors paid, sale by sale</li><li>An offer range that never tops the home's value or your budget</li><li>Scout watches 3 ZIP codes, with a brief every morning</li><li>Unlimited saved homes and a closing checklist, agent or no agent</li></ul>
+      <ul><li><b>4 AI agents on your home search:</b> Scout, Analyst, Logger and Closer</li><li><b>Analyze a house:</b> search an address and see the county sales behind its value, 7 a day</li><li><b>Know what to offer:</b> a range that never tops the home's value or your budget</li><li><b>See what the neighbors paid,</b> sale by sale</li><li><b>3 ZIP codes watched,</b> with a brief every morning</li><li><b>A closing checklist,</b> with or without a real estate agent</li></ul>
       <p class="fine">Homes can be valued today in Detroit, Chicago, Philadelphia and Cleveland; elsewhere you see the county record without a value.</p>
     </section>
     <section class="tile plan sage" aria-label="Pro plan">
@@ -162,7 +163,7 @@ def pricing_body():
       <p class="deal">7 days free.<br><span class="founder-only">Founders save $600 every year.</span></p>
       {button()}
       <p><b>Eight agents working your deals every day.</b> <span class="founder-only"><span class="mo-only">$100</span><span class="yr-only">$1,200</span> is the Founder price: yours for life while the subscription stays active. After the first 100, it's <span class="mo-only">$150 a month.</span><span class="yr-only">$1,800 a year.</span></span></p>
-      <ul><li>Unlimited ZIP codes, in every market we cover</li><li>Unlimited off-market leads from public records</li><li>Unlimited address checks and saved deals</li><li>Unlimited max offers, each ready for you to approve</li><li>Unlimited call scripts, seller emails and closing checklists</li></ul>
+      <ul><li><b>All 8 AI agents:</b> Scout, Analyst, Offer, Matchmaker, Envoy, Logger, Auditor and Closer</li><li><b>Analyze a house:</b> search any U.S. address. See what's on record, plus its value and max offer where county sales support one</li><li><b>Your best deals first:</b> starting with 3 a day, each with its next step</li><li><b>Off-market owners</b> found in public records</li><li><b>Your max offer</b> on each deal, with the dated county sales behind it. You approve it.</li><li><b>Active buyers:</b> who's buying and what they pay, from recorded sales in Detroit and Illinois</li><li><b>Reach the owner:</b> a call script and 4 seller emails for each deal, sent by you</li><li><b>No limits</b> on ZIP codes, leads or searches</li></ul>
     </section>
     <section class="tile plan" aria-label="Ultra plan">
       <span class="badge" style="background:var(--raise);color:var(--ink)">For teams and volume</span>
@@ -170,8 +171,8 @@ def pricing_body():
       <div class="price"><span class="mo-only">$450 <small>/ month</small></span><span class="yr-only">$5,400 <small>/ year</small></span></div>
       <p class="deal">7 days free.<br>5 seats: <span class="mo-only">$90</span><span class="yr-only">$1,080</span> each when full.</p>
       {button(True)}
-      <p><b>Drop in 500 addresses. Get back the best deals first.</b> One desk for your whole team. Everything unlimited in Pro, plus:</p>
-      <ul><li><b>5 seats:</b> you and 4 teammates, each set to work deals or view only</li><li><b>Bulk analyze:</b> 500 addresses a list, 1,000 a day, with the best deals sorted to the top</li><li><b>Buyer intros</b> in Wholesaler mode: your buyers ranked for the deal and an email drafted to each, sent only when you approve</li><li><b>Priority agent runs</b></li><li><b>Unlimited CSV exports</b></li></ul>
+      <p><b>Drop in 500 addresses. Get back the best deals first.</b> One desk for your whole team. Everything in Pro, plus:</p>
+      <ul><li><b>All 8 AI agents, with priority:</b> your desk goes to the front of the line</li><li><b>5 seats:</b> you and 4 teammates, each set to work deals or view only</li><li><b>Bulk analyze:</b> 500 addresses a list, 1,000 a day, with the best deals sorted to the top</li><li><b>Buyer intros</b> in Wholesaler mode: your buyers ranked for the deal and an email drafted to each, sent only when you approve</li><li><b>CSV export</b> of your leads and deals</li></ul>
     </section>
   </div>
   <p class="fine yr-only" style="margin-top:18px"><b>Same rate as monthly, paid once a year.</b> The full year is charged on day 8, and yearly plans can't be paused.</p>
