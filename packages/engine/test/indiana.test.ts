@@ -77,10 +77,34 @@ describe("Indiana sales disclosure forms", () => {
     expect(read([form(1), form(2, { Unique_Sales_ID: id(1) })], [lot(1), lot(2, { A1_Parcel_Number: "010000000000000002" })])).toMatchObject([{ armsLength: false }]);
   });
 
+  it("doesn't let a broken or stray sale number tie unrelated sales together", () => {
+    const next = { A1_Parcel_Number: "010000000000000002" };
+    for (const n of ["C01-2026-0000-14", id(1)]) {
+      const two = read([form(3, { Unique_Sales_ID: n }), form(50, { Unique_Sales_ID: n, C7_Conveyance_Date: "2026-07-01", E1_Sales_Price: "4000000" })], [lot(3), lot(50, next)]);
+      expect(two.map((s) => [s.saleKey, s.price, s.armsLength]), n).toEqual([["sdf:C01-2026-0000003", 200000, false], ["sdf:C01-2026-0000050", 40000, false]]);
+    }
+    // a true one still does, whether the forms repeat the price or split it
+    expect(read([form(1), form(50, { Unique_Sales_ID: id(1), E1_Sales_Price: "4000000" })], [lot(1), lot(50, next)])).toMatchObject([{ saleKey: "sdf:C01-2026-0000001", armsLength: false }]);
+  });
+
+  it("counts a package written up one form a house once, never as a price for one house", () => {
+    const pack = (...n: number[]) => read(n.map((k) => form(k)), n.map((k) => lot(k, { A1_Parcel_Number: `01000000000000${1000 + k}` })));
+    expect(pack(1, 2, 4, 6)).toMatchObject([{ saleKey: "sdf:C01-2026-0000001", armsLength: false }]);
+    expect(pack(1, 4)).toMatchObject([{ armsLength: true }, { armsLength: true }]); // further apart: two sales
+    // an even split is one package however far apart its forms are, give or take a dollar; another county's isn't in it
+    const split = (n: number, price: string, county = "01") => [{ ...FORM, SDF_ID: id(n, county), Unique_Sales_ID: id(n, county), E1_Sales_Price: price }, { ...LOT, SDF_ID: id(n, county), A1_Parcel_Number: `${county}00000000000000${10 + n}` }] as const;
+    const parts = [split(1, "5263200"), split(9, "5263300"), split(40, "5263200"), split(41, "5263200", "02")];
+    expect(read(parts.map((x) => x[0]), parts.map((x) => x[1])).map((s) => [s.saleKey, s.armsLength])).toEqual([["sdf:C01-2026-0000001", false], ["sdf:C02-2026-0000041", true]]);
+    expect(read([form(1), form(2, { E1_Sales_Price: "20100000" }), form(3, { C7_Conveyance_Date: "2026-05-02" })], [1, 2, 3].map((k) => lot(k, { A1_Parcel_Number: `01000000000000${1000 + k}` })))).toHaveLength(3);
+  });
+
   it("counts a corrected or repeated form once, under the first form's key, as last filed", () => {
     const again = (o: Partial<IndianaForm>) => read([form(1), form(7, o)], [lot(1), lot(7)]);
     expect(again({ E1_Sales_Price: "21000000" })).toMatchObject([{ saleKey: "sdf:C01-2026-0000001", price: 210000, armsLength: false }]); // same day, new price
     expect(again({ C7_Conveyance_Date: "2026-06-10" })).toMatchObject([{ saleKey: "sdf:C01-2026-0000001", saleDate: "2026-06-10", armsLength: true }]); // same price, new day
+    // what an earlier form or check says against the sale stands; a check that wasn't finished says nothing
+    const after = (o: Partial<IndianaForm>) => read([form(1, o), form(7)], [lot(1), lot(7)]).map((s) => s.armsLength);
+    expect([after({ P2_16_Valid_Trending: "N" }), after({ C1_Sheriff_Sale: "Y" }), after({ P2_16_Valid_Trending: "N", P2_17_Validation_Complete: "N" })]).toEqual([[false], [false], [true]]);
     expect(again({ C7_Conveyance_Date: "2026-06-10", E1_Sales_Price: "26000000" })).toHaveLength(2); // a resale
     expect(read([form(1, { C7_Conveyance_Date: "2025-03-01" }), form(7)], [lot(1), lot(7)])).toHaveLength(2); // the same price over a year later
     expect(read([form(1), form(7)], [lot(1), lot(7, { A1_Parcel_Number: "010000000000000002" })])).toHaveLength(2); // the house next door
@@ -136,7 +160,7 @@ describe("reading Indiana's yearly files", () => {
   const big = Array.from({ length: INDIANA_ROWS + 50 }, (_, i) => id(i + 1, "01", 2025));
   const ids25 = [...big, id(5, "02", 2025), id(9, "03", 2025)];
   const make = (ids: string[], date: string) => [
-    ids.map((x) => ({ ...FORM, SDF_ID: x, Unique_Sales_ID: x, C7_Conveyance_Date: date })),
+    ids.map((x, i) => ({ ...FORM, SDF_ID: x, Unique_Sales_ID: x, C7_Conveyance_Date: date, E1_Sales_Price: String(20_000_000 + i * 10_000) })),
     ids.map((x, i) => ({ ...LOT, SDF_ID: x, A1_Parcel_Number: x.slice(1, 3) + String(i).padStart(16, "0") })),
   ] as const;
   const files = { 2025: year(...make(ids25, "2025-06-02")), 2026: year(...make([id(4)], "2026-06-02")) };
@@ -153,7 +177,7 @@ describe("reading Indiana's yearly files", () => {
       offsets.push(p.offset);
     }
     expect(p?.finished).toBeTruthy();
-    expect(offsets).toEqual([2025020000005, 2026000000000, 2026000000000]);
+    expect(offsets).toEqual([202502, 202600, 202600]);
     expect(keys).toEqual([...ids25, id(4)].map((x) => `sdf:${x}`));
   });
 
@@ -179,8 +203,16 @@ describe("reading Indiana's yearly files", () => {
     }
   });
 
+  it("reads a form with a broken number, and the one before it", async () => {
+    const [f3, p3] = make([id(8), "C02-2026- 001229", id(3, "03")], "2026-06-02");
+    const page = await indianaPage(202600, today, server({ 2026: year([...f3], [...p3]) }).f);
+    expect([page.forms.map((x) => x.SDF_ID), page.parcels.length]).toEqual([[id(8), "C02-2026- 001229", id(3, "03")], 3]);
+    // also when a page starts at its county
+    expect((await indianaPage(202602, today, server({ 2026: year([...f3], [...p3]) }).f)).forms.map((x) => x.SDF_ID)).toEqual(["C02-2026- 001229", id(3, "03")]);
+  });
+
   it("refuses a file that isn't in order, has lost a column, was replaced, or whose two halves don't match", async () => {
-    const get = (b: Buffer, etag?: () => string) => indianaPage(2026000000000, today, server({ 2026: b }, etag).f);
+    const get = (b: Buffer, etag?: () => string) => indianaPage(202600, today, server({ 2026: b }, etag).f);
     const [f2, p2] = make([id(1), id(2)], "2026-06-02");
     await expect(get(year([f2[1], f2[0]], [...p2]))).rejects.toThrow("isn't sorted");
     await expect(get(zip({ "SALEDISC.txt": wide(table(formColumns.filter((c) => c !== "E1_Sales_Price"), [...f2])), "SALEPARCEL.txt": wide(table(lotColumns, [...p2])) }))).rejects.toThrow("no column E1_Sales_Price");
@@ -197,8 +229,8 @@ describe("reading Indiana's yearly files", () => {
     const y = (d: string) => indianaYears(new Date(`${d}T00:00:00Z`));
     expect([y("2026-11-15"), y("2026-12-29"), y("2027-01-05"), y("2027-12-31")]).toEqual([[2024, 2025, 2026], [2025, 2026], [2025, 2026, 2027], [2026, 2027]]);
     const { f } = server(files);
-    expect(await indianaPage(2027000000000, new Date("2027-02-01T00:00:00Z"), f)).toEqual({ forms: [], parcels: [], returned: 0, next: null });
-    await expect(indianaPage(2027000000000, new Date("2027-03-01T00:00:00Z"), f)).rejects.toThrow("HTTP 404 for SDF_2027.zip");
+    expect(await indianaPage(202700, new Date("2027-02-01T00:00:00Z"), f)).toEqual({ forms: [], parcels: [], returned: 0, next: null });
+    await expect(indianaPage(202700, new Date("2027-03-01T00:00:00Z"), f)).rejects.toThrow("HTTP 404 for SDF_2027.zip");
     await expect(indianaPage(0, new Date("2026-11-15T00:00:00Z"), f)).rejects.toThrow("HTTP 404 for SDF_2024.zip");
   });
 

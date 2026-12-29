@@ -18,7 +18,7 @@ export const ALLEGHENY_PAGE = 10_000;
  * Sales the whole file held at the least. It had 511,495 on Dec 28, 2026 and only grows; while the portal writes it again
  * it is empty, then partly full for many minutes, and a page read then would end the pass early.
  */
-export const ALLEGHENY_FULL = 480_000;
+export const ALLEGHENY_FULL = 505_000;
 /** Below this a recorded price is nominal ($0 and $1 family transfers), as for New Jersey, New York City and Florida. */
 export const ALLEGHENY_MIN_PRICE = 10_000;
 

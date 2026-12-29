@@ -47,10 +47,9 @@ export function indianaHome(code: string): string | null {
 
 // ---------- reading the files ----------
 
-/** A form's number, "C49-2025-0001234" (county, year, number), as an offset: 2025490001234. The files are sorted by it. */
-const ID = /^C(\d\d)-(\d{4})-(\d{7})$/;
-const offsetOf = (id: string) => { const m = ID.exec(id)!; return Number(m[2] + m[1] + m[3]); };
-const idAt = (offset: number) => { const s = String(offset); return `C${s.slice(4, 6)}-${s.slice(0, 4)}-${s.slice(6)}`; };
+/** A form's number: county, year, number, as in "C49-2025-0001234". The files are sorted by it. A page starts at a county: 202549 is county 49 in 2025's file. */
+const offsetOf = (id: string) => Number(id.slice(4, 8) + id.slice(1, 3));
+const startAt = (offset: number) => { const s = String(offset); return `C${s.slice(4)}-${s.slice(0, 4)}-`; };
 
 /**
  * The years to read. A form is filed under the year of its sale, bar a few dozen. The oldest file is left out once the
@@ -104,9 +103,12 @@ async function entry(url: string, e: Entry | undefined, etag: string | null, f: 
   return got.data.subarray(start, start + e.packed);
 }
 
-/** A record starts on a new line with its form number; a note can hold line breaks of its own, so a line isn't always a record. */
-const RECORD = /\r\n(?="C\d\d-\d{4}-\d{7}"\t)/;
-const START = /^"(C\d\d-\d{4}-\d{7})"\t/;
+/**
+ * A record starts on a new line with its form number; a note can hold line breaks of its own, so a line isn't always a
+ * record. The last part is read loosely: one form is numbered "- 001229", and missing it would swallow the one before too.
+ */
+const RECORD = /\r\n(?="C\d\d-\d{4}-[^"\t]{1,12}"\t)/;
+const START = /^"(C\d\d-\d{4}-[^"\t]{1,12})"\t/;
 
 /** A copy of its own: a piece cut from a page of text keeps the whole page in memory (13 characters or more do). */
 const own = (s: string) => (s.length < 13 ? s : s.split("").join(""));
@@ -175,9 +177,9 @@ export function eachRecord<K extends string>(packed: Uint8Array, size: number, f
 /** One page: whole counties of one year. A year not posted yet is passed over in January and February; any other failure is thrown, to be retried. */
 export async function indianaPage(offset: number, at: Date, f: typeof fetch = fetch): Promise<IndianaPage> {
   const years = indianaYears(at);
-  const from = offset ? idAt(offset) : `C00-${years[0]}-0000000`;
+  const from = startAt(offset || years[0] * 100);
   const year = Number(from.slice(4, 8));
-  const nextYear = years.includes(year + 1) ? offsetOf(`C00-${year + 1}-0000000`) : null;
+  const nextYear = years.includes(year + 1) ? (year + 1) * 100 : null;
   const url = `${INDIANA_SDF}SDF_${year}.zip`;
   const tail = await bytes(url, "-65536", f);
   if (!tail) {
@@ -216,7 +218,11 @@ const day = (v: string): string | null => {
   return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === iso ? iso : null;
 };
 
-interface Filing { id: string; sale: string; parcel: string; date: string; price: number; market: boolean; address: string; zip: string; style: string }
+/** `market`: a market price by this form alone. `against`: something on it says it isn't one, which a later form doesn't undo. */
+interface Filing { id: string; sale: string | null; parcel: string; date: string; price: number; market: boolean; against: boolean; address: string; zip: string; style: string }
+
+/** A whole sale number. A few hundred are broken ("C61-2025-0000-12", on 82 unrelated forms) and tie nothing together. */
+const WHOLE = /^C\d\d-\d{4}-\d{7}$/;
 
 /** One form as a home sale, or null: not a home, a vacant lot, a nominal price or no real day. A form can have several rows, one per round of the assessor's checks. */
 function filing(rows: IndianaForm[], parcels: IndianaParcel[]): Filing | null {
@@ -226,29 +232,36 @@ function filing(rows: IndianaForm[], parcels: IndianaParcel[]): Filing | null {
   const [price, date] = [priceOf(r), day(r.C7_Conveyance_Date)];
   if (!homes.length || r.B3_Vacant_Land === "Y" || price < INDIANA_MIN_PRICE || !date) return null;
   const home = homes[0];
-  const sale = rows.map((x) => x.Unique_Sales_ID).find((x) => x && x !== r.SDF_ID) ?? r.SDF_ID;
+  const other = rows.map((x) => x.Unique_Sales_ID).find((x) => x && x !== r.SDF_ID); // another form's number: this one is part of its sale
   const assessed = Number(home.P2_5_Total_AV) || 0;
-  const one = new Set(parcels.map((p) => p.A1_Parcel_Number)).size === 1 && !(Number(r.C9_Num_Parcels) > 1) && sale === r.SDF_ID && rows.every((x) => x.C6_Multiple_Forms !== "Y");
-  const market = one && checked.length > 0 && checked.every((x) => x.P2_16_Valid_Trending === "Y") && new Set(rows.map(priceOf)).size === 1
-    && r.B1_Valuable_Consider !== "N" && NOT_ORDINARY.every((k) => r[k] !== "Y") && !dollars(r.E4_Relationship_Discount)
-    && !(assessed > 0 && (price > assessed * FAR || price < assessed / FAR));
+  const one = new Set(parcels.map((p) => p.A1_Parcel_Number)).size === 1 && !(Number(r.C9_Num_Parcels) > 1) && !other && rows.every((x) => x.C6_Multiple_Forms !== "Y");
+  const against = !one || checked.some((x) => x.P2_16_Valid_Trending !== "Y") || new Set(rows.map(priceOf)).size > 1
+    || rows.some((x) => x.B1_Valuable_Consider === "N" || NOT_ORDINARY.some((k) => x[k] === "Y") || dollars(x.E4_Relationship_Discount) > 0)
+    || (assessed > 0 && (price > assessed * FAR || price < assessed / FAR));
   const zip = home.A5_ZipCode.slice(0, 5);
   return {
-    id: r.SDF_ID, sale, parcel: home.A1_Parcel_Number, date, price, market, style: indianaHome(home.P2_6_Prop_Class_Code)!,
+    id: r.SDF_ID, sale: other && WHOLE.test(other) ? other : null, parcel: home.A1_Parcel_Number, date, price, market: !against && checked.length > 0, against, style: indianaHome(home.P2_6_Prop_Class_Code)!,
     address: home.A5_Street1.replace(/ +/g, " ").trim() || home.A1_Parcel_Number, zip: /^4[67]\d{3}$/.test(zip) ? zip : "",
   };
 }
 
 const days = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
 
+/** The running number at the end of a form's number. */
+const serial = (id: string) => Number(id.slice(9));
+
 /**
- * Home sales on a page, each counted once. One sale can be written up on several forms (the state gives them one sale
- * number), over several parcels, or again as a correction: the same parcel on the same day, or at the same price within a
- * year. Those are one sale, shown as last filed; it is a market price only when it was one house at one price. A sale is
- * keyed by its first form, which stays when a correction comes in or older sales leave the 24 months.
+ * Home sales on a page, each counted once. One sale can be written up more than once:
+ *  - on several forms under one sale number. The number is trusted only between forms that share a day, a price or a parcel;
+ *  - on a form for each house of a package, with nothing to say so: the same county, day and price, and either form
+ *    numbers at most 2 apart or a price that isn't in whole hundreds, as an even split gives ($1,000,000 over 19 houses
+ *    is $52,632, or $52,633 on some). Two houses really sold that way count as one, which is the safe side;
+ *  - again as a correction: the same parcel on the same day, or at the same price within a year.
+ * It is shown as last filed, and is a market price only when it was one house at one price. A sale is keyed by its first
+ * form, which stays when a correction comes in or older sales leave the 24 months.
  *
- * Arm's length is the county assessor's own answer, "valid for trending" on a finished check, and nothing on the form
- * against it.
+ * Arm's length is the county assessor's own answer, "valid for trending" on a finished check, with nothing against it on
+ * any form of the sale.
  */
 export function indianaHomeSales(page: Pick<IndianaPage, "forms" | "parcels">, sinceIso: string, today = new Date()): IndianaSale[] {
   const until = today.toISOString().slice(0, 10);
@@ -260,11 +273,21 @@ export function indianaHomeSales(page: Pick<IndianaPage, "forms" | "parcels">, s
   const lead = filings.map((_, i) => i);
   const root = (i: number): number => { while (lead[i] !== i) i = lead[i]; return i; };
   const join = (i: number, j: number) => { const [a, b] = [root(i), root(j)]; lead[Math.max(a, b)] = Math.min(a, b); };
-  const bySale = new Map<string, number>();
+  const bySale = new Map<string, number[]>();
+  const byPrice = new Map<string, number>();
   const byParcel = new Map<string, number[]>();
   filings.forEach((x, i) => {
-    const s = bySale.get(x.sale);
-    if (s == null) bySale.set(x.sale, i); else join(s, i);
+    const key = x.sale ?? x.id;
+    const tied = bySale.get(key) ?? [];
+    for (const j of tied) if (filings[j].date === x.date || filings[j].price === x.price || filings[j].parcel === x.parcel) join(j, i);
+    bySale.set(key, [...tied, i]);
+    const deal = (p: number) => `${x.id.slice(0, 3)}|${x.date}|${p}`;
+    const price = Math.round(x.price);
+    for (const p of price % 100 ? [price - 1, price, price + 1] : [price]) {
+      const j = byPrice.get(deal(p));
+      if (j != null && (price % 100 || serial(x.id) - serial(filings[j].id) <= 2)) join(j, i);
+    }
+    byPrice.set(deal(price), i);
     const same = byParcel.get(x.parcel) ?? [];
     for (const j of same) if (filings[j].date === x.date || (filings[j].price === x.price && days(filings[j].date, x.date) <= 365)) join(j, i);
     byParcel.set(x.parcel, [...same, i]);
@@ -276,8 +299,8 @@ export function indianaHomeSales(page: Pick<IndianaPage, "forms" | "parcels">, s
     const x = g[g.length - 1];
     if (x.date < sinceIso || x.date > until) return [];
     return [{
-      saleKey: `sdf:${g[0].sale}`, address: x.address, zip: x.zip, saleDate: x.date, price: x.price, buyer: "", seller: "", condition: "unknown", parcelId: x.parcel,
-      armsLength: x.market && g.every((y) => y.price === x.price && y.parcel === x.parcel), sqft: null, facts: { style: x.style },
+      saleKey: `sdf:${g[0].id}`, address: x.address, zip: x.zip, saleDate: x.date, price: x.price, buyer: "", seller: "", condition: "unknown", parcelId: x.parcel,
+      armsLength: x.market && g.every((y) => !y.against && y.price === x.price && y.parcel === x.parcel), sqft: null, facts: { style: x.style },
     } satisfies IndianaSale];
   });
 }
