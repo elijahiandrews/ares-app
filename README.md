@@ -141,7 +141,7 @@ How the value method works: the 8 nearest, most recent, most similar renovated s
 - **Markets:** a new market is graded on real sales before it is switched on (`app_config.markets_live`). Every U.S. ZIP is mapped to its state and data tier, so the app can say *why* a house can't be valued yet. Free public county data only.
 - **My rentals:** landlords track rentals with values, the sales behind them and nearby cash-buyer counts.
 - **Public pages (no sign-in):** Detroit market pages and homeowner pages per ZIP (aggregates only, never an address or name), max offer calculator, rehab estimator, a free house check, wholesaling laws by state, and a blog. The market pages are built as static files from a nightly snapshot, so visitors never reach the database.
-- **Billing:** Stripe Checkout (web only, monthly), Founder seats held by waitlist spots until public signup opens, 7-day trial, pause for up to 3 months.
+- **Billing:** Stripe Checkout (web only, monthly or yearly), Founder seats held by waitlist spots until public signup opens, 7-day trial, pause for up to 3 months on monthly plans.
 - **Waitlist:** numbered spots, the spot in the welcome email.
 
 ---

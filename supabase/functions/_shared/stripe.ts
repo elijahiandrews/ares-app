@@ -52,7 +52,7 @@ type Price = { id: string; lookup_key: string | null; unit_amount: number; activ
 let priceCache: { at: number; byKey: Record<string, Price> } | null = null;
 export async function pricesByLookupKey(keys: string[]): Promise<Record<string, Price>> {
   if (priceCache && Date.now() - priceCache.at < 5 * 60_000 && keys.every((k) => priceCache!.byKey[k])) return priceCache.byKey;
-  const res = await stripe<{ data: Price[] }>("GET", "prices", { lookup_keys: keys, active: "true", limit: 10 });
+  const res = await stripe<{ data: Price[] }>("GET", "prices", { lookup_keys: keys, active: "true", limit: 20 });
   const byKey: Record<string, Price> = { ...(priceCache?.byKey ?? {}) };
   for (const p of res.data) if (p.lookup_key) byKey[p.lookup_key] = p;
   priceCache = { at: Date.now(), byKey };
