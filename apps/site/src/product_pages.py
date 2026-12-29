@@ -58,6 +58,9 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 </style>"""
 
 
+# Where homes can be valued today: app_config.markets_live plus Detroit. /pricing and /press both print it.
+VALUED_PLACES = "Connecticut, Florida, Maryland, Chicago and its Cook County suburbs, Cleveland, Columbus, Denver, Detroit, Milwaukee, New York City (not Manhattan), Philadelphia, Pittsburgh, Washington, DC, most of Fulton County (Georgia), York County (Virginia), and New Jersey homes sold in the last two years"
+
 # The Founder offer: the numbers are the terms' own ($100 instead of $150 for the first 100, while subscribed).
 # topbar.js fills in the real seats left and the clock, and hides it once the seats are gone.
 OFFER = """<div class="fo founder-only" role="group" aria-label="Founder price">
@@ -87,7 +90,7 @@ def button(quiet=False):
     )
 
 
-# Columns: Starter, Pro, Ultra (Elijah, Dec 24; were Homebuyer, Acq.Desk, Acq.Desk Pro). Yearly (Elijah, Dec 28) is twelve months at the same rate: never call it a saving. Starter (Elijah, Dec 22): $50 a month, 3-month minimum after the 7 free days (Dec 23),
+# Columns: Starter, Pro, Ultra (Elijah, Dec 24; were Homebuyer, AcqDesk, AcqDesk Pro). Yearly (Elijah, Dec 28) is twelve months at the same rate: never call it a saving. Starter (Elijah, Dec 22): $50 a month, 3-month minimum after the 7 free days (Dec 23),
 # 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists.
 COMPARE = [
     ("Who it's for", "Buying a home to live in", "Investors and wholesalers", "Teams and volume"),
@@ -176,7 +179,7 @@ def pricing_body():
   </div>
   <p class="fine yr-only" style="margin-top:18px"><b>Same rate as monthly, paid once a year.</b> The full year is charged on day 8, and yearly plans can't be paused.</p>
   <p class="fine" style="margin-top:18px">Your card is taken at checkout and charged on day 8 unless you cancel, then every <span class="mo-only">month</span><span class="yr-only">year</span> until you cancel. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
-  <p class="fine" style="margin-top:12px"><b>Where homes can be valued today,</b> when recent sales support it: Connecticut, Florida, Maryland, Chicago and its Cook County suburbs, Cleveland, Columbus, Denver, Detroit, Milwaukee, New York City (not Manhattan), Philadelphia, Pittsburgh, Washington, DC, most of Fulton County (Georgia), York County (Virginia), and New Jersey homes sold in the last two years. Elsewhere you see what public records show.</p>
+  <p class="fine" style="margin-top:12px"><b>Where homes can be valued today,</b> when recent sales support it: {VALUED_PLACES}. Elsewhere you see what public records show.</p>
 
   <section class="sec"><h2>What each plan includes</h2>
     <div class="box" role="region" aria-label="Plan comparison" tabindex="0"><table class="cmp"><thead><tr><th scope="col">Feature</th><th scope="col">Starter</th><th scope="col">Pro</th><th scope="col">Ultra</th></tr></thead><tbody>
