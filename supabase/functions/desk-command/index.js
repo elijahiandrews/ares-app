@@ -2806,7 +2806,7 @@ var AUTO_MARKETS = [
     area: "zip",
     source: "Allegheny County property sales (WPRDC)",
     value: { lowCushion: 0.2 },
-    grade: { flips: 234, medianError: 0.136, lowOver15: 0.175, on: "the county" }
+    grade: { flips: 234, medianError: 0.136, lowOver15: 0.137, on: "the county" }
   },
   {
     id: "wi-milwaukee",

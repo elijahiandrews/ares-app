@@ -76,7 +76,7 @@ export const AUTO_MARKETS: AutoMarket[] = [
   { id: "oh-franklin", name: "Columbus and Franklin County", state: "OH", size: { from: "records" }, area: "zip", source: "Franklin County Auditor valid sales", value: { lowCushion: 0.15 }, salesThrough: "2025-12-31", goodUntil: "2027-07-04",
     grade: { flips: 852, medianError: 0.111, lowOver15: 0.095, on: "resales to July 2025, sales up to the December before (13.7% and 10.1% with sales a year older)" } },
   { id: "pa-allegheny", name: "Pittsburgh and Allegheny County", state: "PA", size: { from: "records" }, area: "zip", source: "Allegheny County property sales (WPRDC)", value: { lowCushion: 0.2 },
-    grade: { flips: 234, medianError: 0.136, lowOver15: 0.175, on: "the county" } },
+    grade: { flips: 234, medianError: 0.136, lowOver15: 0.137, on: "the county" } },
   { id: "wi-milwaukee", name: "Milwaukee", state: "WI", size: { from: "records" }, area: "zip", source: "City of Milwaukee Assessor arm's-length sales", value: { lowCushion: 0.15 },
     grade: { flips: 200, medianError: 0.124, lowOver15: 0.07, on: "the city, two years of resales" } },
   { id: "dc-washington", name: "Washington, DC", state: "DC", size: { from: "records" }, area: "zip", source: "DC Office of Tax and Revenue sales", value: { lowCushion: 0.15 },

@@ -192,7 +192,7 @@ for (const id of want.length ? want : Object.keys(PLACES).filter((x) => !Object.
   const sales = await kept(id).catch((e) => { console.error(id, "FAILED", String(e?.stack ?? e).slice(0, 400)); return [] as Sale[]; });
   const flips = HISTORY[id] ? await kept(HISTORY[id]) : null;
   const live = process.env.EM_ZIP_ONLY ? sales.map((s) => ({ ...s, lat: null, lng: null })) : sales; // matched by ZIP alone
-  for (const windowDays of [365, 730]) for (const lowCushion of [0.15]) {
+  for (const windowDays of [365, 730]) for (const lowCushion of [Number(process.env.EM_CUSHION ?? 0.15)]) {
     const r = arvBacktest(flips ?? live, { pools: flips ? new LocalPools(live) : undefined, valuer: (YEARLY.has(id) ? yearlyValuer : currentValuer)({ lowCushion }), windowDays }), v = r.verified;
     const pass = v.n >= 90 && v.medianAbsErrHigh! <= 0.181 && v.lowOver15! <= 0.187;
     console.log(`| ${id} | ${live.filter((s) => s.armsLength && s.sqft).length} | ${live.map((s) => s.saleDate).sort().at(-1)} | ${windowDays} | ${r.targets} | ${v.n} | ${pct(v.medianAbsErrHigh)} | ${pct(v.lowOver15)} | ${pct(r.medianBiasHigh)} | ${pass ? "yes" : "no"} |`);
