@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { Interval } from "@ares/engine/src/billing";
 import { planNotice, type PlanNotice } from "@ares/engine/src/setup";
 import { supabase, type Profile } from "./supabase";
 
@@ -8,7 +9,9 @@ export interface BillingStatus {
   waitlistHeadStart: boolean;
   founderSeatsLeft: number;
   /** cents, by lookup key. Desk stays on standard_monthly. Custom is shown as from $6,000/yr and is not sold in Checkout. */
-  prices: Record<"founder_monthly" | "standard_monthly" | "custom_annual", number> & Partial<Record<"home_monthly" | "starter_monthly" | "desk_pro_monthly", number>>;
+  prices: Record<"founder_monthly" | "standard_monthly" | "custom_annual", number> & Partial<Record<"home_monthly" | "starter_monthly" | "desk_pro_monthly" | "founder_annual" | "standard_annual" | "home_annual" | "desk_pro_annual", number>>;
+  /** How the running plan is billed. Null with no plan; missing until the `billing` function with yearly prices is deployed. */
+  interval?: Interval | null;
   subscribed: boolean;
   status: string | null;
   founder: boolean;
@@ -39,10 +42,10 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 
 export const billingStatus = () => call<BillingStatus>({ action: "status" });
 /** Opens Stripe Checkout (web only), with a 7-day free trial on a first subscription. Desk holds a Founder seat while one is open. */
-export const startCheckout = (plan?: "desk" | "desk_pro" | "home") =>
-  call<{ url: string; tier: "founder" | "standard"; trialDays?: number | null }>({ action: "checkout", interval: "monthly", ...(plan ? { plan } : {}) });
+export const startCheckout = (plan: "desk" | "desk_pro" | "home", interval: Interval) =>
+  call<{ url: string; tier: "founder" | "standard"; trialDays?: number | null }>({ action: "checkout", interval, plan });
 export const openPortal = () => call<{ url: string }>({ action: "portal" });
-/** Pause instead of cancel: 1 to 3 months; billing and the agents stop, the price and any Founder seat are kept. */
+/** Pause instead of cancel (monthly plans only): 1 to 3 months; billing and the agents stop, the price and any Founder seat are kept. */
 export const pausePlan = (months: 1 | 2 | 3) => call<{ ok: true; pausedUntil: string }>({ action: "pause", months });
 /** Homebuyer inside its 3-month minimum: end the plan when the minimum is met, or undo that. */
 export const cancelHome = () => call<{ ok: true; endsAt: string }>({ action: "cancel_home" });
@@ -52,6 +55,8 @@ export interface UpgradeQuote {
   quote: { at: number; key: string };
   plan: "desk" | "desk_pro";
   founder: boolean;
+  /** Moving up keeps how the plan is billed. `monthly` is the price each time it renews: a year's price on a yearly plan. */
+  interval?: Interval;
   monthly: number;
   dueNow: number;
   exact: boolean;

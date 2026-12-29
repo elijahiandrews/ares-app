@@ -62,6 +62,12 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 .plan .btn2 { margin-top: 18px; } .plan .deal { color: var(--ink); font-weight: 600; min-height: 3.1em; } .plan .btn2 + p { margin-top: 22px; } .plan ul { margin-bottom: 0; } .plan ul + .fine { margin-top: 18px; }
 .plans .price { font-size: 52px; white-space: nowrap; } .plans .price s { font-size: 26px; margin-right: 6px; } .plans .btn2 { padding: 0 16px; }
 @media (max-width: 1040px) and (min-width: 861px) { .plans .price { font-size: 42px; } .plans .price s { font-size: 22px; } .plans .price small { font-size: 15px; } .plans .tile { padding: 24px 20px; } .plan .deal { font-size: 14px; } }
+.bill { display: inline-flex; gap: 4px; margin: 24px 0 0; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
+.bill legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.bill input { position: absolute; opacity: 0; } .bill label { display: flex; align-items: center; min-height: 44px; padding: 0 22px; border-radius: 999px; font-weight: 700; font-size: 16px; cursor: pointer; }
+.bill input:checked + label { background: var(--ink); color: var(--card); } .bill input:focus-visible + label { outline: 3px solid var(--green); outline-offset: 2px; }
+.yr-only, main:has(#bill-year:checked) .mo-only { display: none; } main:has(#bill-year:checked) .yr-only { display: inline; } main:has(#bill-year:checked) p.yr-only { display: block; }
+.plans .price .yr-only { font-size: .82em; }
 .cmp { width: 100%; border-collapse: collapse; font-size: 16px; min-width: 480px; }
 .cmp th, .cmp td { padding: 14px 16px; border-bottom: 1px solid var(--line); text-align: left; } .cmp tr:last-child > * { border-bottom: 0; }
 .cmp thead th { font-size: 15px; } .cmp tbody th { font-weight: 500; } .cmp td, .cmp thead th + th { text-align: center; width: 24%; }

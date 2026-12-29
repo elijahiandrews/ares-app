@@ -1,12 +1,4 @@
 // packages/engine/src/plans.ts
-var PLAN_LOOKUP_KEYS = {
-  home: "home_monthly",
-  starter: "starter_monthly",
-  desk: "standard_monthly",
-  founder: "founder_monthly",
-  desk_pro: "desk_pro_monthly",
-  custom: "custom_annual"
-};
 var planHasTrial = (plan) => plan !== "custom";
 var checkoutPlanProblem = (plan, mode) => {
   const home = mode === "homebuyer";
@@ -24,12 +16,20 @@ var PRICES = {
   home_monthly: 5e3,
   starter_monthly: 4900,
   desk_pro_monthly: 45e3,
+  // Dec 28 (Elijah): yearly is the same rate as monthly, twelve months paid at once. No discount, so never call it a saving.
+  founder_annual: 12e4,
+  standard_annual: 18e4,
+  home_annual: 6e4,
+  desk_pro_annual: 54e4,
   custom_annual: 6e5
 };
+var CHECKOUT_KEYS = ["founder_monthly", "standard_monthly", "desk_pro_monthly", "home_monthly", "founder_annual", "standard_annual", "desk_pro_annual", "home_annual"];
 var trialDaysFor = (hadSubscription, days = 7) => hadSubscription ? null : days;
 var SEAT_HOLD_MINUTES = 30;
-var lookupKey = (tier) => tier === "founder" ? "founder_monthly" : "standard_monthly";
-var isFounderKey = (k) => k === "founder_monthly";
+var lookupKey = (tier, interval = "monthly") => `${tier}_${interval}`;
+var isFounderKey = (k) => k === "founder_monthly" || k === "founder_annual";
+var intervalOf = (k) => k?.endsWith("_annual") ? "annual" : "monthly";
+var planKey = (plan, tier, interval) => plan === "desk" ? lookupKey(tier, interval) : `${plan}_${interval}`;
 var t = (iso) => iso ? Date.parse(iso) : NaN;
 function checkoutGate(gate2, now, onWaitlist2) {
   const n = now.getTime();
@@ -60,7 +60,7 @@ var homeMinimumEnd = (start) => addMonths(start, HOME_MIN_MONTHS);
 var inHomeMinimum = (start, now) => now.getTime() < homeMinimumEnd(start).getTime();
 var isUpgradePlan = (p) => p === "desk" || p === "desk_pro";
 function upgradeProblem(p, now) {
-  if (p.lookupKey !== "home_monthly" || !isLiveStatus(p.status)) return "There's no Starter plan to move up from.";
+  if (p.lookupKey !== "home_monthly" && p.lookupKey !== "home_annual" || !isLiveStatus(p.status)) return "There's no Starter plan to move up from.";
   if (p.status === "past_due") return "Update your card in Manage billing first. Your last payment didn't go through.";
   if (p.pausedUntil && Date.parse(p.pausedUntil) > now.getTime()) return "Your plan is paused. Resume it first.";
   return null;
@@ -83,11 +83,12 @@ function pauseEnd(now, months) {
   const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   return new Date(Date.UTC(y, m, Math.min(d, last), now.getUTCHours(), now.getUTCMinutes()));
 }
-function pauseProblem(status2, pausedUntil, now) {
+function pauseProblem(status2, pausedUntil, now, interval = "monthly") {
   if (pausedUntil && Date.parse(pausedUntil) > now.getTime()) return "Your plan is already paused.";
   if (status2 === "trialing") return "Your free trial can't be paused. Cancel before day 8 if you don't want to continue.";
   if (status2 === "past_due") return "Update your card first; a plan with a failed payment can't be paused.";
   if (status2 !== "active") return "There's no active plan to pause.";
+  if (interval === "annual") return "Yearly plans can't be paused: the year is already paid for.";
   return null;
 }
 
@@ -190,7 +191,7 @@ async function stripe(method, path, body, idempotencyKey) {
 var priceCache = null;
 async function pricesByLookupKey(keys) {
   if (priceCache && Date.now() - priceCache.at < 5 * 6e4 && keys.every((k) => priceCache.byKey[k])) return priceCache.byKey;
-  const res = await stripe("GET", "prices", { lookup_keys: keys, active: "true", limit: 10 });
+  const res = await stripe("GET", "prices", { lookup_keys: keys, active: "true", limit: 20 });
   const byKey = { ...priceCache?.byKey ?? {} };
   for (const p of res.data) if (p.lookup_key) byKey[p.lookup_key] = p;
   priceCache = { at: Date.now(), byKey };
@@ -267,7 +268,7 @@ async function keepHome(userId) {
   return json({ ok: true });
 }
 async function status(userId) {
-  const [g, a, email, left, comp, agentsOn, home] = await Promise.all([
+  const [g, a, email, left, comp, agentsOn, home, sub] = await Promise.all([
     gate(),
     account(userId),
     userEmail(userId),
@@ -275,7 +276,8 @@ async function status(userId) {
     select(`profiles?id=${eq(userId)}&select=comped`),
     // the same check the agents make, so the app never says they're on when they aren't; null when it can't be read
     hasAccess(userId).catch(() => null),
-    homeTerm(userId).catch(() => null)
+    homeTerm(userId).catch(() => null),
+    currentSub(userId).catch(() => null)
   ]);
   const wl = await onWaitlist(email, g);
   return {
@@ -283,6 +285,8 @@ async function status(userId) {
     waitlistHeadStart: wl,
     founderSeatsLeft: left,
     prices: PRICES,
+    // how the running plan is billed; null with no plan
+    interval: sub ? intervalOf(sub.price_lookup_key) : null,
     subscribed: isLiveStatus(a?.status),
     status: a?.status ?? null,
     founder: a?.is_founder ?? false,
@@ -295,7 +299,6 @@ async function status(userId) {
   };
 }
 async function checkout(userId, interval, plan) {
-  if (interval === "annual") return json({ error: "Plans are monthly." }, 400);
   const mode = (await select(`profiles?id=${eq(userId)}&select=mode`).catch(() => []))[0]?.mode ?? null;
   const wrong = checkoutPlanProblem(plan, mode);
   if (wrong) return json({ error: wrong }, 400);
@@ -312,7 +315,7 @@ async function checkout(userId, interval, plan) {
   const pro = plan === "desk_pro";
   const seat = pro || home || await lapsedFounder(userId) ? null : await rpc("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
   const tier = seat ? "founder" : "standard";
-  const key = home ? PLAN_LOOKUP_KEYS.home : pro ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(tier);
+  const key = planKey(home ? "home" : pro ? "desk_pro" : "desk", tier, interval);
   const hadSubscription = (await select(`subscriptions?user_id=${eq(userId)}&select=stripe_subscription_id&limit=1`)).length > 0;
   const trialDays = planHasTrial(plan) ? trialDaysFor(hadSubscription) : null;
   const prices = await pricesByLookupKey([key]);
@@ -345,7 +348,7 @@ async function checkout(userId, interval, plan) {
       allow_promotion_codes: "false"
     });
     if (seat) await rpc("attach_founder_session", { p_seat: seat, p_user: userId, p_session: session.id });
-    return json({ url: session.url, tier, interval: "monthly", seat, plan: home ? "home" : pro ? "desk_pro" : "desk", trialDays });
+    return json({ url: session.url, tier, interval, seat, plan: home ? "home" : pro ? "desk_pro" : "desk", trialDays });
   } catch (e) {
     await releaseHold().catch(() => null);
     throw e;
@@ -362,12 +365,12 @@ async function portal(userId) {
   return json({ url: s.url });
 }
 async function currentSub(userId) {
-  return (await select(`subscriptions?user_id=${eq(userId)}&status=in.(active,trialing,past_due)&select=stripe_subscription_id,status,paused_until&order=updated_at.desc&limit=1`))[0] ?? null;
+  return (await select(`subscriptions?user_id=${eq(userId)}&status=in.(active,trialing,past_due)&select=stripe_subscription_id,status,paused_until,price_lookup_key&order=updated_at.desc&limit=1`))[0] ?? null;
 }
 async function pause(userId, months) {
   const sub = await currentSub(userId);
   const now = /* @__PURE__ */ new Date();
-  const why = pauseProblem(sub?.status, sub?.paused_until, now);
+  const why = pauseProblem(sub?.status, sub?.paused_until, now, intervalOf(sub?.price_lookup_key));
   if (why || !sub) return json({ error: why ?? "There's no active plan to pause." }, 400);
   const home = await homeTerm(userId);
   if (home?.inMinimum) return json({ error: `Starter can be paused after its ${HOME_MIN_MONTHS}-month minimum.` }, 400);
@@ -402,7 +405,8 @@ async function upgrade(userId, plan, quote) {
   const confirm = quote !== void 0;
   if (confirm && (!quoteFresh(Number(quote.at), now) || typeof quote.key !== "string")) return json({ error: `That price was shown over ${UPGRADE_QUOTE_MINUTES} minutes ago. Check it again.`, stale: true }, 409);
   const seat = plan === "desk_pro" || await lapsedFounder(userId) ? null : await rpc("hold_founder_seat", { p_user: userId, p_minutes: SEAT_HOLD_MINUTES + 5 });
-  const key = plan === "desk_pro" ? PLAN_LOOKUP_KEYS.desk_pro : lookupKey(seat ? "founder" : "standard");
+  const interval = intervalOf(item.price.lookup_key);
+  const key = planKey(plan, seat ? "founder" : "standard", interval);
   const hold = `upgrade_${sub.id}`;
   if (seat) await rpc("attach_founder_session", { p_seat: seat, p_user: userId, p_session: hold });
   const release = () => seat ? rpc("release_founder_seat", { p_session: hold }).catch(() => null) : Promise.resolve(null);
@@ -423,11 +427,11 @@ async function upgrade(userId, plan, quote) {
         console.error("billing: upgrade preview failed", e instanceof Error ? e.message : String(e));
         exact = false;
         const start = item.current_period_start ?? sub.current_period_start ?? at, end = item.current_period_end ?? sub.current_period_end ?? at;
-        dueNow = upgradeEstimate({ fromCents: item.price.unit_amount ?? PRICES.home_monthly, toCents: price.unit_amount, periodStart: new Date(start * 1e3), periodEnd: new Date(end * 1e3), now, trialing });
+        dueNow = upgradeEstimate({ fromCents: item.price.unit_amount ?? PRICES[planKey("home", "standard", interval)], toCents: price.unit_amount, periodStart: new Date(start * 1e3), periodEnd: new Date(end * 1e3), now, trialing });
       }
     }
     const next = trialing ? sub.trial_end : item.current_period_end ?? sub.current_period_end;
-    return json({ quote: { at, key }, plan, founder: isFounderKey(key), monthly: price.unit_amount, dueNow, exact, trialing, nextChargeAt: next ? new Date(next * 1e3).toISOString() : null });
+    return json({ quote: { at, key }, plan, founder: isFounderKey(key), interval, monthly: price.unit_amount, dueNow, exact, trialing, nextChargeAt: next ? new Date(next * 1e3).toISOString() : null });
   }
   if (quote.key !== key) {
     await release();
@@ -504,10 +508,10 @@ async function health() {
     STRIPE_MANAGED_PAYMENTS: env("STRIPE_MANAGED_PAYMENTS") === "off" ? "off" : "on"
   };
   if (!key) return { ready: false, secrets, stripe: null };
-  const required = ["founder_monthly", "standard_monthly"];
-  const keys = [...required, "home_monthly", "starter_monthly", "desk_pro_monthly", "custom_annual"];
+  const required = [...CHECKOUT_KEYS];
+  const keys = [...required, "starter_monthly", "custom_annual"];
   const prices = await attempt(async () => {
-    const res = await stripe("GET", "prices", { lookup_keys: keys, active: "true", limit: 10 });
+    const res = await stripe("GET", "prices", { lookup_keys: keys, active: "true", limit: 20 });
     const found = keys.map((k) => {
       const p = res.data.find((x) => x.lookup_key === k);
       return p ? `${k} $${p.unit_amount / 100}${p.livemode ? " (live)" : " (test)"}` : `${k} MISSING`;

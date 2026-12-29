@@ -11,11 +11,11 @@ type Row = Record<string, unknown>;
 const USER = "10000000-0000-4000-8000-000000000001";
 const DAY = 86_400;
 const secs = () => Math.floor(Date.now() / 1000);
-const CENTS: Record<string, number> = { home_monthly: 5000, standard_monthly: 15000, founder_monthly: 10000, desk_pro_monthly: 45000 };
+const CENTS: Record<string, number> = { home_monthly: 5000, standard_monthly: 15000, founder_monthly: 10000, desk_pro_monthly: 45000, home_annual: 60000, standard_annual: 180000, founder_annual: 120000, desk_pro_annual: 540000 };
 const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const token = `x.${enc({ sub: USER, role: "authenticated" })}.y`;
 
-function world(o: { status?: string; key?: string; seat?: number | null; lapsed?: boolean; card?: "ok" | "declined" | "lost" | "silent"; preview?: boolean; trialEnd?: number | null; cancelAt?: number | null; atPeriodEnd?: boolean; paused?: string | null; account?: string; sees?: boolean } = {}) {
+function world(o: { status?: string; key?: string; seat?: number | null; lapsed?: boolean; card?: "ok" | "declined" | "lost" | "silent"; preview?: boolean; trialEnd?: number | null; cancelAt?: number | null; atPeriodEnd?: boolean; paused?: string | null; account?: string; sees?: boolean; mode?: string } = {}) {
   const now = secs();
   const s = {
     stripe: {
@@ -34,6 +34,7 @@ function world(o: { status?: string; key?: string; seat?: number | null; lapsed?
       const body = new URLSearchParams(String(init?.body ?? ""));
       if (m === "POST") s.posts.push({ path, body, key: new Headers(init?.headers).get("idempotency-key") });
       if (path === "prices") return ok({ data: Object.entries(CENTS).map(([k, v]) => ({ id: `price_${k}`, lookup_key: k, unit_amount: v, active: true })) });
+      if (path === "checkout/sessions") return ok({ id: "cs_1", url: "https://checkout.example.com/1" });
       if (path === "invoices/create_preview") return o.preview === false ? ok({ error: { message: "no permission" } }, 403) : ok({ amount_due: 2650 });
       if (path === "subscriptions/sub_1" && m === "GET") {
         if (o.card === "silent" && s.posts.some((p) => p.path === "subscriptions/sub_1")) return ok({ error: { message: "down" } }, 500);
@@ -66,7 +67,7 @@ function world(o: { status?: string; key?: string; seat?: number | null; lapsed?
     if (path === "subscriptions" && m === "GET") return ok([s.row]);
     if (path === "subscriptions") { Object.assign(s.row, JSON.parse(String(init!.body))); return ok([]); }
     if (path === "profiles" && m === "PATCH") { s.plan = JSON.parse(String(init!.body)).plan; return ok([]); }
-    if (path === "profiles") return ok([{ plan: s.plan, mode: "investor", markets: ["48224"] }]);
+    if (path === "profiles") return ok([{ plan: s.plan, mode: o.mode ?? "investor", markets: ["48224"] }]);
     if (path === "founder_seats") return ok(o.lapsed ? [{ seat_no: 9 }] : []);
     if (path === "billing_accounts") return ok([{ user_id: USER, stripe_customer_id: "cus_1", status: o.account ?? "active", is_founder: false }]);
     if (path === "app_config") return ok([{ key: "billing_public_open_at", value: "2020-01-01T00:00:00Z" }]);
@@ -201,6 +202,46 @@ describe("moving up from Homebuyer", () => {
     expect(r.status).toBe(200);
     expect([s.seat, s.plan, s.row.is_founder]).toEqual(["taken", "desk", true]);
     expect(s.calls).not.toContain("lapse_founder_seat");
+  });
+});
+
+describe("yearly billing", () => {
+  const buy = async (plan: string, o: Parameters<typeof world>[0], interval = "annual") => {
+    const s = world({ account: "canceled", ...o });
+    const r = await post(billing, { action: "checkout", interval, plan });
+    return { status: r.status, body: r.body, sold: s.posts.find((p) => p.path === "checkout/sessions")?.body.get("line_items[0][price]"), trial: s.posts.find((p) => p.path === "checkout/sessions")?.body };
+  };
+  it("sells each plan at its yearly price, Founder while a seat is free", async () => {
+    expect((await buy("home", { mode: "homebuyer", seat: 4 })).sold).toBe("price_home_annual");
+    expect((await buy("desk", { seat: 4 })).sold).toBe("price_founder_annual");
+    expect((await buy("desk", { seat: null })).sold).toBe("price_standard_annual");
+    const u = await buy("desk_pro", { seat: 4 });
+    expect([u.sold, u.body.interval]).toEqual(["price_desk_pro_annual", "annual"]);
+  });
+  it("anything but yearly is monthly, as before", async () => {
+    expect((await buy("desk", { seat: 4 }, "monthly")).sold).toBe("price_founder_monthly");
+    expect((await buy("desk", { seat: null }, "weekly")).sold).toBe("price_standard_monthly");
+  });
+  it("refuses to pause a yearly plan and tells Stripe nothing", async () => {
+    const s = world({ key: "standard_annual" });
+    const r = await post(billing, { action: "pause", months: 1 });
+    expect([r.status, r.body.error]).toEqual([400, "Yearly plans can't be paused: the year is already paid for."]);
+    expect(s.posts).toEqual([]);
+    const m = world({ key: "standard_monthly" });
+    m.stripe.start_date = secs() - 200 * DAY;
+    await post(billing, { action: "pause", months: 1 }).catch(() => null);
+    expect(m.posts.length).toBe(1);
+  });
+  it("a yearly Starter moves up to the yearly price", async () => {
+    const s = world({ key: "home_annual", seat: 4 });
+    const q = await post(billing, { action: "upgrade", plan: "desk" });
+    expect(q.body).toMatchObject({ monthly: 120000, interval: "annual", founder: true });
+    await post(billing, { action: "upgrade", plan: "desk", quote: q.body.quote });
+    expect([s.row.price_lookup_key, s.seat, s.plan]).toEqual(["founder_annual", "taken", "desk"]);
+  });
+  it("status says how the plan is billed", async () => {
+    world({ key: "desk_pro_annual" });
+    expect((await post(billing, { action: "status" })).body).toMatchObject({ interval: "annual" });
   });
 });
 

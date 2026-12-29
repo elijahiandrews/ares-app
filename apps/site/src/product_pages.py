@@ -33,6 +33,12 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 .plan .btn2 { margin-top: 18px; } .plan .deal { color: var(--ink); font-weight: 600; min-height: 3.1em; } .plan .btn2 + p { margin-top: 22px; } .plan ul { margin-bottom: 0; } .plan ul + .fine { margin-top: 18px; }
 .plans .price { font-size: 52px; white-space: nowrap; } .plans .price s { font-size: 26px; margin-right: 6px; } .plans .btn2 { padding: 0 16px; }
 @media (max-width: 1040px) and (min-width: 861px) { .plans .price { font-size: 42px; } .plans .price s { font-size: 22px; } .plans .price small { font-size: 15px; } .plans .tile { padding: 24px 20px; } .plan .deal { font-size: 14px; } }
+.bill { display: inline-flex; gap: 4px; margin: 24px 0 0; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
+.bill legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.bill input { position: absolute; opacity: 0; } .bill label { display: flex; align-items: center; min-height: 44px; padding: 0 22px; border-radius: 999px; font-weight: 700; font-size: 16px; cursor: pointer; }
+.bill input:checked + label { background: var(--ink); color: var(--card); } .bill input:focus-visible + label { outline: 3px solid var(--green); outline-offset: 2px; }
+.yr-only, main:has(#bill-year:checked) .mo-only { display: none; } main:has(#bill-year:checked) .yr-only { display: inline; } main:has(#bill-year:checked) p.yr-only { display: block; }
+.plans .price .yr-only { font-size: .82em; }
 .cmp { width: 100%; border-collapse: collapse; font-size: 16px; min-width: 480px; }
 .cmp th, .cmp td { padding: 14px 16px; border-bottom: 1px solid var(--line); text-align: left; } .cmp tr:last-child > * { border-bottom: 0; }
 .cmp thead th { font-size: 15px; } .cmp tbody th { font-weight: 500; } .cmp td, .cmp thead th + th { text-align: center; width: 24%; }
@@ -81,7 +87,7 @@ def button(quiet=False):
     )
 
 
-# Columns: Starter, Pro, Ultra (Elijah, Dec 24; were Homebuyer, Acq.Desk, Acq.Desk Pro). Starter (Elijah, Dec 22): $50 a month, 3-month minimum after the 7 free days (Dec 23),
+# Columns: Starter, Pro, Ultra (Elijah, Dec 24; were Homebuyer, Acq.Desk, Acq.Desk Pro). Yearly (Elijah, Dec 28) is twelve months at the same rate: never call it a saving. Starter (Elijah, Dec 22): $50 a month, 3-month minimum after the 7 free days (Dec 23),
 # 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists.
 COMPARE = [
     ("Who it's for", "Buying a home to live in", "Investors and wholesalers", "Teams and volume"),
@@ -95,7 +101,8 @@ COMPARE = [
     ("Off-market leads", "In your 3 ZIP codes", "Unlimited", "Unlimited"),
     ("Saved homes and deals", "Unlimited", "Unlimited", "Unlimited"),
     ("Free trial", "7 days", "7 days", "7 days"),
-    ("Pause for 1 to 3 months and keep your price", "After the minimum", True, True),
+    ("Pay monthly or yearly", True, True, True),
+    ("Pause for 1 to 3 months and keep your price", "On monthly, after the minimum", "On monthly", "On monthly"),
     ("Bulk analyze", False, False, "500 addresses a list, 1,000 a day"),
     ("Buyer intros in Wholesaler mode", False, False, True),
     ("Priority agent runs", False, False, True),
@@ -113,12 +120,13 @@ def cell(v):
 
 
 FAQ = [
-    ("When am I charged?", "Your card is taken at checkout and nothing is charged for 7 days. On day 8 your plan starts and renews every month until you cancel in Manage billing. Each account gets one free trial."),
+    ("When am I charged?", "Your card is taken at checkout and nothing is charged for 7 days. On day 8 your plan starts: you pay for the month, or for the full year if you chose yearly. It renews every month or every year until you cancel in Manage billing. Each account gets one free trial."),
+    ("Is yearly cheaper?", "No. Yearly is the same rate as monthly, paid once: Starter $600, Pro $1,800 (Founder $1,200) and Ultra $5,400 a year. You get one bill a year instead of twelve, and yearly Starter has no 3-month minimum."),
     ("Which plan is for me?", "Starter is for buying a home to live in, with or without an agent: you check up to 7 addresses a day and see what each is worth and what to offer. Pro and Ultra are for investors and wholesalers, with all eight agents finding and working deals."),
     ("What's unlimited?", "On Pro and Ultra: ZIP codes, off-market leads, saved deals, address checks, max offers, call scripts, seller emails and closing checklists. There are no credits and no per-lead fees. What has a number: Starter checks 7 addresses a day in 3 ZIP codes; on Ultra, bulk analyze takes 500 addresses a list and 1,000 a day, buyer intros go to 100 buyers a day, and the plan has 5 seats."),
-    ("How does Founder pricing work?", "The first 100 monthly subscribers pay $100 a month instead of $150, for life, while the subscription stays active. The first 100 waitlist spots each hold a Founder seat until public signup opens. Founder is monthly only and covers the Pro plan."),
+    ("How does Founder pricing work?", "The first 100 Pro subscribers pay $100 a month instead of $150, or $1,200 a year instead of $1,800, for life, while the subscription stays active. The first 100 waitlist spots each hold a Founder seat until public signup opens. Founder covers the Pro plan."),
     ("When can I subscribe?", "Waitlist members can subscribe on January 1, 2027. Public signup and subscriptions open January 2. Until then the full desk is free for waitlist members."),
-    ("Can I pause or cancel?", "Yes. A paid plan can be paused for 1 to 3 months: billing and your agents stop, and your data, price and any Founder seat are kept. Cancel Pro or Ultra anytime in Manage billing, and the plan runs to the end of the month you paid for. Starter has a 3-month minimum; the terms have the details."),
+    ("Can I pause or cancel?", "Yes. A paid monthly plan can be paused for 1 to 3 months: billing and your agents stop, and your data, price and any Founder seat are kept. Cancel Pro or Ultra anytime in Manage billing, and the plan runs to the end of the month or year you paid for. Yearly plans can't be paused. Starter paid monthly has a 3-month minimum; the terms have the details."),
     ("Are there refunds?", "Past charges aren't refunded except where the law requires it. If a charge looks wrong, email hello@acqdesk.app within 14 days."),
     ("Is tax included?", "No. Prices are before tax, and Stripe adds any tax at checkout."),
 ]
@@ -132,15 +140,17 @@ def pricing_body():
 <main class="wrap wide" id="main">
   <header class="top">
     <h1>Pricing</h1>
-    <p class="lede"><b style="color:var(--ink)">Every plan starts with 7 days free.</b> No credits, no per-lead fees. Pause or cancel Pro or Ultra anytime.</p>
+    <p class="lede"><b style="color:var(--ink)">Every plan starts with 7 days free.</b> No credits, no per-lead fees. Pay monthly or yearly. Cancel Pro or Ultra anytime.</p>
   </header>
   {OFFER}
+  <fieldset class="bill"><legend>How to pay</legend><input type="radio" name="bill" id="bill-month" checked><label for="bill-month">Monthly</label><input type="radio" name="bill" id="bill-year"><label for="bill-year">Yearly</label></fieldset>
+  <p class="fine yr-only" style="margin-top:12px">Same rate as monthly, paid once a year. The full year is charged on day 8, and yearly plans can't be paused.</p>
   <div class="grid g3 plans">
     <section class="tile plan" aria-label="Starter plan">
       <span class="badge" style="background:var(--raise);color:var(--ink)">Buying a home to live in</span>
       <h2>Starter</h2>
-      <div class="price">$50 <small>/ month</small></div>
-      <p class="deal">7 days free,<br>then a 3-month minimum. <a href="/terms#billing">Terms</a></p>
+      <div class="price"><span class="mo-only">$50 <small>/ month</small></span><span class="yr-only">$600 <small>/ year</small></span></div>
+      <p class="deal">7 days free,<br><span class="mo-only">then a 3-month minimum.</span><span class="yr-only">then a full year.</span> <a href="/terms#billing">Terms</a></p>
       {button(True)}
       <p><b>Don't overpay for your home.</b> Walk into every offer knowing what it's really worth, with or without an agent.</p>
       <ul><li>Check 7 homes a day against real county sales</li><li>See what the neighbors paid, sale by sale</li><li>An offer range that never tops the home's value or your budget</li><li>Scout watches 3 ZIP codes, with a brief every morning</li><li>Unlimited saved homes and a closing checklist, agent or no agent</li></ul>
@@ -149,23 +159,23 @@ def pricing_body():
     <section class="tile plan sage" aria-label="Pro plan">
       <span class="badge"><span class="founder-only">33% off for life<span data-founder-left hidden></span></span><span class="gone-only">For investors and wholesalers</span></span>
       <h2>Pro</h2>
-      <div class="price"><span class="founder-only"><s aria-label="Regular price $150">$150</s>$100</span><span class="gone-only">$150</span> <small>/ month</small></div>
+      <div class="price"><span class="mo-only"><span class="founder-only"><s aria-label="Regular price $150">$150</s>$100</span><span class="gone-only">$150</span> <small>/ month</small></span><span class="yr-only"><span class="founder-only"><s aria-label="Regular price $1,800">$1,800</s>$1,200</span><span class="gone-only">$1,800</span> <small>/ year</small></span></div>
       <p class="deal">7 days free.<br><span class="founder-only">Founders save $600 every year.</span></p>
       {button()}
-      <p><b>Eight agents working your deals every day.</b> <span class="founder-only">$100 is the Founder price: yours for life while the subscription stays active. After the first 100, it's $150 a month.</span></p>
+      <p><b>Eight agents working your deals every day.</b> <span class="founder-only"><span class="mo-only">$100</span><span class="yr-only">$1,200</span> is the Founder price: yours for life while the subscription stays active. After the first 100, it's <span class="mo-only">$150 a month.</span><span class="yr-only">$1,800 a year.</span></span></p>
       <ul><li>Unlimited ZIP codes, in every market we cover</li><li>Unlimited off-market leads from public records</li><li>Unlimited address checks and saved deals</li><li>Unlimited max offers, each ready for you to approve</li><li>Unlimited call scripts, seller emails and closing checklists</li></ul>
     </section>
     <section class="tile plan" aria-label="Ultra plan">
       <span class="badge" style="background:var(--raise);color:var(--ink)">For teams and volume</span>
       <h2>Ultra</h2>
-      <div class="price">$450 <small>/ month</small></div>
-      <p class="deal">7 days free.<br>5 seats: $90 each when full.</p>
+      <div class="price"><span class="mo-only">$450 <small>/ month</small></span><span class="yr-only">$5,400 <small>/ year</small></span></div>
+      <p class="deal">7 days free.<br>5 seats: <span class="mo-only">$90</span><span class="yr-only">$1,080</span> each when full.</p>
       {button(True)}
       <p><b>Drop in 500 addresses. Get back the best deals first.</b> One desk for your whole team. Everything unlimited in Pro, plus:</p>
       <ul><li><b>5 seats:</b> you and 4 teammates, each set to work deals or view only</li><li><b>Bulk analyze:</b> 500 addresses a list, 1,000 a day, with the best deals sorted to the top</li><li><b>Buyer intros</b> in Wholesaler mode: your buyers ranked for the deal and an email drafted to each, sent only when you approve</li><li><b>Priority agent runs</b></li><li><b>Unlimited CSV exports</b></li></ul>
     </section>
   </div>
-  <p class="fine" style="margin-top:18px">Your card is taken at checkout and charged on day 8 unless you cancel, then every month until you cancel. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
+  <p class="fine" style="margin-top:18px">Your card is taken at checkout and charged on day 8 unless you cancel, then every <span class="mo-only">month</span><span class="yr-only">year</span> until you cancel. Past charges aren't refunded except where the law requires it. One free trial per account. Prices are before tax. <a href="/terms#billing">Full billing terms</a></p>
 
   <section class="sec"><h2>What each plan includes</h2>
     <div class="box" role="region" aria-label="Plan comparison" tabindex="0"><table class="cmp"><thead><tr><th scope="col">Feature</th><th scope="col">Starter</th><th scope="col">Pro</th><th scope="col">Ultra</th></tr></thead><tbody>
