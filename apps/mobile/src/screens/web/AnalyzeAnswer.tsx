@@ -46,6 +46,7 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
           <Text style={{ color: C.muted, fontSize: 13, fontWeight: "600" }}>
             {result.countyAsOf
               ? `Saved county data · ${new Date(result.countyAsOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
+              : result.salesThrough ? `County sales through ${niceDate(result.salesThrough)}, the newest published`
               : `Live · county records${pulledAt ? ` · ${pulledAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : ""}`}
           </Text>
           <View accessibilityLabel={`Analyst's verdict: ${verdict}`} style={[{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 }, verdict === "GO" ? { backgroundColor: C.fill, borderColor: C.gold } : { borderColor: verdict === "PASS" ? C.red : C.steel }]}>

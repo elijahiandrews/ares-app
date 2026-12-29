@@ -37,7 +37,7 @@ select pg_temp.refused('a result can''t be redone', $$update predictions set out
 select pg_temp.refused('nor the prediction', $$update predictions set mid = 210000 where parcel_id = 'NONE'$$);
 
 -- the agents' own values, wherever they are
-select pg_temp.ok('ZIPs name the market that grades them', prediction_market('48201') = 'detroit' and prediction_market('33601') = 'fl-statewide' and prediction_market('07030') = 'nj-statewide' and prediction_market('06390') = 'ct-statewide' and prediction_market('60620') = 'cook' and prediction_market('23692') = 'va-york' and prediction_market('75001') = '' and prediction_market('') = '' and prediction_market(null) = '');
+select pg_temp.ok('ZIPs name the market that grades them', prediction_market('48201') = 'detroit' and prediction_market('33601') = 'fl-statewide' and prediction_market('07030') = 'nj-statewide' and prediction_market('06390') = 'ct-statewide' and prediction_market('60620') = 'cook' and prediction_market('23692') = 'va-york' and prediction_market('30318') = 'ga-fulton' and prediction_market('30307') = '' and prediction_market('75001') = '' and prediction_market('') = '' and prediction_market(null) = '');
 update app_config set value = 'v3' where key = 'value_method';
 insert into parcel_values values ('AG1', 'x', '06001', 150000, 190000, 5, null, now());
 select pg_temp.ok('a value outside Detroit is saved under its own market', (select market = 'ct-statewide' and after_sale is null from pg_temp.got('AG1')));

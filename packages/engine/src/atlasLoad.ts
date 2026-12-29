@@ -4,6 +4,7 @@
 // deed sales without house sizes go to `market_deals` (Buyer Engine and "last sold for", not comps); a parcel layer's own
 // last-sale columns go to `market_sales` (`ARC_SALES`), where the nightly sales analysis reads them.
 // Nothing here is shown to customers: every market stays off until Elijah switches it on.
+import { FULTON_PAGES, fultonPageUrl, fultonSales } from "./sources/fulton";
 import type { LandParcel } from "./land";
 import type { Sale } from "./types";
 import { nextOffset } from "./sources/georgia";
@@ -287,6 +288,13 @@ const nycSales = (id: string, resource: string, label: string): AtlasLoadSource 
   next: (o, returned, exceeded) => (exceeded && returned > 0 ? o + returned : null),
 });
 
+/** Fulton County, GA: the assessor's yearly reports, saved by a person and kept in this repo (`sources/fulton.ts`). */
+const fultonSalesSource: AtlasLoadSource = {
+  id: "ga-fulton-sales", state: "GA", table: "market_sales", label: "Fulton County Board of Assessors sales ratio reports: house sales", restDays: 30,
+  pageUrl: (n) => fultonPageUrl(n),
+  read(page) { const s = fultonSales(page); return { returned: s.length, rows: toMarketRows("ga-fulton", s).map((r) => ({ ...r, loaded_at: now() })) }; },
+  next: (n) => (n + 1 < FULTON_PAGES ? n + 1 : null),
+};
 /**
  * Allegheny County, PA home sales (`sources/allegheny.ts`), keyed by deed. No buyer, seller or location in the files. One
  * page a run: the portal asks for ten seconds between requests.
@@ -326,6 +334,7 @@ const LOADS: AtlasLoadSource[] = [
   nycSales("ny-nyc-yearly-sales", NYC_YEARLY, "NYC Department of Finance annualized sales (NYC Open Data w2pb-icbu): home sales"),
   nycSales("ny-nyc-rolling-sales", NYC_ROLLING, "NYC Department of Finance rolling sales, last twelve months (NYC Open Data usep-8jbt): home sales"),
   alleghenySales,
+  fultonSalesSource,
 ];
 
 /** Every source the `atlas_refresh` action loads, in order. A home whose ZIP belongs to another state is never saved. */

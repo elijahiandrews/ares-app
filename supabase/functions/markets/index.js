@@ -1119,6 +1119,25 @@ async function fetchAugustaSalesPage(sinceIso, offset, dateFilter = true, fetchI
   return { sales, rows: rows.length, next: nextOffset(offset, rows.length, j.exceededTransferLimit ?? false, GEORGIA_PAGE.augusta) };
 }
 
+// packages/engine/src/sources/fulton.ts
+var FULTON_PAGES = 4;
+var fultonPageUrl = (n2) => `https://raw.githubusercontent.com/elijahiandrews/ares-app/foundations/data/ga-fulton-sales/${n2}.json`;
+var fultonSales = (page) => (Array.isArray(page) ? page : []).map(([parcelId, address, zip, saleDate, price, sqft, yearBuilt, lat, lng]) => ({
+  parcelId,
+  address,
+  zip,
+  saleDate,
+  price,
+  sqft,
+  lat,
+  lng,
+  buyer: "",
+  seller: "",
+  armsLength: true,
+  condition: "unknown",
+  facts: { yearBuilt, style: "SINGLE FAMILY" }
+}));
+
 // packages/engine/src/sources/detroitLeads.ts
 var BASE = "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services";
 var LEAD_SOURCES = {
@@ -3298,6 +3317,19 @@ var nycSales = (id, resource, label) => ({
   },
   next: (o, returned, exceeded) => exceeded && returned > 0 ? o + returned : null
 });
+var fultonSalesSource = {
+  id: "ga-fulton-sales",
+  state: "GA",
+  table: "market_sales",
+  label: "Fulton County Board of Assessors sales ratio reports: house sales",
+  restDays: 30,
+  pageUrl: (n2) => fultonPageUrl(n2),
+  read(page) {
+    const s = fultonSales(page);
+    return { returned: s.length, rows: toMarketRows("ga-fulton", s).map((r) => ({ ...r, loaded_at: now() })) };
+  },
+  next: (n2) => n2 + 1 < FULTON_PAGES ? n2 + 1 : null
+};
 var alleghenySales = {
   id: "pa-allegheny-sales",
   state: "PA",
@@ -3339,7 +3371,8 @@ var LOADS = [
   // also one page a run each; yearly first, so the newer file has the last word
   nycSales("ny-nyc-yearly-sales", NYC_YEARLY, "NYC Department of Finance annualized sales (NYC Open Data w2pb-icbu): home sales"),
   nycSales("ny-nyc-rolling-sales", NYC_ROLLING, "NYC Department of Finance rolling sales, last twelve months (NYC Open Data usep-8jbt): home sales"),
-  alleghenySales
+  alleghenySales,
+  fultonSalesSource
 ];
 var ATLAS_LOADS = LOADS.map((s) => s.table === "market_deals" ? s : {
   ...s,

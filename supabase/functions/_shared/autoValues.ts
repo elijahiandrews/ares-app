@@ -5,6 +5,7 @@ import { HOUSE_NOTES, type AutoMarket } from "../../../packages/engine/src/autoV
 import { boxAround, cookHouses, fromMarketRows, type MarketParcel, type MarketSaleRow } from "../../../packages/engine/src/markets";
 import { ARC_COUNTIES, arcPoint } from "../../../packages/engine/src/sources/arcCounties";
 import { SALES_MONTHS } from "../../../packages/engine/src/sources/detroit";
+import { FULTON_BUILDINGS, fultonParcelId, fultonSize, type FultonBuilding } from "../../../packages/engine/src/sources/fulton";
 import type { HouseFacts, Sale } from "../../../packages/engine/src/types";
 import { select } from "./db";
 import { timed, workSpent } from "./workBudget";
@@ -45,6 +46,26 @@ async function sizesFromLayer(layerId: string, ids: string[], f: typeof fetch): 
   return out;
 }
 
+/** Fulton's building file, for houses with no sale on file. */
+async function fultonBuildings(ids: string[], f: typeof fetch): Promise<Map<string, HouseSize>> {
+  const out = new Map<string, HouseSize>(), asked = new Map(ids.map((id) => [fultonParcelId(id), id]));
+  for (const part of chunks([...asked.keys()], 60)) {
+    const list = sqlIds(part);
+    if (!list) continue;
+    const p = new URLSearchParams({ where: `ParcelID IN (${list})`, outFields: "ParcelID,AreaSqFt,Stories,YearBuilt", returnGeometry: "false", returnCentroid: "true", outSR: "4326", f: "json" });
+    const r = await f(`${FULTON_BUILDINGS}?${p}`, { signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) throw new Error(`county service failed: HTTP ${r.status}`);
+    const b = (await r.json()) as { error?: unknown; features?: { attributes: FultonBuilding; centroid?: { x?: number; y?: number } }[] };
+    if (b.error) throw new Error("county service failed: service error");
+    for (const [key, id] of asked) {
+      const own = (b.features ?? []).filter((x) => fultonParcelId(String(x.attributes.ParcelID ?? "")) === key);
+      const z = fultonSize(own.map((x) => x.attributes)), at = own[0] ? arcPoint(own[0]) : null;
+      if (z) out.set(id, { ...z, lat: at?.lat ?? null, lng: at?.lng ?? null, facts: { yearBuilt: z.yearBuilt } });
+    }
+  }
+  return out;
+}
+
 export async function houseSizes(m: AutoMarket, ids: string[], f: typeof fetch): Promise<Map<string, HouseSize>> {
   const s = m.size;
   if (s.from === "layer") return sizesFromLayer(s.layer, ids, f);
@@ -58,12 +79,13 @@ export async function houseSizes(m: AutoMarket, ids: string[], f: typeof fetch):
       );
       for (const r of rows) if (r.sqft != null || !filling) out.set(r.parcel_id, { sqft: num(r.sqft), yearBuilt: r.year_built, lat: r.lat, lng: r.lng, facts: { yearBuilt: r.year_built, beds: num(r.beds), baths: num(r.baths) } });
     }
-    const missing = s.from === "own-sale" ? part : filling ? part.filter((id) => !out.get(id)?.sqft) : [];
+    const missing = s.from === "own-sale" || s.from === "fulton" ? part : filling ? part.filter((id) => !out.get(id)?.sqft) : [];
     if (missing.length) {
       const rows = await select<MarketSaleRow>(`market_sales?market=eq.${m.id}&parcel_id=in.${quoted(missing)}&sqft=gt.0&select=${COLS}&order=sale_date.asc`);
       for (const r of rows) if (r.parcel_id) out.set(r.parcel_id, { sqft: num(r.sqft), yearBuilt: r.facts?.yearBuilt ?? null, lat: r.lat, lng: r.lng, facts: r.facts ?? undefined });
     }
   }
+  if (s.from === "fulton") for (const [id, z] of await fultonBuildings(ids.filter((id) => !out.get(id)?.sqft), f)) out.set(id, z);
   return out;
 }
 
@@ -80,8 +102,11 @@ async function pages(path: string, max = 30_000): Promise<MarketSaleRow[]> {
 /** The area a house is compared in: its ZIP, or its town (the first part of a New Jersey parcel id). */
 export const areaOf = (m: AutoMarket, h: { parcel_id: string; zip: string }) => (m.area === "town" ? h.parcel_id.split("_")[0] : h.zip);
 
+/** The day a market's houses are valued as of: today, or the last day of a county's yearly report. */
+const valuedOn = (m: AutoMarket, now: Date) => (m.salesThrough && m.salesThrough < now.toISOString().slice(0, 10) ? new Date(`${m.salesThrough}T00:00:00Z`) : now);
+
 async function areaSales(m: AutoMarket, area: string, at: { lat: number; lng: number } | null, now: Date): Promise<Sale[]> {
-  const d = new Date(now);
+  const d = new Date(valuedOn(m, now));
   d.setUTCMonth(d.getUTCMonth() - SALES_MONTHS);
   const base = `market_sales?market=eq.${m.id}&sale_date=gte.${d.toISOString().slice(0, 10)}&select=${COLS}&order=sale_date.desc,sale_key`;
   const rows = await pages(m.area === "town" ? `${base}&parcel_id=like.${encodeURIComponent(`${area}_*`)}` : `${base}&zip=eq.${area}`);

@@ -228,6 +228,8 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
                 {new Date(result.countyAsOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Search it again later for a fresh pull.
               </Text>
             </View>
+          ) : result.salesThrough ? (
+            <Text style={ui.note}>This county publishes its sales once a year. These numbers use sales through {niceDate(result.salesThrough)}, the newest there are, so check for more recent ones before you offer.</Text>
           ) : (
             pulledAt && (
               <Text style={[ui.note, { color: C.green }]}>
