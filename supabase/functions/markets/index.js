@@ -648,14 +648,14 @@ function keyOf(line, unit = null) {
   w = numberFirst(w) ?? w;
   const number = (w[0] ?? "").replace(/^0+(?=\d)/, "");
   w = w.slice(1);
-  let own = unit ?? "";
+  let own2 = unit ?? "";
   const u = w.findIndex((x, i) => i > 0 && /^(APT|UNIT|STE|SUITE|#)$/.test(x));
   if (u > 0) {
-    own = own || (w.slice(u + 1).find((x) => x !== "#") ?? "");
+    own2 = own2 || (w.slice(u + 1).find((x) => x !== "#") ?? "");
     w = w.slice(0, u);
   }
   if (w.length > 2 && /^(\d+[A-Z]?|[A-Z])$/.test(w[w.length - 1]) && SUFFIX[w[w.length - 2]] && !DIRECTION[w[w.length - 1]] && !(w.length === 3 && DIRECTION[w[0]])) {
-    own = own || w[w.length - 1];
+    own2 = own2 || w[w.length - 1];
     w = w.slice(0, -1);
   }
   if (w.length > 2 && w[w.length - 1] === "HSE") w = w.slice(0, -1);
@@ -674,7 +674,7 @@ function keyOf(line, unit = null) {
     const n2 = WORD[x] ?? x;
     return /^\d+(ST|ND|RD|TH)?$/.test(n2) ? n2.replace(/(ST|ND|RD|TH)$/, "").replace(/^0+(?=\d)/, "") : n2;
   });
-  return { number, dir, name, suffix, unit: own };
+  return { number, dir, name, suffix, unit: own2 };
 }
 function edits(a, b) {
   if (Math.abs(a.length - b.length) > 2) return 3;
@@ -2149,6 +2149,9 @@ function floridaHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date(), po
 
 // packages/engine/src/sources/inflate.ts
 var WINDOW = 32768;
+var BLOCK = 262144;
+var LONGEST = 258;
+var FULL = WINDOW + BLOCK;
 var LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
 var LEN_BITS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
 var DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
@@ -2185,7 +2188,16 @@ function build(lengths, n2, table) {
 }
 function inflateRange(src, from, to) {
   const out = new Uint8Array(to - from);
-  const win = new Uint8Array(WINDOW);
+  inflateBlocks(src, to, (block, at) => {
+    const lo = Math.max(from - at, 0);
+    const hi = Math.min(to - at, block.length);
+    if (hi > lo) out.set(block.subarray(lo, hi), at + lo - from);
+    return true;
+  });
+  return out;
+}
+function inflateBlocks(src, to, each) {
+  const win = new Uint8Array(WINDOW + BLOCK + LONGEST);
   const lit = new Uint16Array(WINDOW);
   const dist = new Uint16Array(WINDOW);
   const lengths = new Uint8Array(320);
@@ -2193,13 +2205,16 @@ function inflateRange(src, from, to) {
   let hold = 0;
   let have = 0;
   let w = 0;
+  let fresh = 0;
   let base3 = 0;
+  let on = true;
   const flush = () => {
-    const lo = Math.max(from - base3, 0);
-    const hi = Math.min(to - base3, w);
-    if (hi > lo) out.set(win.subarray(lo, hi), base3 + lo - from);
-    base3 += w;
-    w = 0;
+    if (w > fresh) on = each(win.subarray(fresh, w), base3 + fresh);
+    const drop = Math.max(w - WINDOW, 0);
+    win.copyWithin(0, drop, w);
+    base3 += drop;
+    w -= drop;
+    fresh = w;
   };
   const need = (n2) => {
     while (have < n2) {
@@ -2225,7 +2240,7 @@ function inflateRange(src, from, to) {
     have -= e & 15;
     return e >> 4;
   };
-  while (base3 + w < to) {
+  while (on && base3 + w < to) {
     const last = take(1);
     const kind = take(2);
     if (kind === 3) throw new Error("packed data has a bad block");
@@ -2235,9 +2250,9 @@ function inflateRange(src, from, to) {
       have -= spare;
       const n2 = take(16);
       if ((take(16) ^ 65535) !== n2) throw new Error("packed data has a bad block");
-      for (let i = 0; i < n2; i++) {
+      for (let i = 0; i < n2 && on; i++) {
         win[w++] = take(8);
-        if (w === WINDOW) flush();
+        if (w >= FULL) flush();
       }
     } else {
       let nl = 288, nd = 30;
@@ -2266,33 +2281,31 @@ function inflateRange(src, from, to) {
       }
       const lb = build(lengths, nl, lit);
       const db = build(lengths.subarray(nl, nl + nd), nd, dist);
-      while (base3 + w < to) {
+      while (on && base3 + w < to) {
         const s = symbol(lit, lb);
         if (s < 256) {
           win[w++] = s;
-          if (w === WINDOW) flush();
+          if (w >= FULL) flush();
           continue;
         }
         if (s === 256) break;
         if (s > 285) throw new Error("packed data has a bad code");
-        let n2 = LEN_BASE[s - 257] + take(LEN_BITS[s - 257]);
+        const n2 = LEN_BASE[s - 257] + take(LEN_BITS[s - 257]);
         const ds = symbol(dist, db);
         if (ds > 29) throw new Error("packed data has a bad code");
         const d = DIST_BASE[ds] + take(DIST_BITS[ds]);
         if (d > base3 + w) throw new Error("packed data has a bad distance");
-        let f = w - d & WINDOW - 1;
-        while (n2--) {
-          win[w++] = win[f];
-          f = f + 1 & WINDOW - 1;
-          if (w === WINDOW) flush();
-        }
+        if (n2 > 24 && d >= n2) {
+          win.copyWithin(w, w - d, w - d + n2);
+          w += n2;
+        } else for (const end = w + n2; w < end; w++) win[w] = win[w - d];
+        if (w >= FULL) flush();
       }
     }
     if (pos - (have >> 3) > src.length) throw new Error("packed data ended early");
-    if (last && base3 + w < to) throw new Error("packed data ended early");
+    if (on && last && base3 + w < to) throw new Error("packed data ended early");
   }
-  flush();
-  return out;
+  if (on) flush();
 }
 
 // packages/engine/src/sources/newJersey.ts
@@ -2524,11 +2537,330 @@ function nycHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) {
   return [...out.values()];
 }
 
+// packages/engine/src/sources/indiana.ts
+var INDIANA_SDF = "https://www.stats.indiana.edu/sdfdata/";
+var INDIANA_ROWS = 6e3;
+var INDIANA_MIN_PRICE = 1e4;
+var FAR = 20;
+var FORM = [
+  "SDF_ID",
+  "Unique_Sales_ID",
+  "B1_Valuable_Consider",
+  "B3_Vacant_Land",
+  "B4_Trade",
+  "B5_Land_Contract",
+  "B6_Partial_Interest",
+  "B8_Court_Order",
+  "B9_Partition",
+  "B10_Charity",
+  "C1_Sheriff_Sale",
+  "C2_Short_Sale",
+  "C3_Quitclaim",
+  "C4_Auction",
+  "C6_Multiple_Forms",
+  "C7_Conveyance_Date",
+  "C9_Num_Parcels",
+  "E1_Sales_Price",
+  "E4_Relationship_Discount",
+  "G1_Sales_Price",
+  "P2_16_Valid_Trending",
+  "P2_17_Validation_Complete"
+];
+var PARCEL = ["SDF_ID", "A1_Parcel_Number", "A5_Street1", "A5_ZipCode", "P2_5_Total_AV", "P2_6_Prop_Class_Code"];
+var NOT_ORDINARY = ["B4_Trade", "B5_Land_Contract", "B6_Partial_Interest", "B8_Court_Order", "B9_Partition", "B10_Charity", "C1_Sheriff_Sale", "C2_Short_Sale", "C3_Quitclaim", "C4_Auction"];
+function indianaHome(code) {
+  const c = code.trim();
+  if (/^5[1-4][0-5]$/.test(c)) return ["one family", "two family", "three family", "mobile home"][Number(c[1]) - 1];
+  return /^55[0-6]$/.test(c) ? "condo" : null;
+}
+var offsetOf = (id) => Number(id.slice(4, 8) + id.slice(1, 3));
+var startAt = (offset) => {
+  const s = String(offset);
+  return `C${s.slice(4)}-${s.slice(0, 4)}-`;
+};
+function indianaYears(at) {
+  const first = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 23, 1)).getUTCFullYear();
+  return Array.from({ length: at.getUTCFullYear() - first + 1 }, (_, i) => first + i);
+}
+function zipDirectory(tail, length) {
+  const v = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  let e = tail.length - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 101010256) e--;
+  if (e < 0) throw new Error("not a zip file");
+  let c = v.getUint32(e + 16, true) - (length - tail.length);
+  const out = /* @__PURE__ */ new Map();
+  for (let n2 = v.getUint16(e + 10, true); n2 > 0; n2--) {
+    if (c < 0 || c + 46 > tail.length || v.getUint32(c, true) !== 33639248) throw new Error("zip directory isn't in the expected form");
+    const name = v.getUint16(c + 28, true);
+    if (v.getUint16(c + 10, true) === 8) {
+      out.set(new TextDecoder().decode(tail.subarray(c + 46, c + 46 + name)), { at: v.getUint32(c + 42, true), packed: v.getUint32(c + 20, true), size: v.getUint32(c + 24, true) });
+    }
+    c += 46 + name + v.getUint16(c + 30, true) + v.getUint16(c + 32, true);
+  }
+  return out;
+}
+async function bytes(url, range, f, etag) {
+  const r = await f(url, { headers: { Range: `bytes=${range}` }, signal: AbortSignal.timeout(6e4) });
+  if (r.status === 404) {
+    await r.body?.cancel();
+    return null;
+  }
+  if (r.status !== 206) {
+    await r.body?.cancel();
+    throw new Error(`HTTP ${r.status} for ${url.slice(INDIANA_SDF.length)}`);
+  }
+  if (etag !== void 0 && r.headers.get("etag") !== etag) {
+    await r.body?.cancel();
+    throw new Error("the file was replaced while it was read");
+  }
+  return { data: new Uint8Array(await r.arrayBuffer()), etag: r.headers.get("etag"), length: Number(/\/(\d+)$/.exec(r.headers.get("content-range") ?? "")?.[1]) };
+}
+async function entry(url, e, etag, f) {
+  if (!e) throw new Error("a file is missing from the zip");
+  const got = await bytes(url, `${e.at}-${e.at + e.packed + 1e3}`, f, etag);
+  if (!got) throw new Error("the file was replaced while it was read");
+  const v = new DataView(got.data.buffer, got.data.byteOffset, got.data.byteLength);
+  if (v.getUint32(0, true) !== 67324752) throw new Error("zip isn't in the expected form");
+  const start = 30 + v.getUint16(26, true) + v.getUint16(28, true);
+  if (got.data.length < start + e.packed) throw new Error("the file came back short");
+  return got.data.subarray(start, start + e.packed);
+}
+var RECORD = /\r\n(?="C\d\d-\d{4}-[^"\t]{1,12}"\t)/;
+var START = /^"(C\d\d-\d{4}-[^"\t]{1,12})"\t/;
+var own = (s) => s.length < 13 ? s : s.split("").join("");
+function eachRecord(packed, size2, from, columns, take) {
+  let wide = false;
+  let decoder = new TextDecoder("windows-1252");
+  let place = [];
+  let width = 0;
+  let before = null;
+  let rest = "";
+  let reading = false;
+  let last = "";
+  const row = (text6) => {
+    const id = START.exec(text6)?.[1];
+    if (!id || id < from) return true;
+    if (id < last) throw new Error("the file isn't sorted by form number");
+    last = own(id);
+    const cells = text6.slice(1, text6.endsWith("\r\n") ? -3 : -1).split('"	"');
+    if (cells.length !== width) return true;
+    return take(Object.fromEntries(columns.map((k, i) => [k, own(cells[place[i]].replaceAll('""', '"').trim())])), id);
+  };
+  const lastStart = (b) => {
+    const step = wide ? 2 : 1;
+    const span = 19 * step;
+    for (let i = b.length - span - step; i >= 0; i--) {
+      if (b[i] !== 10 || b[i + step] !== 34 || b[i + 2 * step] !== 67) continue;
+      let id = "";
+      for (let j = 1; j <= 19; j++) id += String.fromCharCode(b[i + j * step]);
+      const m = START.exec(id);
+      if (m) return { at: i + step, id: m[1] };
+    }
+    return null;
+  };
+  inflateBlocks(packed, size2, (block, at) => {
+    if (at === 0) {
+      wide = block[0] === 255 && block[1] === 254;
+      if (wide) decoder = new TextDecoder("utf-16le");
+      const top = new TextDecoder(wide ? "utf-16le" : "windows-1252").decode(block.subarray(0, 16e3)).split("\r\n")[0].slice(1, -1).split('"	"');
+      place = columns.map((k) => top.indexOf(k));
+      width = top.length;
+      const gone = columns.filter((_, i) => place[i] < 0);
+      if (gone.length) throw new Error(`the file has no column ${gone[0]}`);
+    }
+    if (!reading) {
+      const l = lastStart(block);
+      if (l && l.id < from) {
+        before = block.slice(l.at);
+        return true;
+      }
+      if (!l && before) {
+        const both = new Uint8Array(before.length + block.length);
+        both.set(before);
+        both.set(block, before.length);
+        before = both;
+        return true;
+      }
+      reading = true;
+      if (before) {
+        rest = decoder.decode(before, { stream: true });
+        before = null;
+      }
+    }
+    const parts = (rest + decoder.decode(block, { stream: true })).split(RECORD);
+    rest = parts.pop();
+    for (const p of parts) if (!row(p)) {
+      rest = "";
+      return false;
+    }
+    return true;
+  });
+  if (!reading && before) rest = decoder.decode(before);
+  if (rest) row(rest);
+}
+async function indianaPage(offset, at, f = fetch) {
+  const years = indianaYears(at);
+  const from = startAt(offset || years[0] * 100);
+  const year = Number(from.slice(4, 8));
+  const nextYear = years.includes(year + 1) ? (year + 1) * 100 : null;
+  const url = `${INDIANA_SDF}SDF_${year}.zip`;
+  const tail = await bytes(url, "-65536", f);
+  if (!tail) {
+    if (year === at.getUTCFullYear() && at.getUTCMonth() < 2) return { forms: [], parcels: [], returned: 0, next: nextYear };
+    throw new Error(`HTTP 404 for SDF_${year}.zip`);
+  }
+  const files = zipDirectory(tail.data, tail.length);
+  const forms = [];
+  let end = "";
+  let next = nextYear;
+  let packed = await entry(url, files.get("SALEDISC.txt"), tail.etag, f);
+  eachRecord(packed, files.get("SALEDISC.txt").size, from, FORM, (r, id) => {
+    if (forms.length >= INDIANA_ROWS && id.slice(0, 3) !== end.slice(0, 3)) {
+      next = offsetOf(id);
+      return false;
+    }
+    forms.push(r);
+    end = r.SDF_ID;
+    return true;
+  });
+  const parcels = [];
+  packed = new Uint8Array(0);
+  packed = await entry(url, files.get("SALEPARCEL.txt"), tail.etag, f);
+  eachRecord(packed, files.get("SALEPARCEL.txt").size, from, PARCEL, (r, id) => {
+    if (id > end) return false;
+    parcels.push(r);
+    return true;
+  });
+  const known = new Set(parcels.map((p) => p.SDF_ID));
+  if (!forms.length || forms.filter((x) => known.has(x.SDF_ID)).length < forms.length / 2) throw new Error("the forms and their parcels don't match");
+  return { forms, parcels, returned: forms.length, next };
+}
+var dollars = (v) => {
+  const n2 = Number(v);
+  return Number.isFinite(n2) && n2 > 0 ? n2 / 100 : 0;
+};
+var priceOf = (r) => dollars(r.E1_Sales_Price) || dollars(r.G1_Sales_Price);
+var day3 = (v) => {
+  const iso7 = v.slice(0, 10);
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(iso7) ? Date.parse(`${iso7}T00:00:00Z`) : NaN;
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === iso7 ? iso7 : null;
+};
+var NONE = [];
+var WHOLE = /^C\d\d-\d{4}-\d{7}$/;
+function filing(rows, parcels) {
+  const checked = rows.filter((r2) => r2.P2_17_Validation_Complete === "Y");
+  const r = checked[checked.length - 1] ?? rows[rows.length - 1];
+  const homes = parcels.filter((p) => indianaHome(p.P2_6_Prop_Class_Code) && p.A1_Parcel_Number).sort((a, b) => a.A1_Parcel_Number < b.A1_Parcel_Number ? -1 : 1);
+  const [price, date] = [priceOf(r), day3(r.C7_Conveyance_Date)];
+  const home = homes[0];
+  const other = rows.map((x) => x.Unique_Sales_ID).find((x) => x && x !== r.SDF_ID);
+  const assessed = Number(home?.P2_5_Total_AV) || 0;
+  const one = new Set(parcels.map((p) => p.A1_Parcel_Number)).size === 1 && !(Number(r.C9_Num_Parcels) > 1) && !other && rows.every((x) => x.C6_Multiple_Forms !== "Y");
+  const against = !one || checked.some((x) => x.P2_16_Valid_Trending !== "Y") || new Set(rows.map(priceOf)).size > 1 || rows.some((x) => x.B1_Valuable_Consider === "N" || NOT_ORDINARY.some((k) => x[k] === "Y") || dollars(x.E4_Relationship_Discount) > 0) || assessed > 0 && (price > assessed * FAR || price < assessed / FAR);
+  const zip = home?.A5_ZipCode.slice(0, 5) ?? "";
+  return {
+    home: !!home && r.B3_Vacant_Land !== "Y" && price >= INDIANA_MIN_PRICE && date != null,
+    parcels: homes.length === 1 && parcels.length === 1 ? NONE : parcels.map((p) => p.A1_Parcel_Number).filter(Boolean),
+    id: r.SDF_ID,
+    sale: other && WHOLE.test(other) ? other : null,
+    parcel: home?.A1_Parcel_Number ?? "",
+    date: date ?? "",
+    price,
+    market: !against && checked.length > 0,
+    against,
+    style: (home && indianaHome(home.P2_6_Prop_Class_Code)) ?? "",
+    address: home?.A5_Street1.replace(/ +/g, " ").trim() || (home?.A1_Parcel_Number ?? ""),
+    zip: /^4[67]\d{3}$/.test(zip) ? zip : ""
+  };
+}
+var days = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+var serial = (id) => Number(id.slice(9));
+function indianaHomeSales(page, sinceIso, today = /* @__PURE__ */ new Date()) {
+  const until = today.toISOString().slice(0, 10);
+  const group = (rows) => {
+    const m = /* @__PURE__ */ new Map();
+    for (const r of rows) {
+      const g = m.get(r.SDF_ID);
+      if (g) g.push(r);
+      else m.set(r.SDF_ID, [r]);
+    }
+    return m;
+  };
+  const parcels = group(page.parcels);
+  const all = [...group(page.forms)].map(([id, rows]) => filing(rows, parcels.get(id) ?? [])).sort((a, b) => a.id < b.id ? -1 : 1);
+  const filings = all.filter((x) => x.home);
+  const numbered = /* @__PURE__ */ new Map();
+  const refused = /* @__PURE__ */ new Map();
+  const put = (m, k, x) => {
+    const g = m.get(k);
+    if (g) g.push(x);
+    else m.set(k, [x]);
+  };
+  for (const x of all) if (!x.home) {
+    put(numbered, x.sale ?? x.id, x);
+    if (x.against) for (const p of x.parcels.length ? x.parcels : [x.parcel]) put(refused, `${p}|${x.price}`, x);
+  }
+  const spoilt = (x) => (numbered.get(x.sale ?? x.id) ?? []).some((y) => y.date === x.date || y.price === x.price || (y.parcel === x.parcel || y.parcels.includes(x.parcel))) || (refused.get(`${x.parcel}|${x.price}`) ?? []).some((y) => days(y.date, x.date) <= 365);
+  const lead = filings.map((_, i) => i);
+  const root = (i) => {
+    while (lead[i] !== i) i = lead[i];
+    return i;
+  };
+  const join = (i, j) => {
+    const [a, b] = [root(i), root(j)];
+    lead[Math.max(a, b)] = Math.min(a, b);
+  };
+  const bySale = /* @__PURE__ */ new Map();
+  const byPrice = /* @__PURE__ */ new Map();
+  const byParcel = /* @__PURE__ */ new Map();
+  filings.forEach((x, i) => {
+    const key = x.sale ?? x.id;
+    const tied = bySale.get(key) ?? [];
+    for (const j of tied) if (filings[j].date === x.date || filings[j].price === x.price || filings[j].parcel === x.parcel) join(j, i);
+    bySale.set(key, [...tied, i]);
+    const deal = (p) => `${x.id.slice(0, 3)}|${x.date}|${p}`;
+    const price = Math.round(x.price);
+    for (const p of price % 100 ? [price - 1, price, price + 1].filter((n2) => n2 % 100) : [price]) {
+      const j = byPrice.get(deal(p));
+      if (j != null && (price % 100 || serial(x.id) - serial(filings[j].id) <= 2)) join(j, i);
+    }
+    byPrice.set(deal(price), i);
+    const same = byParcel.get(x.parcel) ?? [];
+    for (const j of same) if (filings[j].date === x.date || filings[j].price === x.price && days(filings[j].date, x.date) <= 365) join(j, i);
+    byParcel.set(x.parcel, [...same, i]);
+  });
+  const sales = /* @__PURE__ */ new Map();
+  filings.forEach((x, i) => {
+    const g = sales.get(root(i));
+    if (g) g.push(x);
+    else sales.set(root(i), [x]);
+  });
+  return [...sales.values()].flatMap((g) => {
+    const x = g[g.length - 1];
+    if (x.date < sinceIso || x.date > until) return [];
+    return [{
+      saleKey: `sdf:${g[0].id}`,
+      address: x.address,
+      zip: x.zip,
+      saleDate: x.date,
+      price: x.price,
+      buyer: "",
+      seller: "",
+      condition: "unknown",
+      parcelId: x.parcel,
+      armsLength: x.market && g.every((y) => !y.against && !spoilt(y) && y.price === x.price && y.parcel === x.parcel),
+      sqft: null,
+      facts: { style: x.style }
+    }];
+  });
+}
+
 // packages/engine/src/sources/allegheny.ts
 var ALLEGHENY_SQL = "https://data.wprdc.org/api/3/action/datastore_search_sql";
 var SALES = '"5bbe6c55-bce6-4edb-9d04-68edeb6bf7b1"';
 var ROLL = '"9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5"';
 var ALLEGHENY_PAGE = 1e4;
+var ALLEGHENY_FULL = 505e3;
 var ALLEGHENY_MIN_PRICE = 1e4;
 var HOMES2 = ["SINGLE FAMILY", "TOWNHOUSE", "ROWHOUSE", "CONDOMINIUM", "TWO FAMILY", "THREE FAMILY", "FOUR FAMILY", "MOBILE HOME", "MOBILE HOME (IN PARK)"];
 var NOT_A_SALE = ["CO", "CF", "ML"];
@@ -2540,7 +2872,8 @@ function alleghenyPageUrl(sinceIso, offset) {
  EXISTS (SELECT 1 FROM ${SALES} o WHERE o."PARID" = s."PARID" AND o."PRICE" >= ${ALLEGHENY_MIN_PRICE} AND o."INSTRTYP" NOT IN (${NOT_A_SALE.map((x) => `'${x}'`).join(", ")})
   AND (o."DEEDBOOK", o."DEEDPAGE") <> (s."DEEDBOOK", s."DEEDPAGE")
   AND (o."SALEDATE" = s."SALEDATE" OR (o."PRICE" = s."PRICE" AND o."SALEDATE" BETWEEN s."SALEDATE" - 365 AND s."SALEDATE" + 365))
-  AND ${rank("o")} < ${rank("s")}) AS again
+  AND ${rank("o")} < ${rank("s")}) AS again,
+ (SELECT count(*) FROM ${SALES}) AS in_file
  FROM ${SALES} s LEFT JOIN ${ROLL} a ON a."PARID" = s."PARID"
  WHERE s."SALEDATE" >= '${sinceIso}'
  ORDER BY s."DEEDBOOK", s."DEEDPAGE", s."SALEDATE", s."PARID", s."PRICE", s."_id" LIMIT ${ALLEGHENY_PAGE} OFFSET ${offset}`;
@@ -2551,17 +2884,18 @@ var num10 = (v) => {
   const n2 = v == null || v === "" ? NaN : Number(v);
   return Number.isFinite(n2) && n2 > 0 ? n2 : null;
 };
-var day3 = (v) => {
+var day4 = (v) => {
   const iso7 = text3(v).slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(iso7) && Number.isFinite(Date.parse(`${iso7}T00:00:00Z`)) ? iso7 : null;
 };
 var deed = (r) => {
   const [b, p] = [text3(r.DEEDBOOK), text3(r.DEEDPAGE)];
-  return /[^0]/.test(b) && /[^0]/.test(p) ? `deed:${b}-${p}` : `${text3(r.PARID)}|${day3(r.SALEDATE)}|${num10(r.PRICE)}`;
+  return /[^0]/.test(b) && /[^0]/.test(p) ? `deed:${b}-${p}` : `${text3(r.PARID)}|${day4(r.SALEDATE)}|${num10(r.PRICE)}`;
 };
 function alleghenyRows(page) {
   const rows = page?.result?.records;
   if (!Array.isArray(rows) || !rows.length) throw new Error("no rows in the answer");
+  if (!(Number(rows[0].in_file) >= ALLEGHENY_FULL)) throw new Error(`the sales file is being written again (${rows[0].in_file} rows)`);
   return rows;
 }
 function alleghenyWhole(rows) {
@@ -2574,7 +2908,7 @@ function alleghenyWhole(rows) {
 function salesOn(rows) {
   const out = [];
   for (const r of rows) {
-    const same = out.filter((g) => g.some((x) => day3(x.SALEDATE) === day3(r.SALEDATE) || num10(x.PRICE) === num10(r.PRICE)));
+    const same = out.filter((g) => g.some((x) => day4(x.SALEDATE) === day4(r.SALEDATE) || num10(x.PRICE) === num10(r.PRICE)));
     for (const g of same) out.splice(out.indexOf(g), 1);
     out.push([...same.flat(), r]);
   }
@@ -2588,15 +2922,15 @@ function alleghenyHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) 
   for (const [key, all] of deeds) {
     for (const lots of salesOn(all)) {
       const homes = lots.filter((x) => {
-        const [p, d] = [num10(x.PRICE), day3(x.SALEDATE)];
+        const [p, d] = [num10(x.PRICE), day4(x.SALEDATE)];
         return HOMES2.includes(text3(x.USEDESC)) && !NOT_A_SALE.includes(text3(x.INSTRTYP)) && x.again !== true && text3(x.PARID) && p != null && p >= ALLEGHENY_MIN_PRICE && d != null && d >= sinceIso && d <= until;
       });
       if (!homes.length) continue;
       const r = homes.reduce((a, b) => {
-        const [x, y] = [day3(a.SALEDATE), day3(b.SALEDATE)];
+        const [x, y] = [day4(a.SALEDATE), day4(b.SALEDATE)];
         return y > x || y === x && num10(b.PRICE) > num10(a.PRICE) ? b : a;
       });
-      const saleDate = day3(r.SALEDATE);
+      const saleDate = day4(r.SALEDATE);
       const zip = text3(r.PROPERTYZIP);
       const built = num10(r.YEARBLT);
       const size2 = num10(r.FINISHEDLIVINGAREA);
@@ -2640,7 +2974,7 @@ var size = (v) => {
   return n2 != null && n2 >= 300 && n2 <= 15e3 ? n2 : null;
 };
 var zip55 = (v) => text4(v).match(/^\d{5}/)?.[0] ?? "";
-var day4 = (ms) => new Date(Number(ms)).toISOString().slice(0, 10);
+var day5 = (ms) => new Date(Number(ms)).toISOString().slice(0, 10);
 var chunks2 = (xs, n2) => Array.from({ length: Math.ceil(xs.length / n2) }, (_, i) => xs.slice(i * n2, i * n2 + n2));
 var ids = (xs) => xs.filter((i) => /^[\w .:/-]{1,60}$/.test(i)).map((i) => `'${i}'`).join(",");
 var MIN_PRICE = 1e4;
@@ -2726,7 +3060,7 @@ var columbus = {
     const at = new Map((await byId(COLUMBUS_LOTS, "PARCELID", rows.map((r) => text4(r.PARCELID)), COLUMBUS_COLS, f, COLUMBUS_HOUSES)).map((a) => [text4(a.PARCELID), columbusHouse(a)]));
     return { returned: rows.length, next, sales: rows.flatMap((r) => {
       const h = at.get(text4(r.PARCELID)), p = num11(r.SALE_PRICE);
-      return h && p ? [made(h, day4(r.SALE_DATE), p, true)] : [];
+      return h && p ? [made(h, day5(r.SALE_DATE), p, true)] : [];
     }) };
   },
   async houses(ask, f = fetch) {
@@ -2762,7 +3096,7 @@ var dc = {
     const at = new Map((await dcHouses(lots, f)).map((h) => [h.parcelId, h]));
     return { returned: rows.length, next, sales: rows.flatMap((r) => {
       const h = at.get(text4(r.SSL)), p = num11(r.SALE_PRICE);
-      return h?.zip && p ? [made(h, day4(r.SALE_DATE), p, r.QUALIFIED === "Q")] : [];
+      return h?.zip && p ? [made(h, day5(r.SALE_DATE), p, r.QUALIFIED === "Q")] : [];
     }) };
   },
   async houses(ask, f = fetch) {
@@ -3663,7 +3997,6 @@ var ARC_SALES = [
   "nv-washoe",
   "nv-clark",
   "oh-clermont",
-  "in-st-joseph",
   "va-york",
   "tn-davidson",
   "co-statewide"
@@ -3775,6 +4108,24 @@ var alleghenySales = {
   },
   next: (o, returned, exceeded) => exceeded && returned > 0 ? o + returned : null
 };
+var indianaSales = {
+  id: "in-sdf-sales",
+  state: "IN",
+  table: "market_sales",
+  label: "Indiana sales disclosure forms, STATS Indiana and the Department of Local Government Finance: home sales",
+  restDays: 30,
+  months: 24,
+  onePagePerRun: true,
+  pageUrl: () => INDIANA_SDF,
+  getPage: (o, at) => indianaPage(o, at),
+  read(page, asOf) {
+    const p = page;
+    const at = /* @__PURE__ */ new Date(`${asOf}T12:00:00Z`);
+    const rows = indianaHomeSales(p, sinceFor(24, at), at).flatMap((s) => toMarketRows("in-statewide", [s]).map((r) => ({ ...r, sale_key: s.saleKey, loaded_at: now() })));
+    return { returned: p.returned, last: p.next ?? void 0, rows };
+  },
+  next: (o, _returned, _exceeded, last) => last != null && last > o ? last : null
+};
 var citySales = (c, months = 24) => ({
   id: `${c.id}-sales`,
   state: c.state,
@@ -3816,6 +4167,7 @@ var LOADS = [
   nycSales("ny-nyc-yearly-sales", NYC_YEARLY, "NYC Department of Finance annualized sales (NYC Open Data w2pb-icbu): home sales"),
   nycSales("ny-nyc-rolling-sales", NYC_ROLLING, "NYC Department of Finance rolling sales, last twelve months (NYC Open Data usep-8jbt): home sales"),
   alleghenySales,
+  indianaSales,
   fultonSalesSource,
   // Columbus is valued as of the end of 2025, from the two years before it
   ...CITY_HOMES.map((c) => citySales(c, c.id === "oh-franklin" ? 38 : 24))

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { C, ui } from "../theme";
 import { buyerFits, isBuyer, listNetwork, money, type DealRow, type Mode, type NetworkContact } from "../data";
+import { buyersPublished, namedBuyers, NO_BUYER_NAMES } from "@ares/engine/src/whyNumber";
 import { nicePhone } from "../format";
 import { useNav } from "../nav";
 import { useScreenshotMode } from "../privacy";
@@ -54,7 +55,7 @@ export default function Buyers({ deal, mode }: { deal: DealRow; mode: Mode }) {
     );
   }
 
-  const buyers = (a.buyers ?? []).filter((b) => b.closestPurchase);
+  const buyers = namedBuyers(a);
   return (
     <View>
       {mode === "wholesaler" && <YourBuyers deal={deal} />}
@@ -63,7 +64,7 @@ export default function Buyers({ deal, mode }: { deal: DealRow; mode: Mode }) {
           Investors paid about {money(a.valuation.asIsMedian)} as-is here (middle price, {asIs.length} sales). Fixed-up houses resold for {money(a.valuation.lowArv)}–{money(a.valuation.highArv)}.
         </Text>
       )}
-      {buyers.length === 0 && <Text style={[ui.note, { marginTop: 6 }]}>No investor purchases within 1 mile in the last 12 months.</Text>}
+      {buyers.length === 0 && <Text style={[ui.note, { marginTop: 6 }]}>{buyersPublished(a) ? "No investor purchases within 1 mile in the last 12 months." : NO_BUYER_NAMES}</Text>}
       {buyers.map((b) => {
         const p = b.closestPurchase!;
         const n = b.purchasesWithinMile ?? b.purchasesNearby;

@@ -6,7 +6,9 @@ import { cityLine, niceDate } from "../../format";
 import { C, ui } from "../../theme";
 import { Pulse } from "../../motion";
 import { useScreenshotMode } from "../../privacy";
+import { buyersPublished, namedBuyers, NO_BUYER_NAMES } from "@ares/engine/src/whyNumber";
 import InvestorLine from "../../InvestorLine";
+import WhyNumber from "../../WhyNumber";
 import Table, { Cell } from "./Table";
 
 type Sale = LiveAnswer["valuation"]["renovatedComps"][number];
@@ -17,11 +19,12 @@ type Row = Sale & { kind: "Renovated" | "As-is" };
  * three tiles (what it's worth, what to offer as the hero, who bought closest), then the county sales and the buyers
  * behind them as tables. Same numbers as the phone's three cards; nothing is computed here but the verdict pill.
  */
-export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, existing, onAnother }: { result: LiveAnswer; pulledAt: Date | null; onStart: () => void; starting: boolean; existing: boolean; onAnother: () => void }) {
+export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, existing, note, onAnother }: { result: LiveAnswer; pulledAt: Date | null; onStart: () => void; starting: boolean; existing: boolean; note?: string | null; onAnother: () => void }) {
   const hide = useScreenshotMode();
   const v = result.valuation;
   const verdict = analystVerdict({ comps: v.renovatedComps.length, maxOffer: result.offer.maxOffer, spread: v.spread }).verdict;
-  const buyers = (result.buyers ?? []).filter((b) => b.closestPurchase);
+  const buyers = namedBuyers(result);
+  const named = buyersPublished(result);
   const asIs = (v.asIsComps ?? []).map((c) => c.price).sort((a, b) => a - b);
   const rows: Row[] = [...v.renovatedComps.map((c) => ({ ...c, kind: "Renovated" as const })), ...(v.asIsComps ?? []).map((c) => ({ ...c, kind: "As-is" as const }))];
   // phones get the same answer at the phone mockup's sizes, with the two tables as short lists
@@ -86,15 +89,20 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
               <Text style={ui.ghostText}>Analyze another</Text>
             </Pressable>
           </View>
+          {!!note && <Text accessibilityLiveRegion="polite" style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>{note}</Text>}
         </View>
 
         <View style={tile}>
           <Text style={step}>3 · Who bought closest</Text>
           <Text style={{ color: C.muted, fontSize: 14 }}>Investors who bought within a mile this year</Text>
-          <Text style={{ color: C.ink, fontSize: 44, lineHeight: 48, fontWeight: "800", letterSpacing: -1.6 }}>{buyers.length}</Text>
+          <Text style={{ color: C.ink, fontSize: named ? 44 : 28, lineHeight: named ? 48 : 34, fontWeight: "800", letterSpacing: named ? -1.6 : -0.8 }}>{named ? buyers.length : "Not published here"}</Text>
           {asIs.length >= 2 && <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>As-is houses here sold for {money(asIs[0])} to {money(asIs[asIs.length - 1])} ({asIs.length} sales).</Text>}
           <Text style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>Market evidence only. Nobody is contacted.</Text>
         </View>
+      </View>
+
+      <View style={[ui.card, { borderRadius: R, padding: P }]}>
+        <WhyNumber answer={result} />
       </View>
 
       {rows.length > 0 && (
@@ -144,7 +152,7 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
       <View style={[ui.card, { borderRadius: R, padding: P, gap: small ? 10 : 14 }]}>
         <Text accessibilityRole="header" style={h2}>Who bought closest</Text>
         {buyers.length === 0 ? (
-          <Text style={ui.note}>No investor purchases within 1 mile in the last 12 months.</Text>
+          <Text style={ui.note}>{named ? "No investor purchases within 1 mile in the last 12 months." : NO_BUYER_NAMES}</Text>
         ) : (
           small ? (
             <View>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text, View, useWindowDimensions } from "react-native";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { listDeals, modeOf, money, stageLabel, type DealListRow, type DealRow } from "../data";
+import { getDealRow, listDeals, modeOf, money, stageLabel, type DealRow } from "../data";
 import { nice } from "../format";
 import { useNav } from "../nav";
 import { addImagery } from "../mapTiles";
@@ -54,7 +54,7 @@ export default function PipelineScan() {
           seen.add(k);
           return true;
         });
-        setDeals(spots);
+        setDeals(spots.slice(0, 200)); // the newest: thousands of pins would stall the map
       })
       .catch(() => setDeals([]));
   }, [nav.version]);
@@ -120,7 +120,19 @@ export default function PipelineScan() {
 
   const d = deals?.length ? deals[i % deals.length] : null;
   // market evidence only; buyer names show in investor mode (Agent Re-point Spec)
-  const buyer = useMemo(() => (nav.profile.mode === "homebuyer" ? null : (d as DealListRow | null)?.top_buyer ?? null), [d, nav.profile.mode]);
+  const [found, setFound] = useState<{ id: string; name: string | null } | null>(null);
+  const shownId = d?.id;
+  useEffect(() => {
+    if (!shownId || nav.profile.mode === "homebuyer") return;
+    let live = true;
+    getDealRow(shownId)
+      .then((x) => live && setFound({ id: shownId, name: x?.answer?.buyers?.[0]?.name ?? null }))
+      .catch(() => null);
+    return () => {
+      live = false;
+    };
+  }, [shownId, nav.profile.mode]);
+  const buyer = found && found.id === shownId ? found.name : null;
   const narrow = boxW < 700;
   const home = nav.app.mode === "homebuyer";
   const y = sweep.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });

@@ -11,7 +11,7 @@ insert into cron.job values('sms-worker','* * * * *','Bearer abc.def'),('agents-
 create table app_config(key text primary key,value text);
 create table profiles(id uuid primary key default gen_random_uuid(), onboarded_at timestamptz default now(), markets text[] default '{}', agents_ran_at timestamptz, scout_ran_at timestamptz, brief_on date, mode text, strategy text, buyer_percent_of_arv numeric, min_fee int, price_min int, price_max int, max_budget int, sqft_min int, sqft_max int, year_built_min int, rehab_light int, rehab_medium int, rehab_heavy int, comped boolean default true, plan text);
 create table leads(id uuid primary key default gen_random_uuid(), user_id uuid, parcel_id text, address text, zip text, score int default 0, status text default 'new', priced_at timestamptz, fits_box boolean, max_offer int, price_note text);
-create table deals(id uuid primary key default gen_random_uuid(), user_id uuid, address text, stage text default 'lead', contract_path text, offer_price int, contract_price int, assignment_price int, assigned_buyer text, priced_at timestamptz, answer jsonb);
+create table deals(id uuid primary key default gen_random_uuid(), user_id uuid, address text, zip text, stage text default 'lead', contract_path text, offer_price int, contract_price int, assignment_price int, assigned_buyer text, priced_at timestamptz, answer jsonb);
 create table deal_parties(id uuid default gen_random_uuid(), user_id uuid, deal_id uuid);
 create table deal_events(user_id uuid, agent text, kind text, created_at timestamptz default now());
 create table buyer_contacts(id uuid default gen_random_uuid(), user_id uuid, name text);

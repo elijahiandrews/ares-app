@@ -222,17 +222,39 @@ function niceDeal<T extends DealRow | null>(d: T): T {
 }
 const niceEvent = <E extends DealEvent>(e: E): E => ({ ...e, party: nice(e.party), body: niceRuns(e.body) });
 
-/** Every column a deal list shows. The saved comps (`answer`) stay on the server; open one deal (getDealRow) to get them. */
+/** Every column a deal list shows. Never read into `answer` (the saved comps) here: on 5,000 deals that took 2.5 s, without it 7 ms. */
 const DEAL_LIST_COLS =
-  "id,address,zip,stage,lat,lng,sqft,year_built,arv_low,arv_high,rehab,rehab_level,max_offer,offer_price,contract_price,assignment_price,assigned_buyer,buyer_price,next_step,next_step_at,contract_path,photo_paths,share_id,notes,closed_at,created_at,updated_at,top_buyer:answer->buyers->0->>name,as_is:answer->valuation->>asIsMedian";
+  "id,address,zip,stage,lat,lng,sqft,year_built,arv_low,arv_high,rehab,rehab_level,max_offer,offer_price,contract_price,assignment_price,assigned_buyer,buyer_price,next_step,next_step_at,contract_path,photo_paths,share_id,notes,closed_at,created_at,updated_at";
 
-export type DealListRow = DealRow & { top_buyer?: string | null; as_is?: string | number | null };
+/** Every deal, for lists, boards and counts (light: no saved comps). The server hands out 1,000 rows at a time. */
+export async function listDeals(): Promise<DealRow[]> {
+  const rows = new Map<string, DealRow>();
+  for (let from = 0; from < 100000; from += 1000) {
+    const { data, error } = await supabase.from("deals").select(DEAL_LIST_COLS).order("updated_at", { ascending: false }).order("id").range(from, from + 999);
+    if (error) throw new Error("Couldn't load your deals.");
+    // a deal that changes while the pages load can come up twice
+    for (const d of (data ?? []) as unknown as DealRow[]) if (!rows.has(d.id)) rows.set(d.id, niceDeal({ ...d, answer: null }));
+    if (!data || data.length < 1000) break;
+  }
+  return [...rows.values()];
+}
 
-/** Your deals for lists, boards and counts (light: no saved comps). */
-export async function listDeals(): Promise<DealListRow[]> {
-  const { data, error } = await supabase.from("deals").select(DEAL_LIST_COLS).order("updated_at", { ascending: false });
-  if (error) throw new Error("Couldn't load your deals.");
-  return ((data ?? []) as unknown as DealListRow[]).map((d) => niceDeal({ ...d, answer: null }) as DealListRow);
+/** How many deals are open and under contract, without downloading them. */
+export async function dealCounts(): Promise<{ active: number; underContract: number }> {
+  const head = { count: "exact" as const, head: true };
+  const [a, b] = await Promise.all([
+    supabase.from("deals").select("id", head).not("stage", "in", "(closed,dead)"),
+    supabase.from("deals").select("id", head).in("stage", ["under_contract", "marketing", "assigned", "at_title"]),
+  ]);
+  return { active: a.count ?? 0, underContract: b.count ?? 0 };
+}
+
+/** The newest deal that has its county sales: what houses go for as they stand, and fixed up. */
+export async function latestDealValue(): Promise<{ asIs: number | null; fixedUp: number | null }> {
+  const { data } = await supabase.from("deals").select("id").not("answer", "is", null).order("updated_at", { ascending: false }).limit(1);
+  const id = (data as { id: string }[] | null)?.[0]?.id;
+  const d = id ? await getDealRow(id) : null;
+  return { asIs: d?.answer?.valuation.asIsMedian ?? null, fixedUp: d?.arv_low ?? null };
 }
 
 export async function getDealRow(id: string): Promise<DealRow | null> {
@@ -240,10 +262,14 @@ export async function getDealRow(id: string): Promise<DealRow | null> {
   return niceDeal((data as DealRow | null) ?? null);
 }
 
-export async function findDealByAddress(address: string): Promise<DealRow | null> {
+export async function findDealByAddress(address: string, zip?: string | null): Promise<DealRow | null> {
   // addresses were stored in county caps before display formatting, so match either way
   const safe = address.replace(/[%_\\]/g, "");
-  const { data } = await supabase.from("deals").select("*").ilike("address", safe).limit(1).maybeSingle();
+  // the same street address exists in many towns, so the ZIP has to agree when both are known
+  let q = supabase.from("deals").select("*").ilike("address", safe);
+  if (zip && /^\d{5}$/.test(zip)) q = q.or(`zip.eq.${zip},zip.is.null`);
+  const { data, error } = await q.limit(1).maybeSingle();
+  if (error) throw new Error("Couldn't check your deals. Try again.");
   return niceDeal((data as DealRow | null) ?? null);
 }
 
@@ -265,7 +291,7 @@ export async function startDeal(r: LiveAnswer, level: "light" | "medium" | "heav
     answer: r,
     updated_at: new Date().toISOString(),
   };
-  const existing = await findDealByAddress(r.subject.address);
+  const existing = await findDealByAddress(r.subject.address, r.subject.zip);
   if (existing) {
     const { data, error } = await supabase.from("deals").update(snapshot).eq("id", existing.id).select("*").single();
     if (error || !data) throw new Error("Couldn't update the deal.");
