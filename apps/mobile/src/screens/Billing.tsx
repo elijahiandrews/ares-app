@@ -35,9 +35,9 @@ const priceOf = (s: BillingStatus, k: PriceKind, i: Interval): number => {
 };
 /** Each plan's best features, in the words of the /pricing cards (apps/site/src/product_pages.py): change them together. */
 const FEATURES: Record<"home" | "desk" | "desk_pro", string[]> = {
-  home: ["An offer range that never tops the home's value or your budget", "What the neighbors paid, sale by sale", "7 homes a day checked against county sales", "Scout in 3 ZIP codes, with a brief every morning", "A closing checklist, agent or no agent"],
-  desk: ["Up to 3 best deals a day, each with its next step", "Off-market owners Scout finds in public records", "Your max offer on each deal, with the county sales behind it", "Active buyers from recorded sales, in Detroit and Illinois", "A call script and 4 seller emails for each owner", "No limits on ZIP codes, leads or address checks"],
-  desk_pro: ["5 seats, each Acquisitions or Viewer", "Bulk analyze, up to 500 addresses a list", "Buyer intros in Wholesaler mode", "Priority agent runs", "CSV export of leads and deals"],
+  home: ["4 AI agents: Scout, Analyst, Logger and Closer", "An offer range that never tops the home's value or your budget", "What the neighbors paid, sale by sale", "7 homes a day checked against county sales", "3 ZIP codes watched, with a brief every morning", "A closing checklist, with or without a real estate agent"],
+  desk: ["All 8 AI agents: Scout, Analyst, Offer, Matchmaker, Envoy, Logger, Auditor and Closer", "Up to 3 best deals a day, each with its next step", "Off-market owners found in public records", "Your max offer on each deal, with the county sales behind it", "Active buyers from recorded sales, in Detroit and Illinois", "A call script and 4 seller emails for each owner", "No limits on ZIP codes, leads or address checks"],
+  desk_pro: ["All 8 AI agents, with priority runs", "5 seats, each Acquisitions or Viewer", "Bulk analyze, up to 500 addresses a list", "Buyer intros in Wholesaler mode", "CSV export of leads and deals"],
 };
 function FeatureList({ title, items }: { title?: string; items: string[] }) {
   return (
