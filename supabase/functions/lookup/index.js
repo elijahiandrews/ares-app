@@ -905,9 +905,9 @@ function readAddress(input) {
     w = w.slice(0, -1);
     sawState = true;
   }
-  const city = CITY[w[w.length - 1]];
-  if (city && w.length > 2 && hasStreet(w.slice(0, -1)) && (sawState || w[w.length - 1] === "DETROIT" || SUFFIX[w[w.length - 2]] || loose)) {
-    market = market ?? city;
+  const city2 = CITY[w[w.length - 1]];
+  if (city2 && w.length > 2 && hasStreet(w.slice(0, -1)) && (sawState || w[w.length - 1] === "DETROIT" || SUFFIX[w[w.length - 2]] || loose)) {
+    market = market ?? city2;
     w = w.slice(0, -1);
   }
   const u = w.findIndex((x, i) => i > 1 && /^(APT|UNIT|STE|SUITE|#)$/.test(x));
@@ -1554,6 +1554,84 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   );
   return toSales(rows, floorArea).map((s) => s.parcelId && facts2.has(s.parcelId) ? { ...s, facts: facts2.get(s.parcelId) } : s);
 }
+var PARCEL_COPY_FIELDS = "ObjectId,parcel_id,address,zip_code,total_floor_area,year_built,total_square_footage,total_acreage,frontage,depth,building_style";
+var COPY_PAGE = 1e3;
+function parcelCopyUrl(after) {
+  const p = new URLSearchParams({
+    where: `ObjectId BETWEEN ${after + 1} AND ${after + COPY_PAGE}`,
+    outFields: PARCEL_COPY_FIELDS,
+    returnGeometry: "false",
+    returnCentroid: "true",
+    outSR: "4326",
+    resultRecordCount: String(COPY_PAGE),
+    f: "json"
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+function parcelTotalsUrl() {
+  const stat = (statisticType, outStatisticFieldName) => ({ statisticType, onStatisticField: "ObjectId", outStatisticFieldName });
+  return `${DETROIT.parcels}?${new URLSearchParams({ where: "1=1", outStatistics: JSON.stringify([stat("max", "top"), stat("count", "total")]), f: "json" })}`;
+}
+function parcelCopyRow(f) {
+  const a = f.attributes, facts2 = detroitFacts(a);
+  return {
+    parcel_id: a.parcel_id,
+    address: (a.address ?? "").trim(),
+    zip: a.zip_code ? String(a.zip_code) : null,
+    sqft: a.total_floor_area && a.total_floor_area > 0 ? Math.round(a.total_floor_area) : null,
+    year_built: a.year_built && a.year_built > 0 ? a.year_built : null,
+    lot_sqft: facts2.lotSqft ?? null,
+    style: facts2.style ?? null,
+    lat: f.centroid?.y ?? null,
+    lng: f.centroid?.x ?? null
+  };
+}
+function salesCopyMonths(today, months = SALES_MONTHS + 1) {
+  return Array.from({ length: months + 1 }, (_, i) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - months + i, 1)).toISOString().slice(0, 10));
+}
+var monthAfter = (first) => {
+  const d = /* @__PURE__ */ new Date(`${first}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  return d.toISOString().slice(0, 10);
+};
+function salesCopyUrl(month, offset) {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${month}' AND sale_date<DATE '${monthAfter(month)}'`,
+    outFields: "sale_id,parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false",
+    orderByFields: "sale_date,sale_id",
+    resultRecordCount: String(COPY_PAGE),
+    resultOffset: String(offset),
+    f: "json"
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+function salesTotalUrl(from, last) {
+  return `${DETROIT.sales}?${new URLSearchParams({ where: `sale_date>=DATE '${from}' AND sale_date<DATE '${monthAfter(last)}'`, returnCountOnly: "true", f: "json" })}`;
+}
+var saleCopyRow = (a) => ({
+  sale_id: a.sale_id,
+  parcel_id: a.parcel_id,
+  address: a.address,
+  sale_date: isoDate(a.sale_date),
+  price: a.amt_sale_price,
+  seller: a.grantor,
+  buyer: a.grantee,
+  terms: a.term_of_sale,
+  class: a.property_class_description ?? null,
+  zip: a.zip_code ? String(a.zip_code) : null,
+  lat: a.latitude ?? null,
+  lng: a.longitude ?? null
+});
+function copiedSales(rows) {
+  const by = new Map(rows.filter((r) => r.on_file).map((r) => [r.parcel_id, r]));
+  const area = {};
+  for (const [id, r] of by) if (r.sqft) area[id] = r.sqft;
+  return toSales(rows.map((r) => ({ ...r, property_class_description: r.property_class_description ?? void 0 })), area).map((s) => {
+    const r = s.parcelId ? by.get(s.parcelId) : void 0;
+    return r ? { ...s, facts: { yearBuilt: r.year_built && r.year_built > 1800 ? r.year_built : null, lotSqft: r.lot_sqft, style: r.style } } : s;
+  });
+}
 
 // supabase/functions/_shared/db.ts
 var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
@@ -1702,6 +1780,101 @@ function countyFetch(timeoutMs = 9e3, kept) {
   f.staleSince = () => oldest;
   f.countyDown = () => down;
   return f;
+}
+
+// supabase/functions/_shared/detroitCopy.ts
+var DAY = 864e5;
+var known = null;
+var forgetCopy = () => {
+  known = null;
+};
+async function ready() {
+  if (known && Date.now() - known.at < 3e5) return known.ready;
+  const rows = await select("detroit_copy?select=kind,finished_at");
+  const at = (k) => rows.find((r) => r.kind === k)?.finished_at ?? null;
+  known = { at: Date.now(), ready: { parcels: at("parcels"), sales: at("sales") } };
+  return known.ready;
+}
+async function ours(needs, read3, city2) {
+  try {
+    const r = await ready();
+    if (needs.every((k) => r[k])) return await read3(r);
+  } catch (e) {
+    console.error("detroit copy", String(e).slice(0, 200));
+  }
+  return city2();
+}
+var COLS = "parcel_id,address,zip,sqft,year_built,lat,lng";
+var parcelOf = (r) => ({ parcelId: r.parcel_id, address: r.address, zip: r.zip ?? "", sqft: r.sqft, yearBuilt: r.year_built, location: r.lat != null && r.lng != null ? { lat: r.lat, lng: r.lng } : null });
+var atNumber = (number) => select(`detroit_parcels?address=like.${encodeURIComponent(`${number.replace(/[^0-9A-Z]/gi, "")} *`)}&select=${COLS}&limit=1000`);
+var houseOf = (r) => ({ address: r.address, zip: (r.zip ?? "").slice(0, 5), market: "detroit", parcelId: r.parcel_id });
+var detroitHouses = (number, county) => ours(["parcels"], async () => (await atNumber(number)).map(houseOf), () => detroitHousesAt(number, county));
+var detroitParcel = (input, county) => ours(["parcels"], async () => {
+  const typed = readAddress(input), line = countyLine(typed);
+  if (!typed.number || !/^\d+[A-Z]?\s+\S/.test(line)) return null;
+  const rows = await atNumber(typed.number);
+  const exact = typed.unit ? void 0 : rows.find((r) => r.address === line && (!typed.zip || !r.zip || r.zip.slice(0, 5) === typed.zip));
+  const id = exact?.parcel_id ?? pickHouse(typed, rows.map(houseOf))?.parcelId;
+  const hit = rows.find((r) => r.parcel_id === id);
+  return hit ? parcelOf(hit) : null;
+}, () => findDetroitParcel(input, county));
+var detroitSales = (zip, today, county, near2) => ours(["parcels", "sales"], async (r) => {
+  const since = new Date(today);
+  since.setUTCMonth(since.getUTCMonth() - SALES_MONTHS);
+  const rows = await rpc("detroit_sales_for", { p_zip: zip.replace(/\D/g, "").slice(0, 5), p_since: since.toISOString().slice(0, 10), p_lat: near2?.lat ?? null, p_lng: near2?.lng ?? null });
+  return { sales: copiedSales(rows ?? []), asOf: Date.now() - Date.parse(r.sales) > 3 * DAY ? r.sales : null };
+}, async () => ({ sales: await fetchDetroitSales(zip, today, county, near2), asOf: county.staleSince() }));
+async function city(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(3e4) });
+  if (!r.ok) throw new Error(`city answered ${r.status}`);
+  const b = await r.json();
+  if (b.error) throw new Error(`city error ${JSON.stringify(b.error).slice(0, 120)}`);
+  return b;
+}
+async function copyDetroit(budgetMs = 6e4) {
+  const began = Date.now();
+  const job = await rpc("detroit_copy_claim", {});
+  if (!job) return { idle: true };
+  let { cursor } = job, pages3 = 0;
+  const save = async (rows, next) => {
+    await rpc("detroit_copy_page", { p_kind: job.kind, p_rows: rows, p_cursor: next });
+    cursor = next;
+    pages3++;
+  };
+  const finish = async (total) => {
+    const done = await rpc("detroit_copy_finish", { p_kind: job.kind, p_total: total });
+    forgetCopy();
+    return { kind: job.kind, pages: pages3, ...done };
+  };
+  try {
+    if (job.kind === "parcels") {
+      const { top, total } = (await city(parcelTotalsUrl())).features[0].attributes;
+      for (let after = Number(cursor) || 0; Date.now() - began < budgetMs; after += COPY_PAGE) {
+        if (after >= top) return finish(total);
+        const b = await city(parcelCopyUrl(after));
+        if (!b.features) throw new Error("no rows in the answer");
+        await save(b.features.map(parcelCopyRow), String(after + COPY_PAGE));
+      }
+    } else {
+      const months = salesCopyMonths(new Date(job.started_at));
+      while (Date.now() - began < budgetMs) {
+        const [month, from] = (cursor || `${months[0]}:0`).split(":");
+        if (month > months[months.length - 1]) {
+          const { count } = await city(salesTotalUrl(months[0], months[months.length - 1]));
+          return finish(count ?? 0);
+        }
+        const b = await city(salesCopyUrl(month, Number(from)));
+        if (!b.features) throw new Error("no rows in the answer");
+        const more = !!b.exceededTransferLimit && b.features.length > 0;
+        await save(b.features.map((f) => saleCopyRow(f.attributes)), more ? `${month}:${Number(from) + b.features.length}` : `${months[months.indexOf(month) + 1] ?? "9999-01-01"}:0`);
+      }
+    }
+    await rpc("detroit_copy_wait", { p_kind: job.kind, p_seconds: 0, p_error: null });
+    return { kind: job.kind, pages: pages3, cursor };
+  } catch (e) {
+    await rpc("detroit_copy_wait", { p_kind: job.kind, p_seconds: 120, p_error: String(e).slice(0, 200) }).catch(() => null);
+    return { kind: job.kind, pages: pages3, cursor, error: String(e).slice(0, 200) };
+  }
 }
 
 // packages/engine/src/autoValues.ts
@@ -2067,9 +2240,9 @@ function featurePoint(f) {
 function cuyahogaStreet(a) {
   const full = String(a.PCL_ADDR_FULL ?? "").trim();
   if (!full) return String(a.PARCEL_ID ?? "");
-  const city = String(a.PAR_CITY ?? "").trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const city2 = String(a.PAR_CITY ?? "").trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const noState = full.replace(/,?\s*OH\s+\d{5}(-\d{4})?\s*$/i, "");
-  return (city ? noState.replace(new RegExp(`\\s+${city}\\s*$`, "i"), "") : noState).trim();
+  return (city2 ? noState.replace(new RegExp(`\\s+${city2}\\s*$`, "i"), "") : noState).trim();
 }
 var oneFamily = (a) => [510, 5100].includes(Number(a.TAX_LUC)) || /ONE.?FAMILY|SINGLE.?FAMILY|1.?FAMILY/i.test(String(a.TAX_LUC_DESCRIPTION ?? ""));
 function cuyahogaToSales(features2) {
@@ -2731,7 +2904,7 @@ var cityHomes = (id) => CITY_HOMES.find((c) => c.id === id) ?? null;
 var cookHouse = (address, zip, f) => LIVE_MARKETS.cook.findParcel(address, zip, f);
 
 // supabase/functions/_shared/autoValues.ts
-var COLS = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
+var COLS2 = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
 var chunks3 = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 var num8 = (v) => {
   const n = Number(v);
@@ -2806,7 +2979,7 @@ async function houseSizes(m, ids2, f) {
     }
     const missing = s.from === "own-sale" || s.from === "fulton" ? part : filling ? part.filter((id) => !out.get(id)?.sqft) : [];
     if (missing.length) {
-      const rows = await select(`market_sales?market=eq.${m.id}&parcel_id=in.${quoted(missing)}&sqft=gt.0&select=${COLS}&order=sale_date.asc`);
+      const rows = await select(`market_sales?market=eq.${m.id}&parcel_id=in.${quoted(missing)}&sqft=gt.0&select=${COLS2}&order=sale_date.asc`);
       for (const r of rows) if (r.parcel_id) out.set(r.parcel_id, { sqft: num8(r.sqft), yearBuilt: r.facts?.yearBuilt ?? null, lat: r.lat, lng: r.lng, facts: r.facts ?? void 0 });
     }
   }
@@ -2827,7 +3000,7 @@ var valuedOn = (m, now) => m.salesThrough && m.salesThrough < now.toISOString().
 async function areaSales(m, area, at, now) {
   const d = new Date(valuedOn(m, now));
   d.setUTCMonth(d.getUTCMonth() - SALES_MONTHS);
-  const base2 = `market_sales?market=eq.${m.id}&sale_date=gte.${d.toISOString().slice(0, 10)}&select=${COLS}&order=sale_date.desc,sale_key`;
+  const base2 = `market_sales?market=eq.${m.id}&sale_date=gte.${d.toISOString().slice(0, 10)}&select=${COLS2}&order=sale_date.desc,sale_key`;
   const rows = await pages(m.area === "town" ? `${base2}&parcel_id=like.${encodeURIComponent(`${area}_*`)}` : `${base2}&zip=eq.${area}`);
   if (at && m.area === "zip") {
     const b = boxAround(at.lat, at.lng, 1.6);
@@ -2913,7 +3086,7 @@ var LOOKUP_LAYERS = [
 ];
 
 // supabase/functions/_shared/markets.ts
-var COLS2 = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
+var COLS3 = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
 var liveCache = null;
 async function liveMarkets() {
   if (liveCache && Date.now() - liveCache.at < 6e4) return liveCache.ids;
@@ -2943,7 +3116,7 @@ async function pages2(path, max = 3e4) {
   return out;
 }
 async function marketSalesNear(market, at, zip) {
-  const base2 = `market_sales?market=eq.${market}&sale_date=gte.${sinceIso()}&select=${COLS2}&order=sale_date.desc`;
+  const base2 = `market_sales?market=eq.${market}&sale_date=gte.${sinceIso()}&select=${COLS3}&order=sale_date.desc`;
   if (!at) return fromMarketRows(await pages2(`${base2}&zip=eq.${encodeURIComponent(zip)}`));
   const b = boxAround(at.lat, at.lng, 1.6);
   return fromMarketRows(await pages2(`${base2}&lat=gte.${b.minLat}&lat=lte.${b.maxLat}&lng=gte.${b.minLng}&lng=lte.${b.maxLng}`));
@@ -2965,7 +3138,7 @@ async function findMarketParcel(market, address, zip, f = fetch) {
   if (!typed.number) return null;
   const h = pickHouse(typed, await salesHousesAt([market], typed.number, zip));
   if (!h) return null;
-  const rows = await select(`market_sales?market=eq.${market}&address=eq.${encodeURIComponent(h.address)}&zip=eq.${h.zip}&select=${COLS2}&order=sale_date.desc&limit=20`);
+  const rows = await select(`market_sales?market=eq.${market}&address=eq.${encodeURIComponent(h.address)}&zip=eq.${h.zip}&select=${COLS3}&order=sale_date.desc&limit=20`);
   return parcelFromSales(fromMarketRows(rows), h.address);
 }
 var marketSource = (market) => autoMarketById(market)?.salesThrough ? `${autoMarketById(market).source}, house sales through ${autoMarketById(market).salesThrough}` : `${LIVE_MARKETS[market]?.source ?? autoMarketById(market)?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
@@ -3542,8 +3715,8 @@ var SALE_VALUE = {
   /** This far under its street, a house was bought cheap. */
   cheap: 0.25
 };
-var DAY = 864e5;
-var day2 = (d) => Date.parse(d.slice(0, 10)) / DAY;
+var DAY2 = 864e5;
+var day2 = (d) => Date.parse(d.slice(0, 10)) / DAY2;
 var quantile = (xs, q) => {
   const s = [...xs].sort((a, b) => a - b), i = (s.length - 1) * q, f = Math.floor(i);
   return s[f] + (s[Math.min(f + 1, s.length - 1)] - s[f]) * (i - f);
@@ -3863,6 +4036,10 @@ async function handle(req) {
       if (!await fromCron(req)) return json({ error: "Not allowed." }, 403);
       return await bulkWork();
     }
+    if (b.action === "detroit_copy") {
+      if (!await fromCron(req)) return json({ error: "Not allowed." }, 403);
+      return json(await copyDetroit());
+    }
     if (b.action === "box_preview" || b.action === "box_rescore") {
       try {
         return await buyBox(req, b.action, b.box);
@@ -3966,7 +4143,7 @@ async function housesLike(text5, max = 8, near2 = [], timeoutMs = 4e3) {
   const only = t.zip ? other ? marketIdForZip(t.zip) ?? "none" : "detroit" : t.market ?? (t.elsewhere || t.state && t.state !== "MI" ? "none" : null);
   const live = [...await liveMarkets()].filter((id) => id === only || id in LIVE_MARKETS && (!only || only === "none" && !t.zip));
   const [detroit, sold, all] = await Promise.all([
-    t.number && (!only || only === "detroit") ? detroitHousesAt(t.number, countyFetch(timeoutMs)).catch(() => []) : [],
+    t.number && (!only || only === "detroit") ? detroitHouses(t.number, countyFetch(timeoutMs)).catch(() => []) : [],
     t.number && live.length ? salesHousesAt(live, t.number, only && !(only in LIVE_MARKETS) ? t.zip : null).catch(() => []) : [],
     addressesLike(t, near2)
   ]);
@@ -3987,12 +4164,12 @@ async function suggest(req, q) {
   if (!await allow(userId, "suggest", 900)) return json({ houses: [] });
   const text5 = q.slice(0, 120), t = readAddress(text5);
   const houses = await housesLike(text5, 8, await zipsOf(req));
-  const known = choices(houses);
-  if (houses.some((h) => matchScore(t, h) === 100)) return json({ houses: known });
+  const known2 = choices(houses);
+  if (houses.some((h) => matchScore(t, h) === 100)) return json({ houses: known2 });
   const places = await placesLike(text5);
-  const on = new Set(known.map((h) => h.line.toUpperCase()));
+  const on = new Set(known2.map((h) => h.line.toUpperCase()));
   const more = places.map((p) => ({ address: p.address, zip: p.zip, place: [p.city, p.state].filter(Boolean).join(", "), line: houseLine({ address: p.address, zip: p.zip }), ref: null })).filter((p) => !on.has(p.line.toUpperCase()));
-  return json({ houses: [...more, ...known].slice(0, 8) });
+  return json({ houses: [...more, ...known2].slice(0, 8) });
 }
 async function route(req, userId, address, ref, started) {
   const live = await liveMarkets();
@@ -4015,7 +4192,7 @@ async function route(req, userId, address, ref, started) {
   const id = t.zip ? byZip ? marketIdForZip(t.zip) : "detroit" : t.market ?? (t.elsewhere || t.state && t.state !== "MI" ? null : "detroit");
   const placeless = !!t.number && !t.zip && !t.state && !t.market;
   if (valued(id) && placeless) {
-    const here = await detroitHousesAt(t.number, countyFetch(4e3)).catch(() => null);
+    const here = await detroitHouses(t.number, countyFetch(4e3)).catch(() => null);
     if (!here || here.some((h) => matchScore(t, h) === 100)) return { address };
   } else if (valued(id)) return { address };
   const near2 = await zipsOf(req);
@@ -4079,14 +4256,14 @@ async function analyze(address, county, boxFor) {
   try {
     let parcel;
     try {
-      parcel = await findDetroitParcel(address, county);
+      parcel = await detroitParcel(address, county);
     } catch (e) {
       parcel = await parcelFromPastSearches(address);
       if (!parcel) throw e;
     }
     if (!parcel) return missing(`No house at that address in Detroit's records. Check the house number and street, and add the ZIP for a house outside Detroit. Acq.Desk values houses in ${await openPlaces()} today.`);
     if (!parcel.sqft) return fail(422, `The county has no size on file for ${parcel.address}, so it can't be priced yet.`, { code: "no_size" });
-    const [{ box, network }, sales] = await Promise.all([boxFor(), fetchDetroitSales(parcel.zip, /* @__PURE__ */ new Date(), county, parcel.location)]);
+    const [{ box, network }, { sales, asOf }] = await Promise.all([boxFor(), detroitSales(parcel.zip, /* @__PURE__ */ new Date(), county, parcel.location)]);
     const result = answer(
       { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? void 0, lat: parcel.location?.lat ?? null, lng: parcel.location?.lng ?? null },
       sales,
@@ -4103,7 +4280,7 @@ async function analyze(address, county, boxFor) {
         parcelId: parcel.parcelId,
         location: parcel.location,
         // set when the county didn't answer and saved county data was used instead
-        countyAsOf: county.staleSince()
+        countyAsOf: asOf ?? county.staleSince()
       }
     };
   } catch (e) {

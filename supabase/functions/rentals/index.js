@@ -661,6 +661,176 @@ function pickHouse(typed, houses) {
   return null;
 }
 
+// packages/engine/src/access.ts
+function signedInUserId(claims) {
+  if (!claims) return null;
+  if (claims.role !== "authenticated") return null;
+  const sub = (claims.sub ?? "").trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub)) return null;
+  return sub;
+}
+
+// supabase/functions/_shared/db.ts
+var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function insert(table, rows, opts = {}) {
+  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
+  if (opts.upsert) prefer.push("resolution=merge-duplicates");
+  const q = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
+  const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
+  return opts.returning === false ? [] : await r.json();
+}
+async function remove(table, filter) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
+}
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
+// supabase/functions/_shared/auth.ts
+function userIdFrom(req) {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token.split(".")[1];
+  if (!part) return null;
+  try {
+    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    return signedInUserId(JSON.parse(json2));
+  } catch {
+    return null;
+  }
+}
+async function deskIdFrom(req) {
+  const userId = userIdFrom(req);
+  if (!userId) return null;
+  let deskId = userId;
+  try {
+    const owner = await rpc("desk_owner_of", { p_user: userId });
+    deskId = owner || userId;
+  } catch (e) {
+    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
+  }
+  let role = deskId === userId ? "owner" : "acquisitions";
+  if (deskId !== userId) {
+    try {
+      const r = await rpc("desk_role_of", { p_user: userId });
+      if (r === "viewer" || r === "acquisitions") role = r;
+    } catch (e) {
+      if (!/desk_role_of|PGRST202|404/.test(String(e))) console.error("desk_role_of failed", String(e));
+    }
+  }
+  return { userId, deskId, role };
+}
+
+// supabase/functions/_shared/workBudget.ts
+var used = 0;
+function timed(fn) {
+  const t = performance.now();
+  try {
+    return fn();
+  } finally {
+    used += performance.now() - t;
+  }
+}
+
+// supabase/functions/_shared/countyCache.ts
+var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
+var HOUR = 36e5;
+function freshFor(url) {
+  if (/sale_date|sales/i.test(url)) return 6 * HOUR;
+  return 30 * 24 * HOUR;
+}
+var keyOf2 = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
+var KEEP_AT_MOST = 300;
+var oneHouseOnly = (url) => /[?&]geometry=/.test(url);
+var answer = (body) => ({ ok: true, status: 200, json: async () => body });
+function countyFetch(timeoutMs = 9e3, kept) {
+  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
+  let down = false;
+  let oldest = null;
+  async function read(k) {
+    if (!db) return null;
+    try {
+      const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
+      if (!r.ok) return null;
+      const text = await r.text();
+      return timed(() => JSON.parse(text))[0] ?? null;
+    } catch {
+      return null;
+    }
+  }
+  async function save(k, body) {
+    if (!db) return;
+    try {
+      await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
+        method: "POST",
+        headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: timed(() => JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() })),
+        signal: AbortSignal.timeout(4e3)
+      });
+    } catch {
+    }
+  }
+  const ask = async (input) => {
+    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const k = keyOf2(target);
+    const saved = await read(k);
+    if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer(saved.body);
+    const useSaved = () => {
+      if (!saved) return null;
+      if (!oldest || saved.fetched_at < oldest) oldest = saved.fetched_at;
+      return answer(saved.body);
+    };
+    if (down) {
+      const s = useSaved();
+      if (s) return s;
+      throw new Error("county unavailable");
+    }
+    try {
+      const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const text = await r.text();
+      const body = timed(() => JSON.parse(text));
+      if (body && body.error) throw new Error("service error");
+      await save(k, body);
+      return answer(body);
+    } catch (e) {
+      down = true;
+      const s = useSaved();
+      if (s) return s;
+      throw e;
+    }
+  };
+  const f = async (input) => {
+    if (!kept) return ask(input);
+    const url2 = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (oneHouseOnly(url2)) return ask(input);
+    if (kept.has(url2)) return answer(kept.get(url2));
+    const r = await ask(input);
+    const body = await r.json();
+    if (kept.size < KEEP_AT_MOST) kept.set(url2, body);
+    return answer(body);
+  };
+  f.staleSince = () => oldest;
+  f.countyDown = () => down;
+  return f;
+}
+
 // packages/engine/src/sources/detroit.ts
 var DETROIT = {
   sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
@@ -900,176 +1070,54 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   );
   return toSales(rows, floorArea).map((s) => s.parcelId && facts.has(s.parcelId) ? { ...s, facts: facts.get(s.parcelId) } : s);
 }
-
-// packages/engine/src/access.ts
-function signedInUserId(claims) {
-  if (!claims) return null;
-  if (claims.role !== "authenticated") return null;
-  const sub = (claims.sub ?? "").trim();
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sub)) return null;
-  return sub;
+function copiedSales(rows) {
+  const by = new Map(rows.filter((r) => r.on_file).map((r) => [r.parcel_id, r]));
+  const area = {};
+  for (const [id, r] of by) if (r.sqft) area[id] = r.sqft;
+  return toSales(rows.map((r) => ({ ...r, property_class_description: r.property_class_description ?? void 0 })), area).map((s) => {
+    const r = s.parcelId ? by.get(s.parcelId) : void 0;
+    return r ? { ...s, facts: { yearBuilt: r.year_built && r.year_built > 1800 ? r.year_built : null, lotSqft: r.lot_sqft, style: r.style } } : s;
+  });
 }
 
-// supabase/functions/_shared/db.ts
-var env = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
-var base = () => `${env("SUPABASE_URL")}/rest/v1`;
-var headers = (extra = {}) => {
-  const key = env("SUPABASE_SERVICE_ROLE_KEY");
-  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
-};
-async function select(path) {
-  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
-  return await r.json();
+// supabase/functions/_shared/detroitCopy.ts
+var DAY2 = 864e5;
+var known = null;
+async function ready() {
+  if (known && Date.now() - known.at < 3e5) return known.ready;
+  const rows = await select("detroit_copy?select=kind,finished_at");
+  const at = (k) => rows.find((r) => r.kind === k)?.finished_at ?? null;
+  known = { at: Date.now(), ready: { parcels: at("parcels"), sales: at("sales") } };
+  return known.ready;
 }
-async function insert(table, rows, opts = {}) {
-  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
-  if (opts.upsert) prefer.push("resolution=merge-duplicates");
-  const q = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
-  const r = await fetch(`${base()}/${table}${q}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
-  return opts.returning === false ? [] : await r.json();
-}
-async function remove(table, filter) {
-  const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
-}
-async function rpc(fn, args) {
-  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  const text = await r.text();
-  return text ? JSON.parse(text) : null;
-}
-var eq = (v) => `eq.${encodeURIComponent(v)}`;
-
-// supabase/functions/_shared/auth.ts
-function userIdFrom(req) {
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const part = token.split(".")[1];
-  if (!part) return null;
+async function ours(needs, read, city) {
   try {
-    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
-    return signedInUserId(JSON.parse(json2));
-  } catch {
-    return null;
-  }
-}
-async function deskIdFrom(req) {
-  const userId = userIdFrom(req);
-  if (!userId) return null;
-  let deskId = userId;
-  try {
-    const owner = await rpc("desk_owner_of", { p_user: userId });
-    deskId = owner || userId;
+    const r = await ready();
+    if (needs.every((k) => r[k])) return await read(r);
   } catch (e) {
-    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
+    console.error("detroit copy", String(e).slice(0, 200));
   }
-  let role = deskId === userId ? "owner" : "acquisitions";
-  if (deskId !== userId) {
-    try {
-      const r = await rpc("desk_role_of", { p_user: userId });
-      if (r === "viewer" || r === "acquisitions") role = r;
-    } catch (e) {
-      if (!/desk_role_of|PGRST202|404/.test(String(e))) console.error("desk_role_of failed", String(e));
-    }
-  }
-  return { userId, deskId, role };
+  return city();
 }
-
-// supabase/functions/_shared/workBudget.ts
-var used = 0;
-function timed(fn) {
-  const t = performance.now();
-  try {
-    return fn();
-  } finally {
-    used += performance.now() - t;
-  }
-}
-
-// supabase/functions/_shared/countyCache.ts
-var env2 = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : void 0) ?? "";
-var HOUR = 36e5;
-function freshFor(url) {
-  if (/sale_date|sales/i.test(url)) return 6 * HOUR;
-  return 30 * 24 * HOUR;
-}
-var keyOf2 = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
-var KEEP_AT_MOST = 300;
-var oneHouseOnly = (url) => /[?&]geometry=/.test(url);
-var answer = (body) => ({ ok: true, status: 200, json: async () => body });
-function countyFetch(timeoutMs = 9e3, kept) {
-  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
-  const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
-  let down = false;
-  let oldest = null;
-  async function read(k) {
-    if (!db) return null;
-    try {
-      const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
-      if (!r.ok) return null;
-      const text = await r.text();
-      return timed(() => JSON.parse(text))[0] ?? null;
-    } catch {
-      return null;
-    }
-  }
-  async function save(k, body) {
-    if (!db) return;
-    try {
-      await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
-        method: "POST",
-        headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: timed(() => JSON.stringify({ key: k, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() })),
-        signal: AbortSignal.timeout(4e3)
-      });
-    } catch {
-    }
-  }
-  const ask = async (input) => {
-    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const k = keyOf2(target);
-    const saved = await read(k);
-    if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer(saved.body);
-    const useSaved = () => {
-      if (!saved) return null;
-      if (!oldest || saved.fetched_at < oldest) oldest = saved.fetched_at;
-      return answer(saved.body);
-    };
-    if (down) {
-      const s = useSaved();
-      if (s) return s;
-      throw new Error("county unavailable");
-    }
-    try {
-      const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const text = await r.text();
-      const body = timed(() => JSON.parse(text));
-      if (body && body.error) throw new Error("service error");
-      await save(k, body);
-      return answer(body);
-    } catch (e) {
-      down = true;
-      const s = useSaved();
-      if (s) return s;
-      throw e;
-    }
-  };
-  const f = async (input) => {
-    if (!kept) return ask(input);
-    const url2 = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    if (oneHouseOnly(url2)) return ask(input);
-    if (kept.has(url2)) return answer(kept.get(url2));
-    const r = await ask(input);
-    const body = await r.json();
-    if (kept.size < KEEP_AT_MOST) kept.set(url2, body);
-    return answer(body);
-  };
-  f.staleSince = () => oldest;
-  f.countyDown = () => down;
-  return f;
-}
+var COLS = "parcel_id,address,zip,sqft,year_built,lat,lng";
+var parcelOf = (r) => ({ parcelId: r.parcel_id, address: r.address, zip: r.zip ?? "", sqft: r.sqft, yearBuilt: r.year_built, location: r.lat != null && r.lng != null ? { lat: r.lat, lng: r.lng } : null });
+var atNumber = (number) => select(`detroit_parcels?address=like.${encodeURIComponent(`${number.replace(/[^0-9A-Z]/gi, "")} *`)}&select=${COLS}&limit=1000`);
+var houseOf = (r) => ({ address: r.address, zip: (r.zip ?? "").slice(0, 5), market: "detroit", parcelId: r.parcel_id });
+var detroitParcel = (input, county) => ours(["parcels"], async () => {
+  const typed = readAddress(input), line = countyLine(typed);
+  if (!typed.number || !/^\d+[A-Z]?\s+\S/.test(line)) return null;
+  const rows = await atNumber(typed.number);
+  const exact = typed.unit ? void 0 : rows.find((r) => r.address === line && (!typed.zip || !r.zip || r.zip.slice(0, 5) === typed.zip));
+  const id = exact?.parcel_id ?? pickHouse(typed, rows.map(houseOf))?.parcelId;
+  const hit = rows.find((r) => r.parcel_id === id);
+  return hit ? parcelOf(hit) : null;
+}, () => findDetroitParcel(input, county));
+var detroitSales = (zip, today, county, near) => ours(["parcels", "sales"], async (r) => {
+  const since = new Date(today);
+  since.setUTCMonth(since.getUTCMonth() - SALES_MONTHS);
+  const rows = await rpc("detroit_sales_for", { p_zip: zip.replace(/\D/g, "").slice(0, 5), p_since: since.toISOString().slice(0, 10), p_lat: near?.lat ?? null, p_lng: near?.lng ?? null });
+  return { sales: copiedSales(rows ?? []), asOf: Date.now() - Date.parse(r.sales) > 3 * DAY2 ? r.sales : null };
+}, async () => ({ sales: await fetchDetroitSales(zip, today, county, near), asOf: county.staleSince() }));
 
 // supabase/functions/rentals/handler.ts
 var CORS = {
@@ -1089,7 +1137,7 @@ async function add(userId, b) {
   let row = null;
   if (!zip || LOADED.test(zip)) {
     try {
-      const p = await findDetroitParcel(address, countyFetch(9e3));
+      const p = await detroitParcel(address, countyFetch(9e3));
       if (p && (!zip || p.zip === zip)) {
         row = { address: p.address, zip: p.zip, parcel_id: p.parcelId, sqft: p.sqft, year_built: p.yearBuilt, lat: p.location?.lat ?? null, lng: p.location?.lng ?? null, note };
       }
@@ -1122,6 +1170,7 @@ async function list(userId) {
   }
   const zips = [...new Set(rows.map((r) => r.zip))];
   const county = countyFetch(9e3);
+  let asOf = null;
   const perZip = /* @__PURE__ */ new Map();
   await Promise.all(
     zips.map(async (zip) => {
@@ -1129,7 +1178,9 @@ async function list(userId) {
       let down = false;
       if (LOADED.test(zip)) {
         try {
-          sales = await fetchDetroitSales(zip, /* @__PURE__ */ new Date(), county);
+          const got = await detroitSales(zip, /* @__PURE__ */ new Date(), county);
+          sales = got.sales;
+          if (got.asOf) asOf = got.asOf;
         } catch {
           down = true;
         }
@@ -1161,7 +1212,7 @@ async function list(userId) {
       source: LOADED.test(r.zip) ? SOURCE : null
     };
   });
-  return json({ rentals, limit, countyAsOf: county.staleSince(), checkedAt: (/* @__PURE__ */ new Date()).toISOString() });
+  return json({ rentals, limit, countyAsOf: asOf ?? county.staleSince(), checkedAt: (/* @__PURE__ */ new Date()).toISOString() });
 }
 async function handle(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });

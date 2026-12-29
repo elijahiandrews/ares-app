@@ -3,9 +3,10 @@
 import type { CountyRecord } from "../../../packages/engine/src/countyRecord";
 import { answer, boxFromProfile, bulkResult, APPROVAL_EVENTS, DEFAULT_REPAIR_LEVEL, REPRICE_STAGES, repriceSaved, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type DealAnswer, type NetworkBuyer, type SavedDeal } from "../../../packages/engine/src/index";
 import { canSuggest, countyLine, houseLine, matchScore, pickHouse, placeName, rankHouses, readAddress, streetOf, type House } from "../../../packages/engine/src/addressSearch";
-import { detroitHousesAt, fetchDetroitSales, findDetroitParcel, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
+import { fetchDetroitSales, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { deskIdFrom, userIdFrom } from "../_shared/auth";
 import { countyFetch, type CountyFetch } from "../_shared/countyCache";
+import { copyDetroit, detroitHouses, detroitParcel, detroitSales } from "../_shared/detroitCopy";
 import { autoMarketById } from "../../../packages/engine/src/autoValues";
 import { LIVE_MARKETS } from "../../../packages/engine/src/markets";
 import { valueTyped } from "../_shared/autoValues";
@@ -241,6 +242,10 @@ export async function handle(req: Request): Promise<Response> {
       if (!(await fromCron(req))) return json({ error: "Not allowed." }, 403);
       return await bulkWork();
     }
+    if (b.action === "detroit_copy") {
+      if (!(await fromCron(req))) return json({ error: "Not allowed." }, 403);
+      return json(await copyDetroit());
+    }
     if (b.action === "box_preview" || b.action === "box_rescore") {
       try {
         return await buyBox(req, b.action, b.box);
@@ -363,7 +368,7 @@ async function housesLike(text: string, max = 8, near: string[] = [], timeoutMs 
   // a whole state's sales are searched only inside the ZIP that was typed
   const live = [...(await liveMarkets())].filter((id) => id === only || (id in LIVE_MARKETS && (!only || (only === "none" && !t.zip))));
   const [detroit, sold, all] = await Promise.all([
-    t.number && (!only || only === "detroit") ? detroitHousesAt(t.number, countyFetch(timeoutMs)).catch(() => []) : [],
+    t.number && (!only || only === "detroit") ? detroitHouses(t.number, countyFetch(timeoutMs)).catch(() => []) : [],
     t.number && live.length ? salesHousesAt(live, t.number, only && !(only in LIVE_MARKETS) ? t.zip : null).catch(() => []) : [],
     addressesLike(t, near),
   ]);
@@ -421,7 +426,7 @@ async function route(req: Request, userId: string, address: string, ref: string,
   // no city, state or ZIP: Detroit's own house if its parcel file has one, else the rest of the country, before an analysis is spent
   const placeless = !!t.number && !t.zip && !t.state && !t.market;
   if (valued(id) && placeless) {
-    const here = await detroitHousesAt(t.number!, countyFetch(4000)).catch(() => null);
+    const here = await detroitHouses(t.number!, countyFetch(4000)).catch(() => null);
     if (!here || here.some((h) => matchScore(t, h) === 100)) return { address };
   } else if (valued(id)) return { address };
   const near = await zipsOf(req);
@@ -492,14 +497,14 @@ async function analyze(address: string, county: CountyFetch, boxFor: () => Promi
   try {
     let parcel: DetroitParcel | null;
     try {
-      parcel = await findDetroitParcel(address, county);
+      parcel = await detroitParcel(address, county);
     } catch (e) {
       parcel = await parcelFromPastSearches(address);
       if (!parcel) throw e;
     }
     if (!parcel) return missing(`No house at that address in Detroit's records. Check the house number and street, and add the ZIP for a house outside Detroit. Acq.Desk values houses in ${await openPlaces()} today.`);
     if (!parcel.sqft) return fail(422, `The county has no size on file for ${parcel.address}, so it can't be priced yet.`, { code: "no_size" });
-    const [{ box, network }, sales] = await Promise.all([boxFor(), fetchDetroitSales(parcel.zip, new Date(), county, parcel.location)]);
+    const [{ box, network }, { sales, asOf }] = await Promise.all([boxFor(), detroitSales(parcel.zip, new Date(), county, parcel.location)]);
     const result = answer(
       { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? undefined, lat: parcel.location?.lat ?? null, lng: parcel.location?.lng ?? null },
       sales, box, new Date(), network,
@@ -513,7 +518,7 @@ async function analyze(address: string, county: CountyFetch, boxFor: () => Promi
         parcelId: parcel.parcelId,
         location: parcel.location,
         // set when the county didn't answer and saved county data was used instead
-        countyAsOf: county.staleSince(),
+        countyAsOf: asOf ?? county.staleSince(),
       },
     };
   } catch (e) {
