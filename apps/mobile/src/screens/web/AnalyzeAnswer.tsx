@@ -17,7 +17,7 @@ type Row = Sale & { kind: "Renovated" | "As-is" };
  * three tiles (what it's worth, what to offer as the hero, who bought closest), then the county sales and the buyers
  * behind them as tables. Same numbers as the phone's three cards; nothing is computed here but the verdict pill.
  */
-export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, existing, onAnother }: { result: LiveAnswer; pulledAt: Date | null; onStart: () => void; starting: boolean; existing: boolean; onAnother: () => void }) {
+export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, existing, note, onAnother }: { result: LiveAnswer; pulledAt: Date | null; onStart: () => void; starting: boolean; existing: boolean; note?: string | null; onAnother: () => void }) {
   const hide = useScreenshotMode();
   const v = result.valuation;
   const verdict = analystVerdict({ comps: v.renovatedComps.length, maxOffer: result.offer.maxOffer, spread: v.spread }).verdict;
@@ -86,6 +86,7 @@ export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, exi
               <Text style={ui.ghostText}>Analyze another</Text>
             </Pressable>
           </View>
+          {!!note && <Text accessibilityLiveRegion="polite" style={{ color: C.muted, fontSize: 14, lineHeight: 21 }}>{note}</Text>}
         </View>
 
         <View style={tile}>

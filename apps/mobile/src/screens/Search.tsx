@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { CountyDown, lookup, RecordOnly, WhichHouse, type LiveAnswer } from "../api";
 import type { CountyHouse } from "../search";
 import type { CountyRecord } from "@ares/engine";
+import { searchedDealLine, searchJoinsDeals, type SearchedDeal } from "@ares/engine/src/searchedDeals";
 import { HOME_LEVEL_LABEL } from "@ares/engine/src/rehabCondition";
 import SearchBox from "./SearchBox";
 import RecordCard from "./RecordCard";
@@ -44,12 +45,30 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
   const [pulledAt, setPulledAt] = useState<Date | null>(null);
   const [existing, setExisting] = useState<DealRow | null>(null);
   const [starting, setStarting] = useState(false);
+  // a searched house joins Deals by itself (engine searchedDeals.ts)
+  const [joined, setJoined] = useState<SearchedDeal>("off");
   // map: undefined = still searching, null = found but no pin, else the lot
   const [scanning, setScanning] = useState(false);
   const [target, setTarget] = useState<{ lat: number; lng: number } | null | undefined>(undefined);
   const pending = useRef<LiveAnswer | null>(null);
 
   const rates = { light: nav.profile.rehab_light ?? 25, medium: nav.profile.rehab_medium ?? 40, heavy: nav.profile.rehab_heavy ?? 60 };
+
+  /** Put a new house in Deals. One that's already there is left exactly as it is, approved max offer included. */
+  async function join(r: LiveAnswer, lvl: Level, there: DealRow | null) {
+    if (there) return setJoined("already");
+    if (!searchJoinsDeals({ mode: modeOf(nav.profile), maxOffer: r.offer.maxOffer, viewer: nav.profile.team?.my_role === "viewer", sample: nav.sample })) return setJoined("off");
+    setJoined("adding");
+    try {
+      const d = await startDeal(r, lvl);
+      nav.touch(); // the deal is saved whether or not this search is still on screen
+      if (pending.current !== r) return;
+      setExisting(d);
+      setJoined("added");
+    } catch {
+      if (pending.current === r) setJoined("failed");
+    }
+  }
 
   async function run(lvl: Level = level, quiet = false, typed = address, ref = picked.current) {
     if (busy || !typed.trim()) return;
@@ -73,7 +92,18 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
       const r = await lookup(typed, lvl, ref);
       pending.current = r;
       setPulledAt(new Date());
-      setExisting(await findDealByAddress(r.subject.address).catch(() => null));
+      let there: DealRow | null = null;
+      let looked = true;
+      try {
+        there = await findDealByAddress(r.subject.address, r.subject.zip);
+      } catch {
+        looked = false; // can't tell if it's there: don't risk a second one, the button still works
+      }
+      setExisting(there);
+      if (!quiet) {
+        if (looked) void join(r, lvl, there);
+        else setJoined("off");
+      }
       if (quiet) {
         setResult(r);
         setBusy(false);
@@ -109,6 +139,8 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
 
   async function start() {
     if (!result) return;
+    // just added from this very answer: open it, there is nothing to refresh
+    if (joined === "added" && existing) return nav.go({ tab: "deals", dealId: existing.id });
     setStarting(true);
     try {
       const d = await startDeal(result, level);
@@ -125,7 +157,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
   // wide screens: the answer has its own layout (the address is the headline; the search box in the top bar finds the next one)
   const home = modeOf(nav.profile) === "homebuyer";
   if (result && !home)
-    return <AnalyzeAnswer result={result} pulledAt={pulledAt} onStart={start} starting={starting} existing={!!existing} onAnother={() => { setResult(null); setAddress(""); }} />;
+    return <AnalyzeAnswer result={result} pulledAt={pulledAt} onStart={start} starting={starting || joined === "adding"} note={nav.sample ? null : searchedDealLine(joined, result.offer.maxOffer)} existing={!!existing} onAnother={() => { setResult(null); setAddress(""); }} />;
 
   return (
     <View style={{ gap: 14 }}>

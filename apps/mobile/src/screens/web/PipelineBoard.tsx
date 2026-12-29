@@ -5,6 +5,9 @@ import { C, ui } from "../../theme";
 import { modeOf, money, stagesFor, stageKey, type DealRow } from "../../data";
 import { Rise, lift } from "../../motion";
 
+/** Cards an open column shows at a time: a pipeline can hold thousands. */
+const MORE = 30;
+
 /** WEB: every deal on one board, a column per stage (redesign, Dec 22: soft columns, rounded cards). Click a card to work the deal. */
 export default function PipelineBoard({ deals }: { deals: DealRow[] }) {
   const nav = useNav();
@@ -13,6 +16,7 @@ export default function PipelineBoard({ deals }: { deals: DealRow[] }) {
   const [w, setW] = useState(0);
   // each column shows its first two deals; "N more" opens the rest of that column
   const [open, setOpen] = useState<string | null>(null);
+  const [most, setMost] = useState(MORE);
   const n = stagesFor(mode).length;
   const colW = Math.max(150, Math.floor((w - 10 * (n - 1)) / n));
   return (
@@ -24,10 +28,10 @@ export default function PipelineBoard({ deals }: { deals: DealRow[] }) {
           <Rise key={s.key} index={ci} style={{ width: colW, gap: 8, padding: 12, borderRadius: 22, backgroundColor: C.sunk }}>
             <View style={[ui.between, { paddingHorizontal: 2, paddingBottom: 4, alignItems: "baseline" }]}>
               <Text style={{ color: C.ink, fontWeight: "700", fontSize: 14 }}>{s.label}</Text>
-              <Text style={{ color: C.muted, fontSize: 13 }}>{col.length}</Text>
+              <Text style={{ color: C.muted, fontSize: 13 }}>{col.length.toLocaleString("en-US")}</Text>
             </View>
             {col.length === 0 && <Text style={[ui.note, { paddingVertical: 14, paddingHorizontal: 2 }]}>Nothing here yet.</Text>}
-            {col.slice(0, open === s.key ? col.length : 2).map((d) => (
+            {col.slice(0, open === s.key ? most : 2).map((d) => (
               <Pressable
                 accessibilityRole="button"
                 key={d.id}
@@ -43,9 +47,18 @@ export default function PipelineBoard({ deals }: { deals: DealRow[] }) {
                 </Text>
               </Pressable>
             ))}
+            {open === s.key && col.length > most && (
+              <Pressable onPress={() => setMost(most + MORE)} accessibilityRole="button" style={{ paddingVertical: 4, paddingHorizontal: 2 }}>
+                <Text style={{ color: C.ink, fontSize: 13, fontWeight: "600" }}>Show {Math.min(MORE, col.length - most)} more</Text>
+              </Pressable>
+            )}
             {col.length > 2 && (
-              <Pressable onPress={() => setOpen(open === s.key ? null : s.key)} accessibilityRole="button" accessibilityState={{ expanded: open === s.key }} style={{ paddingVertical: 4, paddingHorizontal: 2 }}>
-                <Text style={{ color: C.muted, fontSize: 13 }}>{open === s.key ? "Show fewer" : `${col.length - 2} more`}</Text>
+              <Pressable
+                onPress={() => {
+                  setMost(MORE);
+                  setOpen(open === s.key ? null : s.key);
+                }} accessibilityRole="button" accessibilityState={{ expanded: open === s.key }} style={{ paddingVertical: 4, paddingHorizontal: 2 }}>
+                <Text style={{ color: C.muted, fontSize: 13 }}>{open === s.key ? "Show fewer" : `${(col.length - 2).toLocaleString("en-US")} more`}</Text>
               </Pressable>
             )}
           </Rise>

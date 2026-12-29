@@ -183,8 +183,8 @@ export function runOutcome(results: readonly StepResult[], lessonsAfter: readonl
   return "done";
 }
 
-/** The most a single run may add to a pipeline (the day's allowance; engine `PIPELINE_ADDS_PER_DAY`). */
-export const REVIEW_MAX_ADDS = 5;
+/** The most a single run may add to a pipeline (engine `DEALS_PER_BATCH`). */
+export const REVIEW_MAX_ADDS = 100;
 
 /**
  * The reviewer pass: a second look at the run's own report before it is saved, written apart from the code
@@ -198,7 +198,7 @@ export function reviewRun(summary: Readonly<Record<string, unknown>>, results: r
     if (summary[k] != null && !(Number.isInteger(n(k)) && n(k) >= 0)) problems.push(`${k} is not a whole number of zero or more`);
   }
   if (n("fits") > n("priced")) problems.push("more leads marked as fitting than were valued");
-  if (n("added") > REVIEW_MAX_ADDS) problems.push(`added ${n("added")} deals in one run; the limit is ${REVIEW_MAX_ADDS} a day`);
+  if (n("added") > REVIEW_MAX_ADDS) problems.push(`added ${n("added")} deals in one run; the limit is ${REVIEW_MAX_ADDS}`);
   if (n("brief") > 1) problems.push("more than one morning brief in one run");
   const did = (step: RunStep) => results.some((r) => r.step === step && r.ran);
   if ((n("priced") > 0 || n("added") > 0) && !did("analyst")) problems.push("leads were valued or added but the Analyst step didn't run");

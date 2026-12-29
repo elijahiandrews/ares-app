@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { nice, niceRuns } from "../format";
-import { leadCounts, listDeals, listNetwork } from "../data";
+import { dealCounts, latestDealValue, leadCounts, listNetwork } from "../data";
 import { useNav } from "../nav";
 import { supabase } from "../supabase";
 import type { NetEvent, NetStats } from "./web/AgentNetwork";
@@ -26,17 +26,15 @@ export function useAgentFeed() {
   }, []);
 
   const loadStats = useCallback(async () => {
-    const [d, l, n] = await Promise.all([listDeals().catch(() => []), leadCounts().catch(() => ({ total: 0, priced: 0, fits: 0 })), listNetwork().catch(() => [])]);
-    const active = d.filter((x) => x.stage !== "closed" && x.stage !== "dead");
-    const latest = d.find((x) => x.as_is != null);
+    const [d, v, l, n] = await Promise.all([dealCounts().catch(() => ({ active: 0, underContract: 0 })), latestDealValue().catch(() => ({ asIs: null, fixedUp: null })), leadCounts().catch(() => ({ total: 0, priced: 0, fits: 0 })), listNetwork().catch(() => [])]);
     setStats({
       zips: nav.profile.markets ?? [],
       leads: l.total,
       buyers: n.length,
-      activeDeals: active.length,
-      underContract: active.filter((x) => ["under_contract", "marketing", "assigned", "at_title"].includes(x.stage)).length,
-      asIs: latest?.as_is != null ? Number(latest.as_is) : null,
-      fixedUp: latest?.arv_low ?? null,
+      activeDeals: d.active,
+      underContract: d.underContract,
+      asIs: v.asIs,
+      fixedUp: v.fixedUp,
     });
   }, [nav.profile.markets]);
 
@@ -49,16 +47,21 @@ export function useAgentFeed() {
     reload();
   }, [reload, nav.version]);
 
-  // agents light up the moment they act, from any device
+  // agents light up the moment they act, from any device; a run that adds many deals counts once, not once per deal
+  const soon = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     const ch = supabase
       .channel(`events-${nav.profile.id}-${Math.random().toString(36).slice(2, 8)}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "deal_events", filter: `user_id=eq.${nav.profile.id}` }, () => reload())
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "deal_events", filter: `user_id=eq.${nav.profile.id}` }, () => {
+        clearTimeout(soon.current);
+        soon.current = setTimeout(reload, 800);
+      })
       .subscribe();
     const poll = setInterval(loadEvents, 60000);
     return () => {
       supabase.removeChannel(ch);
       clearInterval(poll);
+      clearTimeout(soon.current);
     };
   }, [loadEvents, reload, nav.profile.id]);
 

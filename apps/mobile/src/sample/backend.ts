@@ -143,6 +143,7 @@ async function answer(u: string, path: string, method: string, single: boolean, 
     if (t === "account_memory") return counted((d.memory as Row[]).length);
     if (t === "leads") return counted(u.includes("fits_box") ? 31 : u.includes("status=eq.saved") ? 9 : u.includes("market=eq.off") ? 186 : u.includes("market=eq.on") ? 28 : u.includes("priced_at") ? 96 : 214);
     if (t === "buyer_contacts") return counted((d.contacts as Row[]).filter((c) => c.strategy === "buyer").length);
+    if (t === "deals") return counted((d.deals as Row[]).filter((x) => (u.includes("not.in") ? !["closed", "dead"].includes(x.stage) : u.includes(x.stage))).length);
     return counted(0);
   }
   if (method !== "GET") {

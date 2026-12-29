@@ -5,7 +5,7 @@
 // A signed-in user can also call {"action":"run"} to run their own agents now.
 // Agents find, price, match, draft and remind. They never send, sign or spend: every text waits for the user.
 import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../../packages/engine/src";
-import { boxFromProfile, DEFAULT_REPAIR_LEVEL, dealTasks, OWNERS_TASK_KEY, ownersTaskBody, pickForPipeline, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
+import { boxFromProfile, DEFAULT_REPAIR_LEVEL, dealTasks, OWNERS_TASK_KEY, ownersTaskBody, pickForPipeline, pipelineRoom, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
 import { learn, lessonFromRow, lessonLine, lessonPlan, lessonToRow, reviewRun, runOutcome, RUN_STEPS, type Lesson, type LessonRow, type RunStep, type StepPlan, type StepResult } from "../../../packages/engine/src/lessons";
 import { autoMarketFor, HOUSE_NOTES, isDetroit, NOT_HERE, noValueWhy } from "../../../packages/engine/src/autoValues";
 import { REACH_OWNER_STEP } from "../../../packages/engine/src/nextStep";
@@ -452,7 +452,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           if (v.buyersNearby && v.topBuyer) {
             await log(p.id, "matchmaker", "match", `${v.buyersNearby} cash buyer${v.buyersNearby === 1 ? "" : "s"} bought near ${l.address}, led by ${v.topBuyer}`, { lead_id: l.id });
           }
-          // OFFER: fitting leads join the pipeline below, best upside first and a few a day (rank, don't flood)
+          // OFFER: fitting leads join the pipeline below, best upside first
         }
       } catch (e) {
         s.pricerError = String(e).slice(0, 200);
@@ -466,33 +466,37 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         while (queue.length && !workSpent() && left() > 35_000 && misses < 4) await priceLead(queue.shift()!);
       }),
     );
-    // OFFER: fitting leads join the pipeline, best projected upside first, at most PIPELINE_ADDS_PER_DAY a day
-    // (Command request 20261205-rank-not-flood); the rest wait for tomorrow. Covers new fits and buy box changes.
+    // OFFER: fitting leads join the pipeline, best projected upside first, all of them (Elijah, Dec 28:
+    // Deals is the big list), a batch a run; homebuyers a few a day (`pipelineRoom`). Covers new fits and buy box changes.
     if (left() > 30_000 && gate.mao !== false) {
       const fitting = await select<{ id: string; address: string; zip: string | null; lat: number | null; lng: number | null; sqft: number | null; arv_low: number | null; arv_high: number | null; rehab: number | null; max_offer: number | null; score: number | null }>(
         `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`,
       );
-      const addedToday = fitting.length
+      const addedToday = fitting.length && p.mode === "homebuyer"
         ? (await select<{ id: string }>(`deal_events?user_id=${eq(p.id)}&agent=eq.offer&kind=eq.stage&created_at=gt.${new Date(Date.now() - 24 * HOUR).toISOString()}&select=id`)).length
         : 0;
-      for (const l of pickForPipeline(fitting, addedToday)) {
+      for (const l of pickForPipeline(fitting, pipelineRoom(p.mode, addedToday))) {
         if (left() < 25_000) break;
-        const existing = await select<{ id: string }>(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}&select=id&order=created_at.desc&limit=1`);
-        let dealId = existing[0]?.id ?? null;
-        if (!dealId) {
-          const [d] = await insert<{ id: string }>("deals", {
-            user_id: p.id, address: l.address, zip: l.zip, lat: l.lat, lng: l.lng, sqft: l.sqft,
-            arv_low: l.arv_low, arv_high: l.arv_high, rehab: l.rehab, rehab_level: DEFAULT_REPAIR_LEVEL, max_offer: l.max_offer,
-            buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee), stage: "lead",
-            next_step: REACH_OWNER_STEP,
-          });
-          dealId = d?.id ?? null;
-          if (dealId) {
-            added++;
-            await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(l.arv_low ?? 0)}–${money(l.arv_high ?? l.arv_low ?? 0)}, offer up to ${money(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
+        try {
+          const existing = await select<{ id: string }>(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}${l.zip ? `&or=(zip.eq.${encodeURIComponent(l.zip)},zip.is.null)` : ""}&select=id&order=created_at.desc&limit=1`);
+          let dealId = existing[0]?.id ?? null;
+          if (!dealId) {
+            const [d] = await insert<{ id: string }>("deals", {
+              user_id: p.id, address: l.address, zip: l.zip, lat: l.lat, lng: l.lng, sqft: l.sqft,
+              arv_low: l.arv_low, arv_high: l.arv_high, rehab: l.rehab, rehab_level: DEFAULT_REPAIR_LEVEL, max_offer: l.max_offer,
+              buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee), stage: "lead",
+              next_step: REACH_OWNER_STEP,
+            });
+            dealId = d?.id ?? null;
+            if (dealId) {
+              added++;
+              await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(l.arv_low ?? 0)}–${money(l.arv_high ?? l.arv_low ?? 0)}, offer up to ${money(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
+            }
           }
+          await update("leads", `id=${eq(l.id)}`, { status: "deal" });
+        } catch (e) {
+          s.pricerError = `add to deals: ${String(e).slice(0, 180)}`; // one lead that won't save doesn't hold up the rest
         }
-        await update("leads", `id=${eq(l.id)}`, { status: "deal" });
       }
     }
     // one rolling "reach the owners" task per account instead of one per lead (Command request 20261201-rolling-owner-task)

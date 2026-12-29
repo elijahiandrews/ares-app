@@ -45,6 +45,9 @@ select ok(finish_agent_job((w('failed')).id,true) is null,'late finish ignored')
 select ok(start_account_job(:u) is not null,'run now starts'); select ok(start_account_job(:u) is null,'run now refuses while working');
 select finish_agent_job((w('working')).id,true,false,true);
 update leads set priced_at=now(),fits_box=true,max_offer=9; insert into deal_events select :u,'offer','stage',now()-interval '2h' from generate_series(1,5);
-select ok(account_next_due(:u) > now()+interval '1 hour','pipeline full for the day: waits for a place, no spinning'); select account_next_due(:u)-now();
+select ok(account_next_due(:u) <= now(),'investor: more fitting leads run at once, no daily limit');
+update profiles set mode='homebuyer'; select ok(account_next_due(:u) > now()+interval '1 hour','homebuyer: 5 homes a day, then waits'); update profiles set mode='investor';
+insert into deals(user_id,address,zip,priced_at,answer) values(:u,'1 MAIN ST','11111',now(),'{}'),(:u,'1 MAIN ST','22222',now(),'{}'); select ok(true,'same street address in two towns');
+do $$begin insert into deals(user_id,address,zip) values('00000000-0000-0000-0000-000000000001','1 MAIN ST','11111'); raise exception 'FAIL duplicate allowed'; exception when unique_violation then raise notice 'ok same house twice refused'; end$$;
 update profiles set markets='{48202,60629}'; select ok(not exists(select 1 from scout_scans where zip='33610'),'removed zip forgotten'); select ok((w('waiting')).run_at<=now(),'new zip runs now');
 select * from agent_queue_health;

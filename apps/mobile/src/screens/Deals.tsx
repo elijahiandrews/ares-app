@@ -44,7 +44,7 @@ export default function Deals() {
         return (
           <Pressable accessibilityRole="button" key={f.key} onPress={() => setFilter(f.key)} style={[ui.chip, filter === f.key && ui.chipOn]}>
             <Text style={[ui.chipText, filter === f.key && ui.chipOnText]}>
-              {f.label} {n}
+              {f.label} {n.toLocaleString("en-US")}
             </Text>
           </Pressable>
         );
@@ -52,6 +52,7 @@ export default function Deals() {
     </ScrollView>
   );
   const [rows, setRows] = useState(8);
+  const [phoneRows, setPhoneRows] = useState(30); // a pipeline can hold thousands: phones draw it a page at a time
   const home = nav.app.mode === "homebuyer"; // the homebuyer version calls these homes (engine appMode.ts)
 
   return (
@@ -62,7 +63,7 @@ export default function Deals() {
           <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 520, minWidth: 0, gap: 10 }}>
             <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>{home ? "My homes" : "Deals"}</Text>
             <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>
-              {home ? (inMotion === 0 ? "No homes yet." : `You're weighing up ${inMotion} ${inMotion === 1 ? "home" : "homes"}.`) : inMotion === 0 ? "No deals in motion yet." : `${inMotion} ${inMotion === 1 ? "deal" : "deals"} in motion.`}
+              {home ? (inMotion === 0 ? "No homes yet." : `You're weighing up ${inMotion.toLocaleString("en-US")} ${inMotion === 1 ? "home" : "homes"}.`) : inMotion === 0 ? "No deals in motion yet." : `${inMotion.toLocaleString("en-US")} ${inMotion === 1 ? "deal" : "deals"} in motion.`}
             </Text>
             <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26 }}>
               {home ? `${underContract} accepted ${underContract === 1 ? "offer" : "offers"}.` : `${underContract} under contract. ${closedMonth} closed this month.`}
@@ -88,7 +89,7 @@ export default function Deals() {
       {deals && shown.length === 0 && (
         <View style={ui.card}>
           <Text style={ui.body}>{home ? "No homes here yet." : "No deals here yet."}</Text>
-          <Text style={ui.note}>{home ? "Check a home and tap Save this home. It lands here and moves through each step to closed." : "Analyze an address and tap Start this deal. It lands here and moves through each stage to closed."}</Text>
+          <Text style={ui.note}>{home ? "Check a home and tap Save this home. It lands here and moves through each step to closed." : "Every house you analyze lands here, and so does every lead Scout finds that fits your buy box."}</Text>
           <Pressable accessibilityRole="button" style={[ui.button, { marginTop: 8 }]} onPress={() => nav.go({ tab: "search" })}>
             <Text style={ui.buttonText}>{home ? "Check a home" : "Analyze an address"}</Text>
           </Pressable>
@@ -131,7 +132,7 @@ export default function Deals() {
       )}
 
       <View style={{ flexDirection: "column", gap: 10, display: nav.wide ? "none" : "flex" }}>
-        {shown.map((d) => {
+        {(nav.wide ? [] : shown.slice(0, phoneRows)).map((d) => {
           const u = upsideText(d);
           return (
             <Pressable accessibilityRole="button" key={d.id} onPress={() => nav.go({ tab: "deals", dealId: d.id })} style={({ pressed }) => [ui.card, pressed && { opacity: 0.85 }]}>
@@ -148,6 +149,11 @@ export default function Deals() {
             </Pressable>
           );
         })}
+        {!nav.wide && shown.length > phoneRows && (
+          <Pressable accessibilityRole="button" onPress={() => setPhoneRows(phoneRows + 30)} style={ui.ghost}>
+            <Text style={ui.ghostText}>Show {Math.min(30, shown.length - phoneRows)} more</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
