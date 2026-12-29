@@ -3,12 +3,16 @@ function planFromLookupKey(key) {
   switch (key) {
     case "founder_monthly":
     case "standard_monthly":
+    case "founder_annual":
+    case "standard_annual":
       return "desk";
     case "home_monthly":
+    case "home_annual":
       return "home";
     case "starter_monthly":
       return "starter";
     case "desk_pro_monthly":
+    case "desk_pro_annual":
       return "desk_pro";
     case "custom_annual":
       return "custom";
@@ -18,7 +22,7 @@ function planFromLookupKey(key) {
 }
 
 // packages/engine/src/billing.ts
-var isFounderKey = (k) => k === "founder_monthly";
+var isFounderKey = (k) => k === "founder_monthly" || k === "founder_annual";
 var LIVE = /* @__PURE__ */ new Set(["active", "trialing", "past_due"]);
 var isLiveStatus = (status) => !!status && LIVE.has(status);
 var ENDED = /* @__PURE__ */ new Set(["canceled", "unpaid", "incomplete_expired"]);

@@ -9,6 +9,7 @@ describe("plan lookup keys", () => {
     expect(planFromLookupKey("starter_monthly")).toBe("starter");
     expect(planFromLookupKey("desk_pro_monthly")).toBe("desk_pro");
     expect(planFromLookupKey("custom_annual")).toBe("custom");
+    expect(["home_annual", "standard_annual", "founder_annual", "desk_pro_annual"].map(planFromLookupKey)).toEqual(["home", "desk", "desk", "desk_pro"]);
     expect(planFromLookupKey("nope")).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeMeansPaid, HOME_MIN_MONTHS, homeMinimumEnd, inHomeMinimum, CHECKOUT_KEYS, PRICES, trialDaysFor, agentsAllowed, checkoutGate, earnedHeadStart, isFounderKey, lookupKey, seatChange, signupAllowed } from "../src/billing";
+import { intervalOf, pauseProblem, planKey, activeMeansPaid, HOME_MIN_MONTHS, homeMinimumEnd, inHomeMinimum, CHECKOUT_KEYS, PRICES, trialDaysFor, agentsAllowed, checkoutGate, earnedHeadStart, isFounderKey, lookupKey, seatChange, signupAllowed } from "../src/billing";
 
 const gate = { waitlistOpenAt: "2027-01-01T06:00:00Z", publicOpenAt: "2027-01-02T06:00:00Z" };
 const at = (iso: string) => new Date(iso);
@@ -36,19 +36,34 @@ describe("prices", () => {
     expect(PRICES.starter_monthly).toBe(4900);
     expect(PRICES.desk_pro_monthly).toBe(45000);
     expect(PRICES.custom_annual).toBe(600000);
-    expect(CHECKOUT_KEYS).toEqual(["founder_monthly", "standard_monthly", "desk_pro_monthly", "home_monthly"]);
+    expect(CHECKOUT_KEYS).toEqual(["founder_monthly", "standard_monthly", "desk_pro_monthly", "home_monthly", "founder_annual", "standard_annual", "desk_pro_annual", "home_annual"]);
     expect(PRICES.home_monthly).toBe(5000);
     expect(trialDaysFor(false)).toBe(7);
     expect(trialDaysFor(false, 30)).toBe(30);
     expect(trialDaysFor(true)).toBeNull();
-    expect("founder_annual" in PRICES).toBe(false);
-    expect("standard_annual" in PRICES).toBe(false);
+  });
+  it("yearly is twelve months at the same rate, for every plan sold", () => {
+    expect([PRICES.home_annual, PRICES.standard_annual, PRICES.founder_annual, PRICES.desk_pro_annual]).toEqual([60000, 180000, 120000, 540000]);
+    for (const k of ["home", "standard", "founder", "desk_pro"] as const) expect(PRICES[`${k}_annual`]).toBe(PRICES[`${k}_monthly`] * 12);
+  });
+  it("finds the price for a plan, a tier and how it's billed", () => {
+    expect(planKey("home", "standard", "annual")).toBe("home_annual");
+    expect(planKey("desk", "founder", "annual")).toBe("founder_annual");
+    expect(planKey("desk", "standard", "monthly")).toBe("standard_monthly");
+    expect(planKey("desk_pro", "standard", "annual")).toBe("desk_pro_annual");
+    expect([intervalOf("home_annual"), intervalOf("home_monthly"), intervalOf(null)]).toEqual(["annual", "monthly", "monthly"]);
+  });
+  it("a yearly plan never pauses, or a pause over its renewal would void a whole year", () => {
+    const now = at("2027-12-20T00:00:00Z");
+    expect(pauseProblem("active", null, now)).toBeNull();
+    expect(pauseProblem("active", null, now, "annual")).toMatch(/Yearly plans can't be paused/);
   });
   it("builds and recognizes lookup keys", () => {
     expect(lookupKey("founder")).toBe("founder_monthly");
     expect(lookupKey("standard")).toBe("standard_monthly");
     expect(isFounderKey("founder_monthly")).toBe(true);
-    expect(isFounderKey("founder_annual")).toBe(false);
+    expect(isFounderKey("founder_annual")).toBe(true);
+    expect(isFounderKey("standard_annual")).toBe(false);
     expect(isFounderKey("custom_annual")).toBe(false);
     expect(isFounderKey("standard_monthly")).toBe(false);
   });

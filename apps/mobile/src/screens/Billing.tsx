@@ -3,7 +3,7 @@ import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
 import { billingStatus, cancelHome, keepHome, openPortal, pausePlan, resumePlan, startCheckout, type BillingStatus } from "../billing";
-import { HOME_MIN_MONTHS, PAUSE_MAX_MONTHS, pausedLine } from "@ares/engine/src/billing";
+import { HOME_MIN_MONTHS, PAUSE_MAX_MONTHS, pausedLine, per, type Interval } from "@ares/engine/src/billing";
 import { track } from "../pixel";
 import { Feather } from "@expo/vector-icons";
 import { PageHeader, Segmented } from "../PageHeader";
@@ -26,6 +26,13 @@ export function captureBillingReturn(): boolean {
 
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 const PLAN_NAMES: Record<string, string> = { explore: "Explore", home: "Starter", starter: "Starter ($49, never sold)", desk: "Pro", desk_pro: "Ultra", custom: "Custom" };
+type PriceKind = "founder" | "standard" | "home" | "desk_pro";
+const FALLBACK: Record<PriceKind, number> = { founder: 10000, standard: 15000, home: 5000, desk_pro: 45000 };
+/** Cents for a plan's price, billed this way. A year is twelve months at the same rate. */
+const priceOf = (s: BillingStatus, k: PriceKind, i: Interval): number => {
+  const monthly = s.prices[`${k}_monthly`] ?? FALLBACK[k];
+  return i === "annual" ? s.prices[`${k}_annual`] ?? monthly * 12 : monthly;
+};
 const planName = (plan: string | null | undefined) => (plan && PLAN_NAMES[plan]) || "Acq.Desk";
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " Central" : "soon";
@@ -43,7 +50,8 @@ const STATUS: Record<string, string> = {
  * PLAN & BILLING. Checkout is web only (Stripe Checkout; Stripe handles tax); the phone app has no buy button.
  * Dec 24: Pro ($150/mo, Founder $100/mo for the first 100) and Ultra ($450/mo), each with a 7-day free
  * trial (card at checkout, charged on day 8 unless cancelled; one trial per account). No free plan or Custom.
- * Homebuyer ($50/mo) has the same trial, then a 3-month minimum from the first charge: inside it, canceling is a button here, not the portal's.
+ * Dec 28: each plan can be billed yearly instead, at the same rate (12 months at once; the choice is a switch above the buttons).
+ * Homebuyer ($50/mo) has the same trial, then, billed monthly, a 3-month minimum from the first charge: inside it, canceling is a button here, not the portal's.
  */
 export default function Billing() {
   const nav = useNav();
@@ -54,6 +62,8 @@ export default function Billing() {
   const [busy, setBusy] = useState(false);
   const [back] = useState(returnedFrom);
   const web = Platform.OS === "web";
+  // what a new subscriber is choosing; someone with a plan sees how theirs is billed
+  const [pick, setPick] = useState<Interval>("monthly");
   const [months, setMonths] = useState<1 | 2 | 3 | null>(null);
   const reload = () => billingStatus().then(setS).catch(() => null);
   async function act(fn: () => Promise<unknown>) {
@@ -77,7 +87,7 @@ export default function Billing() {
         setS(status);
         if (back === "success" && !purchaseTracked) {
           purchaseTracked = true;
-          const cents = status.founder ? status.prices.founder_monthly : status.prices.standard_monthly;
+          const cents = priceOf(status, status.founder ? "founder" : "standard", status.interval ?? "monthly");
           track("Purchase", { currency: "USD", value: cents / 100, content_name: status.founder ? "Founder" : "Desk" });
         }
       })
@@ -97,7 +107,33 @@ export default function Billing() {
   }
 
   const founder = (s?.founderSeatsLeft ?? 0) > 0;
-  const price = s ? s.prices[founder ? "founder_monthly" : "standard_monthly"] : 0;
+  // yearly is offered only once the `billing` function that sells it has answered
+  const sellsYearly = s?.prices.standard_annual != null;
+  const each: Interval = s?.subscribed || s?.status === "paused" ? s.interval ?? "monthly" : sellsYearly ? pick : "monthly";
+  const yearly = each === "annual";
+  const cost = (k: PriceKind) => (s ? usd(priceOf(s, k, each)) : "");
+  const pro$ = `${cost(founder ? "founder" : "standard")} ${per(each)}`;
+  const chooser = sellsYearly ? (
+    <View style={{ gap: 6, alignItems: "flex-start" }}>
+      <Segmented options={[["monthly", "Monthly"], ["annual", "Yearly"]] as const} value={pick} onChange={setPick} />
+      {yearly && <Text style={ui.note}>Same rate as monthly, paid once a year. The full year is charged on day 8. Yearly plans can't be paused.</Text>}
+    </View>
+  ) : null;
+  const starterPitch = `Starter is for buying a home to live in: 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists. It starts with 7 days free: cancel before they end and you pay nothing. ${
+    yearly
+      ? `After that your card is charged ${cost("home")}, plus tax, on day 8 for a full year, then every year until you cancel.`
+      : `After that there is a ${HOME_MIN_MONTHS}-month minimum: your card is charged ${cost("home")} on day 8 and every month after, for at least ${HOME_MIN_MONTHS} months (${s ? usd(priceOf(s, "home", "monthly") * HOME_MIN_MONTHS) : ""} in all, plus tax), then until you cancel.`
+  }`;
+  const deskPitch = `Pro is the full eight-agent desk. Ultra adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for ${cost("desk_pro")} ${per(each)}. Both start with 7 days free: your card is taken at checkout and charged ${yearly ? "for the full year " : ""}on day 8 unless you cancel.`;
+  const founderNote = founder
+    ? `${s?.founderSeatsLeft} of 100 Founder seats left. The first 100 Pro subscribers, monthly or yearly, keep ${cost("founder")} ${per(each)} for life while the subscription stays active. After that, Pro is ${cost("standard")} ${per(each)}.`
+    : `All 100 Founder seats are taken. Pro is ${cost("standard")} ${per(each)}.`;
+  const starterButton = `Starter, ${cost("home")} ${per(each)} after 7 free days${yearly ? "" : `, ${HOME_MIN_MONTHS}-month minimum`}`;
+  const proButton = `${founder ? "Pro, Founder price: " : "Pro, "}${pro$} after 7 free days`;
+  const ultraButton = `Ultra, ${cost("desk_pro")} ${per(each)} after 7 free days`;
+  const renewal = `Your plan renews every ${yearly ? "year" : "month"} at the price shown, plus tax, until you cancel. ${
+    homebuyer && !yearly ? `Starter has a ${HOME_MIN_MONTHS}-month minimum after the free trial; once it's met, cancel anytime from Manage billing` : "Cancel anytime from Manage billing"
+  } and keep access through the ${yearly ? "year" : "period"} you paid for. Past charges aren't refunded except where the law requires it or we billed you by mistake. Payments are handled by Stripe.`;
 
   // Homebuyer's minimum: when it ends, and the way out that respects it
   const homeTerm = s?.home && (s.home.inMinimum || s.home.endsAt) ? (
@@ -123,7 +159,8 @@ export default function Billing() {
     const h2 = { color: C.ink, fontSize: 20, fontWeight: "700" as const };
     const pro = s?.plan === "desk_pro";
     const name = s ? (s.founder ? "Pro, at the Founder price" : planName(s.plan)) : "";
-    const cents = s ? (s.founder ? s.prices.founder_monthly : pro ? s.prices.desk_pro_monthly : s.plan === "home" ? s.prices.home_monthly : s.plan === "desk" || !s.plan ? s.prices.standard_monthly : undefined) : undefined;
+    const kind: PriceKind | null = s?.founder ? "founder" : pro ? "desk_pro" : s?.plan === "home" ? "home" : s?.plan === "desk" || !s?.plan ? "standard" : null;
+    const cents = s && kind ? priceOf(s, kind, each) : undefined;
     const has = pro
       ? ["All eight agents, on every deal", "5 seats, each Acquisitions or Viewer", "Bulk analyze, up to 500 addresses a list", "Buyer intros on deals under contract", "CSV export and priority agent runs"]
       : s?.plan === "home"
@@ -149,7 +186,7 @@ export default function Billing() {
           ? `${STATUS[s.status ?? ""] ?? s.status ?? ""}.${s.agentsOn === true ? " Your agents are on." : ""}`
           : s.comped
             ? "Your agents stay on at no charge."
-            : homebuyer ? `Starter starts with 7 days free, then has a ${HOME_MIN_MONTHS}-month minimum. One free trial per account.` : "Start your 7-day free trial to turn your agents on. One free trial per account.";
+            : homebuyer ? `Starter starts with 7 days free, then has a ${HOME_MIN_MONTHS}-month minimum if you pay monthly. One free trial per account.` : "Start your 7-day free trial to turn your agents on. One free trial per account.";
     const badge = (t: string) => (
       <View style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: C.fill }}>
         <Text style={{ color: C.onFill, fontSize: 11, fontWeight: "800", letterSpacing: 0.6 }}>{t}</Text>
@@ -206,7 +243,7 @@ export default function Billing() {
                   {cents != null && (
                     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
                       <Text style={{ color: C.ink, fontSize: 68, lineHeight: 70, fontWeight: "800", letterSpacing: -2.6 }}>{usd(cents)}</Text>
-                      <Text style={{ color: C.muted, fontSize: 16, paddingBottom: 10 }}>a month</Text>
+                      <Text style={{ color: C.muted, fontSize: 16, paddingBottom: 10 }}>{per(each)}</Text>
                     </View>
                   )}
                   <View style={{ gap: 6, marginVertical: 6 }}>
@@ -245,17 +282,10 @@ export default function Billing() {
                 <View style={hero}>
                   <Text style={h2}>Start your 7-day free trial</Text>
                   <Text style={ui.body}>
-                    {homebuyer ? (
-                      <>Starter is for buying a home to live in: 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists. It starts with 7 days free: cancel before they end and you pay nothing. After that there is a {HOME_MIN_MONTHS}-month minimum: your card is charged {usd(s.prices.home_monthly ?? 5000)} on day 8 and every month after, for at least {HOME_MIN_MONTHS} months ({usd((s.prices.home_monthly ?? 5000) * HOME_MIN_MONTHS)} in all, plus tax), then until you cancel.</>
-                    ) : (
-                      <>Pro is the full eight-agent desk. Ultra adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 45000)} a month. Both start with 7 days free: your card is charged when they end, unless you cancel first.</>
-                    )}
+                    {homebuyer ? starterPitch : deskPitch}
                   </Text>
-                  {!homebuyer && <Text style={ui.note}>
-                    {founder
-                      ? `${s.founderSeatsLeft} of 100 Founder seats left. The first 100 monthly subscribers keep ${usd(s.prices.founder_monthly)} a month for life while the subscription stays active. After that, Pro is ${usd(s.prices.standard_monthly)} a month.`
-                      : `All 100 Founder seats are taken. Pro is ${usd(s.prices.standard_monthly)} a month.`}
-                  </Text>}
+                  {!homebuyer && <Text style={ui.note}>{founderNote}</Text>}
+                  {s.gate.open && chooser}
                   {!s.gate.open ? (
                     <Text style={[ui.body, { color: C.steel }]}>
                       {s.gate.reason === "waitlist_only"
@@ -266,12 +296,12 @@ export default function Billing() {
                     </Text>
                   ) : (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                      <Pressable style={[ui.button, { paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout(homebuyer ? "home" : "desk"))} disabled={busy} accessibilityRole="button">
-                        {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{homebuyer ? `Starter, ${usd(s.prices.home_monthly ?? 5000)} a month after 7 free days, ${HOME_MIN_MONTHS}-month minimum` : founder ? `Pro, Founder price: ${usd(s.prices.founder_monthly)} a month after 7 free days` : `Pro, ${usd(price)} a month after 7 free days`}</Text>}
+                      <Pressable style={[ui.button, { paddingHorizontal: 24 }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout(homebuyer ? "home" : "desk", each))} disabled={busy} accessibilityRole="button">
+                        {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{homebuyer ? starterButton : proButton}</Text>}
                       </Pressable>
                       {!homebuyer && (
-                        <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: C.card }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
-                          <Text style={ui.ghostText}>Ultra, {usd(s.prices.desk_pro_monthly ?? 45000)} a month after 7 free days</Text>
+                        <Pressable style={[ui.ghost, { paddingVertical: 14, paddingHorizontal: 24, backgroundColor: C.card }, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro", each))} disabled={busy} accessibilityRole="button">
+                          <Text style={ui.ghostText}>{ultraButton}</Text>
                         </Pressable>
                       )}
                     </View>
@@ -282,7 +312,7 @@ export default function Billing() {
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 16 }}>
               {upgrade}
-              {s.subscribed && s.status === "active" && !s.home?.inMinimum && (
+              {s.subscribed && s.status === "active" && !yearly && !s.home?.inMinimum && (
                 <View style={tile}>
                   <Text style={h2}>Need a break? Pause instead of canceling.</Text>
                   <Text style={ui.note}>Pause for 1 to {PAUSE_MAX_MONTHS} months. You keep your {s.founder ? "Founder price and seat" : "price"}, your agents stop, and you aren't billed. Resume any time.</Text>
@@ -295,7 +325,7 @@ export default function Billing() {
               <View style={tile}>
                 <Text style={h2}>Billing</Text>
                 <Text style={ui.note}>
-                  Your plan renews every month at the price shown, plus tax, until you cancel. {homebuyer ? `Starter has a ${HOME_MIN_MONTHS}-month minimum after the free trial; once it's met, cancel anytime from Manage billing` : "Cancel anytime from Manage billing"} and keep access through the period you paid for. Past charges aren't refunded except where the law requires it or we billed you by mistake. Payments are handled by Stripe.
+                  {renewal}
                 </Text>
                 {s.subscribed && <Text style={ui.note}>Your card and invoices are in Manage billing, on Stripe's page.</Text>}
                 {terms}
@@ -353,7 +383,7 @@ export default function Billing() {
             <Text style={ui.note}>Manage your plan on the web at acqdesk.app.</Text>
           )}
           {web && homeTerm}
-          {s.status === "active" && !s.home?.inMinimum && (
+          {s.status === "active" && !yearly && !s.home?.inMinimum && (
             <View style={{ gap: 6, marginTop: 6 }}>
               <Text style={ui.label}>Need a break? Pause instead of canceling</Text>
               <Text style={ui.note}>Pause for up to {PAUSE_MAX_MONTHS} months. You aren't billed and your agents stop; your {s.founder ? "Founder price and seat are" : "price is"} kept. Resume any time.</Text>
@@ -397,19 +427,10 @@ export default function Billing() {
         <View style={[ui.card, { gap: 10 }]}>
           <Text style={ui.label}>Start your 7-day free trial</Text>
           <Text style={ui.note}>
-            {homebuyer ? (
-              <>Starter is for buying a home to live in: 7 address checks a day, Scout in 3 ZIP codes, the morning brief and closing checklists. It starts with 7 days free: cancel before they end and you pay nothing. After that there is a {HOME_MIN_MONTHS}-month minimum: your card is charged {usd(s.prices.home_monthly ?? 5000)} on day 8 and every month after, for at least {HOME_MIN_MONTHS} months ({usd((s.prices.home_monthly ?? 5000) * HOME_MIN_MONTHS)} in all, plus tax), then until you cancel.</>
-            ) : (
-              <>Pro is the full eight-agent desk. Ultra adds priority agent runs, Bulk analyze, buyer intros, CSV export and 5 seats for {usd(s.prices.desk_pro_monthly ?? 45000)}/month. Both start with 7 days free: your card is taken at checkout and charged on day 8 unless you cancel.</>
-            )}
+            {homebuyer ? starterPitch : deskPitch}
           </Text>
-          {homebuyer ? null : founder ? (
-            <Text style={ui.note}>
-              {s.founderSeatsLeft} of 100 Founder seats left. The first 100 monthly subscribers keep {usd(s.prices.founder_monthly)}/month for life while the subscription stays active. Founder pricing is monthly only. After that, Pro is {usd(s.prices.standard_monthly)}/month.
-            </Text>
-          ) : (
-            <Text style={ui.note}>All 100 Founder seats are taken. Pro is {usd(s.prices.standard_monthly)}/month.</Text>
-          )}
+          {!homebuyer && <Text style={ui.note}>{founderNote}</Text>}
+          {web && s.gate.open && chooser}
 
           {!s.gate.open ? (
             <Text style={[ui.body, { color: C.steel }]}>
@@ -421,12 +442,12 @@ export default function Billing() {
             </Text>
           ) : web ? (
             <View style={{ gap: 8 }}>
-              <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout(homebuyer ? "home" : "desk"))} disabled={busy} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{homebuyer ? `Starter · ${usd(s.prices.home_monthly ?? 5000)}/mo after 7 free days, ${HOME_MIN_MONTHS}-month minimum` : founder ? `Pro, Founder price · ${usd(s.prices.founder_monthly)}/mo after 7 free days` : `Pro · ${usd(price)}/mo after 7 free days`}</Text>}
+              <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout(homebuyer ? "home" : "desk", each))} disabled={busy} accessibilityRole="button">
+                {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{homebuyer ? starterButton : proButton}</Text>}
               </Pressable>
               {!homebuyer && (
-                <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro"))} disabled={busy} accessibilityRole="button">
-                  <Text style={ui.ghostText}>Ultra · {usd(s.prices.desk_pro_monthly ?? 45000)}/mo after 7 free days</Text>
+                <Pressable style={[ui.ghost, busy && { opacity: 0.6 }]} onPress={() => go(() => startCheckout("desk_pro", each))} disabled={busy} accessibilityRole="button">
+                  <Text style={ui.ghostText}>{ultraButton}</Text>
                 </Pressable>
               )}
               <Text style={[ui.note, { fontSize: 12 }]}>One free trial per account. If you've had a plan before, checkout starts billing right away.</Text>
@@ -435,7 +456,7 @@ export default function Billing() {
             <Text style={ui.body}>Subscribe on the web at acqdesk.app, then sign in here.</Text>
           )}
           <Text style={ui.note}>
-            Your plan renews every month at the price shown, plus tax, until you cancel. {homebuyer ? `Starter has a ${HOME_MIN_MONTHS}-month minimum after the free trial; once it's met, cancel anytime from Manage billing` : "Cancel anytime from Manage billing"} and keep access through the period you paid for. Past charges aren't refunded except where the law requires it or we billed you by mistake. Payments are handled by Stripe.
+            {renewal}
           </Text>
           {web && (
             <Pressable accessibilityRole="link" onPress={() => window.open("/terms#billing", "_blank")}>
