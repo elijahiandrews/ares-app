@@ -28,7 +28,7 @@ CLIPS = {"phone-analyze": (0, 17.5), "phone-command": (11.3, 14.5)}
 TYPES = {"hook", "clip", "math", "stat", "end"}
 
 def screen(s):
-    out = [s.get(k, "") for k in ("kicker", "text", "num", "source", "cta", "sub")] + [x for r in s.get("rows", []) for x in r] + list(s.get("total", []))
+    out = [s.get(k, "") for k in ("kicker", "text", "num", "source", "ask", "cta", "sub")] + [x for r in s.get("rows", []) for x in r] + list(s.get("total", []))
     return " ".join(str(x) for x in out if x).replace("*", "")
 
 def money(x): return float(re.sub(r"[^\d.]", "", x) or 0)
@@ -63,6 +63,12 @@ def lint(v, today=None):
             if not m or abs(r[0] * int(m[1]) / 100 - r[1]) > 1: F.append(f"scene {i}: the % line doesn't match its numbers")
     for net in ("instagram", "youtube", "x", "facebook"):
         if not posts.get(net, {}).get("text"): F.append(f"no {net} text")
+    # The ask comes first (Elijah, Dec 29, 2026): the maker shows it from the first frame; each post says it before "more" cuts it off
+    end = sc[-1] if sc else {}; ask = end.get("ask", "Check any address free")
+    if not OURS.match(end.get("cta", "")): F.append("end card cta must be an acqdesk.app address: it is on screen the whole video")
+    if len(ask) > 24 or len(end.get("cta", "")) > 18: F.append("ask over 24 characters or cta over 18: too long for the bar on screen")
+    for net in ("instagram", "youtube", "x", "facebook"):
+        if ask.lower() not in posts.get(net, {}).get("text", "")[:125].lower(): F.append(f"{net} text must say '{ask}' in its first 125 characters")
     text = "\n".join([screen(s) for s in sc] + [str(p.get(k, "")) for p in posts.values() for k in ("title", "text")]); low = text.lower()
     for pat in BANNED:
         m = re.search(pat, low)
