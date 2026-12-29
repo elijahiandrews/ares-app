@@ -3,7 +3,7 @@
 // Setup then ends on a real deal where the market allows it, and says plainly what works there where it doesn't.
 import { boxFromProfile } from "./agents";
 import { coverageFor, stateForZip } from "./coverage";
-import { autoMarketFor, isDetroit, valuesOnTheirOwn } from "./autoValues";
+import { autoMarketFor, isDetroit, searchOnlyFor, valuesOnTheirOwn } from "./autoValues";
 import { LIVE_MARKETS } from "./markets";
 import { maxOffer } from "./offer";
 
@@ -130,7 +130,7 @@ export type ZipLevel = "auto" | "check" | "leads";
 export function zipLevel(zip: string): ZipLevel {
   const c = coverageFor(zip);
   if (valuesOnTheirOwn(zip)) return "auto";
-  return c.market && c.market.id in LIVE_MARKETS ? "check" : "leads";
+  return searchOnlyFor(zip) || (c.market && c.market.id in LIVE_MARKETS) ? "check" : "leads";
 }
 
 /** The best level across a buy box, or null with no ZIPs. */

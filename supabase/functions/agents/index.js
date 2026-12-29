@@ -1182,7 +1182,8 @@ var MARKETS = [
   { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
   { id: "cook", name: "Chicago", state: "IL", zips: ["606"], tier: "A", status: "bench", prices: "Cook County Assessor sales", sizes: true, note: "Graded on the City of Chicago townships; suburban Cook not yet", value: { lowCushion: 0.15 } },
   { id: "philadelphia", name: "Philadelphia", state: "PA", zips: ["191"], tier: "A", status: "bench", prices: "Philadelphia Department of Records transfers", sizes: true, note: "No county validity code: non-market deeds dropped by rule", value: { lowCushion: 0.15 } },
-  { id: "allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
+  { id: "pa-allegheny", name: "Pittsburgh and Allegheny County", state: "PA", zips: ["150", "151", "152"], tier: "A", status: "bench", prices: "Allegheny County sales (WPRDC)", sizes: true, note: "No owner names (county ordinance)", value: { lowCushion: 0.2 } },
+  { id: "ny-nyc", name: "New York City outside Manhattan", state: "NY", zips: ["103", "104", "111", "112", "113", "114", "116", "11004"], tier: "A", status: "bench", prices: "New York City Department of Finance sales", sizes: true, note: "Manhattan had too few houses to grade; Queens ZIPs shared with Nassau County are left out", value: { lowCushion: 0.15 } },
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
   { id: "va-york", name: "York County", state: "VA", zips: ["23690", "23692", "23693", "23696", "23185", "23188"], tier: "A", status: "bench", prices: "York County property records", sizes: true, note: "Williamsburg ZIPs 23185 and 23188 are shared with James City County, whose houses aren't on York's records", value: { lowCushion: 0.15 } },
   { id: "ga-fulton", name: "Fulton County", state: "GA", zips: FULTON_ZIPS, tier: "A", status: "bench", prices: "Fulton County assessor's yearly sales reports", sizes: true, note: "Sales are published once a year; ZIPs shared with DeKalb are left out", value: { lowCushion: 0.15 } },
@@ -1485,6 +1486,31 @@ var AUTO_MARKETS = [
     value: { lowCushion: 0.15 },
     grade: { flips: 212, medianError: 0.107, lowOver15: 0.081, on: "the whole county, resales since mid-2024" }
   },
+  // graded 2026-12-28 on the sales the loader keeps, matched by ZIP (`bench/auto-values.ts` ny, pa)
+  {
+    id: "ny-nyc",
+    name: "New York City outside Manhattan",
+    state: "NY",
+    size: { from: "roll" },
+    area: "zip",
+    find: { layer: "ny-nyc", by: "roll" },
+    searchOnly: true,
+    source: "New York City Department of Finance sales",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 851, medianError: 0.114, lowOver15: 0.066, on: "one to three family houses in the Bronx, Brooklyn, Queens and Staten Island" }
+  },
+  {
+    id: "pa-allegheny",
+    name: "Pittsburgh and Allegheny County",
+    state: "PA",
+    size: { from: "roll" },
+    area: "zip",
+    find: { layer: "pa-allegheny", by: "roll" },
+    searchOnly: true,
+    source: "Allegheny County sales (WPRDC)",
+    value: { lowCushion: 0.2 },
+    grade: { flips: 236, medianError: 0.133, lowOver15: 0.119, on: "single-family houses, townhouses and rowhouses in the county" }
+  },
   // graded by the "Hestia bench" workflow, last posted 2026-12-23; `value` matches `coverage.ts`
   {
     id: "cook",
@@ -1538,12 +1564,15 @@ var isDetroit = (zip) => coverageFor(zip).market?.id === "detroit";
 function autoMarketFor(zip, at = /* @__PURE__ */ new Date()) {
   if (!zip || !/^\d{5}$/.test(zip)) return null;
   const c = coverageFor(zip);
-  return autoMarketById(c.market ? c.market.id : `${c.state?.toLowerCase()}-statewide`, at);
+  const m = autoMarketById(c.market ? c.market.id : `${c.state?.toLowerCase()}-statewide`, at);
+  return m?.searchOnly ? null : m;
 }
+var searchOnlyFor = (zip) => AUTO_MARKETS.find((m) => m.searchOnly && zip && m.id === coverageFor(zip).market?.id) ?? null;
 var NOT_HERE = "Not valued automatically here yet";
 function noValueWhy(zip) {
   const state = zip ? stateForZip(zip) : null;
   if (!state) return `${NOT_HERE}: the record has no usable ZIP.`;
+  if (searchOnlyFor(zip)) return `${NOT_HERE}: search the address to value this house.`;
   if (NON_DISCLOSURE.has(state)) return `${NOT_HERE}: ${state} doesn't make sale prices public. Use your own comps.`;
   return `${NOT_HERE}: ${state}'s free records don't yet have sale prices with house sizes that passed our accuracy test. Use your own comps.`;
 }
@@ -2333,6 +2362,7 @@ async function fultonBuildings(ids, f) {
 }
 async function houseSizes(m, ids, f) {
   const s = m.size;
+  if (s.from === "roll") throw new Error(`${m.id} is valued by typed address only`);
   if (s.from === "layer") return sizesFromLayer(s.layer, ids, f);
   if (s.from === "cook") return cookHouses(ids, f);
   const out = /* @__PURE__ */ new Map();
