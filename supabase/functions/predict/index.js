@@ -58,6 +58,31 @@ var AUTO_MARKETS = [
     value: { lowCushion: 0.15 },
     grade: { flips: 212, medianError: 0.107, lowOver15: 0.081, on: "the whole county, resales since mid-2024" }
   },
+  // graded 2026-12-28 on the sales the loader keeps, matched by ZIP (`bench/auto-values.ts` ny, pa)
+  {
+    id: "ny-nyc",
+    name: "New York City outside Manhattan",
+    state: "NY",
+    size: { from: "roll" },
+    area: "zip",
+    find: { layer: "ny-nyc", by: "roll" },
+    searchOnly: true,
+    source: "New York City Department of Finance sales",
+    value: { lowCushion: 0.15 },
+    grade: { flips: 851, medianError: 0.114, lowOver15: 0.066, on: "one to three family houses in the Bronx, Brooklyn, Queens and Staten Island" }
+  },
+  {
+    id: "pa-allegheny",
+    name: "Pittsburgh and Allegheny County",
+    state: "PA",
+    size: { from: "roll" },
+    area: "zip",
+    find: { layer: "pa-allegheny", by: "roll" },
+    searchOnly: true,
+    source: "Allegheny County sales (WPRDC)",
+    value: { lowCushion: 0.2 },
+    grade: { flips: 236, medianError: 0.133, lowOver15: 0.119, on: "single-family houses, townhouses and rowhouses in the county" }
+  },
   // graded by the "Hestia bench" workflow, last posted 2026-12-23; `value` matches `coverage.ts`
   {
     id: "cook",

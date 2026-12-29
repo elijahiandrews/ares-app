@@ -68,6 +68,7 @@ async function fultonBuildings(ids: string[], f: typeof fetch): Promise<Map<stri
 
 export async function houseSizes(m: AutoMarket, ids: string[], f: typeof fetch): Promise<Map<string, HouseSize>> {
   const s = m.size;
+  if (s.from === "roll") throw new Error(`${m.id} is valued by typed address only`);
   if (s.from === "layer") return sizesFromLayer(s.layer, ids, f);
   if (s.from === "cook") return cookHouses(ids, f);
   const out = new Map<string, HouseSize>();

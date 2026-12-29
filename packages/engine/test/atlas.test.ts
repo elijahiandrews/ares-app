@@ -14,7 +14,7 @@ describe("coverage", () => {
     expect(coverageFor("19103")).toMatchObject({ tier: "A", valuesHouses: false, market: { id: "philadelphia" } });
     expect(coverageFor("44113").market?.id).toBe("cuyahoga");
     expect(coverageFor("43215").market?.id).toBe("franklin");
-    expect(coverageFor("15213").market?.id).toBe("allegheny");
+    expect(coverageFor("15213").market?.id).toBe("pa-allegheny");
     expect(coverageFor("60614").market?.id).toBe("cook");
     expect(coverageFor("60126").market).toBeNull();
     expect(coverageFor("49503")).toMatchObject({ tier: "B", valuesHouses: false });
