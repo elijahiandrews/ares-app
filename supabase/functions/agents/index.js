@@ -1157,6 +1157,25 @@ function pickHouse(typed, houses) {
   return null;
 }
 
+// packages/engine/src/sources/fulton.ts
+var FULTON_BUILDINGS = "https://services1.arcgis.com/AQDHTHDrZzfsFsB5/arcgis/rest/services/Structure_Footprints/FeatureServer/0/query";
+var FULTON_ZIPS = ["30004", "30005", "30009", "30022", "30075", "30076", "30097", "30213", "30268", "30291", "30296", "30305", "30308", "30309", "30310", "30311", "30312", "30314", "30315", "30318", "30327", "30328", "30331", "30337", "30342", "30344", "30349", "30350", "30354"];
+function fultonParcelId(raw) {
+  const s = raw.replace(/\s+/g, "").toUpperCase();
+  const m = s.match(/^(\d\d)(F?)(.+)$/);
+  if (!m) return raw.trim();
+  const ll = m[3].match(/^(\d{4})(LL\d+)$/);
+  return `${m[1]}${m[2] || " "}${ll ? `${ll[1]}  ${ll[2]}` : m[3]}`;
+}
+var FULTON_PER_AREA = { 1: 1, 2: 2.38 };
+function fultonSize(rows) {
+  const real = rows.filter((r) => Number(r.AreaSqFt) > 0);
+  const k2 = real.length === 1 ? FULTON_PER_AREA[Number(real[0].Stories)] : void 0;
+  if (!k2) return null;
+  const sqft = Math.round(Number(real[0].AreaSqFt) * k2), year = Number(real[0].YearBuilt);
+  return sqft >= 400 && sqft <= 1e4 ? { sqft, yearBuilt: year > 1700 ? year : null } : null;
+}
+
 // packages/engine/src/coverage.ts
 var MARKETS = [
   { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
@@ -1166,6 +1185,7 @@ var MARKETS = [
   { id: "ny-nyc", name: "New York City outside Manhattan", state: "NY", zips: ["103", "104", "111", "112", "113", "114", "116", "11004"], tier: "A", status: "bench", prices: "New York City Department of Finance sales", sizes: true, note: "Manhattan had too few houses to grade; Queens ZIPs shared with Nassau County are left out", value: { lowCushion: 0.15 } },
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
   { id: "va-york", name: "York County", state: "VA", zips: ["23690", "23692", "23693", "23696", "23185", "23188"], tier: "A", status: "bench", prices: "York County property records", sizes: true, note: "Williamsburg ZIPs 23185 and 23188 are shared with James City County, whose houses aren't on York's records", value: { lowCushion: 0.15 } },
+  { id: "ga-fulton", name: "Fulton County", state: "GA", zips: FULTON_ZIPS, tier: "A", status: "bench", prices: "Fulton County assessor's yearly sales reports", sizes: true, note: "Sales are published once a year; ZIPs shared with DeKalb are left out", value: { lowCushion: 0.15 } },
   { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
 ];
 var NON_DISCLOSURE = /* @__PURE__ */ new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM", "TX", "UT", "WY", "MO"]);
@@ -1519,14 +1539,32 @@ var AUTO_MARKETS = [
     area: "zip",
     source: "Cuyahoga County Fiscal Office sales",
     grade: { flips: 712, medianError: 0.116, lowOver15: 0.076, on: "Cuyahoga County" }
+  },
+  // graded 2026-12-28 the way it runs (`bench/fulton-sales.ts`): only sales up to the December before each resale, sizes from
+  // the building file, in the ZIPs listed. With sales a year older still (12 to 24 months old): 17.3% and 3.4% on 59.
+  {
+    id: "ga-fulton",
+    name: "Fulton County, GA",
+    state: "GA",
+    size: { from: "fulton" },
+    area: "zip",
+    find: { layer: "ga-fulton-digest", by: "place", where: "LUCode='101'" },
+    only: "SINGLE FAMILY",
+    source: "Fulton County Board of Assessors sales ratio reports",
+    value: { lowCushion: 0.15 },
+    salesThrough: "2025-12-31",
+    goodUntil: "2027-07-04",
+    grade: { flips: 127, medianError: 0.157, lowOver15: 0.055, on: "29 ZIPs, resales in 2024 and 2025" }
   }
 ];
+var open = (m, at) => m && (!m.goodUntil || at.toISOString().slice(0, 10) <= m.goodUntil) ? m : null;
+var autoMarketById = (id, at = /* @__PURE__ */ new Date()) => open(AUTO_MARKETS.find((m) => m.id === id), at);
 var isDetroit = (zip) => coverageFor(zip).market?.id === "detroit";
-function autoMarketFor(zip) {
+function autoMarketFor(zip, at = /* @__PURE__ */ new Date()) {
   if (!zip || !/^\d{5}$/.test(zip)) return null;
   const c = coverageFor(zip);
-  if (c.market) return AUTO_MARKETS.find((m) => m.id === c.market.id && !m.searchOnly) ?? null;
-  return AUTO_MARKETS.find((m) => m.id === `${c.state?.toLowerCase()}-statewide`) ?? null;
+  const m = autoMarketById(c.market ? c.market.id : `${c.state?.toLowerCase()}-statewide`, at);
+  return m?.searchOnly ? null : m;
 }
 var searchOnlyFor = (zip) => AUTO_MARKETS.find((m) => m.searchOnly && zip && m.id === coverageFor(zip).market?.id) ?? null;
 var NOT_HERE = "Not valued automatically here yet";
@@ -2303,6 +2341,24 @@ async function sizesFromLayer(layerId, ids, f) {
   }
   return out;
 }
+async function fultonBuildings(ids, f) {
+  const out = /* @__PURE__ */ new Map(), asked = new Map(ids.map((id) => [fultonParcelId(id), id]));
+  for (const part of chunks2([...asked.keys()], 60)) {
+    const list = sqlIds(part);
+    if (!list) continue;
+    const p = new URLSearchParams({ where: `ParcelID IN (${list})`, outFields: "ParcelID,AreaSqFt,Stories,YearBuilt", returnGeometry: "false", returnCentroid: "true", outSR: "4326", f: "json" });
+    const r = await f(`${FULTON_BUILDINGS}?${p}`, { signal: AbortSignal.timeout(2e4) });
+    if (!r.ok) throw new Error(`county service failed: HTTP ${r.status}`);
+    const b = await r.json();
+    if (b.error) throw new Error("county service failed: service error");
+    for (const [key, id] of asked) {
+      const own = (b.features ?? []).filter((x) => fultonParcelId(String(x.attributes.ParcelID ?? "")) === key);
+      const z = fultonSize(own.map((x) => x.attributes)), at = own[0] ? arcPoint(own[0]) : null;
+      if (z) out.set(id, { ...z, lat: at?.lat ?? null, lng: at?.lng ?? null, facts: { yearBuilt: z.yearBuilt } });
+    }
+  }
+  return out;
+}
 async function houseSizes(m, ids, f) {
   const s = m.size;
   if (s.from === "roll") throw new Error(`${m.id} is valued by typed address only`);
@@ -2317,12 +2373,13 @@ async function houseSizes(m, ids, f) {
       );
       for (const r of rows) if (r.sqft != null || !filling) out.set(r.parcel_id, { sqft: num3(r.sqft), yearBuilt: r.year_built, lat: r.lat, lng: r.lng, facts: { yearBuilt: r.year_built, beds: num3(r.beds), baths: num3(r.baths) } });
     }
-    const missing = s.from === "own-sale" ? part : filling ? part.filter((id) => !out.get(id)?.sqft) : [];
+    const missing = s.from === "own-sale" || s.from === "fulton" ? part : filling ? part.filter((id) => !out.get(id)?.sqft) : [];
     if (missing.length) {
       const rows = await select(`market_sales?market=eq.${m.id}&parcel_id=in.${quoted(missing)}&sqft=gt.0&select=${COLS}&order=sale_date.asc`);
       for (const r of rows) if (r.parcel_id) out.set(r.parcel_id, { sqft: num3(r.sqft), yearBuilt: r.facts?.yearBuilt ?? null, lat: r.lat, lng: r.lng, facts: r.facts ?? void 0 });
     }
   }
+  if (s.from === "fulton") for (const [id, z] of await fultonBuildings(ids.filter((id2) => !out.get(id2)?.sqft), f)) out.set(id, z);
   return out;
 }
 async function pages(path, max = 3e4) {
@@ -2335,8 +2392,9 @@ async function pages(path, max = 3e4) {
   return out;
 }
 var areaOf = (m, h) => m.area === "town" ? h.parcel_id.split("_")[0] : h.zip;
+var valuedOn = (m, now) => m.salesThrough && m.salesThrough < now.toISOString().slice(0, 10) ? /* @__PURE__ */ new Date(`${m.salesThrough}T00:00:00Z`) : now;
 async function areaSales(m, area, at, now) {
-  const d = new Date(now);
+  const d = new Date(valuedOn(m, now));
   d.setUTCMonth(d.getUTCMonth() - SALES_MONTHS);
   const base2 = `market_sales?market=eq.${m.id}&sale_date=gte.${d.toISOString().slice(0, 10)}&select=${COLS}&order=sale_date.desc,sale_key`;
   const rows = await pages(m.area === "town" ? `${base2}&parcel_id=like.${encodeURIComponent(`${area}_*`)}` : `${base2}&zip=eq.${area}`);
@@ -2513,12 +2571,12 @@ async function addTasks(userId, tasks) {
 async function rollOwnersTask(userId) {
   const leads = (await select(`deals?user_id=${eq(userId)}&stage=eq.lead&select=id`)).length;
   const body = ownersTaskBody(leads);
-  const open = await select(`deal_events?user_id=${eq(userId)}&kind=eq.followup&task_key=eq.${OWNERS_TASK_KEY}&done_at=is.null&select=id,body&limit=1`);
+  const open2 = await select(`deal_events?user_id=${eq(userId)}&kind=eq.followup&task_key=eq.${OWNERS_TASK_KEY}&done_at=is.null&select=id,body&limit=1`);
   const now = (/* @__PURE__ */ new Date()).toISOString();
   if (!body) {
-    if (open[0]) await update("deal_events", `id=${eq(open[0].id)}`, { done_at: now });
-  } else if (open[0]) {
-    if (open[0].body !== body) await update("deal_events", `id=${eq(open[0].id)}`, { body });
+    if (open2[0]) await update("deal_events", `id=${eq(open2[0].id)}`, { done_at: now });
+  } else if (open2[0]) {
+    if (open2[0].body !== body) await update("deal_events", `id=${eq(open2[0].id)}`, { body });
   } else {
     await insert("deal_events", { user_id: userId, agent: "offer", kind: "followup", body, task_key: OWNERS_TASK_KEY, due_at: now }, { returning: false });
   }

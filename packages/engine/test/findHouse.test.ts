@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUTO_MARKETS, autoMarketById, autoMarketFor } from "../src/autoValues";
 import { ARC_COUNTIES } from "../src/sources/arcCounties";
+import { LOOKUP_LAYERS } from "../src/sources/lookupLayers";
 import { findTypedHouse, placeAddress, withZip } from "../../../supabase/functions/_shared/findHouse";
 import { marketIdForZip, marketSource } from "../../../supabase/functions/_shared/markets";
 
@@ -28,7 +29,7 @@ describe("a typed address in a graded state", () => {
 
   it("every place searched this way has a real layer, and a ZIP leads to it", () => {
     for (const m of AUTO_MARKETS.filter((x) => x.find && x.find.by !== "roll")) {
-      const c = ARC_COUNTIES.find((x) => x.id === m.find!.layer);
+      const c = [...ARC_COUNTIES, ...LOOKUP_LAYERS].find((x) => x.id === m.find!.layer);
       expect(c, m.id).toBeTruthy();
       expect(typeof c!.fields.address, m.id).toBe("string");
       if (m.find!.by === "zip") expect(c!.fields.zip, m.id).toBeTruthy();

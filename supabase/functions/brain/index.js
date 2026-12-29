@@ -596,6 +596,9 @@ function analystVerdict(n) {
   return { verdict: "GO", why: `${comps} renovated county sales back the value` };
 }
 
+// packages/engine/src/sources/fulton.ts
+var FULTON_ZIPS = ["30004", "30005", "30009", "30022", "30075", "30076", "30097", "30213", "30268", "30291", "30296", "30305", "30308", "30309", "30310", "30311", "30312", "30314", "30315", "30318", "30327", "30328", "30331", "30337", "30342", "30344", "30349", "30350", "30354"];
+
 // packages/engine/src/coverage.ts
 var MARKETS = [
   { id: "detroit", name: "Detroit", state: "MI", zips: ["482"], tier: "A", status: "live", prices: "City of Detroit sales records", sizes: true },
@@ -605,6 +608,7 @@ var MARKETS = [
   { id: "ny-nyc", name: "New York City outside Manhattan", state: "NY", zips: ["103", "104", "111", "112", "113", "114", "116", "11004"], tier: "A", status: "bench", prices: "New York City Department of Finance sales", sizes: true, note: "Manhattan had too few houses to grade; Queens ZIPs shared with Nassau County are left out", value: { lowCushion: 0.15 } },
   { id: "cuyahoga", name: "Cleveland and Cuyahoga County", state: "OH", zips: ["440", "441"], tier: "A", status: "bench", prices: "Cuyahoga County Fiscal Office sales", sizes: true, note: "No validity flag or buyer names" },
   { id: "va-york", name: "York County", state: "VA", zips: ["23690", "23692", "23693", "23696", "23185", "23188"], tier: "A", status: "bench", prices: "York County property records", sizes: true, note: "Williamsburg ZIPs 23185 and 23188 are shared with James City County, whose houses aren't on York's records", value: { lowCushion: 0.15 } },
+  { id: "ga-fulton", name: "Fulton County", state: "GA", zips: FULTON_ZIPS, tier: "A", status: "bench", prices: "Fulton County assessor's yearly sales reports", sizes: true, note: "Sales are published once a year; ZIPs shared with DeKalb are left out", value: { lowCushion: 0.15 } },
   { id: "franklin", name: "Columbus and Franklin County", state: "OH", zips: ["430", "431", "432"], tier: "A", status: "bench", prices: "Franklin County Auditor validated sales", sizes: true, note: "The auditor's sales feed stopped at Jul 16, 2025" }
 ];
 var NON_DISCLOSURE = /* @__PURE__ */ new Set(["AK", "ID", "KS", "LA", "MS", "MT", "NM", "TX", "UT", "WY", "MO"]);
@@ -806,12 +810,12 @@ function buyerFit(box, target, today = /* @__PURE__ */ new Date()) {
 var FOCUS_STAGES = ["lead", "analyzing", "offer_sent"];
 function pickFocus(deals, workedToday, n = 3) {
   if (n <= 0) return { picks: [], worked: 0 };
-  const open = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead");
+  const open2 = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead");
   const stageRank = (s) => Math.max(0, FOCUS_STAGES.indexOf(s));
   const byValue = (a, b) => stageRank(b.stage) - stageRank(a.stage) || (b.upside ?? 0) - (a.upside ?? 0) || (b.maxOffer ?? 0) - (a.maxOffer ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.id.localeCompare(b.id);
   const worth = (d) => (d.upside ?? 0) > 0 || d.upside === 0 && (d.maxOffer ?? 0) > 0;
-  const worked = open.filter((d) => workedToday.has(d.id)).sort(byValue).slice(0, n);
-  const fill = open.filter((d) => !workedToday.has(d.id) && FOCUS_STAGES.includes(d.stage) && worth(d)).sort(byValue).slice(0, n - worked.length);
+  const worked = open2.filter((d) => workedToday.has(d.id)).sort(byValue).slice(0, n);
+  const fill = open2.filter((d) => !workedToday.has(d.id) && FOCUS_STAGES.includes(d.stage) && worth(d)).sort(byValue).slice(0, n - worked.length);
   return { picks: [...worked, ...fill], worked: worked.length };
 }
 
@@ -2647,9 +2651,26 @@ var AUTO_MARKETS = [
     area: "zip",
     source: "Cuyahoga County Fiscal Office sales",
     grade: { flips: 712, medianError: 0.116, lowOver15: 0.076, on: "Cuyahoga County" }
+  },
+  // graded 2026-12-28 the way it runs (`bench/fulton-sales.ts`): only sales up to the December before each resale, sizes from
+  // the building file, in the ZIPs listed. With sales a year older still (12 to 24 months old): 17.3% and 3.4% on 59.
+  {
+    id: "ga-fulton",
+    name: "Fulton County, GA",
+    state: "GA",
+    size: { from: "fulton" },
+    area: "zip",
+    find: { layer: "ga-fulton-digest", by: "place", where: "LUCode='101'" },
+    only: "SINGLE FAMILY",
+    source: "Fulton County Board of Assessors sales ratio reports",
+    value: { lowCushion: 0.15 },
+    salesThrough: "2025-12-31",
+    goodUntil: "2027-07-04",
+    grade: { flips: 127, medianError: 0.157, lowOver15: 0.055, on: "29 ZIPs, resales in 2024 and 2025" }
   }
 ];
-var autoMarketById = (id) => AUTO_MARKETS.find((m) => m.id === id) ?? null;
+var open = (m, at) => m && (!m.goodUntil || at.toISOString().slice(0, 10) <= m.goodUntil) ? m : null;
+var autoMarketById = (id, at = /* @__PURE__ */ new Date()) => open(AUTO_MARKETS.find((m) => m.id === id), at);
 
 // supabase/functions/_shared/markets.ts
 var COLS = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
@@ -2680,7 +2701,7 @@ async function marketSalesNear(market, at, zip) {
   const b = boxAround(at.lat, at.lng, 1.6);
   return fromMarketRows(await pages(`${base2}&lat=gte.${b.minLat}&lat=lte.${b.maxLat}&lng=gte.${b.minLng}&lng=lte.${b.maxLng}`));
 }
-var marketSource = (market) => `${LIVE_MARKETS[market]?.source ?? autoMarketById(market)?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
+var marketSource = (market) => autoMarketById(market)?.salesThrough ? `${autoMarketById(market).source}, house sales through ${autoMarketById(market).salesThrough}` : `${LIVE_MARKETS[market]?.source ?? autoMarketById(market)?.source ?? market}, house sales of the last ${SALES_MONTHS} months`;
 
 // supabase/functions/_shared/hestia.ts
 var PROFILE_COLS = "id,strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy,sender_name,full_name";
@@ -2786,14 +2807,14 @@ function deskReader(deskId, profile) {
     },
     buyers: async (zip) => {
       const z = zip.replace(/\D/g, "").slice(0, 5);
-      const [own2, open] = await Promise.all([
+      const [own2, open2] = await Promise.all([
         select(
           `buyer_contacts?user_id=${eq(deskId)}&strategy=eq.buyer&select=name,phone,email,zips,max_price,opted_in,do_not_contact&order=created_at.desc&limit=500`
         ),
         // the deed buyer list comes with Pro and Ultra: when the plan can't be checked, it stays closed
         seesBuyers(deskId).catch(() => null)
       ]);
-      const market = open ? await select(
+      const market = open2 ? await select(
         `market_buyers?active=is.true&zips=cs.{${z}}&select=name,zips,price_low,price_high,median_price,buys_12m,last_buy_at,scanned_at&order=buys_12m.desc&limit=200`
       ) : [];
       return {
@@ -2819,7 +2840,7 @@ function deskReader(deskId, profile) {
           lastBuy: m.last_buy_at,
           asOf: m.scanned_at
         })),
-        marketNote: open ? null : open === false ? NO_BUYERS : "The cash buyer list can't be opened right now."
+        marketNote: open2 ? null : open2 === false ? NO_BUYERS : "The cash buyer list can't be opened right now."
       };
     }
   };

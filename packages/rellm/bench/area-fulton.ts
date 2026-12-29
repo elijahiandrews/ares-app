@@ -7,45 +7,18 @@
 // Each sale is set against the county's value of its OWN year, fixed before most of that year's sales. The next year's
 // values can't be used: the county had seen the prices (38% of 2023's sales became the 2024 value to the dollar). For the
 // same reason the app must start from the value of the fitted year, not the newest one.
-import { execFileSync } from "node:child_process";
 import { areaModel, estimateFrom, gradeEstimates, usable, type PricedHome } from "../../engine/src/areaEstimate";
 import { AREA_MODELS } from "../../engine/src/areaModelData";
 import { fitted, writeModels } from "./area-write";
+import { GIS, post, zipAt } from "./fulton-gis";
+import { readReport } from "./fulton-report";
 
-const GIS = "https://services1.arcgis.com/AQDHTHDrZzfsFsB5/arcgis/rest/services", HOMES = ["101", "106", "107"];
+const HOMES = ["101", "106", "107"];
 /** Shown until the next report is due; the grade below is on sales 13 to 24 months after the last one it learned from. */
 const GOOD_FOR = 550;
-const MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ");
-const num = (s: string) => Number(s.replace(/,/g, "")) || 0, key = (s: unknown) => String(s ?? "").replace(/\s+/g, "");
-const post = async (url: string, body: Record<string, string>): Promise<any> => {
-  for (let i = 0; ; i++) try {
-    const b = await (await fetch(`${url}/query`, { method: "POST", body: new URLSearchParams({ f: "json", ...body }), signal: AbortSignal.timeout(90_000) })).json() as any;
-    if (b.error) throw new Error(JSON.stringify(b.error));
-    return b;
-  } catch (e) { if (i > 4) throw e; await new Promise((s) => setTimeout(s, 3000 * (i + 1))); }
-};
+const key = (s: unknown) => String(s ?? "").replace(/\s+/g, "");
 
-interface Sold { id: string; price: number; day: string }
-const ROW = /^(\S.{0,17}?)\s{2,}(\S+)\s+(\d{3})\s+[\d.,]*\s*[A-Z]\d\s+.*?\s+([\d,]+)\s+(\d\d)-([A-Z]{3})-(\d\d)\s+([\d,]+)\s*([\d.,]*)\s+(\d+)\s*([0-9A-Z]*)\s*$/;
-function report(pdf: string): Sold[] {
-  const lines = execFileSync("pdftotext", ["-layout", pdf, "-"], { maxBuffer: 1 << 28 }).toString().split("\n").map((l) => l.replace(/\f/g, "").trimEnd()).filter((l) => /\d\d-[A-Z]{3}-\d\d/.test(l));
-  const out: Sold[] = []; let unread = 0;
-  for (const l of lines) {
-    const m = l.match(ROW);
-    if (!m) { unread++; continue; }
-    // a ratio of exactly 1 is printed against the next column ("12   0"): the last code is still the validity code
-    if (HOMES.includes(m[3]) && m[11] !== "" ? m[11] === "0" : HOMES.includes(m[3]) && m[10] === "0") out.push({ id: key(m[1]), price: num(m[8]), day: `20${m[7]}-${String(MONTHS.indexOf(m[6]) + 1).padStart(2, "0")}-${m[5]}` });
-  }
-  console.log(pdf.split("/").pop(), "rows", lines.length, "unread", unread, "market sales of homes", out.length);
-  if (unread > lines.length * 0.01) throw new Error("the report's layout has changed");
-  return out;
-}
-
-type Ring = [number, number][];
-const inside = (r: Ring, x: number, y: number) => { let i = false; for (let k = 0, j = r.length - 1; k < r.length; j = k++) if (r[k][1] > y !== r[j][1] > y && x < ((r[j][0] - r[k][0]) * (y - r[k][1])) / (r[j][1] - r[k][1]) + r[k][0]) i = !i; return i; };
-const zips = ((await post(`${GIS}/ZipCodes/FeatureServer/0`, { where: "1=1", outFields: "ZipCode", outSR: "4326", maxAllowableOffset: "0.0001" })).features as any[])
-  .flatMap((f) => (f.geometry.rings as Ring[]).map((r) => ({ zip: String(f.attributes.ZipCode), r, x0: Math.min(...r.map((p) => p[0])), x1: Math.max(...r.map((p) => p[0])), y0: Math.min(...r.map((p) => p[1])), y1: Math.max(...r.map((p) => p[1])) })));
-const zipAt = (x: number, y: number) => zips.find((z) => x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1 && inside(z.r, x, y))?.zip ?? "";
+const report = (pdf: string) => readReport(pdf).filter((s) => s.market && HOMES.includes(s.luc));
 
 async function values(year: string) {
   const url = `${GIS}/Tax_Parcels_${year}/FeatureServer/0`, where = "LUCode IN ('101','106','107') AND TotAppr>0 AND ImprAppr>0";

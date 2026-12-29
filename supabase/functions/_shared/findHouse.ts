@@ -7,6 +7,7 @@ import type { AutoMarket } from "../../../packages/engine/src/autoValues";
 import { fromMarketRows, parcelFromSales, type MarketParcel, type MarketSaleRow } from "../../../packages/engine/src/markets";
 import { ARC_COUNTIES, arcPoint, type ArcCounty } from "../../../packages/engine/src/sources/arcCounties";
 import { ROLLS } from "../../../packages/engine/src/sources/rolls";
+import { LOOKUP_LAYERS } from "../../../packages/engine/src/sources/lookupLayers";
 import { houseSizes } from "./autoValues";
 import { select } from "./db";
 import { salesHousesAt } from "./markets";
@@ -92,7 +93,7 @@ export async function findTypedHouse(m: AutoMarket, address: string, zip: string
     const dashed = typed.number.replace(/(\d\d)$/, "-$1");
     return look({ ...typed, number: dashed, line: typed.line.replace(typed.number, dashed) });
   }
-  const c = ARC_COUNTIES.find((x) => x.id === m.find?.layer);
+  const c = [...ARC_COUNTIES, ...LOOKUP_LAYERS].find((x) => x.id === m.find?.layer);
   if (!number || !c || !/^\d{5}$/.test(zip)) return null;
   let hit: MarketParcel | null = null, failed: unknown = null;
   if (m.find!.by === "zip") {
@@ -113,8 +114,8 @@ export async function findTypedHouse(m: AutoMarket, address: string, zip: string
     }
   }
   if (!hit && failed) throw failed;
-  // New Jersey: the size is on the house's own recent sale
-  if (hit && !hit.sqft && m.size.from === "own-sale") {
+  // New Jersey: the size is on the house's own recent sale. Fulton: there, or in the county's building file
+  if (hit && !hit.sqft && (m.size.from === "own-sale" || m.size.from === "fulton")) {
     const z = (await houseSizes(m, [hit.parcelId], f)).get(hit.parcelId);
     if (z) hit = { ...hit, sqft: z.sqft, yearBuilt: hit.yearBuilt ?? z.yearBuilt, facts: z.facts ?? hit.facts };
   }
