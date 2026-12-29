@@ -1873,7 +1873,7 @@ async function copyDetroit(budgetMs = 6e4) {
     return { kind: job.kind, pages: pages3, cursor };
   } catch (e) {
     await rpc("detroit_copy_wait", { p_kind: job.kind, p_seconds: 120, p_error: String(e).slice(0, 200) }).catch(() => null);
-    return { kind: job.kind, pages: pages3, cursor, error: String(e).slice(0, 200) };
+    return { kind: job.kind, pages: pages3, cursor, failed: true };
   }
 }
 

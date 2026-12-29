@@ -10,11 +10,12 @@ const parcels = [
 ];
 const sale = { parcel_id: "1.", address: "303 EXAMPLE", sale_date: "2026-05-02", amt_sale_price: 90000, grantor: "ALPHA LLC", grantee: "A PERSON", term_of_sale: "03-ARM'S LENGTH", property_class_description: "RESIDENTIAL", zip_code: "48299", latitude: 42.4, longitude: -83.1, sqft: 1200, year_built: 1920, lot_sqft: 3000, style: "SINGLE FAMILY", on_file: true };
 let calls: string[] = [];
+const isCity = (u: string) => new URL(u, "http://db.test").hostname === "services2.arcgis.com";
 const serve = (opts: { copied?: string | null; dbDown?: boolean; city?: (u: string) => unknown; job?: unknown } = {}) =>
   vi.stubGlobal("fetch", async (u: string, init?: { body?: string }) => {
     calls.push(u);
     const ok = (b: unknown) => new Response(JSON.stringify(b));
-    if (u.includes("arcgis.com")) { const b = opts.city?.(u); if (b === undefined) throw new Error("timeout"); return ok(b); }
+    if (isCity(u)) { const b = opts.city?.(u); if (b === undefined) throw new Error("timeout"); return ok(b); }
     if (opts.dbDown) return new Response("down", { status: 503 });
     if (u.includes("/detroit_copy?")) return ok(["parcels", "sales"].map((kind) => ({ kind, finished_at: opts.copied === undefined ? NOW : opts.copied })));
     if (u.includes("/detroit_parcels?")) return ok(parcels);
@@ -23,7 +24,7 @@ const serve = (opts: { copied?: string | null; dbDown?: boolean; city?: (u: stri
     if (u.includes("rpc/")) return ok({ ok: true, sent: init?.body });
     return ok([]);
   });
-const cityAsked = () => calls.some((u) => u.includes("arcgis.com"));
+const cityAsked = () => calls.some(isCity);
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOW) }); forgetCopy(); calls = []; });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -79,7 +80,7 @@ describe("copying the files", () => {
     serve({ job, city });
     expect(await copyDetroit()).toMatchObject({ kind: "parcels", pages: 1, ok: true });
     serve({ job });
-    expect((await copyDetroit()).error).toContain("timeout");
+    expect(await copyDetroit()).toMatchObject({ failed: true });
     expect(calls[calls.length - 1]).toContain("detroit_copy_wait");
   });
 });

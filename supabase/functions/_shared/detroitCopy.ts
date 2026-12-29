@@ -109,6 +109,6 @@ export async function copyDetroit(budgetMs = 60_000): Promise<Record<string, unk
   } catch (e) {
     // the cursor stays where the last saved page left it; try again in two minutes
     await rpc("detroit_copy_wait", { p_kind: job.kind, p_seconds: 120, p_error: String(e).slice(0, 200) }).catch(() => null);
-    return { kind: job.kind, pages, cursor, error: String(e).slice(0, 200) };
+    return { kind: job.kind, pages, cursor, failed: true }; // why is in detroit_copy.error
   }
 }
