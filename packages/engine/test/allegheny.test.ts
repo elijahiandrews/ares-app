@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ATLAS_LOADS, advance } from "../src/atlasLoad";
 import { LIVE_MARKETS } from "../src/markets";
-import { ALLEGHENY_PAGE, ALLEGHENY_SQL, alleghenyHomeSales, alleghenyPageUrl, alleghenyRows, alleghenyWhole, type AlleghenyRow } from "../src/sources/allegheny";
+import { ALLEGHENY_FULL, ALLEGHENY_PAGE, ALLEGHENY_SQL, alleghenyHomeSales, alleghenyPageUrl, alleghenyRows, alleghenyWhole, type AlleghenyRow } from "../src/sources/allegheny";
 
 const today = new Date("2026-12-28T12:00:00Z");
 const src = ATLAS_LOADS.find((s) => s.id === "pa-allegheny-sales")!;
@@ -13,7 +13,7 @@ const row = (o: AlleghenyRow = {}): AlleghenyRow => ({
   BEDROOMS: 3, FULLBATHS: 1, HALFBATHS: 1, STORIES: 2, STYLEDESC: "COLONIAL", again: false, ...o,
 });
 const read = (...rows: AlleghenyRow[]) => alleghenyHomeSales(rows, "2024-12-01", today);
-const answer = (records: AlleghenyRow[]) => ({ success: true, result: { records } });
+const answer = (records: AlleghenyRow[]) => ({ success: true, result: { records: records.map((r) => ({ in_file: ALLEGHENY_FULL, ...r })) } });
 
 describe("Allegheny County, PA home sales", () => {
   it("reads a house", () => {
@@ -109,6 +109,9 @@ describe("Allegheny County, PA home sales", () => {
 
   it("treats an answer with no rows as a failure, not the end of the file", () => {
     for (const p of [answer([]), {}, null]) expect(() => alleghenyRows(p)).toThrow("no rows");
+    // partly written: rows, but far fewer in the whole file than it holds
+    for (const n of [294_896, ALLEGHENY_FULL - 1, null, undefined]) expect(() => alleghenyRows(answer([{ PARID: "x", in_file: n }])), String(n)).toThrow("being written again");
+    expect(alleghenyRows(answer([{ PARID: "x", in_file: String(ALLEGHENY_FULL) }]))).toHaveLength(1);
     expect(() => src.read(answer([]), "2026-12-28")).toThrow("no rows");
   });
 

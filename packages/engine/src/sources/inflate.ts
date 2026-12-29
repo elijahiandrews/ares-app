@@ -1,10 +1,15 @@
 /**
- * Unpacks part of a deflate stream (RFC 1951, the usual packing inside a zip) in a small, fixed amount of memory: the
- * 32 KB the format itself looks back on, two decoding tables, and the bytes asked for. The platform's own
+ * Unpacks part of a deflate stream (RFC 1951, the usual packing inside a zip) in a small, fixed amount of memory: one
+ * 256 KB block and the 32 KB before it that the format looks back on, two decoding tables, and the bytes asked for. The platform's own
  * `DecompressionStream` leaves the unpacked file in buffers until they are collected, and one 113 MB file took the
  * `markets` function over its memory limit (Dec 25, 2026).
  */
 const WINDOW = 32_768;
+const BLOCK = 262_144;
+/** The longest repeat the format can write. */
+const LONGEST = 258;
+/** Past this the buffer is handed over; a repeat may still run to its end. */
+const FULL = WINDOW + BLOCK;
 const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
 const LEN_BITS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
 const DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
@@ -43,21 +48,38 @@ function build(lengths: Uint8Array, n: number, table: Uint16Array): number {
  */
 export function inflateRange(src: Uint8Array, from: number, to: number): Uint8Array {
   const out = new Uint8Array(to - from);
-  const win = new Uint8Array(WINDOW);
+  inflateBlocks(src, to, (block, at) => {
+    const lo = Math.max(from - at, 0);
+    const hi = Math.min(to - at, block.length);
+    if (hi > lo) out.set(block.subarray(lo, hi), at + lo - from);
+    return true;
+  });
+  return out;
+}
+
+/**
+ * Unpacks the first `to` bytes, handing them over in order, a block at a time, with each block's place in the data.
+ * `each` must copy what it keeps: the block is written over next. It returns false to stop early.
+ */
+export function inflateBlocks(src: Uint8Array, to: number, each: (block: Uint8Array, at: number) => boolean): void {
+  const win = new Uint8Array(WINDOW + BLOCK + LONGEST);
   const lit = new Uint16Array(WINDOW);
   const dist = new Uint16Array(WINDOW);
   const lengths = new Uint8Array(320);
   let pos = 0; // next input byte
   let hold = 0; // input bits not used yet, and how many
   let have = 0;
-  let w = 0; // place in the window
-  let base = 0; // unpacked bytes before the window's start
+  let w = 0; // place in the buffer
+  let fresh = 0; // where the bytes not handed over yet start
+  let base = 0; // unpacked bytes before the buffer's start
+  let on = true;
   const flush = () => {
-    const lo = Math.max(from - base, 0);
-    const hi = Math.min(to - base, w);
-    if (hi > lo) out.set(win.subarray(lo, hi), base + lo - from);
-    base += w;
-    w = 0;
+    if (w > fresh) on = each(win.subarray(fresh, w), base + fresh);
+    const drop = Math.max(w - WINDOW, 0);
+    win.copyWithin(0, drop, w);
+    base += drop;
+    w -= drop;
+    fresh = w;
   };
   const need = (n: number) => {
     while (have < n) {
@@ -83,7 +105,7 @@ export function inflateRange(src: Uint8Array, from: number, to: number): Uint8Ar
     have -= e & 15;
     return e >> 4;
   };
-  while (base + w < to) {
+  while (on && base + w < to) {
     const last = take(1);
     const kind = take(2);
     if (kind === 3) throw new Error("packed data has a bad block");
@@ -93,7 +115,7 @@ export function inflateRange(src: Uint8Array, from: number, to: number): Uint8Ar
       have -= spare;
       const n = take(16);
       if ((take(16) ^ 0xffff) !== n) throw new Error("packed data has a bad block");
-      for (let i = 0; i < n; i++) { win[w++] = take(8); if (w === WINDOW) flush(); }
+      for (let i = 0; i < n && on; i++) { win[w++] = take(8); if (w >= FULL) flush(); }
     } else {
       let nl = 288, nd = 30;
       if (kind === 1) {
@@ -117,23 +139,23 @@ export function inflateRange(src: Uint8Array, from: number, to: number): Uint8Ar
       }
       const lb = build(lengths, nl, lit);
       const db = build(lengths.subarray(nl, nl + nd), nd, dist);
-      while (base + w < to) {
+      while (on && base + w < to) {
         const s = symbol(lit, lb);
-        if (s < 256) { win[w++] = s; if (w === WINDOW) flush(); continue; }
+        if (s < 256) { win[w++] = s; if (w >= FULL) flush(); continue; }
         if (s === 256) break;
         if (s > 285) throw new Error("packed data has a bad code");
-        let n = LEN_BASE[s - 257] + take(LEN_BITS[s - 257]);
+        const n = LEN_BASE[s - 257] + take(LEN_BITS[s - 257]);
         const ds = symbol(dist, db);
         if (ds > 29) throw new Error("packed data has a bad code");
         const d = DIST_BASE[ds] + take(DIST_BITS[ds]);
         if (d > base + w) throw new Error("packed data has a bad distance");
-        let f = (w - d) & (WINDOW - 1);
-        while (n--) { win[w++] = win[f]; f = (f + 1) & (WINDOW - 1); if (w === WINDOW) flush(); }
+        // a long repeat is copied in one go; one that overlaps itself has to go byte by byte
+        if (n > 24 && d >= n) { win.copyWithin(w, w - d, w - d + n); w += n; } else for (const end = w + n; w < end; w++) win[w] = win[w - d];
+        if (w >= FULL) flush();
       }
     }
     if (pos - (have >> 3) > src.length) throw new Error("packed data ended early");
-    if (last && base + w < to) throw new Error("packed data ended early");
+    if (on && last && base + w < to) throw new Error("packed data ended early");
   }
-  flush();
-  return out;
+  if (on) flush();
 }
