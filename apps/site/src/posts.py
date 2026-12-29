@@ -4,7 +4,7 @@ Optional fields on a post (build_pages.py shows each on the page and repeats it 
 so search and AI engines read exactly what a reader sees; never put anything in them that isn't true of the post):
   "updated":  "YYYY-MM-DD" when the post last changed.
   "signed":   False to leave off the founder's sign-off. Posts dated 2026-12-23 or later are signed by build_pages.py
-              itself ("Elijah Andrews, Author and founder of Acq.Desk" at the end); never type the sign-off into a body.
+              itself ("Elijah Andrews, Author and founder of AcqDesk" at the end); never type the sign-off into a body.
   "findings": ["One sentence.", ...]  2 to 4 plain sentences with the post's main numbers; shown as "Key findings" at the top.
   "faq":      [("Question?", "Plain-text answer."), ...]  shown as "Questions" at the end.
   "sources":  [("Name of the source", "https://..."), ...]  the primary sources the post links.
@@ -59,8 +59,8 @@ POSTS = [
   <li><b>Forgetting your fee.</b> Wholesalers who calculate the buyer's price and then add their fee on top end up with a contract nobody will take.</li>
 </ol>
 
-<h2>How Acq.Desk does it</h2>
-<p>Acq.Desk runs this same math for every address you type in. It finds the renovated sales in the ZIP from the last 12 months of county records to set the ARV, prices repairs from the house's size using your own light, medium or heavy rate, applies your buy-box percentage and fee, and writes the whole calculation out so you can check every step. Each comp links to the dated county sale behind it.</p>
+<h2>How AcqDesk does it</h2>
+<p>AcqDesk runs this same math for every address you type in. It finds the renovated sales in the ZIP from the last 12 months of county records to set the ARV, prices repairs from the house's size using your own light, medium or heavy rate, applies your buy-box percentage and fee, and writes the whole calculation out so you can check every step. Each comp links to the dated county sale behind it.</p>
 """,
     },
     {
@@ -111,7 +111,7 @@ POSTS = [
 </ul>
 
 <h2>Let the county records do the work</h2>
-<p>Acq.Desk automates these steps for Detroit. It pulls the last 12 months of sales from the city's public assessor data, keeps only arm's-length sales, separates renovated from as-is sales, and calculates a low and high ARV from price per square foot. It also flags when there are too few renovated sales to be confident. Every comp it uses links back to the dated county record, so you can check the work yourself.</p>
+<p>AcqDesk automates these steps for Detroit. It pulls the last 12 months of sales from the city's public assessor data, keeps only arm's-length sales, separates renovated from as-is sales, and calculates a low and high ARV from price per square foot. It also flags when there are too few renovated sales to be confident. Every comp it uses links back to the dated county record, so you can check the work yourself.</p>
 """,
     },
     {
@@ -152,8 +152,8 @@ POSTS = [
 <h2>Step 4: Reach out the right way</h2>
 <p>Deed records give you names, not consent to text. Find the business's public contact information, introduce yourself with the specific deal, and ask whether they want to get deals from you. Only add people to text blasts after they agree, and always honor STOP. Respectful outreach builds a list of buyers who actually want to hear from you.</p>
 
-<h2>How Acq.Desk ranks buyers</h2>
-<p>For every address, Acq.Desk reads the last 12 months of public deed records around it, filters out banks, agencies and other non-investors, and ranks the investors by how close, how recent and how many their purchases are, and how well their prices fit your deal. It shows why each buyer made the list, like "bought a house 0.3 miles away," and matches buyers from your own list whose buy box fits. When you're ready, you can text the ones who opted in from your own phone. Nothing is sent until you send it. A business number isn't offered yet.</p>
+<h2>How AcqDesk ranks buyers</h2>
+<p>For every address, AcqDesk reads the last 12 months of public deed records around it, filters out banks, agencies and other non-investors, and ranks the investors by how close, how recent and how many their purchases are, and how well their prices fit your deal. It shows why each buyer made the list, like "bought a house 0.3 miles away," and matches buyers from your own list whose buy box fits. When you're ready, you can text the ones who opted in from your own phone. Nothing is sent until you send it. A business number isn't offered yet.</p>
 """,
     },
     {
@@ -187,19 +187,19 @@ POSTS = [
 <h2>What AI won't replace</h2>
 <p>An AI deal desk speeds up the analysis and the busywork. It doesn't replace walking the property, talking to the seller, knowing your local market, or your judgment about whether a deal is worth doing. The best results come from using it to get to good decisions faster.</p>
 
-<h2>How Acq.Desk works</h2>
-<p>Acq.Desk is an AI deal desk built for investors and wholesalers, starting in Detroit. Type in an address and its agents get to work: Analyst values the house from county sales, Offer calculates your max offer, and Matchmaker ranks the cash buyers who bought nearby. Scout finds new leads, Envoy drafts your texts, Logger keeps the records, Auditor checks the numbers, and Closer gets the paperwork ready. Every number links back to the public record behind it, and nothing goes out until you say yes.</p>
+<h2>How AcqDesk works</h2>
+<p>AcqDesk is an AI deal desk built for investors and wholesalers, starting in Detroit. Type in an address and its agents get to work: Analyst values the house from county sales, Offer calculates your max offer, and Matchmaker ranks the cash buyers who bought nearby. Scout finds new leads, Envoy drafts your texts, Logger keeps the records, Auditor checks the numbers, and Closer gets the paperwork ready. Every number links back to the public record behind it, and nothing goes out until you say yes.</p>
 """,
     },
     {
         "slug": "the-math-behind-ai-real-estate-pricing",
         "title": "The Math Behind AI Real Estate Pricing: Eight Nearby Sales",
-        "description": "How Acq.Desk's open-source code values a house: up to eight nearby renovated county sales, adjusted for size and date, give a low and a high value.",
+        "description": "How AcqDesk's open-source code values a house: up to eight nearby renovated county sales, adjusted for size and date, give a low and a high value.",
         "tag": "Engineering",
         "date": "2026-12-23",
         "minutes": 13,
         "findings": [
-            "Acq.Desk values a house from up to eight renovated county sales that score closest by distance, age, size and house details.",
+            "AcqDesk values a house from up to eight renovated county sales that score closest by distance, age, size and house details.",
             "A house that resold 60 days to 2 years after its purchase for at least 1.6 times the price, gaining at least $30,000 and at least $20 per square foot, counts as a proven flip; when three or more are nearby, other sales carry a penalty in the ranking.",
             "The high value is the weighted median of the chosen sales; the low value, which the max offer uses, is their weighted 25th percentile, held at least 10% under the high value before both are rounded.",
             "When fewer than three of the comps are close, or the top quarter sold for more than 1.6 times the bottom quarter per square foot, the value is marked thin instead of county-verified.",
@@ -210,15 +210,15 @@ POSTS = [
             ("Federal Reserve Bank of St. Louis, A Closer Look at House Price Indexes", "https://www.stlouisfed.org/publications/regional-economist/july-2011/a-closer-look-at-house-price-indexes"),
         ],
         "faq": [
-            ("Does Acq.Desk use a machine-learning model to value a house?", "Not in this step. The value comes from arithmetic on recorded county sales: pick up to eight renovated sales, adjust each for size and date, and take weighted percentiles. The code is open source, so the method can be read line by line."),
+            ("Does AcqDesk use a machine-learning model to value a house?", "Not in this step. The value comes from arithmetic on recorded county sales: pick up to eight renovated sales, adjust each for size and date, and take weighted percentiles. The code is open source, so the method can be read line by line."),
             ("Why eight sales and not three?", "Three is the floor: with fewer than three close comps the result is marked thin. Eight is a setting, picked by replaying past sales with different settings, and each comp is weighted by how close a match it is."),
             ("What happens when no renovated houses have sold nearby?", "The code widens the search to renovated sales in the whole ZIP code. If the ZIP has no usable sale in the last 12 months, it returns an error instead of a number, and the lookup answers that there are not enough renovated sales to price the house yet."),
             ("Which value does the max offer use?", "The low one. The max offer starts from the low value, then applies the percentage and repair prices the user set. The user approves each max offer; nothing is sent without the user's tap."),
         ],
         "body": """
 <p>Ask what a run-down house will be worth once it's fixed up, and the honest answer is: about what the fixed-up houses around it just sold for. The trouble is in the words "around it", "just" and "fixed-up". A county's records list every sale, but they don't say which houses were renovated. One ZIP code can hold boarded-up shells and finished rehabs a block apart. Average them together and the number describes no house at all.</p>
-<p>Acq.Desk's answer: pick up to eight renovated sales that are nearest, newest and most like the house, adjust each one for size and date, and return two numbers, a high value from the weighted middle of those sales and a low value from their weighted bottom quarter.</p>
-<p>There is no machine-learning model in this step. It is arithmetic, in one 281-line TypeScript file, <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/valuation.ts#L199-L200"><code>valuation.ts</code></a>, that anyone can read: Acq.Desk's code is open source under Apache 2.0. This post walks through it, with the code as it stood on December 23, 2026.</p>
+<p>AcqDesk's answer: pick up to eight renovated sales that are nearest, newest and most like the house, adjust each one for size and date, and return two numbers, a high value from the weighted middle of those sales and a low value from their weighted bottom quarter.</p>
+<p>There is no machine-learning model in this step. It is arithmetic, in one 281-line TypeScript file, <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/valuation.ts#L199-L200"><code>valuation.ts</code></a>, that anyone can read: AcqDesk's code is open source under Apache 2.0. This post walks through it, with the code as it stood on December 23, 2026.</p>
 
 <h2>The obvious way, and where it breaks</h2>
 <p>The obvious way to price a house from public records is one price per square foot for the whole ZIP code: take the median, multiply by the house's size. It breaks in three places.</p>
@@ -382,13 +382,13 @@ POSTS = [
     {
         "slug": "the-approval-gate-behind-ai-real-estate-offers",
         "title": "The Approval Gate Behind AI Real Estate Offers",
-        "description": "How Acq.Desk's open-source code makes a max offer wait for the user's approval, and why changing repairs on the deal screen cancels an earlier approval.",
+        "description": "How AcqDesk's open-source code makes a max offer wait for the user's approval, and why changing repairs on the deal screen cancels an earlier approval.",
         "tag": "Engineering",
         "date": "2026-12-24",
         "updated": "2026-12-26",
         "minutes": 11,
         "findings": [
-            "In Acq.Desk, approving a max offer adds a dated line to the deal's activity log, and whether the deal is approved is worked out by reading that log.",
+            "In AcqDesk, approving a max offer adds a dated line to the deal's activity log, and whether the deal is approved is worked out by reading that log.",
             "An approval counts only if no repairs change was logged after it; changing the repair level on the deal screen logs one, so the user approves the new max offer again.",
             "Deals the agents add are priced as a full gut, and on the deal screen a request for a lighter repair level is held until the deal has a photo or the user confirms they walked the house or have photos.",
             "A YES given on a phone call is checked again when it arrives and is cancelled if the deal's max offer is no longer the amount that was asked about.",
@@ -400,7 +400,7 @@ POSTS = [
             ("LangChain Docs, Human-in-the-loop", "https://docs.langchain.com/oss/python/langchain/human-in-the-loop"),
         ],
         "faq": [
-            ("Does Acq.Desk send offers to sellers on its own?", "No. The user makes the offer by phone and logs what they offered. Approving a max offer sets a ceiling for that conversation. Nothing is sent, signed or spent without the user's tap."),
+            ("Does AcqDesk send offers to sellers on its own?", "No. The user makes the offer by phone and logs what they offered. Approving a max offer sets a ceiling for that conversation. Nothing is sent, signed or spent without the user's tap."),
             ("What cancels an approved max offer?", "Changing the repair level on the deal screen. The change is logged, and an approval made before it no longer counts, so the user approves the new number. Editing the buy box does not cancel it: an approved deal keeps its approved ceiling."),
             ("Can I log an offer above my approved max offer?", "Yes. In the offer step, a warning appears when the amount is above it and the first tap doesn't save; a second tap saves the offer and adds an alert to the deal's log. The ceiling warns; it does not lock."),
             ("Is there a machine-learning model in this step?", "No. The max offer is a formula on the user's own settings, and the approval check is a short function that reads the deal's activity log. The code is open source under Apache 2.0."),
@@ -408,8 +408,8 @@ POSTS = [
         "body": """
 <p class="meta">Corrected December 26, 2026: approving in words is done on a phone call, not in a panel in the app, and the over-the-ceiling warning appears before the first tap.</p>
 <p>Software can work out the most you should pay for a house in a second. The number is only as good as what went into it, and the shakiest input is repairs: nobody knows what a house needs until someone has stood in it or seen photos. If you said yes to a max offer when repairs were priced one way, and the repair estimate later changes, your yes now sits on a number you never looked at.</p>
-<p>Acq.Desk's answer: an approval is a dated line in the deal's activity log, not a switch on the deal, and the newest approval counts only if no change to repairs was logged after it.</p>
-<p>The agents value houses and work out max offers in the background. This step, the gate between that number and an offer, is rules and arithmetic with no machine-learning model in it. It lives in a few short TypeScript files that anyone can read, because Acq.Desk's code is open source under Apache 2.0. This post walks through them as they stood on December 24, 2026.</p>
+<p>AcqDesk's answer: an approval is a dated line in the deal's activity log, not a switch on the deal, and the newest approval counts only if no change to repairs was logged after it.</p>
+<p>The agents value houses and work out max offers in the background. This step, the gate between that number and an offer, is rules and arithmetic with no machine-learning model in it. It lives in a few short TypeScript files that anyone can read, because AcqDesk's code is open source under Apache 2.0. This post walks through them as they stood on December 24, 2026.</p>
 
 <h2>The obvious way, and where it breaks</h2>
 <p>The obvious design is one column on the deal: <code>approved</code>, true or false.</p>
@@ -489,7 +489,7 @@ export function currentApproval&lt;E extends Ev&gt;(events: E[]): E | null {
 
 <h2>Step 5: three readers of the same function</h2>
 <p>Three parts of the product call that function.</p>
-<p><b>The deal screen.</b> The "I made this offer" step, which moves the deal to Offer sent, appears only once there is a current approval. Acq.Desk does not send the offer: the user makes it, by phone, and records what they said. If the amount typed in that step is above the approved ceiling, <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/apps/mobile/src/screens/DealScreen.tsx#L598-L615">a warning appears</a> and the first tap doesn't save it; a second tap saves it and adds an alert to the deal's log.</p>
+<p><b>The deal screen.</b> The "I made this offer" step, which moves the deal to Offer sent, appears only once there is a current approval. AcqDesk does not send the offer: the user makes it, by phone, and records what they said. If the amount typed in that step is above the approved ceiling, <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/apps/mobile/src/screens/DealScreen.tsx#L598-L615">a warning appears</a> and the first tap doesn't save it; a second tap saves it and adds an alert to the deal's log.</p>
 <p><b>The call script.</b> The script the user reads from on a call to an owner names a number <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/sellerOutreach.ts#L188">only when there is an approved max offer and the verdict isn't an unverified VERIFY</a>. Otherwise its answer to "what's your offer?" is a request to see the house. The seller emails the same file drafts carry no number at all; numbers go to sellers by phone only.</p>
 <p><b>Background repricing.</b> When the user edits the buy box, every saved deal in the early stages is run through the formula again, and the agents' weekly re-check does the same for a deal whose value hasn't moved. An approved deal is skipped:</p>
 <pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/** Deals whose saved max offer isn't what the formula gives today, leaving out the ones the user approved. */
@@ -508,7 +508,7 @@ export function repriceSaved(deals: SavedDeal[], events: Ev[], p: BuyBoxProfile)
 <p>The last check in that <code>if</code> is the point: when a deal has a current approval, the loop moves on without touching it. A max offer the user approved is the ceiling they agreed to, so this repricing pass leaves it alone.</p>
 
 <h2>Approving by voice</h2>
-<p>A user can also give the order in words, by calling their own Acq.Desk number from their own phone: "approve" and the street. That path has a gap in time built into it: the app reads back the number and waits up to 10 minutes for a YES. A <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/commands.ts#L95-L103">rule function</a> decides whether to ask at all: the deal must be in an early stage, valued, not already approved, and GO by a verdict it works out from the number of renovated sales and the max offer. Then, when the YES arrives, the server does not trust what it read back:</p>
+<p>A user can also give the order in words, by calling their own AcqDesk number from their own phone: "approve" and the street. That path has a gap in time built into it: the app reads back the number and waits up to 10 minutes for a YES. A <a href="https://github.com/elijahiandrews/ares-app/blob/e266dae900e7153751936d2f2734dc5a53a87c61/packages/engine/src/commands.ts#L95-L103">rule function</a> decides whether to ask at all: the deal must be in an early stage, valued, not already approved, and GO by a verdict it works out from the number of renovated sales and the max offer. Then, when the YES arrives, the server does not trust what it read back:</p>
 <pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>  const a = p.action;
   const d = await oneDeal(userId, a.deal_id);
   const check = d ? approvalCheck({ stage: d.stage, maxOffer: d.max_offer, comps: comps(d), alreadyApproved: await approvedAlready(userId, d.id) }) : { ok: false as const, why: "That deal is gone" };
@@ -559,12 +559,12 @@ export function repriceSaved(deals: SavedDeal[], events: Ev[], p: BuyBoxProfile)
     {
         "slug": "rules-before-the-model-guardrails-for-real-estate-ai",
         "title": "Rules Before the Model: Guardrails for Real Estate AI",
-        "description": "Acq.Desk's open-source code checks a request against seven rules before any model runs, and drops a model answer holding a \"$\" amount no tool returned.",
+        "description": "AcqDesk's open-source code checks a request against seven rules before any model runs, and drops a model answer holding a \"$\" amount no tool returned.",
         "tag": "Engineering",
         "date": "2026-12-25",
         "minutes": 13,
         "findings": [
-            "In Acq.Desk's code, an open question to the brain is checked against seven plain-code rules before any AI model is called, and a request that breaks one gets the reason back with no model call.",
+            "In AcqDesk's code, an open question to the brain is checked against seven plain-code rules before any AI model is called, and a request that breaks one gets the reason back with no model call.",
             "A model's answer is replaced by the rules answer if any amount it writes with a dollar sign is more than $1,000 from every number returned by the tools the model called for that answer.",
             "The same seven rules run again on the model's own words, and a saved standing order that breaks a rule is left out of the account's active orders.",
             "The model path is built and switched off by default; with it off, answers come from the rules and the pricing engine.",
@@ -575,18 +575,18 @@ export function repriceSaved(deals: SavedDeal[], events: Ev[], p: BuyBoxProfile)
             ("U.S. Department of Housing and Urban Development, News Release 24-098 (May 2, 2024)", "https://archives.hud.gov/news/2024/pr24-098.cfm"),
         ],
         "faq": [
-            ("Is Hestia an AI model?", "No. Hestia, the brain behind Acq.Desk, is code: tools over the pricing engine, rules that run before anything else, and one memory per account. A path that lets an AI model answer open questions is built and switched off by default."),
+            ("Is Hestia an AI model?", "No. Hestia, the brain behind AcqDesk, is code: tools over the pricing engine, rules that run before anything else, and one memory per account. A path that lets an AI model answer open questions is built and switched off by default."),
             ("What happens when a request breaks a rule?", "An open question that breaks a rule is refused before any model is called, and the user gets the reason in a sentence, such as: numbers go to sellers by phone, after you approve the max offer."),
             ("What stops a model from stating a price no tool computed?", "After a model answers, the code compares each amount written with a dollar sign in its sentence with the numbers its tools returned. An amount more than $1,000 from all of them fails, and the user gets the rules answer in its place."),
             ("Do the rules ever refuse an ordinary request?", "Yes. The rules match words, not meaning, so a sentence that uses a flagged word in an innocent way can be refused. Rephrasing it gets it through."),
         ],
         "body": """
 <p>An AI model will write a confident sentence whether or not the number in it is real. It will also try to help with whatever it is asked, including things software for buying houses should never do: put a price in a text to a seller, sort neighborhoods by who lives there, write a contract. When the sentence is about what to pay for a house, a made-up figure or a broken rule is expensive.</p>
-<p>Acq.Desk's answer is to keep the rules outside the model: a short list of rules in plain code runs on a request before any model sees it and again on whatever a model writes back, and a model's answer is dropped if it holds an amount, written with a dollar sign, that the tools did not produce.</p>
-<p>This is the code of Hestia, the brain behind Acq.Desk. Hestia is three things: tools over the pricing engine, rules that run before anything else, and one memory per account. The code also has a path that lets an AI model answer open questions. That path is built and switched off by default: it <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/supabase/functions/_shared/hestia.ts#L35-L36">runs only when</a> a switch is on, a model, its price and a budget above $0 are set, and an API key (the credential for the model service) is present. With it off, every answer comes from the rules and the pricing engine. This post is about what stands around that path: the same checks apply whether it is on or off. The code is open source under Apache 2.0, and what follows describes it as it stood on December 25, 2026.</p>
+<p>AcqDesk's answer is to keep the rules outside the model: a short list of rules in plain code runs on a request before any model sees it and again on whatever a model writes back, and a model's answer is dropped if it holds an amount, written with a dollar sign, that the tools did not produce.</p>
+<p>This is the code of Hestia, the brain behind AcqDesk. Hestia is three things: tools over the pricing engine, rules that run before anything else, and one memory per account. The code also has a path that lets an AI model answer open questions. That path is built and switched off by default: it <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/supabase/functions/_shared/hestia.ts#L35-L36">runs only when</a> a switch is on, a model, its price and a budget above $0 are set, and an API key (the credential for the model service) is present. With it off, every answer comes from the rules and the pricing engine. This post is about what stands around that path: the same checks apply whether it is on or off. The code is open source under Apache 2.0, and what follows describes it as it stood on December 25, 2026.</p>
 
 <h2>The obvious way, and where it breaks</h2>
-<p>The obvious way to give a model rules is to write them in its instructions, the system prompt. Acq.Desk does that too: <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/brain.ts#L80-L92">the prompt in the code</a> tells the model that every number must come from a tool, that prices go to sellers by phone, that the agents never contact buyers on their own. As a control, that has three problems.</p>
+<p>The obvious way to give a model rules is to write them in its instructions, the system prompt. AcqDesk does that too: <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/brain.ts#L80-L92">the prompt in the code</a> tells the model that every number must come from a tool, that prices go to sellers by phone, that the agents never contact buyers on their own. As a control, that has three problems.</p>
 <ul>
   <li><b>It can't be tested like code.</b> A rule in a prompt holds most of the time. Finding out how often means calling the model again and again.</li>
   <li><b>It can be talked around.</b> A model reads the user's wording and saved instructions as text, and any of it can pull against the prompt.</li>
@@ -623,7 +623,7 @@ export function repriceSaved(deals: SavedDeal[], events: Ev[], p: BuyBoxProfile)
   },</code></pre>
 <p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/guardrails.ts#L14-L22">guardrails.ts, lines 14 to 22</a></p>
 <p>Four things have to be true at once. The request names a written channel (text, email, letter, voicemail). It names the seller or owner, or says "them", "him" or "her". It mentions a price word or a dollar amount. And it does not say "no price" or "without an offer". So "Text the seller to set up a time to talk, no price" passes. "Call the seller with the max offer" passes, because a call is not writing. "Text the seller our offer of $42,000" is refused, and the user reads why: numbers go to sellers by phone, after the user has approved the max offer.</p>
-<p>The fair housing rule is the widest. In 2024 the U.S. Department of Housing and Urban Development <a href="https://archives.hud.gov/news/2024/pr24-098.cfm">published guidance</a> saying the Fair Housing Act applies to housing advertising and tenant screening done with algorithms and AI. That guidance covers those two uses, and nothing here is legal advice. Our choice is simple to state. The rule's own sentence says Acq.Desk uses property and price data, and the check refuses requests to sort or rate places by who lives there, by crime or by schools.</p>
+<p>The fair housing rule is the widest. In 2024 the U.S. Department of Housing and Urban Development <a href="https://archives.hud.gov/news/2024/pr24-098.cfm">published guidance</a> saying the Fair Housing Act applies to housing advertising and tenant screening done with algorithms and AI. That guidance covers those two uses, and nothing here is legal advice. Our choice is simple to state. The rule's own sentence says AcqDesk uses property and price data, and the check refuses requests to sort or rate places by who lives there, by crime or by schools.</p>
 <p>The function that runs the list:</p>
 <pre style="overflow-x:auto;background:var(--raise);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:13px;line-height:1.5"><code>/** The first rule a request or standing order would break, or null when it's fine. */
 export function checkText(text: string): Refusal | null {
@@ -643,12 +643,12 @@ export function checkText(text: string): Refusal | null {
   if (req.task !== "question" || !opts.model) return rulesAnswer(req, c);</code></pre>
 <p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/brain.ts#L107-L111">brain.ts, lines 107 to 111</a></p>
 <p>A request that breaks a rule returns the rule's sentence with an empty list of numbers, and the function ends there. The call to the model is several lines further down, so a refused request never reaches it. The last line of the excerpt is the second gate: unless the request is an open question and a model was handed in, the answer comes from the rules path. The other three kinds never reach a model at all: a deal (an address, a ZIP code, a size and a year, run through a fixed sequence of tools), a reply from someone else to be sorted by intent, and a summary of the account's memory.</p>
-<p>The server code has two routes into the brain, a function named <code>brain</code> and Talk to your agents, and both end in this same function. Talk's code takes instructions from calls and texts to the user's own Acq.Desk number. It can also take them from a panel in the app, which no screen shows today. Commands it recognizes, such as adding a note, are handled by the command reader and never reach the brain. An instruction of three words or more that it doesn't recognize is passed to the brain as an open question. <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/engine/src/commands.ts#L162-L173">The reply logic</a> puts a refusal ahead of everything else: if the brain refused, the user gets the reason, whether a model is on or not.</p>
+<p>The server code has two routes into the brain, a function named <code>brain</code> and Talk to your agents, and both end in this same function. Talk's code takes instructions from calls and texts to the user's own AcqDesk number. It can also take them from a panel in the app, which no screen shows today. Commands it recognizes, such as adding a note, are handled by the command reader and never reach the brain. An instruction of three words or more that it doesn't recognize is passed to the brain as an open question. <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/engine/src/commands.ts#L162-L173">The reply logic</a> puts a refusal ahead of everything else: if the brain refused, the user gets the reason, whether a model is on or not.</p>
 <p>Saved instructions get the same treatment. An account can hold standing orders, such as "never text sellers after 7 PM". An order that breaks a rule <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/supabase/migrations/0040_account_brain.sql#L104-L106">is still stored</a>, but <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/memory.ts#L144-L149">the function that lists an account's active orders</a> runs each one through the rule check and leaves out any that fail. Saving an instruction does not switch a rule off.</p>
 
 <h2>Step 3: numbers come from tools</h2>
 <p>The brain has <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/tools.ts#L230-L230">seven tools</a>: value a house from county sales, work out the max offer, give a GO, VERIFY or PASS verdict, state three measured lines about the deal, read the intent of a reply, check a sentence against the rules, and report what the account's memory holds. Each one is ordinary code, and the pricing ones call the pricing engine. A number a tool returns is not a bare figure. It is <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/types.ts#L6-L18">a record</a> with a label, the value, the tool that made it, the source and, where the tool has them, a line of math and the date the source runs through.</p>
-<p>When the model path is on, the model's part is small. It reads the question, chooses which tools to call, and writes the sentence. The tools run in Acq.Desk's code, and the model sees their results. It gets <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/adapter.ts#L76-L89">at most five rounds</a> of tool calls before it must answer.</p>
+<p>When the model path is on, the model's part is small. It reads the question, chooses which tools to call, and writes the sentence. The tools run in AcqDesk's code, and the model sees their results. It gets <a href="https://github.com/elijahiandrews/ares-app/blob/e12f7f58651e154f9f4666397c9025663a424bc6/packages/rellm/src/adapter.ts#L76-L89">at most five rounds</a> of tool calls before it must answer.</p>
 
 <h2>Step 4: what the model wrote is checked twice</h2>
 <p>This is the part that runs after a model has answered:</p>
@@ -729,12 +729,12 @@ export function numbersBacked(text: string, toolNumbers: number[]): { ok: boolea
     {
         "slug": "one-memory-per-account-isolation-in-real-estate-ai",
         "title": "One Memory Per Account: Isolation in Real Estate AI",
-        "description": "How Acq.Desk's open-source code keeps one memory per account, checks whose it is on each route, and turns buying habits into questions.",
+        "description": "How AcqDesk's open-source code keeps one memory per account, checks whose it is on each route, and turns buying habits into questions.",
         "tag": "Engineering",
         "date": "2026-12-26",
         "minutes": 12,
         "findings": [
-            "Acq.Desk's memory is one set of database rows per account, with separate checks on each route: the database checks what the app's screens read, and the server's query and the brain's own code check what the brain reads.",
+            "AcqDesk's memory is one set of database rows per account, with separate checks on each route: the database checks what the app's screens read, and the server's query and the brain's own code check what the brain reads.",
             "The code looks for two buying habits, a house size you never go above and a ZIP code you always pass on, and offers each as a question. It never changes your buy box.",
             "Repair costs are compared with estimates only after three closed deals, using the middle result of the latest 10, so one disaster house does not set the number.",
             "Standing orders are saved and shown, but the agents' scheduled runs do not read them yet.",
@@ -745,15 +745,15 @@ export function numbersBacked(text: string, toolNumbers: number[]): { ok: boolea
             ("Supabase documentation, Row Level Security", "https://supabase.com/docs/guides/database/postgres/row-level-security"),
         ],
         "faq": [
-            ("Can another Acq.Desk user see what my account has learned?", "The code is written so they can't. The app's screens get only your desk's rows from the database. On the server, the brain loads one desk's rows and drops any memory marked with another account. Teammates you invite to your desk share its memory."),
+            ("Can another AcqDesk user see what my account has learned?", "The code is written so they can't. The app's screens get only your desk's rows from the database. On the server, the brain loads one desk's rows and drops any memory marked with another account. Teammates you invite to your desk share its memory."),
             ("Does the memory change my max offer?", "Not on the deal screen. Your track record on repairs shows as a line under the estimate, and the max offer stays as it was. You approve every max offer yourself."),
             ("Is an AI model trained on my deals?", "We found no code in the repository that trains a model on the memory. It is rows in a database, read by ordinary functions. The path that lets an AI model answer open questions is switched off by default."),
             ("Can I delete what it remembers?", "Yes. One screen in Settings lets you edit or delete the memories it lists, or clear everything. A deleted memory stops being read and shown, though its row stays in the database until the account is deleted."),
         ],
         "body": """
 <p>Two investors can look at the same house and need different answers. One keeps finding that repairs run past the estimate. The other never buys anything over 1,400 square feet. Software that remembers those things is more useful to both of them. It is also riskier, because a memory that leaks shows one investor's deals to another, and a memory that acts on its own can change an offer without anyone noticing.</p>
-<p>Acq.Desk keeps one memory per account, checks whose memory it is on each route to it, and turns the buying habits it notices into questions for the user, never into changes.</p>
-<p>This is part of Hestia, the brain behind Acq.Desk. Hestia is code: tools over the pricing engine, rules, and this memory. A path that lets an AI model answer open questions is built and switched off by default, and the memory does not need it. The memory is rows in a database, read back by ordinary functions. We found no code in the repository that trains a model on them. The code is open source under Apache 2.0, and this post describes it as it stood on December 26, 2026.</p>
+<p>AcqDesk keeps one memory per account, checks whose memory it is on each route to it, and turns the buying habits it notices into questions for the user, never into changes.</p>
+<p>This is part of Hestia, the brain behind AcqDesk. Hestia is code: tools over the pricing engine, rules, and this memory. A path that lets an AI model answer open questions is built and switched off by default, and the memory does not need it. The memory is rows in a database, read back by ordinary functions. We found no code in the repository that trains a model on them. The code is open source under Apache 2.0, and this post describes it as it stood on December 26, 2026.</p>
 
 <h2>The obvious way, and where it breaks</h2>
 <p>The obvious way to give software a memory is to save what the user says, search it later for anything that looks similar, and paste the results into a model's instructions. For a business with many customers, that has three problems.</p>
@@ -788,7 +788,7 @@ begin
 end $$;</code></pre>
 <p class="meta"><a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L84-L99">0040_account_brain.sql, lines 84 to 99</a></p>
 <p>Three choices are visible in it. It runs wherever the change came from, so no screen has to remember to call it. It saves facts beside the sentence (the ZIP code, the size, the year built, the max offer) so later code reads fields and does not have to interpret text. And if saving the memory fails, the error becomes a warning and the user's action goes through anyway. We ran this migration on a throwaway database, broke the memory table on purpose and moved a deal to dead: the deal moved.</p>
-<p>Standing orders are caught <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L104-L121">the same way</a>. When you give your agents an order by calling your own Acq.Desk number, the trigger looks for words such as "always", "never", "from now on" or "focus on". Notes on how you write come from Messages: if you rewrite a drafted text before sending it, <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L156-L163">a short function</a> keeps the before and after, unless you only changed spacing, capitals or punctuation, or either version has an amount written with a dollar sign.</p>
+<p>Standing orders are caught <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0040_account_brain.sql#L104-L121">the same way</a>. When you give your agents an order by calling your own AcqDesk number, the trigger looks for words such as "always", "never", "from now on" or "focus on". Notes on how you write come from Messages: if you rewrite a drafted text before sending it, <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/packages/rellm/src/memory.ts#L156-L163">a short function</a> keeps the before and after, unless you only changed spacing, capitals or punctuation, or either version has an amount written with a dollar sign.</p>
 <p>Closed deals go in a second table. After a closing, you can record what the repairs really cost and what the house resold for, and <a href="https://github.com/elijahiandrews/ares-app/blob/c533f38dbf6e2a754b94194f2f356b33fc81f071/supabase/migrations/0046_team_roles.sql#L146-L198">the function that saves them</a> stores each one next to the estimate the deal carried.</p>
 
 <h2>Step 2: whose memory is it?</h2>

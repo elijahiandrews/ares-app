@@ -165,7 +165,7 @@
     }
     function askEmail() {
       step("check_email_ask");
-      lock.innerHTML = '<form class="ck-email" novalidate><p>Enter your email to see the max offer on this house at your numbers. You also get the full Acq.Desk app free until launch on January 1.</p>' +
+      lock.innerHTML = '<form class="ck-email" novalidate><p>Enter your email to see the max offer on this house at your numbers. You also get the full AcqDesk app free until launch on January 1.</p>' +
         '<div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div>' +
         '<p class="ck-note">This joins the waitlist: we send launch emails, and you can unsubscribe anytime. <a href="/privacy">Privacy Policy</a></p>' +
         '<div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
