@@ -35,6 +35,8 @@ export interface AutoMarket {
   salesThrough?: string;
   /** Not used after this day: the sales behind it are older than was tested. */
   goodUntil?: string;
+  /** No owner leads are loaded here: agents value a house the user picked, and setup never says they look for owners. */
+  noLeads?: boolean;
   /** RE-Bench on real flips, county-verified values only: that is all the agents use. */
   grade: { flips: number; medianError: number; lowOver15: number; on: string };
 }
@@ -69,13 +71,13 @@ export const AUTO_MARKETS: AutoMarket[] = [
   // graded together 2026-12-28, the way they run: matched by ZIP, nothing on or after the resale (`bench/every-market.ts`)
   { id: "cook-suburbs", name: "Chicago's suburbs (Cook County)", state: "IL", size: { from: "records" }, area: "zip", source: "Cook County Assessor sales", value: { lowCushion: 0.15 },
     grade: { flips: 1118, medianError: 0.131, lowOver15: 0.087, on: "the 30 townships outside Chicago" } },
-  { id: "ny-nyc", name: "New York City", state: "NY", size: { from: "records" }, area: "zip", source: "NYC Department of Finance sales", value: { lowCushion: 0.15 },
-    grade: { flips: 809, medianError: 0.116, lowOver15: 0.075, on: "one to three family houses, all five boroughs" } },
+  { id: "ny-nyc", name: "New York City outside Manhattan", state: "NY", size: { from: "records" }, area: "zip", noLeads: true, source: "NYC Department of Finance sales", value: { lowCushion: 0.15 },
+    grade: { flips: 807, medianError: 0.118, lowOver15: 0.073, on: "one to three family houses in the Bronx, Brooklyn, Queens and Staten Island" } },
   { id: "co-denver", name: "Denver", state: "CO", size: { from: "records" }, area: "zip", source: "City and County of Denver property transfers", value: { lowCushion: 0.15 },
     grade: { flips: 245, medianError: 0.126, lowOver15: 0.037, on: "houses and rowhouses in the city" } },
   { id: "oh-franklin", name: "Columbus and Franklin County", state: "OH", size: { from: "records" }, area: "zip", source: "Franklin County Auditor valid sales", value: { lowCushion: 0.15 }, salesThrough: "2025-12-31", goodUntil: "2027-07-04",
     grade: { flips: 852, medianError: 0.111, lowOver15: 0.095, on: "resales to July 2025, sales up to the December before (13.7% and 10.1% with sales a year older)" } },
-  { id: "pa-allegheny", name: "Pittsburgh and Allegheny County", state: "PA", size: { from: "records" }, area: "zip", source: "Allegheny County property sales (WPRDC)", value: { lowCushion: 0.2 },
+  { id: "pa-allegheny", name: "Pittsburgh and Allegheny County", state: "PA", size: { from: "records" }, area: "zip", noLeads: true, source: "Allegheny County property sales (WPRDC)", value: { lowCushion: 0.2 },
     grade: { flips: 234, medianError: 0.136, lowOver15: 0.137, on: "the county" } },
   { id: "wi-milwaukee", name: "Milwaukee", state: "WI", size: { from: "records" }, area: "zip", source: "City of Milwaukee Assessor arm's-length sales", value: { lowCushion: 0.15 },
     grade: { flips: 200, medianError: 0.124, lowOver15: 0.07, on: "the city, two years of resales" } },

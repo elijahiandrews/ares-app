@@ -5,6 +5,7 @@ import { ATLAS_LOADS, advance } from "../src/atlasLoad";
 import { AUTO_MARKETS, autoMarketById, autoMarketFor } from "../src/autoValues";
 import { CITY_HOMES, cityHomes, csvRows, dcParcel } from "../src/sources/cityHomes";
 import { CITY_ZIPS } from "../src/sources/cityZips";
+import { coverageLines, zipLevel } from "../src/setup";
 import { houseSizes } from "../../../supabase/functions/_shared/autoValues";
 import { findTypedHouse } from "../../../supabase/functions/_shared/findHouse";
 
@@ -102,6 +103,19 @@ describe("one house's record", () => {
     expect(await findTypedHouse(m, "12 Oak St, Milwaukee, WI 53218", "53218", f)).toBeNull();
     const z = await houseSizes(m, ["0790010000000", "0790099999999"], f);
     expect([...z.entries()]).toEqual([["0790010000000", expect.objectContaining({ sqft: 1300, yearBuilt: 1950 })]]);
+  });
+  it("Queens: a number typed without its dash finds the house, and only that one", async () => {
+    const m = autoMarketById("ny-nyc")!;
+    const lot = (BBL: number, Address: string) => ({ BBL, Address, ZipCode: 11432, BldgArea: 1500, YearBuilt: 1930 });
+    const { f, asked } = net({ "/MAPPLUTO/": [lot(4000010001, "111-19 169 STREET"), lot(4000010002, "111-21 169 STREET")] });
+    for (const typed of ["11119 169th St", "111-19 169th St"]) expect(await findTypedHouse(m, `${typed}, Jamaica, NY 11432`, "11432", f)).toMatchObject({ parcelId: "4000010001", sqft: 1500 });
+    expect(asked[0]).toContain("Address LIKE '111-19 %'");
+    expect(await findTypedHouse(m, "11123 169th St, Jamaica, NY 11432", "11432", f)).toBeNull();
+  });
+  it("where no owner leads are loaded, setup says you pick a house, and Manhattan isn't valued", () => {
+    for (const z of ["11432", "15213"]) { expect(zipLevel(z)).toBe("check"); expect(coverageLines([z])).toEqual([expect.stringMatching(/you pick a house.*aren't loaded here yet/)]); expect(autoMarketFor(z)).not.toBeNull(); }
+    expect(zipLevel("43206")).toBe("auto");
+    for (const z of ["10003", "10027", "10128"]) expect(autoMarketFor(z)).toBeNull();
   });
   it("a size no house has is no size", async () => {
     const { f } = net({ "Parcel_Features": [{ PARCELID: "1", SITEADDRESS: "1 TEST AVE", ZIPCD: "43206", RESFLRAREA_AG: 12 }] });

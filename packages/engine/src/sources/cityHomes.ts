@@ -221,8 +221,9 @@ const nyc: CityHomes = {
       return l ? (await arc(PLUTO, { where: `BBL IN (${l}) AND (${NYC_HOUSES})`, outFields: NYC_COLS, returnCentroid: "true", outSR: "4326" }, f)).map((x) => nycHouse(x.attributes, x.centroid)) : [];
     }
     if (!safe(ask)) return [];
-    // Queens writes "45-12": the number typed may come with or without its dash
-    return (await arc(PLUTO, { where: `${NYC_HOUSES} AND ZipCode=${ask.zip} AND (Address LIKE '${ask.number} %' OR Address LIKE '${ask.number}-%')`, outFields: NYC_COLS, returnCentroid: "true", outSR: "4326" }, f, 15_000)).map((x) => nycHouse(x.attributes, x.centroid));
+    // Queens writes "111-19": people type it with the dash (the number is then "111") or without it ("11119")
+    const dashed = /^\d{4,5}$/.test(ask.number) ? ` OR Address LIKE '${ask.number.replace(/(\d\d)$/, "-$1")} %'` : "";
+    return (await arc(PLUTO, { where: `${NYC_HOUSES} AND ZipCode=${ask.zip} AND (Address LIKE '${ask.number} %' OR Address LIKE '${ask.number}-%'${dashed})`, outFields: NYC_COLS, returnCentroid: "true", outSR: "4326" }, f, 15_000)).map((x) => nycHouse(x.attributes, x.centroid));
   },
 };
 

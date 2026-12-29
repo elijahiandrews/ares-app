@@ -80,7 +80,12 @@ export async function findTypedHouse(m: AutoMarket, address: string, zip: string
   const number = typed.number?.match(/^\d+/)?.[0];
   if (m.size.from === "records") {
     if (!number || !/^\d{5}$/.test(zip)) return null;
-    return m.id === "cook-suburbs" ? cookHouse(address, zip, f) : pickParcel(typed, await cityHomes(m.id)!.houses({ number, zip }, f));
+    if (m.id === "cook-suburbs") return cookHouse(address, zip, f);
+    const found = await cityHomes(m.id)!.houses({ number, zip }, f);
+    const hit = pickParcel(typed, found);
+    if (hit || m.id !== "ny-nyc" || !/^\d{4,5}$/.test(typed.number!)) return hit;
+    const dashed = typed.number!.replace(/(\d\d)$/, "-$1");
+    return pickParcel({ ...typed, number: dashed, line: typed.line.replace(typed.number!, dashed) }, found);
   }
   const c = [...ARC_COUNTIES, ...LOOKUP_LAYERS].find((x) => x.id === m.find?.layer);
   if (!number || !c || !/^\d{5}$/.test(zip)) return null;
