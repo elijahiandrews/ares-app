@@ -7,6 +7,7 @@ import { C, ui } from "../theme";
 import AgentTag from "../AgentTag";
 import HouseTile from "../HouseTile";
 import InvestorLine from "../InvestorLine";
+import WhyNumber from "../WhyNumber";
 import MaxOfferBar from "../MaxOfferBar";
 import { shareCard } from "@ares/engine/src/shareCard";
 import { shareDealCard } from "../shareCardImage";
@@ -746,6 +747,11 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
         <Condition deal={deal} events={events} onDeal={onDeal} />
         <RepairTrack estimate={deal.rehab} />
       </View>
+      {!!a && (deal.stage === "lead" || deal.stage === "analyzing" || deal.stage === "offer_sent") && (
+        <View style={ui.divider}>
+          <WhyNumber answer={a} saved={deal} />
+        </View>
+      )}
       <ShareNumbers deal={deal} verdict={gateVerdict} comps={a?.valuation.renovatedComps.length} />
       <View style={ui.divider}>
         <Line k="Your offer" v={money(deal.offer_price)} />

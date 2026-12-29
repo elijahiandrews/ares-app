@@ -18,6 +18,7 @@ import MapScan from "./MapScan";
 import PipelineScan from "./PipelineScan";
 import InvestorLine from "../InvestorLine";
 import MaxOfferBar from "../MaxOfferBar";
+import WhyNumber from "../WhyNumber";
 import AnalyzeAnswer from "./web/AnalyzeAnswer";
 import { Pulse } from "../motion";
 import type { Profile } from "../supabase";
@@ -284,6 +285,10 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
               </View>
               <Buyers deal={{ answer: result, zip: result.subject.zip, max_offer: result.offer.maxOffer } as unknown as DealRow} mode={modeOf(nav.profile)} />
             </View>
+          </View>
+
+          <View style={ui.card}>
+            <WhyNumber answer={result} />
           </View>
 
           <Pressable style={({ pressed }) => [ui.button, { paddingVertical: 18 }, pressed && { opacity: 0.85 }]} onPress={start} disabled={starting} accessibilityRole="button">
