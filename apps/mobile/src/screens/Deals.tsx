@@ -63,7 +63,7 @@ export default function Deals() {
           <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 520, minWidth: 0, gap: 10 }}>
             <Text style={{ color: C.gold, fontSize: 13, fontWeight: "600" }}>{home ? "My homes" : "Deals"}</Text>
             <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 56, lineHeight: 58, fontWeight: "800", letterSpacing: -2 }}>
-              {home ? (inMotion === 0 ? "No homes yet." : `You're weighing up ${inMotion} ${inMotion === 1 ? "home" : "homes"}.`) : inMotion === 0 ? "No deals in motion yet." : `${inMotion.toLocaleString("en-US")} ${inMotion === 1 ? "deal" : "deals"} in motion.`}
+              {home ? (inMotion === 0 ? "No homes yet." : `You're weighing up ${inMotion.toLocaleString("en-US")} ${inMotion === 1 ? "home" : "homes"}.`) : inMotion === 0 ? "No deals in motion yet." : `${inMotion.toLocaleString("en-US")} ${inMotion === 1 ? "deal" : "deals"} in motion.`}
             </Text>
             <Text style={{ color: C.muted, fontSize: 18, lineHeight: 26 }}>
               {home ? `${underContract} accepted ${underContract === 1 ? "offer" : "offers"}.` : `${underContract} under contract. ${closedMonth} closed this month.`}

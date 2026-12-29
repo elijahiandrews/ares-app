@@ -56,8 +56,8 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
 
   /** Put a new house in Deals. One that's already there is left exactly as it is, approved max offer included. */
   async function join(r: LiveAnswer, lvl: Level, there: DealRow | null) {
-    if (!searchJoinsDeals({ mode: modeOf(nav.profile), maxOffer: r.offer.maxOffer, viewer: nav.profile.team?.my_role === "viewer", sample: nav.sample })) return setJoined("off");
     if (there) return setJoined("already");
+    if (!searchJoinsDeals({ mode: modeOf(nav.profile), maxOffer: r.offer.maxOffer, viewer: nav.profile.team?.my_role === "viewer", sample: nav.sample })) return setJoined("off");
     setJoined("adding");
     try {
       const d = await startDeal(r, lvl);
