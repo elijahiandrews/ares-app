@@ -88,9 +88,9 @@ export function drawCard(card: ShareCard): HTMLCanvasElement {
   mark(g, x, pad + 64, 84);
   g.font = `700 46px ${FONT}`;
   g.fillStyle = INK;
-  g.fillText("Acq.", x + 108, pad + 122);
+  g.fillText("Acq", x + 108, pad + 122);
   g.fillStyle = GREEN;
-  g.fillText("Desk", x + 108 + g.measureText("Acq.").width, pad + 122);
+  g.fillText("Desk", x + 108 + g.measureText("Acq").width, pad + 122);
 
   // the max offer
   g.fillStyle = MUTED;

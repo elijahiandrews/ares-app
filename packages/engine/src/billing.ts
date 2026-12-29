@@ -1,4 +1,4 @@
-// Billing rules for Acq.Desk: who may check out, which price they get, and who gets the agents.
+// Billing rules for AcqDesk: who may check out, which price they get, and who gets the agents.
 // Pure functions only (no Stripe, no database) so the rules are tested here and shared by the
 // `billing` and `billing-hook` edge functions. Plan details: project doc "Payments Rollout".
 
@@ -195,7 +195,7 @@ export const homeMinimumEnd = (start: Date): Date => addMonths(start, HOME_MIN_M
 
 export const inHomeMinimum = (start: Date, now: Date): boolean => now.getTime() < homeMinimumEnd(start).getTime();
 
-// ---------- moving up from Homebuyer to Acq.Desk (Elijah, Dec 23) ----------
+// ---------- moving up from Homebuyer to AcqDesk (Elijah, Dec 23) ----------
 
 /** The plans a Homebuyer can move up to. */
 export type UpgradePlan = "desk" | "desk_pro";
@@ -271,15 +271,15 @@ export function dunningEmail(p: { amountCents: number; attempt: number; next: Da
   const amount = `$${(p.amountCents / 100).toFixed(2)}`;
   const fix = "Update your card: open acqdesk.app/app, then Settings → Plan & billing → MANAGE BILLING.";
   const keep = p.founder ? " Your Founder price stays yours while your subscription stays active." : "";
-  const subject = p.next ? "Your Acq.Desk payment didn't go through" : "Last notice: your Acq.Desk payment didn't go through";
+  const subject = p.next ? "Your AcqDesk payment didn't go through" : "Last notice: your AcqDesk payment didn't go through";
   const when = p.next
     ? `We'll try again on ${day(p.next)}.`
     : "We won't try again, so your subscription will end unless the card is updated.";
   const text = [
-    `Your payment of ${amount} for Acq.Desk didn't go through${p.attempt > 1 ? ` (try ${p.attempt})` : ""}. ${when}`,
+    `Your payment of ${amount} for AcqDesk didn't go through${p.attempt > 1 ? ` (try ${p.attempt})` : ""}. ${when}`,
     `${fix}${keep}`,
     "Questions? Reply to this email.",
-    "Acq.Desk · hello@acqdesk.app · This is a billing notice about your account.",
+    "AcqDesk · hello@acqdesk.app · This is a billing notice about your account.",
   ].join("\n\n");
   return { subject, text };
 }

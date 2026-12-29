@@ -189,7 +189,7 @@ export function buyerReplyKind(text: string): BuyerReplyKind {
   return "unclear";
 }
 
-/** One line for each kind, saying what Acq.Desk will do with it. */
+/** One line for each kind, saying what AcqDesk will do with it. */
 export function replyAction(kind: BuyerReplyKind): string {
   switch (kind) {
     case "stop":

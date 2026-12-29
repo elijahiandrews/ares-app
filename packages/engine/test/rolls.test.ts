@@ -21,7 +21,7 @@ describe("New York City and Pittsburgh: typed addresses only", () => {
       expect(valuesOnTheirOwn(z)).toBe(false);
       expect(searchOnlyFor(z)).not.toBeNull();
       expect(zipLevel(z)).toBe("check");
-      expect(coverageLines([z])[0]).toMatch(/You pick a house, and Acq.Desk values it/);
+      expect(coverageLines([z])[0]).toMatch(/You pick a house, and AcqDesk values it/);
       expect(noValueWhy(z)).toBe(`${NOT_HERE}: search the address to value this house.`);
     }
     for (const m of AUTO_MARKETS.filter((x) => x.find?.by === "roll")) expect(ROLLS[m.find!.layer], m.id).toBeTruthy();
