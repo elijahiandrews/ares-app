@@ -143,11 +143,14 @@ PROFILES = [
     ("GitHub", "https://github.com/elijahiandrews/ares-app"),
 ]
 MAKER = f"AcqDesk is made and owned by {FOUNDER}, its founder."
-ABOUT_LEDE = "AcqDesk (also written Acq.Desk) is real estate software for wholesalers, investors and homebuyers. Its eight AI agents find off-market owners in public county records, value houses from dated county sales and work out a maximum offer for the user to approve."
+# Other ways people type the name, so a search for "acq desk" finds the site too (Elijah, 2026-12-30). /about prints
+# the first two; copy everywhere else says "AcqDesk". The domain comes last, as Google's site-name guide suggests.
+ALSO_WRITTEN = ["Acq Desk", "Acq.Desk", "acqdesk.app"]
+ABOUT_LEDE = "AcqDesk (also written Acq Desk or Acq.Desk) is real estate software for wholesalers, investors and homebuyers. Its eight AI agents find off-market owners in public county records, value houses from dated county sales and work out a maximum offer for the user to approve."
 ABOUT_FAQ = [
     ("Who created AcqDesk?", f"{FOUNDER} created AcqDesk and is its founder."),
     ("Who owns AcqDesk?", MAKER),
-    ("Is it AcqDesk or Acq.Desk?", "AcqDesk, one word. Acq.Desk is an earlier spelling of the same product. The official website is acqdesk.app."),
+    ("Is it AcqDesk, Acq Desk or Acq.Desk?", "AcqDesk, one word. Acq Desk and Acq.Desk are the same product. The official website is acqdesk.app."),
     ("Is AcqDesk open source?", "Yes. The code is public on GitHub under the Apache 2.0 license."),
     ("When does AcqDesk launch?", "Paid plans open on January 1, 2027 for the waitlist and January 2, 2027 for everyone."),
 ]
@@ -170,12 +173,12 @@ def sign_off(p):
 def maker_graph():
     """Who makes AcqDesk, as structured data. Every fact here is printed on /about."""
     return [
-        {"@type": "Organization", "@id": f"{BASE}/#organization", "name": "AcqDesk", "alternateName": "Acq.Desk", "url": BASE,
+        {"@type": "Organization", "@id": f"{BASE}/#organization", "name": "AcqDesk", "alternateName": ALSO_WRITTEN, "url": BASE,
          "logo": f"{BASE}/logo-512.png", "email": "hello@acqdesk.app", "founder": {"@id": f"{BASE}/about#founder"},
          "sameAs": [u for _, u in PROFILES]},
         {"@type": "Person", "@id": f"{BASE}/about#founder", "name": FOUNDER, "jobTitle": "Founder", "url": f"{BASE}/about",
          "worksFor": {"@id": f"{BASE}/#organization"}},
-        {"@type": "SoftwareApplication", "@id": f"{BASE}/#app", "name": "AcqDesk", "alternateName": "Acq.Desk", "url": BASE,
+        {"@type": "SoftwareApplication", "@id": f"{BASE}/#app", "name": "AcqDesk", "alternateName": ALSO_WRITTEN, "url": BASE,
          "description": ABOUT_LEDE, "applicationCategory": "BusinessApplication", "operatingSystem": "Web",
          "creator": {"@id": f"{BASE}/about#founder"}, "publisher": {"@id": f"{BASE}/#organization"}},
     ]
@@ -208,18 +211,29 @@ def about_body():
 
 
 def home_maker():
-    """Keeps the homepage's structured data in step with /about (home.html is written by hand)."""
+    """Keeps the structured data on / and /home in step with /about (both pages are written by hand).
+
+    Google reads a site's name only from the page at the root of the domain, which is the web app's page."""
     path = SITE / "home.html"
-    graph = [{"@type": "WebSite", "@id": f"{BASE}/#website", "name": "AcqDesk", "alternateName": "Acq.Desk", "url": BASE,
+    app = ROOT / "apps" / "mobile" / "public" / "index.html"
+    graph = [{"@type": "WebSite", "@id": f"{BASE}/#website", "name": "AcqDesk", "alternateName": ALSO_WRITTEN, "url": f"{BASE}/",
               "publisher": {"@id": f"{BASE}/#organization"}}] + maker_graph()[:2]
     tag = json.dumps({"@context": "https://schema.org", "@graph": graph})
-    text, n = re.subn(r"(<!-- maker:start[^>]*-->\n).*?(<!-- maker:end -->)",
-                      lambda m: f'{m[1]}<script type="application/ld+json">{tag}</script>\n{m[2]}', path.read_text(), flags=re.S)
+
+    def fill(file):
+        return re.subn(r"(<!-- maker:start[^>]*-->\n).*?(<!-- maker:end -->)",
+                       lambda m: f'{m[1]}<script type="application/ld+json">{tag}</script>\n{m[2]}', file.read_text(), flags=re.S)
+
+    app_text, n = fill(app)
+    if n != 1:
+        raise SystemExit("apps/mobile/public/index.html: the maker block is missing")
+    text, n = fill(path)
     if n != 1 or MAKER not in text:
         raise SystemExit("home.html: the maker block or the \"Who makes AcqDesk?\" answer is missing or out of step")
     if VALUED_PLACES not in text:
         raise SystemExit("home.html: the \"Which markets\" answer doesn't list the places in product_pages.VALUED_PLACES")
     path.write_text(text)
+    app.write_text(app_text)
 
 
 def plain(markup):
@@ -436,7 +450,7 @@ def build():
         {"@type": "FAQPage", "mainEntity": [
             {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in ABOUT_FAQ]}]}
     (SITE / "about.html").write_text(page("/about", "About · AcqDesk", f"Who makes AcqDesk: {MAKER}", about_body(), about_ld))
-    written.append(("/about", "2026-12-29"))
+    written.append(("/about", "2026-12-30"))
     home_maker()
 
     rules = wholesale_rules()
@@ -448,7 +462,7 @@ def build():
     (SITE / "learn.html").write_text(page("/learn", "Learn: guides and free tools for wholesalers and investors", "Learn to value a house from county records, set a max offer and find cash buyers. Free tools, state wholesaling laws and a six-step tour of AcqDesk.", learn_body(posts)))
     written.append(("/learn", "2026-12-22"))
 
-    urls = [("/", "2026-12-22"), ("/home", "2026-12-22"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written
+    urls = [("/", "2026-12-30"), ("/home", "2026-12-30"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written
     sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     sitemap += "".join(f"  <url><loc>{BASE}{u}</loc><lastmod>{d}</lastmod></url>\n" for u, d in urls)
     sitemap += "</urlset>\n"
