@@ -37,7 +37,7 @@ import {
 } from "../messages";
 
 /**
- * MESSAGES, run by ENVOY. Two-way texting from the user's own Acq.Desk number (Telnyx).
+ * MESSAGES, run by ENVOY. Two-way texting from the user's own AcqDesk number (Telnyx).
  * Envoy drafts every reply; nothing goes out until the user taps send. Text blasts to buyers are for wholesaler mode
  * only (investors and homebuyers have none, per the Agent Re-point Spec), and only to buyers who agreed to texts.
  */
@@ -166,7 +166,7 @@ function PhoneTexting({ onWaiting, newText, onOpen }: { onWaiting?: (n: number) 
   );
 }
 
-/** First run: Acq.Desk gives the user a local texting number in one tap. */
+/** First run: AcqDesk gives the user a local texting number in one tap. */
 function GetNumber({ onDone }: { onDone: () => void }) {
   const nav = useNav();
   const fromProfile = (nav.profile.phone ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "").slice(0, 3);
@@ -191,7 +191,7 @@ function GetNumber({ onDone }: { onDone: () => void }) {
   return (
     <View style={{ gap: 12, maxWidth: 640 }}>
       <View style={[ui.card, { gap: 10 }]}>
-        <Text style={ui.label}>Your Acq.Desk number</Text>
+        <Text style={ui.label}>Your AcqDesk number</Text>
         <Text style={ui.body}>
           Get a local number for your deals. Call and text sellers, title and your other contacts from it right here: calls are recorded and summarized on the deal, your assistant answers the calls you miss, and Envoy drafts every text reply for you to edit and send. You only text people who agreed to it, and a STOP reply opts them out on the spot.
         </Text>
@@ -201,16 +201,16 @@ function GetNumber({ onDone }: { onDone: () => void }) {
         <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go("new")} disabled={busy} accessibilityRole="button">
           {busy && more === "none" ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Get my number</Text>}
         </Pressable>
-        <Text style={ui.note}>Included with Acq.Desk. If that area code is sold out, you get another US number.</Text>
+        <Text style={ui.note}>Included with AcqDesk. If that area code is sold out, you get another US number.</Text>
       </View>
       <View style={ui.row}>
         <Pressable onPress={() => setMore(more === "claim" ? "none" : "claim")} accessibilityRole="button">
-          <Text style={[ui.note, { textDecorationLine: "underline" }]}>I have an Acq.Desk number already</Text>
+          <Text style={[ui.note, { textDecorationLine: "underline" }]}>I have an AcqDesk number already</Text>
         </Pressable>
       </View>
       {more === "claim" && (
         <View style={[ui.card, { gap: 10 }]}>
-          <TextInput style={ui.input} value={claim} onChangeText={setClaim} keyboardType="phone-pad" placeholder="The number, like (313) 555-0100" placeholderTextColor={C.muted} accessibilityLabel="Your Acq.Desk number" />
+          <TextInput style={ui.input} value={claim} onChangeText={setClaim} keyboardType="phone-pad" placeholder="The number, like (313) 555-0100" placeholderTextColor={C.muted} accessibilityLabel="Your AcqDesk number" />
           <Pressable style={[ui.button, (!claim || busy) && { opacity: 0.6 }]} onPress={() => go("claim")} disabled={!claim || busy} accessibilityRole="button">
             <Text style={ui.buttonText}>Use this number</Text>
           </Pressable>

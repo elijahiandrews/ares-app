@@ -14,7 +14,7 @@ type Contact = IntroContact & { unsubToken: string };
 /**
  * BUYER INTROS (Buyer Engine Spec §5-6, Phase 2a; Ultra, Wholesaler mode). Once the deal is under contract:
  * the best-fit buyers on your list, one personal email each built on what they really bought, one approval for the
- * batch, then each email opens in your own mail app. Paste a reply and Acq.Desk sorts it (STOP stops every channel).
+ * batch, then each email opens in your own mail app. Paste a reply and AcqDesk sorts it (STOP stops every channel).
  */
 export default function IntrosPanel({ deal }: { deal: DealRow }) {
   const nav = useNav();

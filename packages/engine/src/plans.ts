@@ -93,7 +93,7 @@ export function effectivePlan(input: { plan: Plan; comped?: boolean; subscribed?
 /** Plans that start with the free trial: every plan sold (Homebuyer too since Dec 23, Elijah: "7 days free for homebuyers too"). Custom is sales-led. */
 export const planHasTrial = (plan: string | null | undefined): boolean => plan !== "custom";
 
-/** What customers call each plan (Elijah, Dec 24: Starter, Pro, Ultra; were Homebuyer, Acq.Desk, Acq.Desk Pro). The keys never change, so the key `starter` is NOT the Starter plan: that one is `home`. "Homebuyer" is still the name of the version of the app. */
+/** What customers call each plan (Elijah, Dec 24: Starter, Pro, Ultra; were Homebuyer, AcqDesk, AcqDesk Pro). The keys never change, so the key `starter` is NOT the Starter plan: that one is `home`. "Homebuyer" is still the name of the version of the app. */
 export const PLAN_PUBLIC_NAME: Record<Plan, string> = { explore: "Explore", home: "Starter", starter: "Starter ($49, never sold)", desk: "Pro", desk_pro: "Ultra", custom: "Custom" };
 
 /** The plan a mode may subscribe to at checkout: homebuyers get Homebuyer and nothing else; nobody else gets it. */

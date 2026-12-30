@@ -7,7 +7,7 @@ import { money } from "./data";
 
 /**
  * What happened when the user tapped Text/Call/Email, so the screen can say so and the log stays honest.
- * "logged": a call placed through the Acq.Desk number; the server writes its summary to the deal itself.
+ * "logged": a call placed through the AcqDesk number; the server writes its summary to the deal itself.
  */
 export interface Outcome {
   ok: boolean;
@@ -68,13 +68,13 @@ export async function openText(phone: string, body: string): Promise<Outcome> {
   }
   // a computer can't text: copy the message so it can be sent from the phone
   const copied = body ? await copy(body) : false;
-  return { ok: true, status: "copied", note: `${copied ? "Message copied. " : ""}Text it to ${phone} from your phone, or open Acq.Desk on your phone to send it in one tap.` };
+  return { ok: true, status: "copied", note: `${copied ? "Message copied. " : ""}Text it to ${phone} from your phone, or open AcqDesk on your phone to send it in one tap.` };
 }
 
 export async function openCall(phone: string): Promise<Outcome> {
   const num = digits(phone);
   if (!num) return { ok: false, status: "failed", note: "No phone number for this contact." };
-  if (isWeb && !isMobileWeb()) return { ok: true, status: "copied", note: `Call ${phone} from your phone. Calls started in the Acq.Desk app on your phone are logged automatically.` };
+  if (isWeb && !isMobileWeb()) return { ok: true, status: "copied", note: `Call ${phone} from your phone. Calls started in the AcqDesk app on your phone are logged automatically.` };
   return (await openInPlace(`tel:${num}`)) ? { ok: true, status: "opened" } : { ok: false, status: "failed", note: "This device can't place calls." };
 }
 

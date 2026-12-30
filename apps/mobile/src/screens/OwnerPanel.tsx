@@ -21,7 +21,7 @@ export function approvedCeiling(events: DealEvent[]): number | null {
 
 /**
  * REACH THE OWNER (from the retired desk's Envoy): the call script for this house and the 4-touch seller email
- * sequence. Every email opens in the user's own mail app; nothing is sent by Acq.Desk. No number in writing, ever.
+ * sequence. Every email opens in the user's own mail app; nothing is sent by AcqDesk. No number in writing, ever.
  */
 export default function OwnerPanel({ deal, parties, events, mode, reload, start = "call" }: { deal: DealRow; parties: Party[]; events: DealEvent[]; mode: Mode; reload: () => void; start?: "call" | "email" | "find" }) {
   const nav = useNav();

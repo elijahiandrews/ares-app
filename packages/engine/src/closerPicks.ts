@@ -4,7 +4,7 @@
  * - the user's own title company and lender, named in Closer's checklist.
  *
  * Closer still makes checklists only: no contracts, no legal, tax or lending advice. Amounts are what the user
- * typed from a named source and date; Acq.Desk never estimates back taxes.
+ * typed from a named source and date; AcqDesk never estimates back taxes.
  */
 import type { ChecklistItem } from "./agents";
 

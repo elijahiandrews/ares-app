@@ -217,6 +217,8 @@ def home_maker():
                       lambda m: f'{m[1]}<script type="application/ld+json">{tag}</script>\n{m[2]}', path.read_text(), flags=re.S)
     if n != 1 or MAKER not in text:
         raise SystemExit("home.html: the maker block or the \"Who makes AcqDesk?\" answer is missing or out of step")
+    if VALUED_PLACES not in text:
+        raise SystemExit("home.html: the \"Which markets\" answer doesn't list the places in product_pages.VALUED_PLACES")
     path.write_text(text)
 
 

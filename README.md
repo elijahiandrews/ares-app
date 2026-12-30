@@ -1,12 +1,12 @@
-# Acq.Desk
+# AcqDesk
 
 **Agents. Leads. Buyers. Deals.**
 
 **Built in public.** This repository is open source under the [Apache License 2.0](LICENSE) (see [NOTICE](NOTICE)). Credentials, customer data and account brains never live here, and a secret scan runs on every push and pull request.
 
-Acq.Desk is real estate software for wholesalers, investors and people buying a home to live in. Eight agents find off-market owners in free public county records, value houses from dated county sales, work out a max offer for the user to approve, and keep the pipeline moving. Nothing is sent, signed or spent until the user taps yes.
+AcqDesk is real estate software for wholesalers, investors and people buying a home to live in. Eight agents find off-market owners in free public county records, value houses from dated county sales, work out a max offer for the user to approve, and keep the pipeline moving. Nothing is sent, signed or spent until the user taps yes.
 
-**Yasuke** is the brain behind Acq.Desk: one reasoning service built for every agent to call, with a brain for each account that learns how that user works. The name is from Yasuke, the African warrior who served Oda Nobunaga in Japan in the 1580s.
+**Yasuke** is the brain behind AcqDesk: one reasoning service built for every agent to call, with a brain for each account that learns how that user works. The name is from Yasuke, the African warrior who served Oda Nobunaga in Japan in the 1580s.
 
 - Live at [acqdesk.app](https://acqdesk.app). Checkout opens **January 1, 2027** for the waitlist and January 2 for everyone.
 - iPhone, Android and web from one Expo app. Phone builds ship by EAS update; no store build yet.
@@ -23,7 +23,7 @@ Every plan starts with a 7-day free trial, one per account.
 
 | Part | Status |
 | --- | --- |
-| House values | Detroit: the agents value houses on their own every day. Chicago, Philadelphia and Cleveland: any house can be valued when the user looks it up. Everywhere else: no value, only what the county publishes. |
+| House values | Homes can be valued, when recent sales support it, in Connecticut, Florida, Maryland, Chicago and its Cook County suburbs, Cleveland, Columbus, Denver, Detroit, Milwaukee, New York City (not Manhattan), Philadelphia, Pittsburgh, Washington, DC, most of Fulton County (Georgia), York County (Virginia), and New Jersey homes sold in the last two years. Everywhere else: no value, only what public records show. |
 | Off-market leads | Detroit; DeKalb County, Georgia; Florida (homes worth $750,000 and up); Cook County, Illinois (homes worth $2 million and up) |
 | County records on file | 3.7 million properties and 1.2 million sales, from 145 counties in 36 states. Current counts: [stats.json](https://acqdesk.app/stats.json). Most of these records don't feed a value yet. |
 | Agents | Live, on tested rules |
@@ -136,7 +136,7 @@ How the value method works: the 8 nearest, most recent, most similar renovated s
 ## What's built
 
 - **Deals and pipeline:** Buy box, Command center, Your 3 deals today, Deals, Leads, Analyze (type an address, get the deal). Ultra adds bulk analyze (up to 500 addresses a list), CSV export and priority runs.
-- **Calls and texts:** calls through the user's Acq.Desk number, which needs a verified Telnyx account for outgoing calls (recorded with a notice, transcribed, summarized onto the deal); texts from the user's own phone with replies pasted back in; STOP honored; texts only to contacts marked Text OK.
+- **Calls and texts:** calls through the user's AcqDesk number, which needs a verified Telnyx account for outgoing calls (recorded with a notice, transcribed, summarized onto the deal); texts from the user's own phone with replies pasted back in; STOP honored; texts only to contacts marked Text OK.
 - **Buyer Engine:** finds active cash buyers in county deeds, infers what each one buys and ranks them against the user's houses. Covers Detroit, plus Chicago homes sold for $1 million or more. Investors see it as evidence; wholesalers can add buyers to their list and, on Ultra, send intros they approve first.
 - **Markets:** a new market is graded on real sales before it is switched on (`app_config.markets_live`). Every U.S. ZIP is mapped to its state and data tier, so the app can say *why* a house can't be valued yet. Free public county data only.
 - **My rentals:** landlords track rentals with values, the sales behind them and nearby cash-buyer counts.

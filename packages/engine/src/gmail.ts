@@ -7,7 +7,7 @@
 /** At most one send every 10 seconds per mailbox (spec §5). */
 export const GMAIL_SEND_GAP_MS = 10_000;
 /**
- * Send, plus read so replies to Acq.Desk intros come back. Google has no scope for one thread, so read access covers the
+ * Send, plus read so replies to AcqDesk intros come back. Google has no scope for one thread, so read access covers the
  * mailbox; the code only ever opens the threads of intros it sent (by thread id). Both are restricted scopes: Google must
  * verify the app before anyone outside its test users can connect.
  */

@@ -1,5 +1,5 @@
 import type { ValueOptions } from "../../engine/src/valuation";
-// Hestia: Acq.Desk's real estate reasoning engine (project doc "Hestia Spec").
+// Hestia: AcqDesk's real estate reasoning engine (project doc "Hestia Spec").
 // Shared types for the brain, its tools and each account's brain.
 import type { BuyBox, Sale } from "../../engine/src/types";
 

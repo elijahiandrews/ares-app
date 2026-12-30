@@ -469,12 +469,12 @@ async function analyze(address: string, county: CountyFetch, boxFor: () => Promi
   if (id !== "detroit") {
     if (!id || !(await liveMarkets()).has(id)) {
       const where = byZip?.coverage.market?.name ?? byZip?.coverage.state ?? (id && MARKET_CITY[id]) ?? typed.state ?? "That area";
-      return fail(404, `${where} isn't open on Acq.Desk yet. Acq.Desk values houses in ${await openPlaces()} today, with more markets coming.`, { code: "market_closed" });
+      return fail(404, `${where} isn't open on AcqDesk yet. AcqDesk values houses in ${await openPlaces()} today, with more markets coming.`, { code: "market_closed" });
     }
     const auto = id in LIVE_MARKETS ? null : autoMarketById(id);
     try {
       const parcel = auto ? await findTypedHouse(auto, address, byZip!.zip) : await findMarketParcel(id, address, typed.zip);
-      if (!parcel) return missing("We couldn't find a house at that address in the county's records (Acq.Desk values single-family houses). Check the house number, street and ZIP.");
+      if (!parcel) return missing("We couldn't find a house at that address in the county's records (AcqDesk values single-family houses). Check the house number, street and ZIP.");
       if (!parcel.sqft) return fail(422, auto?.size.from === "own-sale" ? `${auto.name} only publishes a house's size when it sells, and ${parcel.address} hasn't sold in the last two years, so it can't be priced yet.` : `The county has no size on file for ${parcel.address}, so it can't be priced yet.`, { code: "no_size" });
       if (auto) {
         const { box, network } = await boxFor();
@@ -502,7 +502,7 @@ async function analyze(address: string, county: CountyFetch, boxFor: () => Promi
       parcel = await parcelFromPastSearches(address);
       if (!parcel) throw e;
     }
-    if (!parcel) return missing(`No house at that address in Detroit's records. Check the house number and street, and add the ZIP for a house outside Detroit. Acq.Desk values houses in ${await openPlaces()} today.`);
+    if (!parcel) return missing(`No house at that address in Detroit's records. Check the house number and street, and add the ZIP for a house outside Detroit. AcqDesk values houses in ${await openPlaces()} today.`);
     if (!parcel.sqft) return fail(422, `The county has no size on file for ${parcel.address}, so it can't be priced yet.`, { code: "no_size" });
     const [{ box, network }, { sales, asOf }] = await Promise.all([boxFor(), detroitSales(parcel.zip, new Date(), county, parcel.location)]);
     const result = answer(

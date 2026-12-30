@@ -1,4 +1,4 @@
-// A Homebuyer moving up to Acq.Desk: the real `billing` and `billing-hook` functions against a stand-in Stripe and
+// A Homebuyer moving up to AcqDesk: the real `billing` and `billing-hook` functions against a stand-in Stripe and
 // database. What matters most: one subscription, one charge, and nothing half-done when a card is declined or Stripe goes quiet.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { handle as billing } from "../../../supabase/functions/billing/handler";
