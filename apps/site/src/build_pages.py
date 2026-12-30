@@ -462,12 +462,12 @@ def build():
     (SITE / "learn.html").write_text(page("/learn", "Learn: guides and free tools for wholesalers and investors", "Learn to value a house from county records, set a max offer and find cash buyers. Free tools, state wholesaling laws and a six-step tour of AcqDesk.", learn_body(posts)))
     written.append(("/learn", "2026-12-22"))
 
-    urls = [("/", "2026-12-30"), ("/home", "2026-12-30"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02"), ("/unsubscribe", "2026-12-02")] + written
+    urls = [("/", "2026-12-30"), ("/home", "2026-12-30"), ("/terms", "2026-12-02"), ("/privacy", "2026-12-02"), ("/contact", "2026-12-02")] + written  # /unsubscribe is noindex, so it is never listed
     sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     sitemap += "".join(f"  <url><loc>{BASE}{u}</loc><lastmod>{d}</lastmod></url>\n" for u, d in urls)
     sitemap += "</urlset>\n"
     (SITE / "sitemap.xml").write_text(sitemap)
-    (SITE / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /confirm\nDisallow: /stop\nDisallow: /gmail\n\nSitemap: {BASE}/sitemap.xml\nSitemap: {BASE}/sitemap-markets.xml\n")
+    (SITE / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /confirm\nDisallow: /stop\nDisallow: /gmail\n\nSitemap: {BASE}/sitemap.xml\nSitemap: {BASE}/sitemap-index.xml\nSitemap: {BASE}/sitemap-markets.xml\n")
     print("\n".join(u for u, _ in urls))
 
 
