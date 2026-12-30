@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copiedSales, parcelCopyRow, parcelCopyUrl, saleCopyRow, salesCopyMonths, salesCopyUrl } from "../src/sources/detroit";
 import { countyFetch } from "../../../supabase/functions/_shared/countyCache";
-import { copyDetroit, detroitHouses, detroitParcel, detroitSales, forgetCopy } from "../../../supabase/functions/_shared/detroitCopy";
+import { copyDetroit, detroitHouses, detroitParcel, detroitParcelById, detroitSales, detroitZipSales, forgetCopy } from "../../../supabase/functions/_shared/detroitCopy";
 
 const NOW = "2026-12-29T12:00:00Z";
 const parcels = [
@@ -18,7 +18,7 @@ const serve = (opts: { copied?: string | null; dbDown?: boolean; city?: (u: stri
     if (isCity(u)) { const b = opts.city?.(u); if (b === undefined) throw new Error("timeout"); return ok(b); }
     if (opts.dbDown) return new Response("down", { status: 503 });
     if (u.includes("/detroit_copy?")) return ok(["parcels", "sales"].map((kind) => ({ kind, finished_at: opts.copied === undefined ? NOW : opts.copied })));
-    if (u.includes("/detroit_parcels?")) return ok(parcels);
+    if (u.includes("/detroit_parcels?")) { const id = new URL(u, "http://db.test").searchParams.get("parcel_id")?.slice(3); return ok(id ? parcels.filter((p) => p.parcel_id === id) : parcels); }
     if (u.includes("rpc/detroit_sales_for")) return ok([sale]);
     if (u.includes("rpc/detroit_copy_claim")) return ok(opts.job ?? null);
     if (u.includes("rpc/")) return ok({ ok: true, sent: init?.body });
@@ -48,6 +48,17 @@ describe("Detroit from our own copy", () => {
   it("says how old the sales are once the copy is over 3 days old", async () => {
     serve({ copied: "2026-12-24T12:00:00Z" });
     expect((await detroitSales("48299", new Date(), countyFetch(100))).asOf).toBe("2026-12-24T12:00:00Z");
+  });
+  it("gives the agents a house by its parcel number, and the buyer scan its ZIP's sales, without the city", async () => {
+    serve();
+    const never = async () => { throw new Error("asked the city"); };
+    expect(await detroitParcelById("1.", countyFetch(100))).toEqual(await detroitParcel("303 Example, 48299", countyFetch(100)));
+    expect(await detroitParcelById("9.", countyFetch(100))).toBeNull();
+    expect(await detroitZipSales("48299", "2024-12-29", never)).toEqual([sale]);
+    expect(cityAsked()).toBe(false);
+    forgetCopy();
+    serve({ dbDown: true });
+    expect(await detroitZipSales("48299", "2024-12-29", async () => [])).toEqual([]);
   });
   it("asks the city until the first full pass is in, and when our database is down", async () => {
     const city = () => ({ features: [{ attributes: { parcel_id: "7.", address: "303 EXAMPLE", zip_code: "48299", total_floor_area: 900, year_built: 1930 } }] });

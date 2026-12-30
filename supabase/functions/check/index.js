@@ -1220,7 +1220,7 @@ var detroitSales = (zip, today, county, near2) => ours(["parcels", "sales"], asy
   const since = new Date(today);
   since.setUTCMonth(since.getUTCMonth() - SALES_MONTHS);
   const rows = await rpc("detroit_sales_for", { p_zip: zip.replace(/\D/g, "").slice(0, 5), p_since: since.toISOString().slice(0, 10), p_lat: near2?.lat ?? null, p_lng: near2?.lng ?? null });
-  return { sales: copiedSales(rows ?? []), asOf: Date.now() - Date.parse(r.sales) > 3 * DAY ? r.sales : null };
+  return { sales: timed(() => copiedSales(rows ?? [])), asOf: Date.now() - Date.parse(r.sales) > 3 * DAY ? r.sales : null };
 }, async () => ({ sales: await fetchDetroitSales(zip, today, county, near2), asOf: county.staleSince() }));
 
 // supabase/functions/_shared/turnstile.ts

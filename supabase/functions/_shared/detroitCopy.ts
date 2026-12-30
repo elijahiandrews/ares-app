@@ -2,12 +2,13 @@
 // pass is in, or if our database fails, every reader asks the city through `county` as before.
 import { countyLine, pickHouse, readAddress, type House } from "../../../packages/engine/src/addressSearch";
 import {
-  COPY_PAGE, copiedSales, detroitHousesAt, fetchDetroitSales, findDetroitParcel, parcelCopyRow, parcelCopyUrl, parcelTotalsUrl, SALES_MONTHS, saleCopyRow,
-  salesCopyMonths, salesCopyUrl, salesTotalUrl, type CopiedSale, type DetroitParcel,
+  COPY_PAGE, copiedSales, detroitHousesAt, fetchDetroitSales, findDetroitParcel, findDetroitParcelById, parcelCopyRow, parcelCopyUrl, parcelTotalsUrl, SALES_MONTHS, saleCopyRow,
+  salesCopyMonths, salesCopyUrl, salesTotalUrl, type ArcgisSale, type CopiedSale, type DetroitParcel,
 } from "../../../packages/engine/src/sources/detroit";
 import type { Sale } from "../../../packages/engine/src/types";
 import type { CountyFetch } from "./countyCache";
 import { rpc, select } from "./db";
+import { timed } from "./workBudget";
 
 const DAY = 86_400_000;
 interface Ready { parcels: string | null; sales: string | null }
@@ -55,13 +56,24 @@ export const detroitParcel = (input: string, county: typeof fetch): Promise<Detr
     return hit ? parcelOf(hit) : null;
   }, () => findDetroitParcel(input, county));
 
+/** The house with this city parcel number (what a lead carries). */
+export const detroitParcelById = (parcelId: string, county: typeof fetch): Promise<DetroitParcel | null> =>
+  ours(["parcels"], async () => {
+    const [hit] = await select<Row>(`detroit_parcels?parcel_id=eq.${encodeURIComponent(parcelId)}&select=${COLS}&limit=1`);
+    return hit ? parcelOf(hit) : null;
+  }, () => findDetroitParcelById(parcelId, county));
+
+/** A ZIP's recorded sales since a day, as the city writes them (the buyer scan). The copy holds 25 months. */
+export const detroitZipSales = (zip: string, sinceIso: string, city: () => Promise<ArcgisSale[]>): Promise<ArcgisSale[]> =>
+  ours(["sales"], async () => (await rpc<ArcgisSale[]>("detroit_sales_for", { p_zip: zip, p_since: sinceIso })) ?? [], city);
+
 /** `asOf` is set when the numbers rest on older county data than a nightly copy explains. */
 export const detroitSales = (zip: string, today: Date, county: CountyFetch, near?: { lat: number; lng: number } | null): Promise<{ sales: Sale[]; asOf: string | null }> =>
   ours(["parcels", "sales"], async (r) => {
     const since = new Date(today);
     since.setUTCMonth(since.getUTCMonth() - SALES_MONTHS);
     const rows = await rpc<CopiedSale[]>("detroit_sales_for", { p_zip: zip.replace(/\D/g, "").slice(0, 5), p_since: since.toISOString().slice(0, 10), p_lat: near?.lat ?? null, p_lng: near?.lng ?? null });
-    return { sales: copiedSales(rows ?? []), asOf: Date.now() - Date.parse(r.sales!) > 3 * DAY ? r.sales : null };
+    return { sales: timed(() => copiedSales(rows ?? [])), asOf: Date.now() - Date.parse(r.sales!) > 3 * DAY ? r.sales : null };
   }, async () => ({ sales: await fetchDetroitSales(zip, today, county, near), asOf: county.staleSince() }));
 
 async function city<T>(url: string): Promise<T> {

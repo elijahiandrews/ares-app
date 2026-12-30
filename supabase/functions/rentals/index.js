@@ -1116,7 +1116,7 @@ var detroitSales = (zip, today, county, near) => ours(["parcels", "sales"], asyn
   const since = new Date(today);
   since.setUTCMonth(since.getUTCMonth() - SALES_MONTHS);
   const rows = await rpc("detroit_sales_for", { p_zip: zip.replace(/\D/g, "").slice(0, 5), p_since: since.toISOString().slice(0, 10), p_lat: near?.lat ?? null, p_lng: near?.lng ?? null });
-  return { sales: copiedSales(rows ?? []), asOf: Date.now() - Date.parse(r.sales) > 3 * DAY2 ? r.sales : null };
+  return { sales: timed(() => copiedSales(rows ?? [])), asOf: Date.now() - Date.parse(r.sales) > 3 * DAY2 ? r.sales : null };
 }, async () => ({ sales: await fetchDetroitSales(zip, today, county, near), asOf: county.staleSince() }));
 
 // supabase/functions/rentals/handler.ts

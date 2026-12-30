@@ -1652,6 +1652,188 @@ var HOUSE_NOTES = {
 // packages/engine/src/nextStep.ts
 var REACH_OWNER_STEP = "Reach the owner";
 
+// supabase/functions/_shared/db.ts
+var env = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
+var base = () => `${env("SUPABASE_URL")}/rest/v1`;
+var headers = (extra = {}) => {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
+};
+async function select(path) {
+  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function insert(table, rows, opts = {}) {
+  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
+  if (opts.upsert) prefer.push("resolution=merge-duplicates");
+  const q2 = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
+  const r = await fetch(`${base()}/${table}${q2}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
+  return opts.returning === false ? [] : await r.json();
+}
+async function update(table, filter, patch) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
+}
+async function remove(table, filter) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
+}
+async function rpc(fn, args) {
+  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
+  const text2 = await r.text();
+  return text2 ? JSON.parse(text2) : null;
+}
+var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
+var useQuota = (userId, what) => rpc("use_quota", { uid: userId, what });
+var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
+var eq = (v) => `eq.${encodeURIComponent(v)}`;
+
+// supabase/functions/_shared/auth.ts
+function userIdFrom(req) {
+  const token2 = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const part = token2.split(".")[1];
+  if (!part) return null;
+  try {
+    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    return signedInUserId(JSON.parse(json2));
+  } catch {
+    return null;
+  }
+}
+async function deskIdFrom(req) {
+  const userId = userIdFrom(req);
+  if (!userId) return null;
+  let deskId = userId;
+  try {
+    const owner = await rpc("desk_owner_of", { p_user: userId });
+    deskId = owner || userId;
+  } catch (e) {
+    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
+  }
+  let role = deskId === userId ? "owner" : "acquisitions";
+  if (deskId !== userId) {
+    try {
+      const r = await rpc("desk_role_of", { p_user: userId });
+      if (r === "viewer" || r === "acquisitions") role = r;
+    } catch (e) {
+      if (!/desk_role_of|PGRST202|404/.test(String(e))) console.error("desk_role_of failed", String(e));
+    }
+  }
+  return { userId, deskId, role };
+}
+function viewerRefusal(who) {
+  if (who?.role !== "viewer") return null;
+  return new Response(JSON.stringify({ error: "You have view-only access to this desk. Ask the owner to make you Acquisitions." }), {
+    status: 403,
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Content-Type": "application/json"
+    }
+  });
+}
+
+// supabase/functions/_shared/workBudget.ts
+var used = 0;
+var WORK_LIMIT_MS = 700;
+function timed(fn) {
+  const t = performance.now();
+  try {
+    return fn();
+  } finally {
+    used += performance.now() - t;
+  }
+}
+var workSpent = () => used >= WORK_LIMIT_MS;
+
+// supabase/functions/_shared/countyCache.ts
+var env2 = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
+var HOUR = 36e5;
+function freshFor(url) {
+  if (/sale_date|sales/i.test(url)) return 6 * HOUR;
+  return 30 * 24 * HOUR;
+}
+var keyOf2 = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
+var KEEP_AT_MOST = 300;
+var oneHouseOnly = (url) => /[?&]geometry=/.test(url);
+var answer2 = (body) => ({ ok: true, status: 200, json: async () => body });
+function countyFetch(timeoutMs = 9e3, kept) {
+  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
+  const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
+  let down = false;
+  let oldest = null;
+  async function read(k2) {
+    if (!db) return null;
+    try {
+      const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k2)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
+      if (!r.ok) return null;
+      const text2 = await r.text();
+      return timed(() => JSON.parse(text2))[0] ?? null;
+    } catch {
+      return null;
+    }
+  }
+  async function save(k2, body) {
+    if (!db) return;
+    try {
+      await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
+        method: "POST",
+        headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: timed(() => JSON.stringify({ key: k2, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() })),
+        signal: AbortSignal.timeout(4e3)
+      });
+    } catch {
+    }
+  }
+  const ask = async (input) => {
+    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const k2 = keyOf2(target);
+    const saved = await read(k2);
+    if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer2(saved.body);
+    const useSaved = () => {
+      if (!saved) return null;
+      if (!oldest || saved.fetched_at < oldest) oldest = saved.fetched_at;
+      return answer2(saved.body);
+    };
+    if (down) {
+      const s = useSaved();
+      if (s) return s;
+      throw new Error("county unavailable");
+    }
+    try {
+      const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const text2 = await r.text();
+      const body = timed(() => JSON.parse(text2));
+      if (body && body.error) throw new Error("service error");
+      await save(k2, body);
+      return answer2(body);
+    } catch (e) {
+      down = true;
+      const s = useSaved();
+      if (s) return s;
+      throw e;
+    }
+  };
+  const f = async (input) => {
+    if (!kept) return ask(input);
+    const url2 = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (oneHouseOnly(url2)) return ask(input);
+    if (kept.has(url2)) return answer2(kept.get(url2));
+    const r = await ask(input);
+    const body = await r.json();
+    if (kept.size < KEEP_AT_MOST) kept.set(url2, body);
+    return answer2(body);
+  };
+  f.staleSince = () => oldest;
+  f.countyDown = () => down;
+  return f;
+}
+
 // packages/engine/src/sources/detroit.ts
 var DETROIT = {
   sales: "https://services2.arcgis.com/qvkbeam7Wirps6zC/ArcGIS/rest/services/assessor_property_sales_view/FeatureServer/0/query",
@@ -1891,188 +2073,58 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   );
   return toSales(rows, floorArea).map((s) => s.parcelId && facts.has(s.parcelId) ? { ...s, facts: facts.get(s.parcelId) } : s);
 }
-
-// supabase/functions/_shared/db.ts
-var env = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
-var base = () => `${env("SUPABASE_URL")}/rest/v1`;
-var headers = (extra = {}) => {
-  const key = env("SUPABASE_SERVICE_ROLE_KEY");
-  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
-};
-async function select(path) {
-  const r = await fetch(`${base()}/${path}`, { headers: headers(), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
-  return await r.json();
-}
-async function insert(table, rows, opts = {}) {
-  const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
-  if (opts.upsert) prefer.push("resolution=merge-duplicates");
-  const q2 = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
-  const r = await fetch(`${base()}/${table}${q2}`, { method: "POST", headers: headers({ Prefer: prefer.join(",") }), body: JSON.stringify(rows), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db insert ${table}: ${r.status} ${await r.text()}`);
-  return opts.returning === false ? [] : await r.json();
-}
-async function update(table, filter, patch) {
-  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
-}
-async function remove(table, filter) {
-  const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
-}
-async function rpc(fn, args) {
-  const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
-  if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
-  const text2 = await r.text();
-  return text2 ? JSON.parse(text2) : null;
-}
-var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
-var useQuota = (userId, what) => rpc("use_quota", { uid: userId, what });
-var NO_ACCESS = "Your agents work for subscribed accounts. Subscribe at acqdesk.app to switch them on.";
-var eq = (v) => `eq.${encodeURIComponent(v)}`;
-
-// supabase/functions/_shared/auth.ts
-function userIdFrom(req) {
-  const token2 = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const part = token2.split(".")[1];
-  if (!part) return null;
-  try {
-    const json2 = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
-    return signedInUserId(JSON.parse(json2));
-  } catch {
-    return null;
-  }
-}
-async function deskIdFrom(req) {
-  const userId = userIdFrom(req);
-  if (!userId) return null;
-  let deskId = userId;
-  try {
-    const owner = await rpc("desk_owner_of", { p_user: userId });
-    deskId = owner || userId;
-  } catch (e) {
-    if (!/desk_owner_of|PGRST202|404/.test(String(e))) console.error("desk_owner_of failed", String(e));
-  }
-  let role = deskId === userId ? "owner" : "acquisitions";
-  if (deskId !== userId) {
-    try {
-      const r = await rpc("desk_role_of", { p_user: userId });
-      if (r === "viewer" || r === "acquisitions") role = r;
-    } catch (e) {
-      if (!/desk_role_of|PGRST202|404/.test(String(e))) console.error("desk_role_of failed", String(e));
-    }
-  }
-  return { userId, deskId, role };
-}
-function viewerRefusal(who) {
-  if (who?.role !== "viewer") return null;
-  return new Response(JSON.stringify({ error: "You have view-only access to this desk. Ask the owner to make you Acquisitions." }), {
-    status: 403,
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Content-Type": "application/json"
-    }
+function copiedSales(rows) {
+  const by = new Map(rows.filter((r) => r.on_file).map((r) => [r.parcel_id, r]));
+  const area = {};
+  for (const [id, r] of by) if (r.sqft) area[id] = r.sqft;
+  return toSales(rows.map((r) => ({ ...r, property_class_description: r.property_class_description ?? void 0 })), area).map((s) => {
+    const r = s.parcelId ? by.get(s.parcelId) : void 0;
+    return r ? { ...s, facts: { yearBuilt: r.year_built && r.year_built > 1800 ? r.year_built : null, lotSqft: r.lot_sqft, style: r.style } } : s;
   });
 }
 
-// supabase/functions/_shared/workBudget.ts
-var used = 0;
-var WORK_LIMIT_MS = 700;
-function timed(fn) {
-  const t = performance.now();
+// supabase/functions/_shared/detroitCopy.ts
+var DAY2 = 864e5;
+var known = null;
+async function ready() {
+  if (known && Date.now() - known.at < 3e5) return known.ready;
+  const rows = await select("detroit_copy?select=kind,finished_at");
+  const at = (k2) => rows.find((r) => r.kind === k2)?.finished_at ?? null;
+  known = { at: Date.now(), ready: { parcels: at("parcels"), sales: at("sales") } };
+  return known.ready;
+}
+async function ours(needs, read, city) {
   try {
-    return fn();
-  } finally {
-    used += performance.now() - t;
+    const r = await ready();
+    if (needs.every((k2) => r[k2])) return await read(r);
+  } catch (e) {
+    console.error("detroit copy", String(e).slice(0, 200));
   }
+  return city();
 }
-var workSpent = () => used >= WORK_LIMIT_MS;
-
-// supabase/functions/_shared/countyCache.ts
-var env2 = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
-var HOUR = 36e5;
-function freshFor(url) {
-  if (/sale_date|sales/i.test(url)) return 6 * HOUR;
-  return 30 * 24 * HOUR;
-}
-var keyOf2 = (url) => url.replace(/\d{4}-\d{2}-\d{2}/g, "D").slice(0, 2e3);
-var KEEP_AT_MOST = 300;
-var oneHouseOnly = (url) => /[?&]geometry=/.test(url);
-var answer2 = (body) => ({ ok: true, status: 200, json: async () => body });
-function countyFetch(timeoutMs = 9e3, kept) {
-  const url = env2("SUPABASE_URL"), key = env2("SUPABASE_SERVICE_ROLE_KEY");
-  const db = key ? { apikey: key, Authorization: `Bearer ${key}` } : null;
-  let down = false;
-  let oldest = null;
-  async function read(k2) {
-    if (!db) return null;
-    try {
-      const r = await fetch(`${url}/rest/v1/county_cache?key=eq.${encodeURIComponent(k2)}&select=body,fetched_at`, { headers: db, signal: AbortSignal.timeout(3e3) });
-      if (!r.ok) return null;
-      const text2 = await r.text();
-      return timed(() => JSON.parse(text2))[0] ?? null;
-    } catch {
-      return null;
-    }
-  }
-  async function save(k2, body) {
-    if (!db) return;
-    try {
-      await fetch(`${url}/rest/v1/county_cache?on_conflict=key`, {
-        method: "POST",
-        headers: { ...db, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: timed(() => JSON.stringify({ key: k2, body, fetched_at: (/* @__PURE__ */ new Date()).toISOString() })),
-        signal: AbortSignal.timeout(4e3)
-      });
-    } catch {
-    }
-  }
-  const ask = async (input) => {
-    const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const k2 = keyOf2(target);
-    const saved = await read(k2);
-    if (saved && Date.now() - new Date(saved.fetched_at).getTime() < freshFor(target)) return answer2(saved.body);
-    const useSaved = () => {
-      if (!saved) return null;
-      if (!oldest || saved.fetched_at < oldest) oldest = saved.fetched_at;
-      return answer2(saved.body);
-    };
-    if (down) {
-      const s = useSaved();
-      if (s) return s;
-      throw new Error("county unavailable");
-    }
-    try {
-      const r = await fetch(target, { signal: AbortSignal.timeout(timeoutMs) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const text2 = await r.text();
-      const body = timed(() => JSON.parse(text2));
-      if (body && body.error) throw new Error("service error");
-      await save(k2, body);
-      return answer2(body);
-    } catch (e) {
-      down = true;
-      const s = useSaved();
-      if (s) return s;
-      throw e;
-    }
-  };
-  const f = async (input) => {
-    if (!kept) return ask(input);
-    const url2 = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    if (oneHouseOnly(url2)) return ask(input);
-    if (kept.has(url2)) return answer2(kept.get(url2));
-    const r = await ask(input);
-    const body = await r.json();
-    if (kept.size < KEEP_AT_MOST) kept.set(url2, body);
-    return answer2(body);
-  };
-  f.staleSince = () => oldest;
-  f.countyDown = () => down;
-  return f;
-}
+var COLS = "parcel_id,address,zip,sqft,year_built,lat,lng";
+var parcelOf = (r) => ({ parcelId: r.parcel_id, address: r.address, zip: r.zip ?? "", sqft: r.sqft, yearBuilt: r.year_built, location: r.lat != null && r.lng != null ? { lat: r.lat, lng: r.lng } : null });
+var atNumber = (number) => select(`detroit_parcels?address=like.${encodeURIComponent(`${number.replace(/[^0-9A-Z]/gi, "")} *`)}&select=${COLS}&limit=1000`);
+var houseOf = (r) => ({ address: r.address, zip: (r.zip ?? "").slice(0, 5), market: "detroit", parcelId: r.parcel_id });
+var detroitParcel = (input, county) => ours(["parcels"], async () => {
+  const typed = readAddress(input), line = countyLine(typed);
+  if (!typed.number || !/^\d+[A-Z]?\s+\S/.test(line)) return null;
+  const rows = await atNumber(typed.number);
+  const exact = typed.unit ? void 0 : rows.find((r) => r.address === line && (!typed.zip || !r.zip || r.zip.slice(0, 5) === typed.zip));
+  const id = exact?.parcel_id ?? pickHouse(typed, rows.map(houseOf))?.parcelId;
+  const hit = rows.find((r) => r.parcel_id === id);
+  return hit ? parcelOf(hit) : null;
+}, () => findDetroitParcel(input, county));
+var detroitParcelById = (parcelId, county) => ours(["parcels"], async () => {
+  const [hit] = await select(`detroit_parcels?parcel_id=eq.${encodeURIComponent(parcelId)}&select=${COLS}&limit=1`);
+  return hit ? parcelOf(hit) : null;
+}, () => findDetroitParcelById(parcelId, county));
+var detroitSales = (zip, today, county, near2) => ours(["parcels", "sales"], async (r) => {
+  const since = new Date(today);
+  since.setUTCMonth(since.getUTCMonth() - SALES_MONTHS);
+  const rows = await rpc("detroit_sales_for", { p_zip: zip.replace(/\D/g, "").slice(0, 5), p_since: since.toISOString().slice(0, 10), p_lat: near2?.lat ?? null, p_lng: near2?.lng ?? null });
+  return { sales: timed(() => copiedSales(rows ?? [])), asOf: Date.now() - Date.parse(r.sales) > 3 * DAY2 ? r.sales : null };
+}, async () => ({ sales: await fetchDetroitSales(zip, today, county, near2), asOf: county.staleSince() }));
 
 // supabase/functions/_shared/marketLeads.ts
 var isDetroitZip = (zip) => coverageFor(zip).market?.id === "detroit";
@@ -2590,7 +2642,7 @@ var CITY_HOMES = [milwaukee, columbus, denver, dc, suburbs];
 var cityHomes = (id) => CITY_HOMES.find((c) => c.id === id) ?? null;
 
 // supabase/functions/_shared/autoValues.ts
-var COLS = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
+var COLS2 = "market,sale_key,parcel_id,address,street,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,facts";
 var chunks3 = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 var num4 = (v) => {
   const n = Number(v);
@@ -2665,7 +2717,7 @@ async function houseSizes(m, ids2, f) {
     }
     const missing = s.from === "own-sale" || s.from === "fulton" ? part : filling ? part.filter((id) => !out.get(id)?.sqft) : [];
     if (missing.length) {
-      const rows = await select(`market_sales?market=eq.${m.id}&parcel_id=in.${quoted(missing)}&sqft=gt.0&select=${COLS}&order=sale_date.asc`);
+      const rows = await select(`market_sales?market=eq.${m.id}&parcel_id=in.${quoted(missing)}&sqft=gt.0&select=${COLS2}&order=sale_date.asc`);
       for (const r of rows) if (r.parcel_id) out.set(r.parcel_id, { sqft: num4(r.sqft), yearBuilt: r.facts?.yearBuilt ?? null, lat: r.lat, lng: r.lng, facts: r.facts ?? void 0 });
     }
   }
@@ -2686,7 +2738,7 @@ var valuedOn = (m, now) => m.salesThrough && m.salesThrough < now.toISOString().
 async function areaSales(m, area, at, now) {
   const d = new Date(valuedOn(m, now));
   d.setUTCMonth(d.getUTCMonth() - SALES_MONTHS);
-  const base2 = `market_sales?market=eq.${m.id}&sale_date=gte.${d.toISOString().slice(0, 10)}&select=${COLS}&order=sale_date.desc,sale_key`;
+  const base2 = `market_sales?market=eq.${m.id}&sale_date=gte.${d.toISOString().slice(0, 10)}&select=${COLS2}&order=sale_date.desc,sale_key`;
   const rows = await pages(m.area === "town" ? `${base2}&parcel_id=like.${encodeURIComponent(`${area}_*`)}` : `${base2}&zip=eq.${area}`);
   if (at && m.area === "zip") {
     const b = boxAround(at.lat, at.lng, 1.6);
@@ -2978,10 +3030,10 @@ async function priceAddress(address, box, network, county, parcelId, zip) {
     if (!parcelId) return { note: "No county parcel number on file for this house" };
     return (await valueHouses(m, [{ parcel_id: parcelId, address, zip }], box, network)).get(parcelId) ?? { note: "This house's size isn't loaded yet" };
   }
-  const parcel = (parcelId ? await findDetroitParcelById(parcelId, county) : null) ?? await findDetroitParcel(address, county);
+  const parcel = (parcelId ? await detroitParcelById(parcelId, county) : null) ?? await detroitParcel(address, county);
   if (!parcel) return { note: "Not found in Detroit parcel records" };
   if (!parcel.sqft) return { note: "The county has no size on file" };
-  const sales = await fetchDetroitSales(parcel.zip, /* @__PURE__ */ new Date(), county, parcel.location ?? void 0);
+  const { sales } = await detroitSales(parcel.zip, /* @__PURE__ */ new Date(), county, parcel.location);
   try {
     const a = timed(() => answer(
       { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? void 0, lat: parcel.location?.lat ?? null, lng: parcel.location?.lng ?? null },
