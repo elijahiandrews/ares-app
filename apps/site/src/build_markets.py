@@ -13,7 +13,9 @@ into <out-dir> (the Cloudflare Pages build), so visitors never reach the app's d
   /tools/max-offer            max offer calculator (no sign-in; fill the value from an address)
   /tools/rehab-estimator      rehab estimate by condition (no sign-in)
   /markets/data.json          the snapshot itself (tomorrow's fallback when the county is slow)
-  /sitemap-markets.xml
+  /sitemap-markets.xml        every page above, in one file
+  /sitemap-index.xml          lists one sitemap per section, so Search Console reports each section by itself:
+                              sitemap-pages, -blog (both split from sitemap.xml), -tools, -investors, -homeowners
 
 Aggregates only: medians, ranges and counts. Never an address, an owner or buyer name, or a Lead ID. Homeowner
 pages never price a house: numbers go to sellers by phone only, after a user approves a max offer.
@@ -22,6 +24,7 @@ With no snapshot (first run, county down) only the tools are written, and nothin
 import html
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -356,12 +359,43 @@ def write(out, rel, text):
     p.write_text(text)
 
 
+def urlset(entries):
+    items = "".join(f"<url><loc>{BASE}{u}</loc>" + (f"<lastmod>{d}</lastmod>" if d else "") + "</url>\n" for u, d in entries)
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{items}</urlset>\n'
+
+
+def write_sitemaps(out, entries):
+    """entries: (path, last change or None) for the pages this script wrote. Dates are real or left out."""
+    write(out, "sitemap-markets.xml", urlset(entries))
+    main_map = out / "sitemap.xml"  # written by build_pages.py, copied in by build.sh
+    core = re.findall(rf"<loc>{re.escape(BASE)}(/[^<]*)</loc><lastmod>([^<]+)</lastmod>", main_map.read_text()) if main_map.exists() else []
+
+    def is_blog(u):
+        return u == "/blog" or u.startswith("/blog/")
+
+    sections = {
+        "pages": [e for e in core if not is_blog(e[0])],
+        "blog": [e for e in core if is_blog(e[0])],
+        "tools": [e for e in entries if e[0] == "/check" or e[0].startswith("/tools/")],
+        "investors": [e for e in entries if e[0].startswith("/markets/")],
+        "homeowners": [e for e in entries if e[0].startswith("/sell/")],
+    }
+    maps = ""
+    for name, es in sections.items():
+        if not es:
+            continue
+        write(out, f"sitemap-{name}.xml", urlset(es))
+        newest = max((d for _, d in es if d), default=None)
+        maps += f"<sitemap><loc>{BASE}/sitemap-{name}.xml</loc>" + (f"<lastmod>{newest}</lastmod>" if newest else "") + "</sitemap>\n"
+    write(out, "sitemap-index.xml", f'<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{maps}</sitemapindex>\n')
+
+
 def main(argv):
     if len(argv) < 2:
         print("usage: build_markets.py <snapshot.json> <out-dir>")
         return 2
     snap_path, out = pathlib.Path(argv[0]), pathlib.Path(argv[1])
-    urls = ["/check", "/tools/max-offer", "/tools/rehab-estimator"]
+    urls = [("/check", None), ("/tools/max-offer", None), ("/tools/rehab-estimator", None)]
     write(out, "check.html", check_page())
     write(out, "tools/max-offer.html", max_offer_tool())
     write(out, "tools/rehab-estimator.html", rehab_tool())
@@ -375,13 +409,13 @@ def main(argv):
         write(out, "markets/data.json", json.dumps(snap))
         write(out, "markets/detroit.html", market_index(snap))
         write(out, "sell/detroit.html", seller_index(snap))
-        urls += ["/markets/detroit", "/sell/detroit"]
+        built = snap["builtAt"][:10]
+        urls += [("/markets/detroit", built), ("/sell/detroit", built)]
         for z in snap["zips"]:
             write(out, f"markets/detroit/{z['zip']}.html", investor_page(z, snap))
             write(out, f"sell/detroit/{z['zip']}.html", seller_page(z, snap))
-            urls += [f"/markets/detroit/{z['zip']}", f"/sell/detroit/{z['zip']}"]
-    items = "".join(f"<url><loc>{BASE}{u}</loc></url>" for u in urls)
-    write(out, "sitemap-markets.xml", f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{items}</urlset>\n')
+            urls += [(f"/markets/detroit/{z['zip']}", z["asOf"][:10]), (f"/sell/detroit/{z['zip']}", z["asOf"][:10])]
+    write_sitemaps(out, urls)
     print(f"market pages: {len(urls)} pages" + ("" if snap else " (tools only: no snapshot)"))
     # the pages just added get the same versioned scripts and styles as the rest of the site
     subprocess.run(["node", str(pathlib.Path(__file__).with_name("stamp.mjs")), str(out)], check=True)

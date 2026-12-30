@@ -5,4 +5,5 @@ Disallow: /stop
 Disallow: /gmail
 
 Sitemap: https://acqdesk.app/sitemap.xml
+Sitemap: https://acqdesk.app/sitemap-index.xml
 Sitemap: https://acqdesk.app/sitemap-markets.xml
