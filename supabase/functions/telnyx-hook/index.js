@@ -1,3 +1,13 @@
+// packages/engine/src/place.ts
+function cityForZip(zip) {
+  const z = String(zip ?? "").trim().slice(0, 5);
+  if (!/^\d{5}$/.test(z)) return null;
+  const n = Number(z);
+  if (n >= 48201 && n <= 48243 || n === 48288) return "Detroit";
+  if (n >= 19102 && n <= 19154) return "Philadelphia";
+  return null;
+}
+
 // packages/engine/src/priceIndex.ts
 var monthIndex = (iso2, start) => {
   const [y, m] = iso2.split("-").map(Number);
@@ -587,7 +597,7 @@ async function draftReply(history, who, facts2, contactName, sender, allowAi = a
   if (!await allowAi().catch(() => false)) return { text: fallbackReply(last, who, safe), ai: false };
   const lines = [
     `Talking to: ${who === "buyer" ? "a BUYER" : who === "seller" ? "a SELLER/OWNER" : "a contact on the deal (title, attorney, agent...)"}${contactName ? ` named ${contactName}` : ""}`,
-    safe.address ? `Property: ${safe.address}${facts2.zip ? `, Detroit, MI ${facts2.zip}` : ""}` : null,
+    safe.address ? `Property: ${safe.address}${facts2.zip ? `, ${[cityForZip(facts2.zip), facts2.zip].filter(Boolean).join(" ")}` : ""}` : null,
     safe.askingPrice ? `Asking price to buyers: ${money3(safe.askingPrice)}` : null,
     safe.shareLink ? `Deal link (photos, comps): ${safe.shareLink}` : null
   ].filter(Boolean).join("\n");
@@ -1814,6 +1824,7 @@ function callable(c, doNotContact = false) {
 }
 
 // packages/engine/src/ownerResearch.ts
+var phoneDigits = (phone) => normalizePhone(phone ?? "").slice(-10) || null;
 function callGate(phone, events) {
   const n = normalizePhone(phone ?? "");
   if (!n) return { ok: false, why: "Not a U.S. phone number", found: false };
@@ -3118,12 +3129,16 @@ function deskReader(deskId, profile) {
       const lead = address ? (await select(`leads?user_id=${eq(deskId)}&address=ilike.${encodeURIComponent(address)}&select=owner,owner_mailing,signals&limit=1`))[0] : void 0;
       const answer2 = deal[0]?.answer;
       const approval = currentApproval(events);
-      const notes = events.map((e) => ({ body: e.body, created_at: e.created_at }));
+      const digits2 = [...new Set(parties.map((p) => phoneDigits(p.phone)).filter((d) => !!d))];
+      const elsewhere = digits2.length ? await select(
+        `deal_events?user_id=${eq(deskId)}&kind=eq.note&and=(${encodeURIComponent(`or(body.like.Owner number found*,body.like.Do Not Call checked*),or(${digits2.map((d) => `body.like.*${d}*`).join(",")})`)})&select=body,created_at&order=created_at.desc&limit=200`
+      ).catch(() => null) : [];
+      const notes = [...events.map((e) => ({ body: e.body, created_at: e.created_at })), ...elsewhere ?? []];
       return {
         owner: lead ? { name: lead.owner, mailing: lead.owner_mailing, signals: lead.signals ?? [] } : null,
         people: parties.map((p) => {
           const thread = p.phone ? threads.find((t) => samePhone(t.phone, p.phone)) : void 0;
-          const gate = p.phone ? callGate(p.phone, notes) : { ok: false, why: "No number saved" };
+          const gate = p.phone ? elsewhere ? callGate(p.phone, notes) : { ok: false, why: "The Do Not Call check couldn't be read" } : { ok: false, why: "No number saved" };
           return {
             role: p.role,
             name: p.name,

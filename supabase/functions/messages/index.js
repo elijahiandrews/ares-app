@@ -162,6 +162,16 @@ var samePhone = (a, b) => {
   return !!a && !!b && d(a).length >= 10 && d(a) === d(b);
 };
 
+// packages/engine/src/place.ts
+function cityForZip(zip) {
+  const z = String(zip ?? "").trim().slice(0, 5);
+  if (!/^\d{5}$/.test(z)) return null;
+  const n = Number(z);
+  if (n >= 48201 && n <= 48243 || n === 48288) return "Detroit";
+  if (n >= 19102 && n <= 19154) return "Philadelphia";
+  return null;
+}
+
 // supabase/functions/_shared/envoy.ts
 var money2 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
 var SYSTEM = `You are Envoy, the messaging agent inside AcqDesk, an AI acquisitions team for real estate investors and first-time homebuyers.
@@ -185,7 +195,7 @@ async function draftReply(history, who, facts, contactName, sender, allowAi = as
   if (!await allowAi().catch(() => false)) return { text: fallbackReply(last, who, safe), ai: false };
   const lines = [
     `Talking to: ${who === "buyer" ? "a BUYER" : who === "seller" ? "a SELLER/OWNER" : "a contact on the deal (title, attorney, agent...)"}${contactName ? ` named ${contactName}` : ""}`,
-    safe.address ? `Property: ${safe.address}${facts.zip ? `, Detroit, MI ${facts.zip}` : ""}` : null,
+    safe.address ? `Property: ${safe.address}${facts.zip ? `, ${[cityForZip(facts.zip), facts.zip].filter(Boolean).join(" ")}` : ""}` : null,
     safe.askingPrice ? `Asking price to buyers: ${money2(safe.askingPrice)}` : null,
     safe.shareLink ? `Deal link (photos, comps): ${safe.shareLink}` : null
   ].filter(Boolean).join("\n");

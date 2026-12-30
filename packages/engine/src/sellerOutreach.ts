@@ -13,12 +13,15 @@
  *   condition notices or anything about who lives nearby (fair housing).
  */
 
+import { cityForZip } from "./place";
+
 export type OutreachMode = "investor" | "wholesaler" | "homebuyer";
 
 export interface OutreachLead {
   address: string;
-  /** City for the email text; Detroit when unknown. */
+  /** City for the email text. Left out, it comes from the ZIP; with neither, the email names no city. */
   city?: string | null;
+  zip?: string | null;
   /** County owner name as recorded (used only to tell a company from a person). */
   owner?: string | null;
   /** The seller's name if the user saved one on the deal (People). */
@@ -103,13 +106,14 @@ export function senderMissing(sender: OutreachSender): string[] {
 /** The 4-touch sequence for one house. Pure; the app opens each one in the user's mail app. */
 export function sellerEmails(lead: OutreachLead, sender: OutreachSender, mode: OutreachMode = "investor"): SellerEmail[] {
   const street = streetLine(lead.address);
-  const city = title((lead.city ?? "Detroit").trim() || "Detroit");
+  const city = title((lead.city ?? "").trim() || cityForZip(lead.zip) || "");
+  const inCity = city ? `in ${city}` : "in the area";
   const hi = greeting(lead);
   const me = sender.name?.trim() ? `My name is ${sender.name.trim()}.` : "";
   const what =
     mode === "wholesaler"
-      ? `I'm a local real estate investor. I put houses in ${city} under contract as they are, and we close through a title company on your timeline. No repairs, no cleaning, no agent fees.`
-      : `I'm a local investor and I buy houses in ${city} as they are, for myself. No repairs, no cleaning, no agent fees, and we close through a title company on your timeline.`;
+      ? `I'm a local real estate investor. I put houses ${inCity} under contract as they are, and we close through a title company on your timeline. No repairs, no cleaning, no agent fees.`
+      : `I'm a local investor and I buy houses ${inCity} as they are, for myself. No repairs, no cleaning, no agent fees, and we close through a title company on your timeline.`;
   const opener = openerLine(lead);
   const foot = footer(sender);
   const call = sender.phone?.trim() ? `Reply here or call me at ${sender.phone.trim()}.` : "Just reply here.";
@@ -120,7 +124,7 @@ export function sellerEmails(lead: OutreachLead, sender: OutreachSender, mode: O
     .join("\n");
   const t2 = [hi, "", `Just making sure my note about ${street} reached you. If you'd ever consider selling it as it is, I'd be glad to talk.`, call, "", foot].join("\n");
   const angle = remote
-    ? `No need to come back to ${city}: everything can be done by phone, email and a mobile notary, and the title company handles the closing.`
+    ? `${city ? `No need to come back to ${city}` : "No need to come back for it"}: everything can be done by phone, email and a mobile notary, and the title company handles the closing.`
     : (lead.signals ?? []).includes("vacant")
       ? "Empty houses cost money every month in insurance, utilities and upkeep. If you'd rather be done with that, I can move quickly."
       : "If timing matters, I can close in as little as a couple of weeks, or later if you need more time to move.";

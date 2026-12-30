@@ -421,6 +421,16 @@ function investorPrice(subject, sales, before) {
   return { price: roundTo2(middle), low: roundTo2(sized[0]), high: roundTo2(sized[sized.length - 1]), comps: comps.map(({ facts: _facts, ...s }) => s) };
 }
 
+// packages/engine/src/place.ts
+function cityForZip(zip) {
+  const z = String(zip ?? "").trim().slice(0, 5);
+  if (!/^\d{5}$/.test(z)) return null;
+  const n = Number(z);
+  if (n >= 48201 && n <= 48243 || n === 48288) return "Detroit";
+  if (n >= 19102 && n <= 19154) return "Philadelphia";
+  return null;
+}
+
 // packages/engine/src/agents.ts
 var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 var k = (n) => n >= 1e3 ? `$${Math.round(n / 1e3)}k` : money(n);
@@ -1892,6 +1902,12 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
   return toSales(rows, floorArea).map((s) => s.parcelId && facts.has(s.parcelId) ? { ...s, facts: facts.get(s.parcelId) } : s);
 }
 
+// packages/engine/src/tasks.ts
+function sameStep(key) {
+  const m = /^(market|title):(.+)$/.exec(key);
+  return m ? `close:${m[2]}:${m[1]}` : null;
+}
+
 // supabase/functions/_shared/db.ts
 var env = (k2) => (typeof Deno !== "undefined" ? Deno.env.get(k2) : void 0) ?? "";
 var base = () => `${env("SUPABASE_URL")}/rest/v1`;
@@ -2752,7 +2768,7 @@ async function draftReply(history, who, facts, contactName, sender, allowAi = as
   if (!await allowAi().catch(() => false)) return { text: fallbackReply(last, who, safe2), ai: false };
   const lines = [
     `Talking to: ${who === "buyer" ? "a BUYER" : who === "seller" ? "a SELLER/OWNER" : "a contact on the deal (title, attorney, agent...)"}${contactName ? ` named ${contactName}` : ""}`,
-    safe2.address ? `Property: ${safe2.address}${facts.zip ? `, Detroit, MI ${facts.zip}` : ""}` : null,
+    safe2.address ? `Property: ${safe2.address}${facts.zip ? `, ${[cityForZip(facts.zip), facts.zip].filter(Boolean).join(" ")}` : ""}` : null,
     safe2.askingPrice ? `Asking price to buyers: ${money3(safe2.askingPrice)}` : null,
     safe2.shareLink ? `Deal link (photos, comps): ${safe2.shareLink}` : null
   ].filter(Boolean).join("\n");
@@ -2846,7 +2862,7 @@ async function addTasks(userId, tasks) {
   const have = new Set(existing.map((e) => e.task_key));
   let added = 0;
   for (const t of tasks) {
-    if (have.has(t.key)) continue;
+    if (have.has(t.key) || have.has(sameStep(t.key) ?? "")) continue;
     const due = /* @__PURE__ */ new Date();
     due.setUTCDate(due.getUTCDate() + t.dueInDays);
     try {
@@ -3167,10 +3183,12 @@ async function runUser(p, deadline) {
     );
     if (left() > 3e4 && gate.mao !== false) {
       const fitting = await select(
-        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`
+        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,parcel_id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`
       );
       const addedToday = fitting.length && p.mode === "homebuyer" ? (await select(`deal_events?user_id=${eq(p.id)}&agent=eq.offer&kind=eq.stage&created_at=gt.${new Date(Date.now() - 24 * HOUR2).toISOString()}&select=id`)).length : 0;
-      for (const l of pickForPipeline(fitting, pipelineRoom(p.mode, addedToday))) {
+      const joining = pickForPipeline(fitting, pipelineRoom(p.mode, addedToday));
+      const known = await sharedValues(joining.map((l) => l.parcel_id ?? ""));
+      for (const l of joining) {
         if (left() < 25e3) break;
         try {
           const existing = await select(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}${l.zip ? `&or=(zip.eq.${encodeURIComponent(l.zip)},zip.is.null)` : ""}&select=id&order=created_at.desc&limit=1`);
@@ -3183,6 +3201,7 @@ async function runUser(p, deadline) {
               lat: l.lat,
               lng: l.lng,
               sqft: l.sqft,
+              year_built: known.get(l.parcel_id ?? "")?.year_built ?? null,
               arv_low: l.arv_low,
               arv_high: l.arv_high,
               rehab: l.rehab,
@@ -3219,7 +3238,7 @@ async function runUser(p, deadline) {
     let repriced = 0, checked = 0;
     const dayAgo = new Date(Date.now() - 24 * HOUR2).toISOString();
     const due = await select(
-      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${dayAgo}))&select=id,address,zip,stage,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`
+      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${dayAgo}))&select=id,address,zip,stage,year_built,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`
     );
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15e3 || workSpent()) break;
@@ -3236,7 +3255,7 @@ async function runUser(p, deadline) {
         const a = r.a;
         const moved = d.arv_low != null && Math.abs(a.valuation.lowArv - d.arv_low) / d.arv_low >= 0.03;
         if (d.arv_low == null || moved) {
-          await update("deals", `id=${eq(d.id)}`, { arv_low: a.valuation.lowArv, arv_high: a.valuation.highArv, rehab: a.offer.rehab, max_offer: a.offer.maxOffer, answer: a, priced_at: now });
+          await update("deals", `id=${eq(d.id)}`, { arv_low: a.valuation.lowArv, arv_high: a.valuation.highArv, rehab: a.offer.rehab, max_offer: a.offer.maxOffer, answer: a, priced_at: now, ...d.year_built == null && a.subject.yearBuilt ? { year_built: a.subject.yearBuilt } : {} });
           await log(
             p.id,
             "pricer",
@@ -3246,7 +3265,7 @@ async function runUser(p, deadline) {
           );
           repriced++;
         } else {
-          await update("deals", `id=${eq(d.id)}`, d.has_comps != null ? { priced_at: now } : { answer: a, priced_at: now });
+          await update("deals", `id=${eq(d.id)}`, { priced_at: now, ...d.has_comps != null ? {} : { answer: a }, ...d.year_built == null && a.subject.yearBuilt ? { year_built: a.subject.yearBuilt } : {} });
           if (REPRICE_STAGES.includes(d.stage) && savedOffer(d, p)?.maxOffer !== d.max_offer) {
             const evs = await select(`deal_events?deal_id=${eq(d.id)}&${encodeURI(APPROVAL_EVENTS)}`);
             const [fix] = repriceSaved([d], evs, p);
@@ -3267,10 +3286,11 @@ async function runUser(p, deadline) {
     if (finished.length) await update("deal_events", `user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&deal_id=in.(${finished.map((d) => d.id).join(",")})`, { done_at: (/* @__PURE__ */ new Date()).toISOString() });
     const ids2 = deals.map((d) => d.id);
     const inList = `(${ids2.join(",")})`;
-    const [stageEvents, parties] = ids2.length ? await Promise.all([
+    const [stageEvents, parties, campaigns] = ids2.length ? await Promise.all([
       select(`deal_events?deal_id=in.${inList}&kind=eq.stage&select=deal_id,created_at&order=created_at.desc`),
-      select(`deal_parties?deal_id=in.${inList}&select=deal_id,role`)
-    ]) : [[], []];
+      select(`deal_parties?deal_id=in.${inList}&select=deal_id,role`),
+      select(`sms_campaigns?user_id=${eq(p.id)}&deal_id=in.${inList}&status=neq.draft&select=deal_id`)
+    ]) : [[], [], []];
     const tasks = [];
     if (gate.checklists !== false) {
       for (const d of deals) {
@@ -3287,7 +3307,8 @@ async function runUser(p, deadline) {
           assignmentPrice: d.assignment_price,
           assignedBuyer: d.assigned_buyer,
           partyRoles: parties.filter((x) => x.deal_id === d.id).map((x) => x.role),
-          hasCampaign: false
+          hasCampaign: campaigns.some((x) => x.deal_id === d.id),
+          mode: p.mode === "wholesaler" || p.mode === "homebuyer" ? p.mode : "investor"
         }))
           tasks.push({ ...t, deal_id: d.id });
       }

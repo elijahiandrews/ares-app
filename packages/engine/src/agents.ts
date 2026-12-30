@@ -1,3 +1,4 @@
+import { cityForZip } from "./place";
 import { wholesaleRuleLine } from "./wholesaleRules";
 import { VALUE_DEFAULTS } from "./valuation";
 // What the background agents decide, as pure functions (the `agents` Edge Function does the I/O).
@@ -215,7 +216,7 @@ export function networkTasks(contacts: { opted_in: boolean; phone: string | null
 export function buyerBlast(d: { address: string; zip: string | null; sqft: number | null; arvLow: number | null; arvHigh: number | null; rehab: number | null; price: number; link: string | null }): string {
   return [
     "Off-market house you may want:",
-    `${d.address}, Detroit${d.zip ? ` ${d.zip}` : ""}.${d.sqft ? ` ${d.sqft.toLocaleString("en-US")} sq ft.` : ""}`,
+    `${[d.address, cityForZip(d.zip)].filter(Boolean).join(", ")}${d.zip ? ` ${d.zip}` : ""}.${d.sqft ? ` ${d.sqft.toLocaleString("en-US")} sq ft.` : ""}`,
     d.arvLow != null && d.arvHigh != null ? `Fixed-up value ${money(d.arvLow)}–${money(d.arvHigh)}, based on recent county sales.` : "",
     d.rehab != null ? `Repairs: about ${money(d.rehab)}.` : "",
     `Your price: ${money(d.price)}.`,

@@ -8,7 +8,7 @@
 import { ask, anthropicAdapter, costUsd, inputTokensAll, parsePrice, worstCaseUsd, type AccountBrain, type BrainAnswer, type BrainRequest, type Desk, type DeskDeal, type Memory, type ModelPrice, type Outcome } from "../../../packages/rellm/src";
 import { boxFromProfile, dealUpside, type BuyBoxProfile } from "../../../packages/engine/src/agents";
 import { samePhone } from "../../../packages/engine/src/commands";
-import { callGate } from "../../../packages/engine/src/ownerResearch";
+import { callGate, phoneDigits } from "../../../packages/engine/src/ownerResearch";
 import { currentApproval } from "../../../packages/engine/src/rehabCondition";
 import { nextStepText } from "../../../packages/engine/src/nextStep";
 import { fetchDetroitSales } from "../../../packages/engine/src/sources/detroit";
@@ -105,12 +105,19 @@ export function deskReader(deskId: string, profile: DeskProfile | undefined): De
         : undefined;
       const answer = deal[0]?.answer;
       const approval = currentApproval(events);
-      const notes = events.map((e) => ({ body: e.body, created_at: e.created_at }));
+      // a Do Not Call check on any of the desk's deals counts on all of them; if it can't be read, no number is given out
+      const digits = [...new Set(parties.map((p) => phoneDigits(p.phone)).filter((d): d is string => !!d))];
+      const elsewhere = digits.length
+        ? await select<{ body: string | null; created_at: string }>(
+            `deal_events?user_id=${eq(deskId)}&kind=eq.note&and=(${encodeURIComponent(`or(body.like.Owner number found*,body.like.Do Not Call checked*),or(${digits.map((d) => `body.like.*${d}*`).join(",")})`)})&select=body,created_at&order=created_at.desc&limit=200`,
+          ).catch(() => null)
+        : [];
+      const notes = [...events.map((e) => ({ body: e.body, created_at: e.created_at })), ...(elsewhere ?? [])];
       return {
         owner: lead ? { name: lead.owner, mailing: lead.owner_mailing, signals: lead.signals ?? [] } : null,
         people: parties.map((p) => {
           const thread = p.phone ? threads.find((t) => samePhone(t.phone, p.phone)) : undefined;
-          const gate = p.phone ? callGate(p.phone, notes) : { ok: false, why: "No number saved" };
+          const gate = p.phone ? (elsewhere ? callGate(p.phone, notes) : { ok: false, why: "The Do Not Call check couldn't be read" }) : { ok: false, why: "No number saved" };
           return {
             role: p.role, name: p.name, phone: p.phone, email: p.email,
             canCall: gate.ok && !thread?.do_not_call_at, callNote: thread?.do_not_call_at ? "Asked not to be called" : gate.why,

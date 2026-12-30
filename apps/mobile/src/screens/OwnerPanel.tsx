@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
 import {
-  analystVerdict, callGate, callScript, currentApproval, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, mailtoLink, normalizePhone, outreachAllowed, ownerRoutes, publishedOwner,
+  analystVerdict, callGate, callScript, cityForZip, currentApproval, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, mailtoLink, normalizePhone, outreachAllowed, ownerRoutes, publishedOwner,
   sellerEmails, senderMissing, sentLine, sequenceState, SELLER_TOUCH_DAYS, STOPPED_LINE, type OutreachLead,
 } from "@ares/engine";
 import { stateForZip } from "@ares/engine/src/coverage";
 import { C, ui } from "../theme";
-import { addFollowup, addParty, leadForDeal, logEvent, type DealEvent, type DealRow, type Mode, type Party } from "../data";
+import { addFollowup, addParty, leadForDeal, logEvent, numberNotes, type DealEvent, type DealRow, type Mode, type Party } from "../data";
 import { saveSender } from "../intros";
 import { useNav } from "../nav";
 import { nicePhone } from "../format";
@@ -35,10 +35,21 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
   const [savedSender, setSavedSender] = useState({ name: nav.profile.sender_name ?? null, address: nav.profile.sender_address ?? null });
 
   const seller = parties.find((p) => p.role === "seller") ?? null;
+  // what the whole desk knows about these numbers: a Do Not Call answer on another deal counts here too
+  const foundKey = [...new Set(events.map((e) => (e.body ?? "").match(/^Owner number found \([^)]*\): (\+1\d{10})/)?.[1]).filter((x): x is string => !!x))].join(",");
+  const [notes, setNotes] = useState<{ body: string | null; created_at: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    setNotes(null);
+    numberNotes(foundKey ? foundKey.split(",") : []).then((n) => live && setNotes(n)).catch((e) => live && setErr(e instanceof Error ? e.message : "Couldn't check that number."));
+    return () => {
+      live = false;
+    };
+  }, [foundKey, events]);
   useEffect(() => {
     leadForDeal(deal.address)
-      .then((l) => setLead({ address: deal.address, owner: l?.owner ?? null, mailing: l?.owner_mailing ?? null, signals: l?.signals ?? [], sellerName: seller?.name ?? null }))
-      .catch(() => setLead({ address: deal.address, sellerName: seller?.name ?? null }));
+      .then((l) => setLead({ address: deal.address, zip: deal.zip, owner: l?.owner ?? null, mailing: l?.owner_mailing ?? null, signals: l?.signals ?? [], sellerName: seller?.name ?? null }))
+      .catch(() => setLead({ address: deal.address, zip: deal.zip, sellerName: seller?.name ?? null }));
   }, [deal.address, seller?.name]);
 
   if (!lead) return <ActivityIndicator color={C.gold} />;
@@ -48,8 +59,8 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
   const ceiling = approvedCeiling(events);
   const script = callScript(lead, { mode: outreachMode, approvedMax: ceiling, verdict: verdict === "VERIFY" && !verified ? "VERIFY" : verdict, callerName: savedSender.name ?? nav.profile.full_name });
 
-  const routes = ownerRoutes({ owner: lead.owner ?? null, ownerMailing: lead.mailing ?? null, address: deal.address, city: null, state: (deal.zip ? stateForZip(deal.zip) : null) ?? nav.profile.home_state ?? "MI" });
-  const foundPhones = [...new Set(events.map((e) => (e.body ?? "").match(/^Owner number found \([^)]*\): (\+1\d{10})/)?.[1]).filter((x): x is string => !!x))];
+  const routes = ownerRoutes({ owner: lead.owner ?? null, ownerMailing: lead.mailing ?? null, address: deal.address, city: cityForZip(deal.zip), state: (deal.zip ? stateForZip(deal.zip) : null) ?? nav.profile.home_state ?? "MI" });
+  const foundPhones = foundKey ? foundKey.split(",") : [];
   const allowed = outreachAllowed(lead);
   const sender = { name: savedSender.name, phone: nav.profile.phone, address: savedSender.address };
   const missing = senderMissing(sender);
@@ -121,7 +132,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
           />
           <Text style={ui.note}>A number you find is never consent to text. Before you call it, check it on the Do Not Call registry; calling stays locked until you do.</Text>
           {foundPhones.map((ph) => {
-            const g = callGate(ph, events);
+            const g = notes ? callGate(ph, [...events, ...notes]) : { ok: false, why: "Checking your other deals", found: true };
             return (
               <View key={ph} style={{ gap: 4, borderTopWidth: 1, borderColor: C.line, paddingTop: 6 }}>
                 <Text style={ui.body}>{nicePhone(ph)} · {g.ok ? "DNC checked: clear, you can call" : g.why}</Text>

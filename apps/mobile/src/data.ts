@@ -5,7 +5,7 @@ import type { LiveAnswer } from "./api";
 import { planLimitFrom } from "./limits";
 import { supabase } from "./supabase";
 import { SAMPLE_NOTE } from "./sample/backend";
-import { closingChecklist, dealUpside, withPicks, type CloserPicks, type TaxStatus } from "@ares/engine";
+import { callGate, closingChecklist, dealUpside, phoneDigits, withPicks, type CloserPicks, type TaxStatus } from "@ares/engine";
 
 /** Investor and first-time homebuyer: the user is the buyer. */
 export const STAGES = [
@@ -341,6 +341,34 @@ export async function listEvents(dealId: string): Promise<DealEvent[]> {
 
 export async function logEvent(dealId: string, e: Partial<DealEvent>) {
   await supabase.from("deal_events").insert({ deal_id: dealId, ...e });
+}
+
+/**
+ * Everything the desk has on a phone number, from every deal: where it was found and its Do Not Call checks. One owner can
+ * have several houses, so a check on one deal counts on all of them. Throws when it can't be read: then nobody calls.
+ */
+export async function numberNotes(phones: (string | null | undefined)[]): Promise<{ body: string | null; created_at: string }[]> {
+  const digits = [...new Set(phones.map(phoneDigits).filter((d): d is string => !!d))].slice(0, 20);
+  if (!digits.length) return [];
+  const { data, error } = await supabase
+    .from("deal_events")
+    .select("body,created_at")
+    .eq("kind", "note")
+    .or("body.like.Owner number found*,body.like.Do Not Call checked*")
+    .or(digits.map((d) => `body.like.*${d}*`).join(","))
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error("Couldn't check this number against your Do Not Call notes. Try again.");
+  return (data ?? []) as { body: string | null; created_at: string }[];
+}
+
+/** May this number be called from here? The deal's own log plus what every other deal on the desk says about it. */
+export async function callCheck(phone: string | null | undefined, events: { body: string | null; created_at: string }[]): Promise<ReturnType<typeof callGate>> {
+  try {
+    return callGate(phone, [...events, ...(await numberNotes([phone]))]);
+  } catch (e) {
+    return { ok: false, why: e instanceof Error ? e.message : "Couldn't check this number", found: false };
+  }
 }
 
 /** Follow-ups due by the end of today (or overdue), across all deals. */

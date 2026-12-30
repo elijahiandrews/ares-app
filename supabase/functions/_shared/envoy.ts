@@ -2,6 +2,7 @@
 // Investor mode (Agent Re-point Spec): the user buys houses direct. With sellers and owners Envoy never puts
 // a price or offer in a text; numbers are given by phone, after the user approves their max offer.
 import { fallbackReply, helpReply, keyword, type Counterpart, type ReplyFacts } from "../../../packages/engine/src/sms";
+import { cityForZip } from "../../../packages/engine/src/place";
 import { env } from "./db";
 
 export type Turn = { direction: "in" | "out"; body: string };
@@ -38,7 +39,7 @@ export async function draftReply(
   if (!(await allowAi().catch(() => false))) return { text: fallbackReply(last, who, safe), ai: false };
   const lines = [
     `Talking to: ${who === "buyer" ? "a BUYER" : who === "seller" ? "a SELLER/OWNER" : "a contact on the deal (title, attorney, agent...)"}${contactName ? ` named ${contactName}` : ""}`,
-    safe.address ? `Property: ${safe.address}${facts.zip ? `, Detroit, MI ${facts.zip}` : ""}` : null,
+    safe.address ? `Property: ${safe.address}${facts.zip ? `, ${[cityForZip(facts.zip), facts.zip].filter(Boolean).join(" ")}` : ""}` : null,
     safe.askingPrice ? `Asking price to buyers: ${money(safe.askingPrice)}` : null,
     safe.shareLink ? `Deal link (photos, comps): ${safe.shareLink}` : null,
   ].filter(Boolean).join("\n");

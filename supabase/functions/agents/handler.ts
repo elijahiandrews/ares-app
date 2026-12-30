@@ -12,6 +12,7 @@ import { REACH_OWNER_STEP } from "../../../packages/engine/src/nextStep";
 import { APPROVAL_EVENTS, REPRICE_STAGES, repriceSaved, savedOffer } from "../../../packages/engine/src/repriceSaved";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
+import { sameStep } from "../../../packages/engine/src/tasks";
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { countyFetch, type Kept } from "../_shared/countyCache";
 import { timed, workSpent } from "../_shared/workBudget";
@@ -87,7 +88,7 @@ async function addTasks(userId: string, tasks: (AgentTask & { deal_id?: string |
   const have = new Set(existing.map((e) => e.task_key));
   let added = 0;
   for (const t of tasks) {
-    if (have.has(t.key)) continue;
+    if (have.has(t.key) || have.has(sameStep(t.key) ?? "")) continue; // Closer's checklist may already carry the same step
     const due = new Date();
     due.setUTCDate(due.getUTCDate() + t.dueInDays);
     try {
@@ -469,20 +470,23 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     // OFFER: fitting leads join the pipeline, best projected upside first, all of them (Elijah, Dec 28:
     // Deals is the big list), a batch a run; homebuyers a few a day (`pipelineRoom`). Covers new fits and buy box changes.
     if (left() > 30_000 && gate.mao !== false) {
-      const fitting = await select<{ id: string; address: string; zip: string | null; lat: number | null; lng: number | null; sqft: number | null; arv_low: number | null; arv_high: number | null; rehab: number | null; max_offer: number | null; score: number | null }>(
-        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`,
+      const fitting = await select<{ id: string; address: string; zip: string | null; lat: number | null; lng: number | null; parcel_id: string | null; sqft: number | null; arv_low: number | null; arv_high: number | null; rehab: number | null; max_offer: number | null; score: number | null }>(
+        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,parcel_id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`,
       );
       const addedToday = fitting.length && p.mode === "homebuyer"
         ? (await select<{ id: string }>(`deal_events?user_id=${eq(p.id)}&agent=eq.offer&kind=eq.stage&created_at=gt.${new Date(Date.now() - 24 * HOUR).toISOString()}&select=id`)).length
         : 0;
-      for (const l of pickForPipeline(fitting, pipelineRoom(p.mode, addedToday))) {
+      const joining = pickForPipeline(fitting, pipelineRoom(p.mode, addedToday));
+      // the year built comes along: without it, repairs set after a walkthrough lose the 15% for a pre-1950 house
+      const known = await sharedValues(joining.map((l) => l.parcel_id ?? ""));
+      for (const l of joining) {
         if (left() < 25_000) break;
         try {
           const existing = await select<{ id: string }>(`deals?user_id=${eq(p.id)}&address=ilike.${encodeURIComponent(l.address.replace(/[%_*,()]/g, ""))}${l.zip ? `&or=(zip.eq.${encodeURIComponent(l.zip)},zip.is.null)` : ""}&select=id&order=created_at.desc&limit=1`);
           let dealId = existing[0]?.id ?? null;
           if (!dealId) {
             const [d] = await insert<{ id: string }>("deals", {
-              user_id: p.id, address: l.address, zip: l.zip, lat: l.lat, lng: l.lng, sqft: l.sqft,
+              user_id: p.id, address: l.address, zip: l.zip, lat: l.lat, lng: l.lng, sqft: l.sqft, year_built: known.get(l.parcel_id ?? "")?.year_built ?? null,
               arv_low: l.arv_low, arv_high: l.arv_high, rehab: l.rehab, rehab_level: DEFAULT_REPAIR_LEVEL, max_offer: l.max_offer,
               buyer_price: (l.max_offer ?? 0) + (box.mode === "homebuyer" ? 0 : box.minFee), stage: "lead",
               next_step: REACH_OWNER_STEP,
@@ -520,7 +524,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     // never priced, priced over a week ago, or still without its county sales a day after the last try.
     const dayAgo = new Date(Date.now() - 24 * HOUR).toISOString();
     const due = await select<Deal>(
-      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${dayAgo}))&select=id,address,zip,stage,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`,
+      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${dayAgo}))&select=id,address,zip,stage,year_built,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`,
     );
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15_000 || workSpent()) break;
@@ -538,7 +542,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         const a = r.a;
         const moved = d.arv_low != null && Math.abs(a.valuation.lowArv - d.arv_low) / d.arv_low >= 0.03;
         if (d.arv_low == null || moved) {
-          await update("deals", `id=${eq(d.id)}`, { arv_low: a.valuation.lowArv, arv_high: a.valuation.highArv, rehab: a.offer.rehab, max_offer: a.offer.maxOffer, answer: a, priced_at: now });
+          await update("deals", `id=${eq(d.id)}`, { arv_low: a.valuation.lowArv, arv_high: a.valuation.highArv, rehab: a.offer.rehab, max_offer: a.offer.maxOffer, answer: a, priced_at: now, ...(d.year_built == null && a.subject.yearBuilt ? { year_built: a.subject.yearBuilt } : {}) });
           await log(
             p.id,
             "pricer",
@@ -551,7 +555,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           repriced++;
         } else {
           // same value: keep the numbers, and attach the county sales behind them if the deal has none yet
-          await update("deals", `id=${eq(d.id)}`, d.has_comps != null ? { priced_at: now } : { answer: a, priced_at: now });
+          await update("deals", `id=${eq(d.id)}`, { priced_at: now, ...(d.has_comps != null ? {} : { answer: a }), ...(d.year_built == null && a.subject.yearBuilt ? { year_built: a.subject.yearBuilt } : {}) });
           // but the max offer must still be the desk's formula on those numbers (unless the user approved it)
           if ((REPRICE_STAGES as readonly string[]).includes(d.stage) && savedOffer(d, p)?.maxOffer !== d.max_offer) {
             const evs = await select<{ deal_id: string; kind: string; body: string; created_at: string }>(`deal_events?deal_id=${eq(d.id)}&${encodeURI(APPROVAL_EVENTS)}`);
@@ -577,12 +581,13 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     // Facts the deal checks need.
     const ids = deals.map((d) => d.id);
     const inList = `(${ids.join(",")})`;
-    const [stageEvents, parties] = ids.length
+    const [stageEvents, parties, campaigns] = ids.length
       ? await Promise.all([
           select<{ deal_id: string; created_at: string }>(`deal_events?deal_id=in.${inList}&kind=eq.stage&select=deal_id,created_at&order=created_at.desc`),
           select<{ deal_id: string; role: string }>(`deal_parties?deal_id=in.${inList}&select=deal_id,role`),
+          select<{ deal_id: string }>(`sms_campaigns?user_id=${eq(p.id)}&deal_id=in.${inList}&status=neq.draft&select=deal_id`),
         ])
-      : [[], []];
+      : [[], [], []];
 
     // Buyer-as-user flow (Agent Re-point Spec, Nov 29): no text blasts to buyers and no Marketing stage.
     // Matchmaker is market evidence only (shown on the deal); Closer gives checklists (engine dealTasks / closingChecklist).
@@ -604,7 +609,8 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           assignmentPrice: d.assignment_price,
           assignedBuyer: d.assigned_buyer,
           partyRoles: parties.filter((x) => x.deal_id === d.id).map((x) => x.role),
-          hasCampaign: false,
+          hasCampaign: campaigns.some((x) => x.deal_id === d.id),
+          mode: p.mode === "wholesaler" || p.mode === "homebuyer" ? p.mode : "investor",
         }))
           tasks.push({ ...t, deal_id: d.id });
       }
