@@ -16,8 +16,8 @@ ROOT = SITE.parent.parent
 BASE = "https://acqdesk.app"
 # The browser-tab and search title of every page ends with the name and this line
 # (Elijah, 2026-12-22). Share titles (og, twitter) keep the page's own title.
-# Wording and the name without its period: Elijah, 2026-12-26.
-SITE_TITLE = "AcqDesk - Agentic Operating System"
+# Name without its period: Elijah, 2026-12-26. Wording: Elijah, 2026-12-30.
+SITE_TITLE = "AcqDesk - Agentic Real Estate Software"
 
 
 def tab_title(title):
@@ -335,7 +335,7 @@ def llms_txt(posts):
     lines = [
         "# AcqDesk",
         "",
-        "> AcqDesk is an agentic operating system for real estate, built for wholesalers, investors and solo homebuyers. Eight AI agents find off-market owners in public county records, value houses from dated county sales and work out a maximum offer from the user's own numbers. The user approves every offer before any number goes out.",
+        "> AcqDesk is agentic real estate software, built for wholesalers, investors and solo homebuyers. Eight AI agents find off-market owners in public county records, value houses from dated county sales and work out a maximum offer from the user's own numbers. The user approves every offer before any number goes out.",
         "",
         "Articles on the blog may be quoted with a link to the page they come from. Each article names its sources and the date range of its data.",
         "",
@@ -416,7 +416,7 @@ def build():
 
     <h2>Fast facts</h2>
     <table>
-      <tr><th>Product</th><td>AcqDesk, an AI acquisitions team for real estate investors, wholesalers and homebuyers</td></tr>
+      <tr><th>Product</th><td>AcqDesk, agentic real estate software for investors, wholesalers and homebuyers</td></tr>
       <tr><th>Who makes it</th><td>Named on the <a href="/about">About page</a></td></tr>
       <tr><th>Website</th><td><a href="/?home">acqdesk.app</a></td></tr>
       <tr><th>Launch</th><td>January 1, 2027 (waitlist open now)</td></tr>
@@ -427,7 +427,7 @@ def build():
     </table>
 
     <h2>Boilerplate</h2>
-    <p><i>AcqDesk is an AI acquisitions team for real estate investors and wholesalers. Its agents find off-market deals in public county records, price them from recent sales, work out a maximum offer for the user to approve and track each deal to closing. Homebuyers can use it to check what a home is worth. Learn more at acqdesk.app.</i></p>
+    <p><i>AcqDesk is agentic real estate software for investors and wholesalers. Its agents find off-market deals in public county records, price them from recent sales, work out a maximum offer for the user to approve and track each deal to closing. Homebuyers can use it to check what a home is worth. Learn more at acqdesk.app.</i></p>
 
     <h2>Logo and images</h2>
     <p>Please use the logo as provided: don't stretch, recolor or add effects. The mark is a green circle (#366948) with a cream roof (#F4F3EE) and a silver door (#CACDD2).</p>
