@@ -75,7 +75,7 @@ export function floorAreaQueryUrl(parcelIds: string[]): string {
   return `${DETROIT.parcels}?${p}`;
 }
 
-interface ArcgisSale {
+export interface ArcgisSale {
   parcel_id: string;
   address: string;
   sale_date: number | string;
@@ -447,4 +447,67 @@ export async function fetchDetroitGradeSales(today = new Date(), fetchImpl: type
   // `toSales` keeps the first of a sale recorded twice: make that the earliest one
   rows.sort((x, y) => (isoDate(x.sale_date) < isoDate(y.sale_date) ? -1 : 1));
   return toSales(rows, {}).filter((s) => s.parcelId).map((s) => ({ p: s.parcelId!, d: s.saleDate, pr: s.price, a: s.armsLength }));
+}
+
+// ---- Our own copy of the city's files (migration 0080). The city never indexed `address`, so a search by address can hang
+// for a minute while everything below still answers: pages by record number, and sales by date.
+
+const PARCEL_COPY_FIELDS = "ObjectId,parcel_id,address,zip_code,total_floor_area,year_built,total_square_footage,total_acreage,frontage,depth,building_style";
+export const COPY_PAGE = 1000; // the most the city gives in one answer
+
+/** Parcels with record numbers in (after, after + 1,000]. */
+export function parcelCopyUrl(after: number): string {
+  const p = new URLSearchParams({
+    where: `ObjectId BETWEEN ${after + 1} AND ${after + COPY_PAGE}`,
+    outFields: PARCEL_COPY_FIELDS, returnGeometry: "false", returnCentroid: "true", outSR: "4326", resultRecordCount: String(COPY_PAGE), f: "json",
+  });
+  return `${DETROIT.parcels}?${p}`;
+}
+/** How many parcels the city has, and its highest record number. */
+export function parcelTotalsUrl(): string {
+  const stat = (statisticType: string, outStatisticFieldName: string) => ({ statisticType, onStatisticField: "ObjectId", outStatisticFieldName });
+  return `${DETROIT.parcels}?${new URLSearchParams({ where: "1=1", outStatistics: JSON.stringify([stat("max", "top"), stat("count", "total")]), f: "json" })}`;
+}
+export interface ParcelCopyRow { parcel_id: string; address: string; zip: string | null; sqft: number | null; year_built: number | null; lot_sqft: number | null; style: string | null; lat: number | null; lng: number | null }
+export function parcelCopyRow(f: { attributes: Parameters<typeof detroitFacts>[0] & { parcel_id: string; address: string | null; zip_code: string | null; total_floor_area: number | null }; centroid?: { x: number; y: number } | null }): ParcelCopyRow {
+  const a = f.attributes, facts = detroitFacts(a);
+  return {
+    parcel_id: a.parcel_id, address: (a.address ?? "").trim(), zip: a.zip_code ? String(a.zip_code) : null,
+    sqft: a.total_floor_area && a.total_floor_area > 0 ? Math.round(a.total_floor_area) : null, year_built: a.year_built && a.year_built > 0 ? a.year_built : null,
+    lot_sqft: facts.lotSqft ?? null, style: facts.style ?? null, lat: f.centroid?.y ?? null, lng: f.centroid?.x ?? null,
+  };
+}
+
+/** First day of the months a copy of the sales holds: one more than a valuation reads, up to this month. */
+export function salesCopyMonths(today: Date, months = SALES_MONTHS + 1): string[] {
+  return Array.from({ length: months + 1 }, (_, i) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - months + i, 1)).toISOString().slice(0, 10));
+}
+const monthAfter = (first: string) => { const d = new Date(`${first}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 10); };
+export function salesCopyUrl(month: string, offset: number): string {
+  const p = new URLSearchParams({
+    where: `sale_date>=DATE '${month}' AND sale_date<DATE '${monthAfter(month)}'`,
+    outFields: "sale_id,parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude",
+    returnGeometry: "false", orderByFields: "sale_date,sale_id", resultRecordCount: String(COPY_PAGE), resultOffset: String(offset), f: "json",
+  });
+  return `${DETROIT.sales}?${p}`;
+}
+/** How many sales the city has in the months being copied. */
+export function salesTotalUrl(from: string, last: string): string {
+  return `${DETROIT.sales}?${new URLSearchParams({ where: `sale_date>=DATE '${from}' AND sale_date<DATE '${monthAfter(last)}'`, returnCountOnly: "true", f: "json" })}`;
+}
+export const saleCopyRow = (a: ArcgisSale & { sale_id: number }) => ({
+  sale_id: a.sale_id, parcel_id: a.parcel_id, address: a.address, sale_date: isoDate(a.sale_date), price: a.amt_sale_price, seller: a.grantor, buyer: a.grantee,
+  terms: a.term_of_sale, class: a.property_class_description ?? null, zip: a.zip_code ? String(a.zip_code) : null, lat: a.latitude ?? null, lng: a.longitude ?? null,
+});
+
+export type CopiedSale = ArcgisSale & { sqft: number | null; year_built: number | null; lot_sqft: number | null; style: string | null; on_file: boolean };
+/** Sales from the copy, through the same rules as the city's own answer. */
+export function copiedSales(rows: CopiedSale[]): Sale[] {
+  const by = new Map(rows.filter((r) => r.on_file).map((r) => [r.parcel_id, r]));
+  const area: Record<string, number> = {};
+  for (const [id, r] of by) if (r.sqft) area[id] = r.sqft;
+  return toSales(rows.map((r) => ({ ...r, property_class_description: r.property_class_description ?? undefined })), area).map((s) => {
+    const r = s.parcelId ? by.get(s.parcelId) : undefined;
+    return r ? { ...s, facts: { yearBuilt: r.year_built && r.year_built > 1800 ? r.year_built : null, lotSqft: r.lot_sqft, style: r.style } } : s;
+  });
 }

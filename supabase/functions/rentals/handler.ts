@@ -9,10 +9,10 @@
 // Nothing here contacts anyone or sends anything. No analysis quota is used.
 import { buyersNear, rentalValue, trendLine, zipTrend, type BuyerLite } from "../../../packages/engine/src/market";
 import { countyLine, readAddress } from "../../../packages/engine/src/addressSearch";
-import { fetchDetroitSales, findDetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import type { Sale } from "../../../packages/engine/src/types";
 import { deskIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
+import { detroitParcel, detroitSales } from "../_shared/detroitCopy";
 import { eq, insert, remove, rpc, select } from "../_shared/db";
 
 const CORS = {
@@ -49,7 +49,7 @@ async function add(userId: string, b: { address?: unknown; zip?: unknown; note?:
   let row: Omit<Row, "id" | "created_at"> | null = null;
   if (!zip || LOADED.test(zip)) {
     try {
-      const p = await findDetroitParcel(address, countyFetch(9000));
+      const p = await detroitParcel(address, countyFetch(9000));
       if (p && (!zip || p.zip === zip)) {
         row = { address: p.address, zip: p.zip, parcel_id: p.parcelId, sqft: p.sqft, year_built: p.yearBuilt, lat: p.location?.lat ?? null, lng: p.location?.lng ?? null, note };
       }
@@ -85,6 +85,7 @@ async function list(userId: string) {
 
   const zips = [...new Set(rows.map((r) => r.zip))];
   const county = countyFetch(9000);
+  let asOf: string | null = null;
   const perZip = new Map<string, { sales: Sale[] | null; buyers: BuyerLite[]; down: boolean }>();
   await Promise.all(
     zips.map(async (zip) => {
@@ -92,7 +93,9 @@ async function list(userId: string) {
       let down = false;
       if (LOADED.test(zip)) {
         try {
-          sales = await fetchDetroitSales(zip, new Date(), county);
+          const got = await detroitSales(zip, new Date(), county);
+          sales = got.sales;
+          if (got.asOf) asOf = got.asOf;
         } catch {
           down = true;
         }
@@ -132,7 +135,7 @@ async function list(userId: string) {
       source: LOADED.test(r.zip) ? SOURCE : null,
     };
   });
-  return json({ rentals, limit, countyAsOf: county.staleSince(), checkedAt: new Date().toISOString() });
+  return json({ rentals, limit, countyAsOf: asOf ?? county.staleSince(), checkedAt: new Date().toISOString() });
 }
 
 export async function handle(req: Request): Promise<Response> {

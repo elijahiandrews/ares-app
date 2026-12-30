@@ -13,9 +13,10 @@
 // county answers through the shared county_cache, Detroit addresses only (the rest get an honest "not yet").
 import { answer, analystVerdict, REHAB_RATES } from "../../../packages/engine/src/index";
 import { countyLine, readAddress } from "../../../packages/engine/src/addressSearch";
-import { fetchDetroitSales, findDetroitParcel, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
+import type { DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import type { BuyBox } from "../../../packages/engine/src/types";
 import { countyFetch } from "../_shared/countyCache";
+import { detroitParcel, detroitSales } from "../_shared/detroitCopy";
 import { verifyTurnstile } from "../_shared/turnstile";
 import { env, eq, rpc, select } from "../_shared/db";
 
@@ -49,7 +50,7 @@ async function priced(address: string, box: BuyBox) {
   const county = countyFetch(9000);
   let parcel: DetroitParcel | null;
   try {
-    parcel = await findDetroitParcel(address, county);
+    parcel = await detroitParcel(address, county);
   } catch {
     return { error: json({ error: "The county's records aren't answering right now. Try again in a few minutes.", countyDown: true }, 502) };
   }
@@ -59,9 +60,9 @@ async function priced(address: string, box: BuyBox) {
     };
   }
   if (!parcel.sqft) return { error: json({ error: `The county has no size on file for ${parcel.address}, so it can't be valued yet.` }, 422) };
-  let sales;
+  let sales, asOf: string | null;
   try {
-    sales = await fetchDetroitSales(parcel.zip, new Date(), county, parcel.location);
+    ({ sales, asOf } = await detroitSales(parcel.zip, new Date(), county, parcel.location));
   } catch {
     return { error: json({ error: "The county's records aren't answering right now. Try again in a few minutes.", countyDown: true }, 502) };
   }
@@ -72,7 +73,7 @@ async function priced(address: string, box: BuyBox) {
       box,
       new Date(),
     );
-    return { parcel, result, countyAsOf: county.staleSince() };
+    return { parcel, result, countyAsOf: asOf ?? county.staleSince() };
   } catch (e) {
     if (/No renovated county sales/.test(String(e))) return { error: json({ error: "Not enough renovated sales near this house to value it yet." }, 422) };
     throw e;
