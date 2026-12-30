@@ -1001,7 +1001,9 @@ function salesPageUrl(zip, fromIso, toIso, offset = 0) {
     orderByFields: "sale_date",
     resultRecordCount: "2000",
     resultOffset: String(offset),
-    f: "json"
+    f: "json",
+    q: fromIso.slice(0, 7)
+    // the city ignores it; `county_cache` drops dates from its keys, so without it every quarter shares one saved answer
   });
   return `${DETROIT.sales}?${p}`;
 }
@@ -1010,6 +1012,7 @@ function nearbySalesPageUrl(lat, lng, fromIso, toIso, offset = 0, miles2 = 1) {
   u.searchParams.set("where", `sale_date>=DATE '${fromIso}' AND sale_date<DATE '${toIso}'`);
   u.searchParams.set("orderByFields", "sale_date,parcel_id");
   u.searchParams.set("resultOffset", String(offset));
+  u.searchParams.set("q", fromIso.slice(0, 7));
   return u.toString();
 }
 function salesQuarters(sinceIso, today) {
@@ -1116,7 +1119,7 @@ var detroitSales = (zip, today, county, near) => ours(["parcels", "sales"], asyn
   const since = new Date(today);
   since.setUTCMonth(since.getUTCMonth() - SALES_MONTHS);
   const rows = await rpc("detroit_sales_for", { p_zip: zip.replace(/\D/g, "").slice(0, 5), p_since: since.toISOString().slice(0, 10), p_lat: near?.lat ?? null, p_lng: near?.lng ?? null });
-  return { sales: copiedSales(rows ?? []), asOf: Date.now() - Date.parse(r.sales) > 3 * DAY2 ? r.sales : null };
+  return { sales: timed(() => copiedSales(rows ?? [])), asOf: Date.now() - Date.parse(r.sales) > 3 * DAY2 ? r.sales : null };
 }, async () => ({ sales: await fetchDetroitSales(zip, today, county, near), asOf: county.staleSince() }));
 
 // supabase/functions/rentals/handler.ts
