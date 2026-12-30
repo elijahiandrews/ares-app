@@ -4,7 +4,7 @@
 
 **Built in public.** This repository is open source under the [Apache License 2.0](LICENSE) (see [NOTICE](NOTICE)). Credentials, customer data and account brains never live here, and a secret scan runs on every push and pull request.
 
-AcqDesk is real estate software for wholesalers, investors and people buying a home to live in. Eight agents find off-market owners in free public county records, value houses from dated county sales, work out a max offer for the user to approve, and keep the pipeline moving. Nothing is sent, signed or spent until the user taps yes.
+AcqDesk is agentic real estate software for wholesalers, investors and people buying a home to live in. Eight agents find off-market owners in free public county records, value houses from dated county sales, work out a max offer for the user to approve, and keep the pipeline moving. Nothing is sent, signed or spent until the user taps yes.
 
 **Yasuke** is the brain behind AcqDesk: one reasoning service built for every agent to call, with a brain for each account that learns how that user works. The name is from Yasuke, the African warrior who served Oda Nobunaga in Japan in the 1580s.
 

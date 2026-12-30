@@ -703,7 +703,7 @@
           X.restore();
           return w;
         };
-        const tagX = 76 + nameW + 22, tag = "YOUR AI ACQUISITIONS TEAM";
+        const tagX = 76 + nameW + 22, tag = "AGENTIC REAL ESTATE SOFTWARE";
         const tagEnd = tagX + measure(tag, 21, 4);
         const zipsAll = st.zips.length ? "ZIP " + st.zips.slice(0, 3).join(" \xB7 ") : "SET YOUR ZIPS";
         const zipsShort = st.zips.length ? "ZIP " + st.zips[0] + (st.zips.length > 1 ? ` +${st.zips.length - 1}` : "") : "SET YOUR ZIPS";
