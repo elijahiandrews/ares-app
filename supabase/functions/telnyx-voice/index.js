@@ -2034,6 +2034,7 @@ function callable(c, doNotContact = false) {
 }
 
 // packages/engine/src/ownerResearch.ts
+var phoneDigits = (phone) => normalizePhone(phone ?? "").slice(-10) || null;
 function callGate(phone, events) {
   const n = normalizePhone(phone ?? "");
   if (!n) return { ok: false, why: "Not a U.S. phone number", found: false };
@@ -3341,12 +3342,16 @@ function deskReader(deskId, profile) {
       const lead = address ? (await select(`leads?user_id=${eq(deskId)}&address=ilike.${encodeURIComponent(address)}&select=owner,owner_mailing,signals&limit=1`))[0] : void 0;
       const answer2 = deal[0]?.answer;
       const approval = currentApproval(events);
-      const notes = events.map((e) => ({ body: e.body, created_at: e.created_at }));
+      const digits2 = [...new Set(parties.map((p) => phoneDigits(p.phone)).filter((d) => !!d))];
+      const elsewhere = digits2.length ? await select(
+        `deal_events?user_id=${eq(deskId)}&kind=eq.note&and=(${encodeURIComponent(`or(body.like.Owner number found*,body.like.Do Not Call checked*),or(${digits2.map((d) => `body.like.*${d}*`).join(",")})`)})&select=body,created_at&order=created_at.desc&limit=200`
+      ).catch(() => null) : [];
+      const notes = [...events.map((e) => ({ body: e.body, created_at: e.created_at })), ...elsewhere ?? []];
       return {
         owner: lead ? { name: lead.owner, mailing: lead.owner_mailing, signals: lead.signals ?? [] } : null,
         people: parties.map((p) => {
           const thread = p.phone ? threads.find((t) => samePhone2(t.phone, p.phone)) : void 0;
-          const gate = p.phone ? callGate(p.phone, notes) : { ok: false, why: "No number saved" };
+          const gate = p.phone ? elsewhere ? callGate(p.phone, notes) : { ok: false, why: "The Do Not Call check couldn't be read" } : { ok: false, why: "No number saved" };
           return {
             role: p.role,
             name: p.name,

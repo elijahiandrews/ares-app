@@ -14,6 +14,7 @@ import { shareDealCard } from "../shareCardImage";
 import { AGENT, agentKey, type AgentKey } from "../agentIdentity";
 import {
   addClosingChecklist,
+  callCheck,
   addFollowup,
   addParty,
   ago,
@@ -45,7 +46,7 @@ import { paperwork } from "../compose";
 import { dealPanels, morePanels, PANEL_NAME, type DealPanel } from "@ares/engine";
 import { closeoutReasons, endedAs, REASON_LABEL, typedDollars, type CloseoutReason } from "@ares/engine/src/closeout";
 import { levelLabel } from "@ares/engine/src/rehabCondition";
-import { allowedLevel, analystVerdict,buyerBlast, callGate, conditionSeen, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, savedMath, type RepairLevel } from "@ares/engine";
+import { allowedLevel, analystVerdict,buyerBlast, conditionSeen, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, savedMath, type RepairLevel } from "@ares/engine";
 import { calibratedRehab, calibrationFrom, type Outcome } from "@ares/rellm";
 import { saveCampaign } from "../messages";
 import { dealPageLink } from "../deal";
@@ -330,7 +331,7 @@ function QuickBar({ deal, parties, events, onDeal, reload }: { deal: DealRow; pa
       <View style={[ui.row, { gap: 8 }]}>
         {btn("phone", seller ? "Call seller" : "NO SELLER #", async () => {
           if (!seller) return;
-          const gate = callGate(seller.phone, events);
+          const gate = await callCheck(seller.phone, events);
           if (!gate.ok) return nav.toast(`${gate.why}. Check this number on the Do Not Call registry first (REACH THE OWNER → FIND THE OWNER).`);
           const o = await nav.compose({ channel: "call", toName: seller.name, toAddress: seller.phone!, body: "", dealId: deal.id, agent: "logger" });
           if (o.note && o.status === "logged") nav.toast(o.note);
@@ -809,7 +810,7 @@ function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[
     const ok = allowedLevel(level, seen.seen);
     if (ok.held) return nav.toast(ok.why);
     const r = repriceForLevel(
-      { address: deal.address, zip: deal.zip, sqft: deal.sqft, yearBuilt: deal.year_built, arvLow: deal.arv_low, arvHigh: deal.arv_high, comps: deal.answer?.valuation.renovatedComps.length ?? 0 },
+      { address: deal.address, zip: deal.zip, sqft: deal.sqft, yearBuilt: deal.year_built ?? deal.answer?.subject.yearBuilt ?? null, arvLow: deal.arv_low, arvHigh: deal.arv_high, comps: deal.answer?.valuation.renovatedComps.length ?? 0 },
       nav.profile,
       level,
     );
@@ -1073,7 +1074,7 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
 
   const call = async (p: Party) => {
     // a number found through owner research needs a clear Do Not Call check first
-    const gate = callGate(p.phone, events);
+    const gate = await callCheck(p.phone, events);
     if (!gate.ok) return nav.toast(`${gate.why}. Check this number on the Do Not Call registry first (REACH THE OWNER → FIND THE OWNER).`);
     const o = await nav.compose({ channel: "call", toName: p.name, toAddress: p.phone!, body: "", dealId: deal.id, agent: "logger" });
     if (o.note) nav.toast(o.note);
@@ -1129,7 +1130,8 @@ function Parties({ deal, parties, events, reload }: { deal: DealRow; parties: Pa
               <Pressable accessibilityRole="button"
                 style={[ui.chip, { flex: 1, alignItems: "center" }]}
                 onPress={async () => {
-                  if (callGate(p.phone, events).found) return nav.toast("A number you found isn't consent to text. Call first, and text only if they say it's OK.");
+                  const known = await callCheck(p.phone, events);
+                  if (known.found || !known.ok) return nav.toast(!known.found ? `${known.why}.` : "A number you found isn't consent to text. Call first, and text only if they say it's OK.");
                   const o = await nav.compose({ channel: "text", toName: p.name, toAddress: p.phone!, body: "", dealId: deal.id, agent: "logger" });
                   if (o.note) nav.toast(o.note);
                   if (!o.ok || o.status === "copied") return;

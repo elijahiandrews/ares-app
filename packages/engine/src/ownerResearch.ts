@@ -75,9 +75,13 @@ export const foundNumberLine = (phone: string, source: string) => `Owner number 
 export const dncClearLine = (phone: string) => `Do Not Call checked, clear: ${normalizePhone(phone)}`;
 export const dncListedLine = (phone: string) => `Do Not Call checked, listed: ${normalizePhone(phone)}. Don't call.`;
 
+/** The ten digits to look a number up by across the desk's log, or null when it isn't a U.S. number. */
+export const phoneDigits = (phone: string | null | undefined): string | null => normalizePhone(phone ?? "").slice(-10) || null;
+
 /**
  * May the user call this number from the deal? Numbers the user found through owner research need a clear DNC check
- * first (`callable`); numbers the person gave the user themselves (typed in under People, no "found" line) are theirs to call.
+ * first (`callable`). `events` must hold the whole desk's notes on the number, not one deal's: an owner of two houses has one
+ * phone, and a number listed on one deal is listed on all of them. Numbers the person gave the user themselves (typed in under People, no "found" line) are theirs to call.
  */
 export function callGate(phone: string | null | undefined, events: { body: string | null; created_at: string }[]): { ok: boolean; why: string; found: boolean } {
   const n = normalizePhone(phone ?? "");
