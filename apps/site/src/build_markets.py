@@ -1,6 +1,6 @@
 """Public market pages, homeowner pages and free tools for acqdesk.app (Scale Plan 10M; Elijah, Dec 9).
 
-    python3 apps/site/src/build_markets.py <snapshot.json> <out-dir>
+    python3 apps/site/src/build_markets.py <snapshot.json> <out-dir> [city-prices.json]
 
 Runs in the deploy job after tools/market-pages/snapshot.ts has written the night's snapshot. Writes static files
 into <out-dir> (the Cloudflare Pages build), so visitors never reach the app's database:
@@ -13,9 +13,11 @@ into <out-dir> (the Cloudflare Pages build), so visitors never reach the app's d
   /tools/max-offer            max offer calculator (no sign-in; fill the value from an address)
   /tools/rehab-estimator      rehab estimate by condition (no sign-in)
   /markets/data.json          the snapshot itself (tomorrow's fallback when the county is slow)
+  /markets, /markets/<city>…  home prices by ZIP beyond Detroit (build_city_prices.py)
   /sitemap-markets.xml        every page above, in one file
   /sitemap-index.xml          lists one sitemap per section, so Search Console reports each section by itself:
-                              sitemap-pages, -blog (both split from sitemap.xml), -tools, -investors, -homeowners
+                              sitemap-pages, -blog (both split from sitemap.xml), -tools, -investors and -homeowners
+                              (Detroit), -prices (the other cities)
 
 Aggregates only: medians, ranges and counts. Never an address, an owner or buyer name, or a Lead ID. Homeowner
 pages never price a house: numbers go to sellers by phone only, after a user approves a max offer.
@@ -29,6 +31,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import build_city_prices  # noqa: E402
 from build_pages import BASE, page  # noqa: E402
 from product_pages import cta_box  # noqa: E402
 
@@ -77,6 +80,8 @@ def source_line(z, snap):
 
 
 CTA_INVESTOR = cta_box("See the deals in this ZIP", "AcqDesk's agents find off-market houses here every day, value each one from these county sales and set your max offer for you to approve.")
+
+CTA_CITY = cta_box("Price the house, not the ZIP.", "Eight AI agents find off-market owners, price the house from dated county sales and set your max offer. You approve it.")
 
 
 def stat_rows(z):
@@ -181,6 +186,7 @@ def market_index(snap):
     desc = f"What investors paid and how many active cash buyers work every {snap['label']} ZIP code, from county sales records. Updated nightly."
     body = f"""<main class="wrap" id="main">
   <article class="doc" style="margin-top:40px">
+    <p class="date"><a href="/markets">Home prices</a> · {snap['label']}</p>
     <h1>{ESC(title)}</h1>
     <p class="lede">For every {snap['label']} ZIP with enough sales: what investors paid over the last 12 months and how many active cash buyers work it. Pick a ZIP for the details.</p>
     {zip_table(snap, "/markets/detroit", ["ZIP", "Investors paid (median)", "Investor buys, 12 months", "Active cash buyers"])}
@@ -377,7 +383,8 @@ def write_sitemaps(out, entries):
         "pages": [e for e in core if not is_blog(e[0])],
         "blog": [e for e in core if is_blog(e[0])],
         "tools": [e for e in entries if e[0] == "/check" or e[0].startswith("/tools/")],
-        "investors": [e for e in entries if e[0].startswith("/markets/")],
+        "investors": [e for e in entries if e[0].startswith("/markets/detroit")],
+        "prices": [e for e in entries if e[0].startswith("/markets") and not e[0].startswith("/markets/detroit")],
         "homeowners": [e for e in entries if e[0].startswith("/sell/")],
     }
     maps = ""
@@ -392,7 +399,7 @@ def write_sitemaps(out, entries):
 
 def main(argv):
     if len(argv) < 2:
-        print("usage: build_markets.py <snapshot.json> <out-dir>")
+        print("usage: build_markets.py <snapshot.json> <out-dir> [city-prices.json]")
         return 2
     snap_path, out = pathlib.Path(argv[0]), pathlib.Path(argv[1])
     urls = [("/check", None), ("/tools/max-offer", None), ("/tools/rehab-estimator", None)]
@@ -415,6 +422,13 @@ def main(argv):
             write(out, f"markets/detroit/{z['zip']}.html", investor_page(z, snap))
             write(out, f"sell/detroit/{z['zip']}.html", seller_page(z, snap))
             urls += [(f"/markets/detroit/{z['zip']}", z["asOf"][:10]), (f"/sell/detroit/{z['zip']}", z["asOf"][:10])]
+    try:
+        cities = json.loads(pathlib.Path(argv[2]).read_text()) if len(argv) > 2 else []
+    except (OSError, ValueError):
+        cities = []
+    if cities:
+        write(out, "markets/city-prices.json", json.dumps(cities))
+    urls += [(u, None) for u in build_city_prices.build(cities, bool(snap and snap.get("zips")), lambda rel, text: write(out, rel, text), page, BASE, CTA_CITY)]
     write_sitemaps(out, urls)
     print(f"market pages: {len(urls)} pages" + ("" if snap else " (tools only: no snapshot)"))
     # the pages just added get the same versioned scripts and styles as the rest of the site
