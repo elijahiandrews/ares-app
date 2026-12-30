@@ -14,6 +14,13 @@ export async function select<T>(path: string): Promise<T[]> {
   return (await r.json()) as T[];
 }
 
+/** How many rows match, counted by the database: a page never holds more than 1,000, so counting rows read stops there. */
+export async function countOf(path: string): Promise<number> {
+  const r = await fetch(`${base()}/${path}`, { method: "HEAD", headers: headers({ Prefer: "count=exact" }), signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`db count ${path.split("?")[0]}: ${r.status}`);
+  return Number(r.headers.get("content-range")?.split("/")[1]) || 0;
+}
+
 export async function insert<T>(table: string, rows: unknown, opts: { upsert?: string; returning?: boolean } = {}): Promise<T[]> {
   const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
   if (opts.upsert) prefer.push("resolution=merge-duplicates");

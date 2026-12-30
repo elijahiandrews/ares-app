@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
-import { ago, leadFilterCounts, listLeadsPage, money, runScout, setLeadStatus, shortDate, type Lead, type LeadFilter } from "../data";
+import { ago, leadFilterCounts, listLeadsPage, money, runScout, setLeadStatus, shortDate, type Lead, type LeadFilter, type LeadSort } from "../data";
 import Table, { Cell } from "./web/Table";
 import { mask, useScreenshotMode } from "../privacy";
 import ExportButton from "./ExportButton";
@@ -46,18 +46,19 @@ export default function Leads() {
   const [more, setMore] = useState(false);
 
   // Leads come from the server 100 at a time, best first, with the filter applied there.
+  const [sort, setSort] = useState<LeadSort | null>(null);
   const load = useCallback(async () => {
-    const r = await listLeadsPage(filter, 0).catch(() => ({ rows: [] as Lead[], total: 0 }));
+    const r = await listLeadsPage(filter, 0, 100, sort).catch(() => ({ rows: [] as Lead[], total: 0 }));
     setLeads(r.rows);
     setTotal(r.total);
-  }, [filter]);
+  }, [filter, sort]);
   useEffect(() => {
     load();
   }, [load, nav.version]);
 
   async function showMore() {
     setMore(true);
-    const r = await listLeadsPage(filter, leads?.length ?? 0).catch(() => null);
+    const r = await listLeadsPage(filter, leads?.length ?? 0, 100, sort).catch(() => null);
     setMore(false);
     if (!r) return;
     setLeads((old) => {
@@ -191,6 +192,7 @@ export default function Leads() {
           rows={shown}
           rowKey={(l) => l.id}
           initialSort={{ key: "score", dir: -1 }}
+          onSort={(s) => setSort({ by: s.key === "offer" ? "max_offer" : (s.key as LeadSort["by"]), dir: s.dir })}
           columns={[
             {
               key: "address", label: "House", flex: 1.8, sort: (l) => l.address,

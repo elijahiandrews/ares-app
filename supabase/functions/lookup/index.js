@@ -466,6 +466,7 @@ function boxFromProfile(p, level = DEFAULT_REPAIR_LEVEL) {
   };
 }
 function analystVerdict(n) {
+  if (n.comps == null && n.maxOffer != null) return { verdict: "VERIFY", why: "The county sales behind this value aren't attached yet" };
   const comps = n.comps ?? 0;
   if (!comps) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
   if (n.maxOffer != null && n.maxOffer <= 0 && (n.ifMedium ?? 0) > 0)
@@ -1674,12 +1675,17 @@ async function select(path) {
   if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
   return await r.json();
 }
+async function update(table, filter, patch) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
+}
 async function rpc(fn, args) {
   const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
   const text5 = await r.text();
   return text5 ? JSON.parse(text5) : null;
 }
+var hasAccess = (userId) => rpc("has_agent_access", { uid: userId });
 var eq = (v) => `eq.${encodeURIComponent(v)}`;
 
 // supabase/functions/_shared/auth.ts
@@ -4086,6 +4092,7 @@ async function handle(req) {
         return json({ error: "Couldn't check your leads just now. Try again in a minute." }, 500);
       }
     }
+    if (b.action === "deal_sales") return await dealSales(req, String(b.id ?? ""));
     if (b.action === "suggest") return await suggest(req, String(b.q ?? ""));
     address = String(b.address ?? "");
     ref = String(b.ref ?? "").slice(0, 300);
@@ -4327,6 +4334,20 @@ async function analyze(address, county, boxFor) {
     console.error("lookup failed", msg);
     return fail(502, "Detroit's county records aren't answering right now.", { countyDown: true });
   }
+}
+async function dealSales(req, id) {
+  const who = await deskIdFrom(req);
+  if (!who) return json({ error: "Sign in to open a deal." }, 401);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Which deal?" }, 400);
+  if (!await hasAccess(who.deskId) || !await allow(who.userId, "deal_sales", 300)) return json({ attached: false });
+  const [d] = await select(`deals?id=${eq(id)}&user_id=${eq(who.deskId)}&answer=is.null&arv_low=not.is.null&select=address,zip,arv_low,rehab_level,year_built`);
+  if (!d) return json({ attached: false });
+  const level = d.rehab_level ?? DEFAULT_REPAIR_LEVEL;
+  const out = await analyze(d.zip ? `${d.address}, ${d.zip}` : d.address, countyFetch(9e3), () => deskBox(who.deskId, level));
+  if (!out.ok) return json({ attached: false });
+  const same = Math.abs(out.result.valuation.lowArv - d.arv_low) / d.arv_low < 0.03;
+  await update("deals", `id=${eq(id)}&answer=is.null`, same ? { answer: out.payload, ...d.year_built == null && out.result.subject.yearBuilt ? { year_built: out.result.subject.yearBuilt } : {} } : { priced_at: null });
+  return json({ attached: same });
 }
 async function deskBox(deskId, level) {
   const [p] = await select(`profiles?id=${eq(deskId)}&select=${BOX_FIELDS}`);

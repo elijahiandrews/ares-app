@@ -6,7 +6,7 @@ import type { LiveAnswer } from "./api";
 import { planLimitFrom } from "./limits";
 import { supabase } from "./supabase";
 import { SAMPLE_NOTE } from "./sample/backend";
-import { callGate, closingChecklist, dealUpside, focusHints, focusNumbers, passedStep, phoneDigits, seeFirst, unseenRead, withPicks, type CloserPicks, type TaxStatus } from "@ares/engine";
+import { callGate, closingChecklist, dealUpside, focusHints, focusNumbers, needsBuyer, passedStep, phoneDigits, seeFirst, unseenRead, withPicks, type CloserPicks, type TaxStatus } from "@ares/engine";
 
 /** Investor and first-time homebuyer: the user is the buyer. */
 export const STAGES = [
@@ -195,7 +195,7 @@ export function focusCandidate(d: DealRow, mode: Mode, p: Parameters<typeof unse
     { stage: d.stage, arvLow: d.arv_low, rehab: d.rehab, level: (d.photo_paths ?? []).length ? "seen" : d.rehab_level, maxOffer: d.max_offer, upside: upside(d, mode, p.buyer_percent_of_arv as number | null)?.amount ?? null },
     p,
   );
-  return { ...d, ...n, updatedAt: d.updated_at, due: !!hints?.due.has(d.id), resting: !!hints?.resting.has(d.id) };
+  return { ...d, ...n, updatedAt: d.updated_at, due: !!hints?.due.has(d.id), resting: !!hints?.resting.has(d.id), clock: needsBuyer(d.stage, mode) };
 }
 
 /** Short upside line for lists and cards: "profit $12,000", "fee $9,500", "under fair value $8,000". */
@@ -226,6 +226,14 @@ export async function closerPicks(): Promise<CloserPicks> {
   const r = (Array.isArray(data) ? data[0] : data) as { title_company: string | null; title_contact: string | null; lender: string | null; lender_contact: string | null } | null;
   if (error || !r) return {};
   return { titleCompany: r.title_company, titleContact: r.title_contact, lender: r.lender, lenderContact: r.lender_contact };
+}
+
+const PAPERS_READY = "Pick a title company or attorney now and ask for their purchase agreement, so you can sign the day the owner says yes. Then save them in Settings.";
+/** At the first offer, when the desk has no title company saved: one reminder for the whole desk while it's open. */
+export async function remindPapers(dealId: string): Promise<void> {
+  const [picks, open] = await Promise.all([closerPicks(), supabase.from("deal_events").select("id").eq("kind", "followup").eq("body", PAPERS_READY).is("done_at", null).limit(1)]);
+  if (picks.titleCompany || open.error || open.data.length) return;
+  await logEvent(dealId, { kind: "followup", agent: "closer", body: PAPERS_READY, due_at: new Date().toISOString() });
 }
 
 /** County data arrives in ALL CAPS; make it read like normal text before any screen or message uses it. */
@@ -288,6 +296,12 @@ export async function latestDealValue(): Promise<{ asIs: number | null; fixedUp:
 export async function getDealRow(id: string): Promise<DealRow | null> {
   const { data } = await supabase.from("deals").select("*").eq("id", id).maybeSingle();
   return niceDeal((data as DealRow | null) ?? null);
+}
+
+/** The county sales behind a deal the agents just added, saved to it by the server. False when there was nothing to add. */
+export async function attachSales(id: string): Promise<boolean> {
+  const { data } = await supabase.functions.invoke<{ attached?: boolean }>("lookup", { body: { action: "deal_sales", id }, signal: timeoutSignal(30000) }).catch(() => ({ data: null }));
+  return !!data?.attached;
 }
 
 export async function findDealByAddress(address: string, zip?: string | null): Promise<DealRow | null> {
@@ -458,14 +472,17 @@ export async function leadForDeal(address: string): Promise<Pick<Lead, "owner" |
   return (data as Pick<Lead, "owner" | "owner_mailing" | "signals" | "parcel_id"> | null) ?? null;
 }
 
+export interface LeadSort { by: "address" | "owner" | "score" | "max_offer"; dir: 1 | -1 }
 export type LeadFilter = "all" | "off" | "on" | "saved" | "fits";
 
 /** One page of leads, best first, with the filter applied on the server. */
-export async function listLeadsPage(filter: LeadFilter, from: number, size = 100): Promise<{ rows: Lead[]; total: number }> {
+export async function listLeadsPage(filter: LeadFilter, from: number, size = 100, sort: LeadSort | null = null): Promise<{ rows: Lead[]; total: number }> {
   let q = supabase.from("leads").select("*", { count: "exact" }).neq("status", "dismissed");
   if (filter === "off" || filter === "on") q = q.eq("market", filter);
   if (filter === "saved") q = q.eq("status", "saved");
   if (filter === "fits") q = q.eq("fits_box", true);
+  // sorted by the server, so a sorted list starts with the best of every lead and not of the page on screen
+  if (sort) q = q.order(sort.by, { ascending: sort.dir === 1, nullsFirst: false });
   const { data, count } = await q.order("score", { ascending: false }).order("id").range(from, from + size - 1);
   return { rows: ((data ?? []) as Lead[]).map((l) => ({ ...l, address: nice(l.address), owner: nice(l.owner), owner_mailing: nice(l.owner_mailing) })), total: count ?? 0 };
 }

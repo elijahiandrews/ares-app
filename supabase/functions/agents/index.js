@@ -1709,6 +1709,11 @@ async function select(path) {
   if (!r.ok) throw new Error(`db select ${path.split("?")[0]}: ${r.status} ${await r.text()}`);
   return await r.json();
 }
+async function countOf(path) {
+  const r = await fetch(`${base()}/${path}`, { method: "HEAD", headers: headers({ Prefer: "count=exact" }), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db count ${path.split("?")[0]}: ${r.status}`);
+  return Number(r.headers.get("content-range")?.split("/")[1]) || 0;
+}
 async function insert(table, rows, opts = {}) {
   const prefer = [opts.returning === false ? "return=minimal" : "return=representation"];
   if (opts.upsert) prefer.push("resolution=merge-duplicates");
@@ -2933,6 +2938,7 @@ var LEADS_PER_RUN = 60;
 var PRICE_AT_ONCE = 3;
 var DEALS_PER_RUN = 8;
 var ACTIVE = "(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
+var WORKED = "(analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
 var money4 = (n) => "$" + Math.round(n).toLocaleString("en-US");
 var boxFor = (p, level = DEFAULT_REPAIR_LEVEL) => boxFromProfile(p, level);
 var toNetwork = (cs) => cs.map((c) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, zips: c.zips ?? [], maxPrice: c.max_price, doNotContact: c.do_not_contact }));
@@ -2959,7 +2965,7 @@ async function addTasks(userId, tasks) {
   return added;
 }
 async function rollOwnersTask(userId) {
-  const leads = (await select(`deals?user_id=${eq(userId)}&stage=eq.lead&select=id`)).length;
+  const leads = await countOf(`deals?user_id=${eq(userId)}&stage=eq.lead&select=id`);
   const body = ownersTaskBody(leads);
   const open2 = await select(`deal_events?user_id=${eq(userId)}&kind=eq.followup&task_key=eq.${OWNERS_TASK_KEY}&done_at=is.null&select=id,body&limit=1`);
   const now = (/* @__PURE__ */ new Date()).toISOString();
@@ -3316,9 +3322,12 @@ async function runUser(p, deadline) {
   });
   await phase(run, "deals", async () => {
     const weekAgo = new Date(Date.now() - 7 * 24 * HOUR2).toISOString();
-    const deals = await select(
-      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,has_comps:answer->valuation->lowArv&order=created_at.desc&limit=50`
-    );
+    const COLS3 = "id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,has_comps:answer->valuation->lowArv";
+    const [worked, fresh] = await Promise.all([
+      select(`deals?user_id=${eq(p.id)}&stage=in.${WORKED}&select=${COLS3}&order=updated_at.desc&limit=200`),
+      select(`deals?user_id=${eq(p.id)}&stage=eq.lead&select=${COLS3}&order=created_at.desc&limit=50`)
+    ]);
+    const deals = [...worked, ...fresh];
     let repriced = 0, checked = 0;
     const dayAgo = new Date(Date.now() - 24 * HOUR2).toISOString();
     const due = await select(
@@ -3367,7 +3376,7 @@ async function runUser(p, deadline) {
     }
     s.repriced = repriced;
     s.checked = checked;
-    const finished = await select(`deals?user_id=${eq(p.id)}&stage=in.(closed,dead)&select=id`);
+    const finished = await select(`deals?user_id=${eq(p.id)}&stage=in.(closed,dead)&select=id&order=updated_at.desc&limit=150`);
     if (finished.length) await update("deal_events", `user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&deal_id=in.(${finished.map((d) => d.id).join(",")})`, { done_at: (/* @__PURE__ */ new Date()).toISOString() });
     const signed = deals.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage));
     if (signed.length) {
@@ -3428,15 +3437,18 @@ async function runUser(p, deadline) {
     const today = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
     if (gate.brief !== false && local.getHours() >= 6 && local.getHours() < 12 && p.brief_on !== today) {
       const since = new Date(Date.now() - 24 * HOUR2).toISOString();
-      const recent = await select(`deal_events?user_id=${eq(p.id)}&created_at=gt.${since}&kind=neq.followup&select=agent,kind`);
-      const counts = {};
-      for (const e of recent) if (e.kind !== "brief") counts[e.agent] = (counts[e.agent] ?? 0) + 1;
-      const newLeads = (await select(`leads?user_id=${eq(p.id)}&found_at=gt.${since}&select=id`)).length;
-      const fitsToday = (await select(`leads?user_id=${eq(p.id)}&fits_box=eq.true&priced_at=gt.${since}&select=id`)).length;
+      const mine = `user_id=${eq(p.id)}`;
+      const [valued, fitsToday, matched, newLeads] = await Promise.all([
+        countOf(`leads?${mine}&priced_at=gt.${since}&max_offer=not.is.null&select=id`),
+        countOf(`leads?${mine}&fits_box=is.true&priced_at=gt.${since}&select=id`),
+        countOf(`deal_events?${mine}&agent=eq.matchmaker&kind=neq.followup&created_at=gt.${since}&select=id`),
+        countOf(`leads?${mine}&found_at=gt.${since}&select=id`)
+      ]);
+      const counts = { pricer: valued, matchmaker: matched };
       const end = /* @__PURE__ */ new Date();
       end.setUTCHours(23, 59, 59, 999);
-      const due = (await select(`deal_events?user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&due_at=lte.${end.toISOString()}&select=id`)).length;
-      const waiting = (await select(`sms_messages?user_id=${eq(p.id)}&status=eq.draft&select=id`)).length;
+      const due = await countOf(`deal_events?${mine}&kind=eq.followup&done_at=is.null&due_at=lte.${end.toISOString()}&select=id`);
+      const waiting = await countOf(`sms_messages?${mine}&status=eq.draft&select=id`);
       await log(p.id, "logger", "brief", morningBrief(counts, newLeads, fitsToday, due, waiting));
       await update("profiles", `id=${eq(p.id)}`, { brief_on: today });
       s.brief = 1;

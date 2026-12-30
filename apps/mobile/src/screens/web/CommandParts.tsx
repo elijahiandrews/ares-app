@@ -90,7 +90,7 @@ function dealNumber(d: DealRow, mode: Mode, pct: number, fee: number, profile: P
   const k = stageKey(d.stage, mode);
   if (k !== "lead" && k !== "analyzing" && k !== "offer_sent") return { label: d.contract_price != null ? "Accepted price" : "Max offer", value: d.contract_price ?? d.max_offer, math: null };
   if (k === "offer_sent" && d.offer_price != null) return { label: "Your offer", value: d.offer_price, math: d.max_offer != null ? `${mode === "homebuyer" ? "Up to" : "Max offer"} ${money(d.max_offer)}` : null };
-  const u = unseenRead({ arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level }, profile);
+  const u = unseenRead({ arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level, sqft: d.sqft, yearBuilt: d.year_built }, profile);
   if (seeFirst(d.max_offer, u)) return { label: "See it first: about this with medium repairs", value: u!.medium, math: `Nothing left if it needs a full gut (${money(d.rehab)} repairs)` };
   let math: string | null = null;
   if (mode !== "homebuyer" && d.arv_low != null && d.rehab != null && d.max_offer != null) {

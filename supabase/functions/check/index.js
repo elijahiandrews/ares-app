@@ -424,6 +424,7 @@ function investorPrice(subject, sales, before) {
 // packages/engine/src/agents.ts
 var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 function analystVerdict(n) {
+  if (n.comps == null && n.maxOffer != null) return { verdict: "VERIFY", why: "The county sales behind this value aren't attached yet" };
   const comps = n.comps ?? 0;
   if (!comps) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
   if (n.maxOffer != null && n.maxOffer <= 0 && (n.ifMedium ?? 0) > 0)

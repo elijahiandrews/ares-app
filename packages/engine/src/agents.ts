@@ -350,6 +350,7 @@ export type Verdict = "GO" | "VERIFY" | "PASS";
  eat the whole value at the user's MAO %.
  */
 export function analystVerdict(n: { comps: number | null | undefined; maxOffer: number | null | undefined; spread?: number | null; /** An unseen house's max offer with medium repairs (unseen.ts). */ ifMedium?: number | null }): { verdict: Verdict; why: string } {
+  if (n.comps == null && n.maxOffer != null) return { verdict: "VERIFY", why: "The county sales behind this value aren't attached yet" };
   const comps = n.comps ?? 0;
   if (!comps) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
   if (n.maxOffer != null && n.maxOffer <= 0 && (n.ifMedium ?? 0) > 0)

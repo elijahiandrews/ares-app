@@ -22,7 +22,7 @@ import {
 import type { DeskAction } from "../../../packages/rellm/src";
 import { askHestia } from "./hestia";
 import { dealUpside } from "../../../packages/engine/src/agents";
-import { pickFocus } from "../../../packages/engine/src/focus";
+import { needsBuyer, pickFocus } from "../../../packages/engine/src/focus";
 import { focusNumbers, seeFirst, unseenRead } from "../../../packages/engine/src/unseen";
 import { deskFocusHints } from "./focus";
 import { env, eq, hasAccess, insert, select, update } from "./db";
@@ -81,6 +81,7 @@ async function today(userId: string): Promise<string> {
     }, p ?? {}),
     due: !!hints?.due.has(d.id),
     resting: !!hints?.resting.has(d.id),
+    clock: needsBuyer(d.stage, mode),
     updatedAt: d.updated_at,
   }));
   const { picks } = pickFocus(deals, new Set());

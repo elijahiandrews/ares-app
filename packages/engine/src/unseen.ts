@@ -7,7 +7,7 @@
  * repairs (`rehabCondition.ts`). Homebuyers have their own words for condition and aren't part of this.
  */
 import { boxFromProfile, type BuyBoxProfile } from "./agents";
-import { maxOffer, roundDown } from "./offer";
+import { estimateRehab, maxOffer, roundDown } from "./offer";
 
 export interface UnseenDeal {
   arvLow: number | null;
@@ -16,6 +16,9 @@ export interface UnseenDeal {
   level?: string | null;
   /** The contractor's bid, once there is one: then the repairs are known. */
   bid?: number | null;
+  /** With these the lighter repairs are worked out from the house itself, to the same dollar as "Why this number". */
+  sqft?: number | null;
+  yearBuilt?: number | null;
 }
 export interface UnseenRead {
   /** Max offers at the desk's own prices for medium and light repairs. */
@@ -27,9 +30,11 @@ export interface UnseenRead {
 export function unseenRead(d: UnseenDeal, p: BuyBoxProfile): UnseenRead | null {
   if (p.mode === "homebuyer" || d.arvLow == null || !d.rehab || d.bid != null || (d.level ?? "heavy") !== "heavy") return null;
   const gut = boxFromProfile(p, "heavy");
+  const house = { address: "", zip: "", sqft: d.sqft ?? 0, yearBuilt: d.yearBuilt ?? undefined };
+  const known = house.sqft > 0 && estimateRehab(house, gut.rehabPerSqft!) === d.rehab;
   const at = (l: "medium" | "light") => {
     const box = boxFromProfile(p, l);
-    return maxOffer(d.arvLow!, roundDown((d.rehab! * box.rehabPerSqft!) / gut.rehabPerSqft!, 500), box).maxOffer;
+    return maxOffer(d.arvLow!, known ? estimateRehab(house, box.rehabPerSqft!) : roundDown((d.rehab! * box.rehabPerSqft!) / gut.rehabPerSqft!, 500), box).maxOffer;
   };
   return { medium: at("medium"), light: at("light") };
 }

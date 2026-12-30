@@ -142,9 +142,17 @@ export default function Composer({ req, onDone }: { req: ComposeRequest | null; 
           {onCall ? null : web ? (
             <>
               <Text style={[ui.note, { color: phone ? C.green : C.muted }]}>{phoneLine}</Text>
-              <Pressable style={[ui.button, (!phone || busy) && { opacity: 0.5 }]} disabled={!phone || busy} onPress={viaPhone} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{req.channel === "call" ? "Call from my phone" : `Send from my phone`}</Text>}
-              </Pressable>
+              {(phone || req.channel !== "text") && (
+                <Pressable style={[ui.button, (!phone || busy) && { opacity: 0.5 }]} disabled={!phone || busy} onPress={viaPhone} accessibilityRole="button">
+                  {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>{req.channel === "call" ? "Call from my phone" : `Send from my phone`}</Text>}
+                </Pressable>
+              )}
+              {req.channel === "text" && (
+                // no phone linked is no dead end: the words can still be copied and sent by hand
+                <Pressable style={[phone ? ui.ghost : ui.button, busy && { opacity: 0.6 }]} onPress={here} disabled={busy || !body.trim()} accessibilityRole="button">
+                  <Text style={phone ? ui.ghostText : ui.buttonText}>Copy the text to send it myself</Text>
+                </Pressable>
+              )}
               {req.channel === "email" && (
                 <Pressable style={ui.ghost} onPress={here} accessibilityRole="button">
                   <Text style={ui.ghostText}>Open in this computer's mail</Text>

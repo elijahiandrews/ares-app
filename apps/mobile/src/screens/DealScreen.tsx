@@ -20,6 +20,8 @@ import {
   ago,
   completeFollowup,
   getCloseout,
+  attachSales,
+  remindPapers,
   getDealRow,
   listEvents,
   listParties,
@@ -108,6 +110,20 @@ export default function DealScreen({ id }: { id: string }) {
     reload();
   }, [reload]);
 
+  // the agents add a deal with its value first and its county sales on a later run: ask for them when one is opened
+  const bare = !!deal && !deal.answer && deal.arv_low != null && !nav.sample;
+  const [salesTried, setSalesTried] = useState<string | null>(null);
+  const pending = bare && salesTried !== id;
+  useEffect(() => {
+    if (!bare || salesTried === id) return;
+    let live = true;
+    attachSales(id).then(async (got) => {
+      if (got && live) await reload();
+      if (live) setSalesTried(id);
+    });
+    return () => { live = false; };
+  }, [bare, id, salesTried, reload]);
+
   const onDeal = (d: DealRow) => {
     setDeal(d);
     nav.touch();
@@ -160,7 +176,7 @@ export default function DealScreen({ id }: { id: string }) {
   {
     const small = !nav.wide;
     const gate = deal.stage === "lead" || deal.stage === "analyzing";
-    const verdict = gate && (deal.answer || deal.arv_low != null) ? analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread, ifMedium: unseenFor(deal, events, nav.profile)?.medium }).verdict : null;
+    const verdict = gate && !pending && (deal.answer || deal.arv_low != null) ? analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread, ifMedium: unseenFor(deal, events, nav.profile)?.medium }).verdict : null;
     const dead = deal.stage === "dead";
     const tiles: (DealPanel | "people")[] = [...more.filter((k) => !(k === "owner" && placed.owner === "show")), "people"];
     const shownMore = openMore === undefined ? (parties.length ? "people" : null) : openMore;
@@ -216,7 +232,7 @@ export default function DealScreen({ id }: { id: string }) {
         </View>
 
         <View style={row}>
-          <NextAction deal={deal} parties={parties} followups={followups} events={events} mode={mode} onDeal={onDeal} reload={reload} />
+          <NextAction deal={deal} parties={parties} followups={followups} events={events} mode={mode} onDeal={onDeal} reload={reload} pending={pending} />
           {placed.owner === "show" && (
             <View style={[ui.card, { flexGrow: 1, flexShrink: 1, flexBasis: 320, minWidth: 0, borderRadius: small ? 24 : 28, padding: small ? 20 : 28, gap: 14 }]}>
               <View style={ui.between}>
@@ -241,7 +257,7 @@ export default function DealScreen({ id }: { id: string }) {
 
         <View style={row}>
           <View style={{ flexGrow: 1.3, flexShrink: 1, flexBasis: 520, minWidth: 0 }}>
-            <Numbers deal={deal} mode={mode} events={events} onDeal={onDeal} />
+            <Numbers deal={deal} mode={mode} events={events} onDeal={onDeal} pending={pending} />
           </View>
           <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 380, minWidth: 0 }}>
             <Section title={mode === "homebuyer" ? "What neighbors paid" : mode === "wholesaler" ? "Buyers for this deal" : "Who bought closest"} agent="MATCHMAKER">
@@ -418,6 +434,7 @@ export function NextAction({
   mode,
   onDeal,
   reload,
+  pending,
 }: {
   deal: DealRow;
   parties: Party[];
@@ -426,6 +443,8 @@ export function NextAction({
   mode: Mode;
   onDeal: (d: DealRow) => void;
   reload: () => void;
+  /** the county sales behind the value are being fetched */
+  pending?: boolean;
 }) {
   const nav = useNav();
   const [amount, setAmount] = useState("");
@@ -569,6 +588,7 @@ export function NextAction({
         });
       if (!deal.answer && deal.arv_low == null)
         return box("Valuing it", "Analyst hasn't valued this house yet. It does on its next run, or refresh it from Analyze.");
+      if (pending) return box("Getting the county sales", "Analyst has valued this house. The sales behind the number are on their way, in a few seconds.");
       if (v0.verdict === "PASS")
         return box("Pass", `${v0.why}. ${mode !== "homebuyer" && deal.repair_bid == null && (deal.rehab_level ?? "heavy") === "heavy" ? "If it needs less than a full gut, set the repairs you saw under The numbers. Otherwise move on," : "Move on,"} or loosen your ${mode === "homebuyer" ? "budget" : "buy box"}.`, <Btn text={mode === "homebuyer" ? "Pass on it" : "Mark dead"} onPress={() => run(() => setStage(deal, "dead", {}, "auditor"))} />);
       if (v0.verdict === "VERIFY" && !verified)
@@ -618,6 +638,8 @@ export function NextAction({
                 setOverOk(false);
                 const d = await setStage(deal, "offer_sent", { offer_price: v }, "offer");
                 await addFollowup(deal.id, "Seller", `Follow up with the seller on your ${money(v)} offer`, 2, "envoy");
+                // a yes is worth nothing until there is something to sign, and an attorney needs days for the first one
+                if (mode !== "homebuyer") await remindPapers(deal.id).catch(() => null);
                 if (top != null && v > top) await logEvent(deal.id, { kind: "alert", agent: "auditor", body: `Offer ${money(v)} is above ${mode === "homebuyer" ? "fair value" : "the approved max offer"} (${money(top)})` });
                 return d;
               })
@@ -696,7 +718,7 @@ export function NextAction({
     case "closed":
       return box(
         "Closed",
-        `Closed ${deal.closed_at ? shortDate(deal.closed_at) : ""}.${up ? ` ${up.label} ${money(up.amount)} (projected, not cash collected).` : ""}`,
+        `Closed ${deal.closed_at ? shortDate(deal.closed_at) : ""}.${up ? (wholesale && deal.assignment_price != null ? ` Your assignment fee: ${money(up.amount)}, from your two contract prices. If title wired something else, correct the buyer's price under The numbers.` : ` ${up.label} ${money(up.amount)} (projected, not cash collected).`) : ""}`,
         <OutcomeForm deal={deal} mode={mode} />,
       );
     default:
@@ -704,7 +726,7 @@ export function NextAction({
   }
 }
 
-function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; events: DealEvent[]; onDeal: (d: DealRow) => void }) {
+function Numbers({ deal, mode, events, onDeal, pending }: { deal: DealRow; mode: Mode; events: DealEvent[]; onDeal: (d: DealRow) => void; pending?: boolean }) {
   const [edit, setEdit] = useState(false);
   const [v, setV] = useState({ offer: "", contract: "", buyer: "" });
   const a = deal.answer;
@@ -725,7 +747,7 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
       <Text style={ui.big}>
         {money(deal.arv_low)} – {money(deal.arv_high)}
       </Text>
-      <Text style={ui.note}>Fixed-up value from {a?.valuation.renovatedComps.length ?? 0} renovated county sales in {deal.zip}, last 12 months:</Text>
+      <Text style={ui.note}>{a ? `Fixed-up value from ${a.valuation.renovatedComps.length} renovated county sales in ${deal.zip}, last 12 months:` : pending ? "Getting the county sales behind this value…" : "Fixed-up value from county sales. The sales behind it show up here once Analyst re-checks this house."}</Text>
       {(a?.valuation.renovatedComps ?? []).slice(0, 4).map((c) => (
         <Text key={c.address + c.saleDate} style={{ color: C.ink, fontSize: 12, opacity: 0.85 }}>
           {c.address} · {money(c.price)}{c.sqft ? ` · ${c.sqft.toLocaleString("en-US")} sq ft` : ""} · sold {niceDate(c.saleDate)}
@@ -798,7 +820,7 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
 /** What the max offer would be with lighter repairs, while nobody has seen the house (engine unseen.ts). Null once they have. */
 function unseenFor(deal: DealRow, events: DealEvent[], profile: BuyBoxProfile) {
   if (conditionSeen({ photoCount: deal.photo_paths?.length ?? 0 }, events).seen) return null;
-  return unseenRead({ arvLow: deal.arv_low, rehab: deal.rehab, level: deal.rehab_level, bid: deal.repair_bid }, profile);
+  return unseenRead({ arvLow: deal.arv_low, rehab: deal.rehab, level: deal.rehab_level, bid: deal.repair_bid, sqft: deal.sqft, yearBuilt: deal.year_built }, profile);
 }
 
 /**
@@ -1030,10 +1052,10 @@ function OutcomeForm({ deal, mode }: { deal: DealRow; mode: Mode }) {
   const empty = !f.rehab.trim() && !f.resale.trim() && !f.paid.trim() && !condition;
   return (
     <View style={{ gap: 8, marginTop: 6 }}>
-      <Text style={ui.note}>What shape was the house in when you bought it?</Text>
+      <Text style={ui.note}>{mode === "wholesaler" ? "What shape was the house in when you signed it?" : "What shape was the house in when you bought it?"}</Text>
       <Choices options={LEVELS} label={(l) => levelLabel(l, mode)} value={condition} onPick={setCondition} />
-      {field("What did the repairs really cost?", "rehab", deal.rehab ? `we estimated ${money(deal.rehab)}` : "e.g. 38000")}
-      {mode !== "homebuyer" && field("What did it sell for? (skip if not sold yet)", "resale", deal.arv_low ? `we estimated ${money(deal.arv_low)}` : "e.g. 185000")}
+      {field(mode === "wholesaler" ? "What did your buyer spend on repairs? (skip if you don't know)" : "What did the repairs really cost?", "rehab", deal.rehab ? `we estimated ${money(deal.rehab)}` : "e.g. 38000")}
+      {mode !== "homebuyer" && field(mode === "wholesaler" ? "What did your buyer resell it for? (skip if you don't know)" : "What did it sell for? (skip if not sold yet)", "resale", deal.arv_low ? `we estimated ${money(deal.arv_low)}` : "e.g. 185000")}
       {!deal.contract_price && field("What did you pay?", "paid", "e.g. 62000")}
       <Pressable style={[ui.button, (busy || empty) && { opacity: 0.6 }]} onPress={save} disabled={busy || empty} accessibilityRole="button">
         {busy ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Save</Text>}

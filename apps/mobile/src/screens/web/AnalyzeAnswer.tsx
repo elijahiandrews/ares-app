@@ -1,8 +1,9 @@
 import { ActivityIndicator, Pressable, Text, View, useWindowDimensions } from "react-native";
-import { analystVerdict } from "@ares/engine";
+import { analystVerdict, unseenRead } from "@ares/engine";
 import type { LiveAnswer } from "../../api";
 import { money } from "../../data";
 import { cityLine, niceDate } from "../../format";
+import { useNav } from "../../nav";
 import { C, ui } from "../../theme";
 import { Pulse } from "../../motion";
 import { useScreenshotMode } from "../../privacy";
@@ -19,10 +20,13 @@ type Row = Sale & { kind: "Renovated" | "As-is" };
  * three tiles (what it's worth, what to offer as the hero, who bought closest), then the county sales and the buyers
  * behind them as tables. Same numbers as the phone's three cards; nothing is computed here but the verdict pill.
  */
-export default function AnalyzeAnswer({ result, pulledAt, onStart, starting, existing, note, onAnother }: { result: LiveAnswer; pulledAt: Date | null; onStart: () => void; starting: boolean; existing: boolean; note?: string | null; onAnother: () => void }) {
+export default function AnalyzeAnswer({ result, level, pulledAt, onStart, starting, existing, note, onAnother }: { result: LiveAnswer; level: "light" | "medium" | "heavy"; pulledAt: Date | null; onStart: () => void; starting: boolean; existing: boolean; note?: string | null; onAnother: () => void }) {
+  const nav = useNav();
   const hide = useScreenshotMode();
   const v = result.valuation;
-  const verdict = analystVerdict({ comps: v.renovatedComps.length, maxOffer: result.offer.maxOffer, spread: v.spread }).verdict;
+  // the same rule as the deal and Leads: nothing left as a full gut but something with medium repairs is worth seeing, not a pass
+  const unseen = unseenRead({ arvLow: v.lowArv, rehab: result.offer.rehab, level, sqft: result.subject.sqft, yearBuilt: result.subject.yearBuilt }, nav.profile);
+  const verdict = analystVerdict({ comps: v.renovatedComps.length, maxOffer: result.offer.maxOffer, spread: v.spread, ifMedium: unseen?.medium }).verdict;
   const buyers = namedBuyers(result);
   const named = buyersPublished(result);
   const asIs = (v.asIsComps ?? []).map((c) => c.price).sort((a, b) => a - b);
