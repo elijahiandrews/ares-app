@@ -1,5 +1,5 @@
 // Buyer Engine, Phase 1 (project doc "Buyer Engine Spec").
-//  - scan (cron key only): Detroit reads 24 months of city sales in every ZIP a user works in; Cook (market "cook")
+//  - scan (cron key only): Detroit reads 24 months of sales (our copy of the city's) in every ZIP a user works in; Cook (market "cook")
 //    reads the $1M+ Cook County deeds already loaded in market_deals. Either way: find active buyers, infer each
 //    one's buy box, save them to public.market_buyers (shared by every account), and retire buyers the scan no longer finds.
 //  - list (signed in): active buyers in one market (the account's own by default, or the one picked), ranked by fit to
@@ -11,6 +11,7 @@ import { cookBuyerSales } from "../../../packages/engine/src/sources/cook";
 import type { LandDeal } from "../../../packages/engine/src/land";
 import { deskIdFrom } from "../_shared/auth";
 import { countyFetch } from "../_shared/countyCache";
+import { detroitZipSales } from "../_shared/detroitCopy";
 import { buyersNear } from "../_shared/illinoisSales";
 import { stateForZip } from "../../../packages/engine/src/coverage";
 import { saleValueState, SALE_VALUE_PLACES } from "../../../packages/engine/src/lastSales";
@@ -35,7 +36,7 @@ const PAGE = 2000;
  * query run past a minute at the county (busy ZIPs sell 4,000+ houses a year), while a quarter is one or two pages.
  * The cache key strips dates, so each quarter carries a `q` tag (the county ignores it) to keep its own cached copy.
  */
-async function zipSales(zip: string, sinceIso: string, f: typeof fetch) {
+async function citySales(zip: string, sinceIso: string, f: typeof fetch) {
   const rows: Parameters<typeof toSales>[0] = [];
   for (const qt of quarters(sinceIso)) {
     // The county caps a page at 1,000 rows even when asked for 2,000, so step by what came back.
@@ -59,8 +60,10 @@ async function zipSales(zip: string, sinceIso: string, f: typeof fetch) {
       offset += page.length;
     }
   }
-  return toSales(rows);
+  return rows;
 }
+/** From our own copy; the city only until the copy is in, or if our database fails. */
+const zipSales = async (zip: string, sinceIso: string, f: typeof fetch) => toSales(await detroitZipSales(zip, sinceIso, () => citySales(zip, sinceIso, f)));
 
 function row(p: BuyerProfile, market: BuyerMarketKey, scannedAt: string) {
   const b: InferredBuyBox = p.box;

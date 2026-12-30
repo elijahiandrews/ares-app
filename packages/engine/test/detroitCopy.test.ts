@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { copiedSales, parcelCopyRow, parcelCopyUrl, saleCopyRow, salesCopyMonths, salesCopyUrl } from "../src/sources/detroit";
+import { copiedSales, nearbySalesPageUrl, salesPageUrl, parcelCopyRow, parcelCopyUrl, saleCopyRow, salesCopyMonths, salesCopyUrl } from "../src/sources/detroit";
 import { countyFetch } from "../../../supabase/functions/_shared/countyCache";
-import { copyDetroit, detroitHouses, detroitParcel, detroitSales, forgetCopy } from "../../../supabase/functions/_shared/detroitCopy";
+import { copyDetroit, detroitHouses, detroitParcel, detroitParcelById, detroitSales, detroitZipSales, forgetCopy } from "../../../supabase/functions/_shared/detroitCopy";
 
 const NOW = "2026-12-29T12:00:00Z";
 const parcels = [
@@ -18,7 +18,7 @@ const serve = (opts: { copied?: string | null; dbDown?: boolean; city?: (u: stri
     if (isCity(u)) { const b = opts.city?.(u); if (b === undefined) throw new Error("timeout"); return ok(b); }
     if (opts.dbDown) return new Response("down", { status: 503 });
     if (u.includes("/detroit_copy?")) return ok(["parcels", "sales"].map((kind) => ({ kind, finished_at: opts.copied === undefined ? NOW : opts.copied })));
-    if (u.includes("/detroit_parcels?")) return ok(parcels);
+    if (u.includes("/detroit_parcels?")) { const id = new URL(u, "http://db.test").searchParams.get("parcel_id")?.slice(3); return ok(id ? parcels.filter((p) => p.parcel_id === id) : parcels); }
     if (u.includes("rpc/detroit_sales_for")) return ok([sale]);
     if (u.includes("rpc/detroit_copy_claim")) return ok(opts.job ?? null);
     if (u.includes("rpc/")) return ok({ ok: true, sent: init?.body });
@@ -48,6 +48,17 @@ describe("Detroit from our own copy", () => {
   it("says how old the sales are once the copy is over 3 days old", async () => {
     serve({ copied: "2026-12-24T12:00:00Z" });
     expect((await detroitSales("48299", new Date(), countyFetch(100))).asOf).toBe("2026-12-24T12:00:00Z");
+  });
+  it("gives the agents a house by its parcel number, and the buyer scan its ZIP's sales, without the city", async () => {
+    serve();
+    const never = async () => { throw new Error("asked the city"); };
+    expect(await detroitParcelById("1.", countyFetch(100))).toEqual(await detroitParcel("303 Example, 48299", countyFetch(100)));
+    expect(await detroitParcelById("9.", countyFetch(100))).toBeNull();
+    expect(await detroitZipSales("48299", "2024-12-29", never)).toEqual([sale]);
+    expect(cityAsked()).toBe(false);
+    forgetCopy();
+    serve({ dbDown: true });
+    expect(await detroitZipSales("48299", "2024-12-29", async () => [])).toEqual([]);
   });
   it("asks the city until the first full pass is in, and when our database is down", async () => {
     const city = () => ({ features: [{ attributes: { parcel_id: "7.", address: "303 EXAMPLE", zip_code: "48299", total_floor_area: 900, year_built: 1930 } }] });
@@ -82,5 +93,24 @@ describe("copying the files", () => {
     serve({ job });
     expect(await copyDetroit()).toMatchObject({ failed: true });
     expect(calls[calls.length - 1]).toContain("detroit_copy_wait");
+  });
+});
+
+describe("saved city answers", () => {
+  it("keeps each quarter's sales apart (until Dec 30 they shared one saved answer)", async () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal("Deno", { env: { get: (k: string) => (k === "SUPABASE_URL" ? "http://db.test" : "key") } });
+    vi.stubGlobal("fetch", async (u: string, init?: { method?: string; body?: string }) => {
+      if (isCity(u)) return new Response(JSON.stringify({ asked: new URL(u).searchParams.get("where") }));
+      if (init?.method === "POST") { const b = JSON.parse(init.body!) as { key: string }; saved.set(b.key, init.body!); return new Response(""); }
+      const row = saved.get(new URL(u).searchParams.get("key")!.slice(3));
+      return new Response(row ? `[${row}]` : "[]");
+    });
+    const f = countyFetch(100);
+    for (const url of [(a: string, b: string) => salesPageUrl("48299", a, b), (a: string, b: string) => nearbySalesPageUrl(42.4, -83.1, a, b)]) {
+      for (const [from, to] of [["2026-04-01", "2026-07-01"], ["2026-07-01", "2026-10-01"]]) {
+        expect(((await (await f(url(from, to))).json()) as { asked: string }).asked).toContain(from);
+      }
+    }
   });
 });

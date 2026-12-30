@@ -46,9 +46,9 @@ function inferBuyBox(purchases, today = /* @__PURE__ */ new Date()) {
     covered += n;
     if (covered >= zipped.length * 0.8) break;
   }
-  const known = purchases.filter((p) => p.condition !== "unknown");
-  const asIsShare = known.length ? known.filter((p) => p.condition === "as-is").length / known.length : 0;
-  const condition = known.length === 0 ? "mixed" : asIsShare >= 0.7 ? "as-is" : asIsShare <= 0.3 ? "renovated" : "mixed";
+  const known2 = purchases.filter((p) => p.condition !== "unknown");
+  const asIsShare = known2.length ? known2.filter((p) => p.condition === "as-is").length / known2.length : 0;
+  const condition = known2.length === 0 ? "mixed" : asIsShare >= 0.7 ? "as-is" : asIsShare <= 0.3 ? "renovated" : "mixed";
   const flipped = purchases.some((p) => p.resoldAt && daysBetween(p.saleDate, p.resoldAt) <= 366);
   const aged = purchases.filter((p) => daysBetween(p.saleDate, todayIso) > 366);
   const strategy = flipped ? "flip" : aged.length > 0 && aged.every((p) => !p.resoldAt) ? "hold" : "unknown";
@@ -62,7 +62,7 @@ function inferBuyBox(purchases, today = /* @__PURE__ */ new Date()) {
     medianPrice,
     tier: tierFor(medianPrice),
     asIsShare: Math.round(asIsShare * 100) / 100,
-    conditionKnown: known.length > 0,
+    conditionKnown: known2.length > 0,
     condition,
     strategy,
     perQuarter: Math.round(buys12m / 4 * 10) / 10,
@@ -438,6 +438,26 @@ function countyFetch(timeoutMs = 9e3, kept) {
   return f;
 }
 
+// supabase/functions/_shared/detroitCopy.ts
+var known = null;
+async function ready() {
+  if (known && Date.now() - known.at < 3e5) return known.ready;
+  const rows = await select("detroit_copy?select=kind,finished_at");
+  const at = (k) => rows.find((r) => r.kind === k)?.finished_at ?? null;
+  known = { at: Date.now(), ready: { parcels: at("parcels"), sales: at("sales") } };
+  return known.ready;
+}
+async function ours(needs, read2, city) {
+  try {
+    const r = await ready();
+    if (needs.every((k) => r[k])) return await read2(r);
+  } catch (e) {
+    console.error("detroit copy", String(e).slice(0, 200));
+  }
+  return city();
+}
+var detroitZipSales = (zip, sinceIso, city) => ours(["sales"], async () => await rpc("detroit_sales_for", { p_zip: zip, p_since: sinceIso }) ?? [], city);
+
 // packages/engine/src/lastSales.ts
 var SALE_VALUE_PLACES = {
   // 65,746 homes sold in 2026, each valued from what was recorded before it: typical miss 9.1%, low figure 15%+ over the
@@ -760,7 +780,7 @@ var json = (body, status = 200) => new Response(JSON.stringify(body), { status, 
 var SCANNED = /^482\d{2}$/;
 var FIELDS = "parcel_id,address,sale_date,amt_sale_price,grantor,grantee,term_of_sale,property_class_description,zip_code,latitude,longitude";
 var PAGE = 2e3;
-async function zipSales(zip, sinceIso, f) {
+async function citySales(zip, sinceIso, f) {
   const rows = [];
   for (const qt of quarters(sinceIso)) {
     for (let offset = 0; offset < 1e4; ) {
@@ -783,8 +803,9 @@ async function zipSales(zip, sinceIso, f) {
       offset += page.length;
     }
   }
-  return toSales(rows);
+  return rows;
 }
+var zipSales = async (zip, sinceIso, f) => toSales(await detroitZipSales(zip, sinceIso, () => citySales(zip, sinceIso, f)));
 function row(p, market, scannedAt) {
   const b = p.box;
   return {
