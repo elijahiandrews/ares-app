@@ -35,7 +35,7 @@ const LEASE_SECONDS = 200; // longer than a run can take: a job still leased aft
 const SCAN_EVERY_MS = 20 * 3_600_000; // Scout: each ZIP once a day
 const LEADS_PER_RUN = 60; // up to this many leads valued per run (houses already valued by any account cost no county calls)...
 const PRICE_AT_ONCE = 3; // ...3 at a time, so big accounts work through their backlog in a day or two
-const DEALS_PER_RUN = 2;
+const DEALS_PER_RUN = 8; // was 2 while each house meant dozens of city requests; `workSpent` still stops a run early
 
 interface Profile {
   id: string;

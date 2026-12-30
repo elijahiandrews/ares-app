@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { copiedSales, parcelCopyRow, parcelCopyUrl, saleCopyRow, salesCopyMonths, salesCopyUrl } from "../src/sources/detroit";
+import { copiedSales, nearbySalesPageUrl, salesPageUrl, parcelCopyRow, parcelCopyUrl, saleCopyRow, salesCopyMonths, salesCopyUrl } from "../src/sources/detroit";
 import { countyFetch } from "../../../supabase/functions/_shared/countyCache";
 import { copyDetroit, detroitHouses, detroitParcel, detroitParcelById, detroitSales, detroitZipSales, forgetCopy } from "../../../supabase/functions/_shared/detroitCopy";
 
@@ -93,5 +93,24 @@ describe("copying the files", () => {
     serve({ job });
     expect(await copyDetroit()).toMatchObject({ failed: true });
     expect(calls[calls.length - 1]).toContain("detroit_copy_wait");
+  });
+});
+
+describe("saved city answers", () => {
+  it("keeps each quarter's sales apart (until Dec 30 they shared one saved answer)", async () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal("Deno", { env: { get: (k: string) => (k === "SUPABASE_URL" ? "http://db.test" : "key") } });
+    vi.stubGlobal("fetch", async (u: string, init?: { method?: string; body?: string }) => {
+      if (isCity(u)) return new Response(JSON.stringify({ asked: new URL(u).searchParams.get("where") }));
+      if (init?.method === "POST") { const b = JSON.parse(init.body!) as { key: string }; saved.set(b.key, init.body!); return new Response(""); }
+      const row = saved.get(new URL(u).searchParams.get("key")!.slice(3));
+      return new Response(row ? `[${row}]` : "[]");
+    });
+    const f = countyFetch(100);
+    for (const url of [(a: string, b: string) => salesPageUrl("48299", a, b), (a: string, b: string) => nearbySalesPageUrl(42.4, -83.1, a, b)]) {
+      for (const [from, to] of [["2026-04-01", "2026-07-01"], ["2026-07-01", "2026-10-01"]]) {
+        expect(((await (await f(url(from, to))).json()) as { asked: string }).asked).toContain(from);
+      }
+    }
   });
 });
