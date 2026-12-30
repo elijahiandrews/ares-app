@@ -840,9 +840,10 @@ function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[
     if (v == null) return nav.toast("Type what the contractor said it would cost.");
     const r = repriceForBid({ arvLow: deal.arv_low }, nav.profile, v);
     if (!r) return nav.toast("Analyst needs this house's value before repairs can change.");
+    // the level is no longer the unseen full gut, so lists that don't load the bid stop saying "See it first"
     setBusy(true);
     try {
-      const d = await updateDeal(deal.id, { repair_bid: v, rehab: r.rehab, max_offer: r.maxOffer, buyer_price: r.maxOffer + r.fee });
+      const d = await updateDeal(deal.id, { repair_bid: v, rehab_level: "medium", rehab: r.rehab, max_offer: r.maxOffer, buyer_price: r.maxOffer + r.fee });
       await logEvent(deal.id, { kind: "note", agent: "pricer", body: bidLine(v, r.maxOffer) });
       setBid("");
       onDeal(d);
