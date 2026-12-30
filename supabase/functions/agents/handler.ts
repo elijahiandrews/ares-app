@@ -11,11 +11,11 @@ import { autoMarketFor, HOUSE_NOTES, isDetroit, NOT_HERE, noValueWhy } from "../
 import { maxOffer } from "../../../packages/engine/src/offer";
 import { REACH_OWNER_STEP } from "../../../packages/engine/src/nextStep";
 import { APPROVAL_EVENTS, REPRICE_STAGES, repairsNow, repriceSaved, savedOffer } from "../../../packages/engine/src/repriceSaved";
-import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
 import { passedStep, sameStep } from "../../../packages/engine/src/tasks";
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { countyFetch, type Kept } from "../_shared/countyCache";
+import { detroitParcel, detroitParcelById, detroitSales } from "../_shared/detroitCopy";
 import { timed, workSpent } from "../_shared/workBudget";
 import { scoutZip } from "../_shared/marketLeads";
 import { fromCron } from "../_shared/cron";
@@ -37,7 +37,7 @@ const LEASE_SECONDS = 200; // longer than a run can take: a job still leased aft
 const SCAN_EVERY_MS = 20 * 3_600_000; // Scout: each ZIP once a day
 const LEADS_PER_RUN = 60; // up to this many leads valued per run (houses already valued by any account cost no county calls)...
 const PRICE_AT_ONCE = 3; // ...3 at a time, so big accounts work through their backlog in a day or two
-const DEALS_PER_RUN = 2;
+const DEALS_PER_RUN = 8; // was 2 while each house meant dozens of city requests; `workSpent` still stops a run early
 
 interface Profile {
   id: string;
@@ -161,7 +161,7 @@ async function shareValue(parcelId: string | null, r: { a: DealAnswer } | { note
 /**
  * The shared valuing worker (jobs of kind `value_zip`): values the best houses any account is waiting on in one ZIP, once
  * each, and saves them for everyone. The value doesn't depend on a buy box, so a default box is used here; each account
- * applies its own on its next run (offerFromShared). Detroit asks the city's records house by house; every other graded
+ * applies its own on its next run (offerFromShared). Detroit reads our copy of the city's records house by house; every other graded
  * place reads the sales already loaded (`valueHouses`).
  */
 const VALUES_PER_RUN = 80;
@@ -232,7 +232,7 @@ async function insertNewLeads(rows: unknown[]): Promise<{ market: string }[]> {
 }
 
 /**
- * Price one address with the user's buy box: Detroit from the city's records, any other graded place from its loaded sales
+ * Price one address with the user's buy box: Detroit from our copy of the city's records (the same numbers a search uses), any other graded place from its loaded sales
  * (which needs the parcel id). A note, not a value, when the records can't price it.
  */
 async function priceAddress(address: string, box: BuyBox, network: NetworkBuyer[], county: ReturnType<typeof countyFetch>, parcelId?: string | null, zip?: string | null): Promise<HouseValue> {
@@ -242,10 +242,10 @@ async function priceAddress(address: string, box: BuyBox, network: NetworkBuyer[
     if (!parcelId) return { note: "No county parcel number on file for this house" };
     return (await valueHouses(m, [{ parcel_id: parcelId, address, zip }], box, network)).get(parcelId) ?? { note: "This house's size isn't loaded yet" }; // not shareable: it is tried again
   }
-  const parcel = (parcelId ? await findDetroitParcelById(parcelId, county) : null) ?? (await findDetroitParcel(address, county));
+  const parcel = (parcelId ? await detroitParcelById(parcelId, county) : null) ?? (await detroitParcel(address, county));
   if (!parcel) return { note: "Not found in Detroit parcel records" };
   if (!parcel.sqft) return { note: "The county has no size on file" };
-  const sales = await fetchDetroitSales(parcel.zip, new Date(), county, parcel.location ?? undefined);
+  const { sales } = await detroitSales(parcel.zip, new Date(), county, parcel.location);
   try {
     const a = timed(() => answer(
       { address: parcel.address, zip: parcel.zip, sqft: parcel.sqft, yearBuilt: parcel.yearBuilt ?? undefined, lat: parcel.location?.lat ?? null, lng: parcel.location?.lng ?? null },

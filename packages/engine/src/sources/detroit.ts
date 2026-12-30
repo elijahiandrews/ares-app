@@ -323,6 +323,7 @@ export function salesPageUrl(zip: string, fromIso: string, toIso: string, offset
     resultRecordCount: "2000",
     resultOffset: String(offset),
     f: "json",
+    q: fromIso.slice(0, 7), // the city ignores it; `county_cache` drops dates from its keys, so without it every quarter shares one saved answer
   });
   return `${DETROIT.sales}?${p}`;
 }
@@ -333,6 +334,7 @@ export function nearbySalesPageUrl(lat: number, lng: number, fromIso: string, to
   u.searchParams.set("where", `sale_date>=DATE '${fromIso}' AND sale_date<DATE '${toIso}'`);
   u.searchParams.set("orderByFields", "sale_date,parcel_id");
   u.searchParams.set("resultOffset", String(offset));
+  u.searchParams.set("q", fromIso.slice(0, 7)); // as in salesPageUrl
   return u.toString();
 }
 
