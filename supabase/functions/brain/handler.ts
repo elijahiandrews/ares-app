@@ -1,4 +1,4 @@
-// Hestia, the brain behind Acq.Desk (project doc "Hestia Spec"): one entry point the agents and the app call.
+// Hestia, the brain behind AcqDesk (project doc "Hestia Spec"): one entry point the agents and the app call.
 //  - ask (signed in): { task: "deal" | "reply" | "check" | "brain" | "question", ... } answered with every number cited,
 //    using only this desk's brain (memories and closed-deal track record). Read-only: it never sends, signs or spends.
 //  - memory (signed in): this desk's memories, newest first, for Settings -> What my brain knows (phase 1b).

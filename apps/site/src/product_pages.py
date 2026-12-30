@@ -58,7 +58,7 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 </style>"""
 
 
-# Where homes can be valued today: app_config.markets_live plus Detroit. /pricing and /press both print it.
+# Where homes can be valued today: app_config.markets_live plus Detroit. /pricing, /press and the homepage FAQ print it.
 VALUED_PLACES = "Connecticut, Florida, Maryland, Chicago and its Cook County suburbs, Cleveland, Columbus, Denver, Detroit, Milwaukee, New York City (not Manhattan), Philadelphia, Pittsburgh, Washington, DC, most of Fulton County (Georgia), York County (Virginia), and New Jersey homes sold in the last two years"
 
 # The Founder offer: the numbers are the terms' own ($100 instead of $150 for the first 100, while subscribed).

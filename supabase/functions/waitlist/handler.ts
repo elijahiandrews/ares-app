@@ -22,7 +22,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const spotLine = (spot: number | null) => (spot ? `You're #${spot} on the Acq.Desk waitlist.` : "You're on the Acq.Desk waitlist.");
+const spotLine = (spot: number | null) => (spot ? `You're #${spot} on the AcqDesk waitlist.` : "You're on the AcqDesk waitlist.");
 // Migration 0044: the first 100 spots each hold a Founder seat until public signup opens (Jan 2, 2027, 12:00 AM Central).
 const seatLine = () => `Your spot holds a Founder seat at ${dollars(PRICES.founder_monthly)} a month until public signup opens on January 2, 2027. Subscribe by then to keep it.`;
 
@@ -35,7 +35,7 @@ function welcome(email: string, token: string, spot: number | null = null, reser
   const founder = dollars(PRICES.founder_monthly);
   const standard = dollars(PRICES.standard_monthly);
   const custom = dollars(PRICES.custom_annual);
-  const subject = spot ? `You're #${spot} on the Acq.Desk waitlist` : "You're on the Acq.Desk waitlist";
+  const subject = spot ? `You're #${spot} on the AcqDesk waitlist` : "You're on the AcqDesk waitlist";
   const text = [
     spotLine(spot),
     ...(reserved ? [seatLine()] : []),
@@ -51,7 +51,7 @@ function welcome(email: string, token: string, spot: number | null = null, reser
     ...(spot ? ["", referLine(spot)] : []),
     "",
     `Unsubscribe: ${unsub}`,
-    "Acq.Desk · hello@acqdesk.app",
+    "AcqDesk · hello@acqdesk.app",
   ].join("\n");
   const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#121513;line-height:1.5;max-width:560px">
 <p>${spotLine(spot)}${reserved ? ` ${seatLine()}` : ""}</p>
@@ -66,9 +66,9 @@ function welcome(email: string, token: string, spot: number | null = null, reser
 /** The one-time note for people who joined before spots existed: their number, nothing else new. */
 function spotNote(email: string, token: string, spot: number): { subject: string; text: string; html: string } {
   const unsub = `https://acqdesk.app/unsubscribe?t=${token}`;
-  const subject = `You're #${spot} on the Acq.Desk waitlist`;
+  const subject = `You're #${spot} on the AcqDesk waitlist`;
   const text = [
-    `You're #${spot} on the Acq.Desk waitlist.`,
+    `You're #${spot} on the AcqDesk waitlist.`,
     "",
     "Waitlist spots now have numbers, given in the order people joined. Yours is saved to this email, and nothing else about your place changes.",
     "",
@@ -77,10 +77,10 @@ function spotNote(email: string, token: string, spot: number): { subject: string
     "Questions? Reply to this email or write hello@acqdesk.app.",
     "",
     `Unsubscribe: ${unsub}`,
-    "Acq.Desk · hello@acqdesk.app",
+    "AcqDesk · hello@acqdesk.app",
   ].join("\n");
   const html = `<div style="font-family:Inter,system-ui,sans-serif;color:#121513;line-height:1.5;max-width:560px">
-<p style="font-size:20px;font-weight:700">You're #${spot} on the Acq.Desk waitlist.</p>
+<p style="font-size:20px;font-weight:700">You're #${spot} on the AcqDesk waitlist.</p>
 <p>Waitlist spots now have numbers, given in the order people joined. Yours is saved to this email, and nothing else about your place changes.</p>
 <p>Waitlist members can create an account with this email now, and can subscribe on January 1, 2027.</p>
 <p>Questions? Reply to this email or write <a href="mailto:hello@acqdesk.app">hello@acqdesk.app</a>.</p>
@@ -101,7 +101,7 @@ async function sendMail(email: string, token: string, msg: { subject: string; te
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: "Acq.Desk <hello@acqdesk.app>",
+      from: "AcqDesk <hello@acqdesk.app>",
       to: [email],
       reply_to: "hello@acqdesk.app",
       subject: msg.subject,

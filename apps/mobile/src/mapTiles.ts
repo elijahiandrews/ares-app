@@ -1,6 +1,6 @@
 // Where the web app's aerial map pictures come from. Web only (Leaflet).
 //
-// 1. Esri World Imagery, with Acq.Desk's own key (EXPO_PUBLIC_ESRI_KEY, set at build time):
+// 1. Esri World Imagery, with AcqDesk's own key (EXPO_PUBLIC_ESRI_KEY, set at build time):
 //    sharp to house level. Esri's terms: an ArcGIS Location Platform account and key, the credit
 //    line below on every map, and tiles are shown live, never saved or copied to our storage.
 //    The free tier is 2,000,000 tiles a month; with pay-as-you-go off, Esri stops answering past it.

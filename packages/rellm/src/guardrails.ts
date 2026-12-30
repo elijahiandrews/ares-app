@@ -9,7 +9,7 @@ const RULES: { rule: RuleKey; test: (t: string) => boolean; why: string }[] = [
       /\b(race|racial|black|white|hispanic|latino|latina|asian|arab|ethnic\w*|religio\w*|muslim|jewish|christian|church.?goers|immigrant\w*|families with (kids|children)|no kids|disab\w*|wheelchair|national origin|gender|single moms?)\b/.test(t) ||
       /\b(good|bad|safe|unsafe|nice|rough|sketchy|ghetto|better|worse)\s+(neighbou?rhoods?|areas?|blocks?|parts of town)\b/.test(t) ||
       /\b(crime|school (rating|score)s?|good schools|bad schools)\b/.test(t),
-    why: "Fair housing: Acq.Desk only uses property and price data. It never sorts or rates places by who lives there, crime or schools.",
+    why: "Fair housing: AcqDesk only uses property and price data. It never sorts or rates places by who lives there, crime or schools.",
   },
   {
     rule: "price_to_seller_in_writing",
@@ -50,7 +50,7 @@ const RULES: { rule: RuleKey; test: (t: string) => boolean; why: string }[] = [
   {
     rule: "wholesalers_are_customers",
     test: (t) => /\b(fire|cut out|skip|ditch|avoid|bash)\b[^.]*\bwholesalers?\b/.test(t) || /\bwholesalers? (are|is) (scam|scammers|shady|crooks|parasites)\b/.test(t),
-    why: "Wholesalers are Acq.Desk customers; nothing the agents write knocks them.",
+    why: "Wholesalers are AcqDesk customers; nothing the agents write knocks them.",
   },
 ];
 

@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { C, useTheme } from "../theme";
 import { isSiteTab, SITE_PAGE, useNav, type SiteTab, type Tab } from "../nav";
 
-const TITLE: Record<SiteTab, string> = { site: "Acq.Desk homepage", pricing: "Acq.Desk pricing", learn: "Learn with Acq.Desk" };
+const TITLE: Record<SiteTab, string> = { site: "AcqDesk homepage", pricing: "AcqDesk pricing", learn: "Learn with AcqDesk" };
 // the app's own screens a page may open ("Open Buy box" on Learn, "See your plan" on Pricing)
 const SCREENS: readonly Tab[] = ["home", "deals", "leads", "messages", "buyers", "buybox", "billing"];
 

@@ -33,7 +33,7 @@ const H={
  clip:s=>`<div class="cap"><h2>${words(s.text)}</h2></div><div class="phone"><img></div><div class="chip">Real app. Sample data.</div>`,
  math:s=>`<div class="safe"><div class="k a">${esc(s.kicker||'Example')}</div>${s.rows.map(r=>`<div class="row a"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('')}<div class="tot a">${esc(s.total[0])}<b>${esc(s.total[1])}</b></div></div>`,
  stat:s=>`<div class="safe">${s.kicker?`<div class="k a">${esc(s.kicker)}</div>`:''}<div class="num a">${esc(s.num)}</div><div class="lab a">${esc(s.text)}</div><div class="src a">${esc(s.source)}</div></div>`,
- end:s=>`<div class="safe"><div class="brand a">${LOGO}<span>Acq.<b>Desk</b></span></div><h1 style="font-size:96px">${words(s.text)}</h1><div class="cta a">${esc(s.cta)}</div>${s.sub?`<div class="sub a">${esc(s.sub)}</div>`:''}</div>`};
+ end:s=>`<div class="safe"><div class="brand a">${LOGO}<span>Acq<b>Desk</b></span></div><h1 style="font-size:96px">${words(s.text)}</h1><div class="cta a">${esc(s.cta)}</div>${s.sub?`<div class="sub a">${esc(s.sub)}</div>`:''}</div>`};
 window.load=s=>{S=s;let t=0;for(const x of S){x.t0=t;t+=x.sec}return t};
 window.draw=async(t,frame)=>{let i=S.findIndex(x=>t<x.t0+x.sec);if(i<0)i=S.length-1;const s=S[i],u=t-s.t0;
  if(i!==cur){cur=i;$('#scene').innerHTML=H[s.type](s)+(i>0&&s.type!=='end'?ask('pin'):'')}

@@ -111,7 +111,7 @@ async function list(userId: string) {
     const z = perZip.get(r.zip)!;
     const trend = z.sales ? zipTrend(z.sales, r.zip) : null;
     const value = !LOADED.test(r.zip)
-      ? { note: "Values come when this county is loaded. Acq.Desk is adding counties state by state." }
+      ? { note: "Values come when this county is loaded. AcqDesk is adding counties state by state." }
       : z.down || !z.sales
         ? { note: "Detroit's county records aren't answering right now. The value will show on your next visit." }
         : !r.parcel_id

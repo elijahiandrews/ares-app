@@ -1,4 +1,4 @@
-"""Sample-data backend for recording the real Acq.Desk web build. Every street is 'Sample ...', every buyer invented."""
+"""Sample-data backend for recording the real AcqDesk web build. Every street is 'Sample ...', every buyer invented."""
 import json, time, base64, uuid, datetime as dt, random
 random.seed(4)
 UID = "00000000-0000-4000-8000-000000000002"  # not the app's own sample visitor (…0001), so the signed-in app opens

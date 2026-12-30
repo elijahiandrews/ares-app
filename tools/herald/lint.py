@@ -18,7 +18,7 @@ BANNED = [
     r"cold[- ]call", r"auto[- ]?dial", r"calls (sellers|owners|leads) for you", r"\bcrypto", r"\bequity stake\b", r"\binvest in (us|acq)",
     r"\bact now\b", r"\blast chance\b", r"\btoday only\b", r"\bhurry\b", r"profit target", r"\bprojected profit\b", r"zillow|propstream|batchleads|redfin|dealmachine",
 ]
-WRONG_NAME = re.compile(r"Acq\.\s+Desk|AcqDesk|Acq Desk|ACQ\.?\s?DESK")
+WRONG_NAME = re.compile(r"Acq\.\s*Desk|Acq Desk|ACQ\.?\s?DESK")
 URL = re.compile(r"(https?://\S+|www\.\S+|\b[a-z0-9-]+\.(?:com|app|io|net|org|co|ai)\b\S*)", re.I)
 OURS = re.compile(r"^(https?://)?acqdesk\.app(/\S*)?$", re.I)
 STREET = re.compile(r"\b\d{2,6}\s+[A-Z][a-z]+(\s[A-Z][a-z]+)?\s(St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Ct|Court|Way|Pl|Place)\b")
@@ -73,8 +73,8 @@ def lint(v, today=None):
     for pat in BANNED:
         m = re.search(pat, low)
         if m: F.append(f"banned phrase: '{m[0]}'")
-    if WRONG_NAME.search(text): F.append(f"name must be 'Acq.Desk', found '{WRONG_NAME.search(text)[0]}'")
-    for u in (u.rstrip(".,;:!?)") for u in URL.findall(text.replace("Acq.Desk", ""))):
+    if WRONG_NAME.search(text): F.append(f"name must be 'AcqDesk', found '{WRONG_NAME.search(text)[0]}'")
+    for u in (u.rstrip(".,;:!?)") for u in URL.findall(text.replace("AcqDesk", ""))):
         if not OURS.match(u): F.append(f"link other than acqdesk.app: {u}")
     for name, rx in (("street address", STREET), ("phone number", PHONE)):
         if rx.search(text): F.append(f"{name}: {rx.search(text)[0]}")
@@ -85,7 +85,7 @@ def lint(v, today=None):
     if x and "utm_source=x" not in x.get("text", ""): F.append("X text needs one https://acqdesk.app link with utm_source=x")
     if "utm_source=facebook" not in posts.get("facebook", {}).get("text", ""): F.append("Facebook text needs one https://acqdesk.app link with utm_source=facebook")
     if not 3 <= len(TAG.findall(ig.get("text", ""))) <= 5: F.append("Instagram needs 3 to 5 hashtags")
-    if URL.search(ig.get("text", "").replace("Acq.Desk", "")): F.append("no link in an Instagram caption")
+    if URL.search(ig.get("text", "").replace("AcqDesk", "")): F.append("no link in an Instagram caption")
     if not 1 <= len(yt.get("title", "")) <= 70: F.append("YouTube title must be 1 to 70 characters")
     if re.search(r"\bmao\b", low) and "max" not in low: W.append("spell out max allowable offer once")
     if "$" in text: W.append("dollar figures: each one must be in claims, from data.json, a published price, or the sample house")
