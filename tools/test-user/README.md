@@ -30,7 +30,17 @@ Set to match AcqDesk's own Detroit records (read Dec 30, 2026):
 
 Guesses, all in `ASSUME` in `world.ts`: how many owners would sell, how often a phone number turns up and is right, how many are on the Do Not Call registry, who answers, letter replies, competitors, title trouble. **Fees and deal counts from a run are not a forecast and never go in marketing.** Compare runs with each other.
 
-Not tested here: the screens, the database, the edge functions, texting, billing, and real people.
+Not tested by `cli.ts`: the screens, the database, the edge functions, texting, billing, and real people.
+
+## Through the real app
+`app-up.sh` starts a private copy of AcqDesk on this machine: the built web app, the real function bundles and every migration on a throwaway Postgres, with the town in place of the city's records and its own clock. Nothing leaves 127.0.0.1, and nothing can reach the live database: the live address is swapped when files are served, and any outside call is refused and logged in `server.log`.
+
+- `app-server.mts`: the server (the part of PostgREST, sign-in and the schedules the app needs). A query it doesn't know fails loudly as `DBERR`.
+- `app-db.sql`, `app-seed.mts`: the hosted pieces the migrations expect, then the town and one made-up comped account.
+- `browser.py`, `app-cli.py`: Chrome, driven one command at a time (`look`, `click 7`, `type 5 text`, `photo`).
+- `outside.mts`: the `life` half, by address. It reads the app's database only to see which deals were dropped.
+
+`REPO=<another checkout> SITE=<its build>` runs that version instead, which is how a fix is compared with today's app on the same night. Not covered: map pictures, real texting and calling, payments, uploads being kept, live updates between tabs, and the installed phone app. ZIPs 48291 to 48293 read as Detroit in some places; that is the town, not a bug.
 
 ## First run (Dec 30, 2026)
 One AI user in town 7 and the rule-following user in 40 towns: `claude/Test User.md` in the project docs. The AI user played an earlier build of the desk. Since then: a dead deal's follow-ups all close overnight, the deal shows how repairs add up, and owners' numbers no longer repeat by accident. None of these changes who sells or for how much.
