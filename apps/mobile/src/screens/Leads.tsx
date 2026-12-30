@@ -216,7 +216,7 @@ export default function Leads() {
               key: "offer", label: home ? "Offer up to" : "Max offer", flex: 1.1, align: "right", sort: (l) => l.max_offer ?? -1,
               render: (l) => (
                 <View style={{ gap: 2, alignItems: "flex-end" }}>
-                  <Cell strong={l.max_offer != null} color={l.fits_box ? C.green : l.max_offer != null ? undefined : C.muted}>{l.max_offer != null ? money(l.max_offer) : l.priced_at ? "—" : "Valuing"}</Cell>
+                  <Cell strong={l.max_offer != null} color={l.fits_box ? C.green : l.max_offer != null ? undefined : C.muted}>{l.max_offer != null ? (l.fits_box && l.max_offer <= 0 ? "See it first" : money(l.max_offer)) : l.priced_at ? "—" : "Valuing"}</Cell>
                   {!!l.fits_box && <Text style={{ color: C.green, fontSize: 12 }}>{home ? "In your budget" : "Fits your box"}</Text>}
                 </View>
               ),
@@ -250,7 +250,7 @@ export default function Leads() {
               </View>
               {l.max_offer != null && (
                 <View style={{ alignItems: "flex-end" }}>
-                  <Text style={{ color: l.fits_box ? C.gold : C.ink, fontSize: 18, fontWeight: "800", letterSpacing: -0.4 }}>{money(l.max_offer)}</Text>
+                  <Text style={{ color: l.fits_box ? C.gold : C.ink, fontSize: 18, fontWeight: "800", letterSpacing: -0.4 }}>{l.fits_box && l.max_offer <= 0 ? "See it first" : money(l.max_offer)}</Text>
                   <Text style={{ color: l.fits_box ? C.gold : C.muted, fontSize: 12 }}>{l.fits_box ? (home ? "In your budget" : "Fits your box") : home ? "Offer up to" : "Max offer"}</Text>
                 </View>
               )}

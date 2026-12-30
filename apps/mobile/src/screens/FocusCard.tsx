@@ -6,7 +6,7 @@ import { bestLevel } from "@ares/engine/src/setup";
 import { useNav, type Tab } from "../nav";
 import { supabase } from "../supabase";
 import { useVisiblePoll } from "../freshness";
-import { modeOf, money, stageLabel, upside, upsideLabel, type DealRow } from "../data";
+import { focusCandidate, loadFocusHints, modeOf, money, offerShown, stageLabel, upside, upsideLabel, type DealRow } from "../data";
 import { C, ui } from "../theme";
 
 const N = 3;
@@ -52,8 +52,11 @@ export function useFocus(deals: DealRow[] | null): { ready: boolean; picks: Pick
 
   // what the desk's brain has learned, shown as one line so it isn't buried in Settings
   const [learned, setLearned] = useState(0);
+  const [hints, setHints] = useState<Awaited<ReturnType<typeof loadFocusHints>> | null>(null);
   const load = useCallback(async () => {
-    setWorked(await workedToday().catch(() => new Set<string>()));
+    const [w, h] = await Promise.all([workedToday().catch(() => new Set<string>()), loadFocusHints().catch(() => null)]);
+    setHints(h);
+    setWorked(w);
     const { count } = await supabase.from("account_memory").select("id", { count: "exact", head: true }).is("deleted_at", null);
     setLearned(count ?? 0);
   }, []);
@@ -64,10 +67,9 @@ export function useFocus(deals: DealRow[] | null): { ready: boolean; picks: Pick
 
   const { picks, done } = useMemo(() => {
     if (!deals || !worked) return { picks: [] as Pick[], done: 0 };
-    const cands = deals.map((d) => ({ ...d, upside: upside(d, mode, pct)?.amount ?? null, maxOffer: d.max_offer, updatedAt: d.updated_at }));
-    const r = pickFocus(cands, worked, N);
+    const r = pickFocus(deals.map((d) => focusCandidate(d, mode, nav.profile, hints)), worked, N);
     return { picks: r.picks, done: r.worked };
-  }, [deals, worked, mode, pct]);
+  }, [deals, worked, mode, pct, nav.profile, hints]);
 
   if (!deals || !worked) return { ready: false, picks: [], done: 0, worked: new Set(), learned, quiet: null };
   // a quiet day says so, instead of disappearing or inventing busywork (simplification, Dec 18)
@@ -150,11 +152,11 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
                 {p.address}
               </Text>
               <Text style={ui.note} numberOfLines={2}>
-                {stageLabel(p.stage, mode)}{p.upside ? ` · max offer ${money(p.max_offer)}` : ""}
+                {stageLabel(p.stage, mode)}{p.upside ? ` · max offer ${offerShown(p, nav.profile).replace("See it first", "after you see it")}` : ""}
               </Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
-              <Text style={{ color: C.hot, fontWeight: "800", fontSize: 17 }}>{money(p.upside || p.max_offer)}</Text>
+              <Text style={{ color: C.hot, fontWeight: "800", fontSize: 17 }}>{p.upside ? money(p.upside) : offerShown(p, nav.profile)}</Text>
               <Text style={[ui.note, { fontSize: 11 }]}>{p.upside ? upsideLabel(mode).toLowerCase() : "max offer"}</Text>
             </View>
             <Feather name="chevron-right" size={18} color={C.silver} />
@@ -165,7 +167,7 @@ export default function FocusCard({ deals }: { deals: DealRow[] | null }) {
       <Text style={[ui.note, { fontSize: 12 }]}>
         {all
           ? "That's everything on today's list. Tomorrow's picks come from your newest deals."
-          : "Offers already out come first, then what each deal is worth to you, then the bigger deal. Approve the max offer, call or move a deal forward and it counts as worked."}
+          : "What's due today comes first, then offers already out, then what each deal is worth to you. A house you tried rests for a week. Approve the max offer, call or move a deal forward and it counts as worked."}
       </Text>
       {learned > 0 && <BrainLine n={learned} />}
     </View>

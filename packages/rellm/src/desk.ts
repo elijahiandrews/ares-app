@@ -100,7 +100,7 @@ export const myDealsTool: Tool<ListIn> = {
     );
     const limit = Math.min(MAX_ROWS, Math.max(1, Math.round(Number(i.limit) || 5)));
     const sort = i.sort && (i.sort === "today" || Object.prototype.hasOwnProperty.call(ORDER, i.sort)) ? i.sort : "today";
-    const rows = sort === "today" ? pickFocus(deals, new Set(), limit).picks : [...deals].sort(ORDER[sort]).slice(0, limit);
+    const rows = sort === "today" ? pickFocus(deals.map((d) => ({ ...d, ...d.focus, deal: d })), new Set(), limit).picks.map((x) => x.deal) : [...deals].sort(ORDER[sort]).slice(0, limit);
     const byStage: Record<string, number> = {};
     for (const d of deals) byStage[stageName(d.stage)] = (byStage[stageName(d.stage)] ?? 0) + 1;
     return {
@@ -153,7 +153,7 @@ export const dealDetailTool: Tool<{ address: string }> = {
     const f = await openDeal(i.address, ctx);
     if ("miss" in f) return f.miss;
     const x = await ctx.desk!.detail(f.deal.id);
-    const v = f.deal.maxOffer == null ? null : analystVerdict({ comps: x.comps, maxOffer: f.deal.maxOffer });
+    const v = f.deal.maxOffer == null ? null : analystVerdict({ comps: x.comps, maxOffer: f.deal.maxOffer, ifMedium: x.seen ? null : f.deal.ifMedium });
     const p = introduce(x.people, tagOf(f.deal));
     return {
       data: {
@@ -184,7 +184,7 @@ export const callSheetTool: Tool<{ address: string }> = {
     const x = await ctx.desk!.detail(f.deal.id);
     const seller = x.people.filter((p) => p.role === "seller");
     if (seller.some((p) => p.doNotContact)) return { ...none("The seller is marked do not contact. Don't call."), names: seller.flatMap((p) => p.name ?? []) };
-    const v = analystVerdict({ comps: x.comps, maxOffer: f.deal.maxOffer }).verdict;
+    const v = analystVerdict({ comps: x.comps, maxOffer: f.deal.maxOffer, ifMedium: x.seen ? null : f.deal.ifMedium }).verdict;
     const s = callScript(
       { address: f.deal.address, owner: x.owner?.name, sellerName: seller[0]?.name ?? null, signals: x.owner?.signals ?? [] },
       { mode: ctx.desk!.mode, approvedMax: x.approvedMax, verdict: v === "VERIFY" && !x.seen ? "VERIFY" : v, callerName: ctx.desk!.callerName },

@@ -181,7 +181,7 @@ export interface CallScript {
  */
 export function callScript(
   lead: OutreachLead,
-  opts: { mode?: OutreachMode; approvedMax?: number | null; verdict?: "GO" | "VERIFY" | "PASS" | string | null; callerName?: string | null } = {},
+  opts: { mode?: OutreachMode; approvedMax?: number | null; verdict?: "GO" | "VERIFY" | "PASS" | string | null; callerName?: string | null; /** Nobody has seen the house yet: what the max offer would be with lighter repairs (unseen.ts). */ unseen?: { medium: number; light: number } | null } = {},
 ): CallScript {
   const mode = opts.mode ?? "investor";
   const street = streetLine(lead.address);
@@ -191,8 +191,12 @@ export function callScript(
   const buys = mode === "wholesaler" ? "I put houses under contract as they are" : "I buy houses as they are, for myself";
   const approved = opts.approvedMax != null && opts.approvedMax > 0 && opts.verdict !== "VERIFY";
   const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+  // the full gut ceiling can be far under what they want, and a first number that low ends the call (AI test user, day 7)
+  const lighter = approved && opts.unseen && opts.unseen.medium > opts.approvedMax! ? opts.unseen : null;
   return {
-    goal: approved
+    goal: lighter
+      ? "Hear their price first, then book a walkthrough. Your number can go up once you've seen the house."
+      : approved
       ? `Make an offer at or under your approved max offer (${money(opts.approvedMax!)}) and book a walkthrough.`
       : "Find out why they'd sell and when, then book a walkthrough.",
     opener: `${hi}, ${name}. I'm calling about your house on ${street}. ${buys}: no repairs, no agent fees, and we close through a title company. ${reason ? reason + " " : ""}Would you ever consider an offer if it was simple?`,
@@ -209,7 +213,9 @@ export function callScript(
       },
       {
         q: "What's your offer?",
-        a: approved
+        a: lighter
+          ? `"I'd want to see the house before I give you a number, so I'm fair to you. What would you need to walk away happy?" If their price is at or under ${money(opts.approvedMax!)}, you can agree by phone. If it's higher, don't say a number yet: book the walkthrough.`
+          : approved
           ? `Say a number by phone, starting lower than your ceiling. Never above ${money(opts.approvedMax!)}. Then: "I'd want to walk through it before we put it in writing. When could I come by?"`
           : "\"I'd want to see the house before I give you a real number, so I'm not guessing. When could I come by?\" (No number yet: approve your max offer on the deal first.)",
       },
@@ -222,7 +228,7 @@ export function callScript(
       },
     ],
     numberRule: approved
-      ? `Ceiling for this call: ${money(opts.approvedMax!)} (your approved max offer). Say it only by phone.`
+      ? `Ceiling for this call: ${money(opts.approvedMax!)} (your approved max offer). Say it only by phone.${lighter ? ` It assumes a full gut. Once you've seen the house it could be about ${money(lighter.medium)} with medium repairs, or ${money(lighter.light)} with light ones; set the repairs on the deal and approve it again before you go above it.` : ""}`
       : opts.verdict === "VERIFY"
         ? "No number yet: Analyst needs you to see the house first."
         : "No number yet: approve your max offer on this deal first.",

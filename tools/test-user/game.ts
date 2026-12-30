@@ -2,10 +2,12 @@
 // and the deal screen use it; the `life` half is the made-up town (world.ts). Text in, text out; no network, no real data.
 import {
   answer, analystVerdict, boxFromProfile, buildBuyerProfiles, buyerBlast, buyerFit, callGate, callScript, closingChecklist, currentApproval, dealUpside,
+  bidLine, focusHints, focusNumbers, passedStep, repriceForBid, repriceSaved, seeFirst, unseenRead, lighterText,
   dncClearLine, dncListedLine, foundNumberLine, isUserAction, milesBetween, offerFromShared, ownerRoutes, pickFocus,
   repairsLine, repriceForLevel, sellerEmails, sentLine, rehabMath, sequenceState, sharedFromAnswer, traceLinks, withPicks, allowedLevel, conditionSeen,
   type BuyBoxProfile, type DealAnswer, type RepairLevel, type Sale, type SharedValue,
 } from "../../packages/engine/src";
+import { sameStep } from "../../packages/engine/src/tasks";
 import { dealTasks, DEALS_PER_BATCH, morningBrief, ownersTaskBody, pickForPipeline } from "../../packages/engine/src/agents";
 import { fallbackReply } from "../../packages/engine/src/sms";
 import { whyNumber, buyersPublished } from "../../packages/engine/src/whyNumber";
@@ -15,7 +17,7 @@ const $ = (n: number | null | undefined) => (n == null ? "—" : `$${Math.round(
 const LAST_DAY = 60, START = 510, END = 1110; // 8:30 AM to 6:30 PM
 export interface Ev { kind: string; agent: string; body: string; created_at: string; key?: string; due?: number; done_at?: string | null }
 export interface Deal {
-  id: string; house: string; stage: string; stageDay: number; arvLow: number; arvHigh: number; rehab: number; level: RepairLevel; maxOffer: number;
+  id: string; house: string; stage: string; stageDay: number; arvLow: number; arvHigh: number; rehab: number; level: RepairLevel; maxOffer: number; bid?: number | null;
   offer: number | null; contract: number | null; assign: number | null; assignedBuyer: string | null; events: Ev[]; parties: { role: string; name: string; phone?: string | null; email?: string | null; textOk?: boolean }[]; answer: boolean; closedDay?: number;
 }
 /** What has happened between the user and one owner in the town. */
@@ -31,7 +33,7 @@ export interface State {
 }
 
 export class Game {
-  w: World; s: State; A: Assume; fixReminders = false;
+  w: World; s: State; A: Assume;
   private byId = new Map<string, House>(); private answers = new Map<string, DealAnswer>();
   constructor(s: State, A: Assume = ASSUME, w?: World) {
     this.s = s; this.A = A; this.w = w ?? makeWorld(s.seed, A);
@@ -66,7 +68,11 @@ export class Game {
   private house = (d: Deal) => this.byId.get(d.house)!;
   private stage(d: Deal, to: string, agent: string) { d.stage = to; d.stageDay = this.s.day; this.log(d, agent, "stage", `Moved to ${to.replace("_", " ").replace(/^./, (c) => c.toUpperCase())}`); }
   private talk = (id: string): Talk => (this.s.talks[id] ??= { met: false, asked: false, walked: 0, patience: 3, rounds: 0, cut: 0, agreed: null, gone: false, stop: false, signed: null });
-  private verdict(d: Deal) { const a = this.value(this.house(d)); return analystVerdict({ comps: a.valuation.renovatedComps.length, maxOffer: d.maxOffer, spread: a.valuation.spread }); }
+  private verdict(d: Deal) { const a = this.value(this.house(d)); return analystVerdict({ comps: a.valuation.renovatedComps.length, maxOffer: d.maxOffer, spread: a.valuation.spread, ifMedium: this.unseen(d)?.medium }); }
+  /** Nobody has seen it: what lighter repairs would leave (engine unseen.ts). Null once they have. */
+  private unseen(d: Deal) { return conditionSeen({ photoCount: 0 }, d.events).seen ? null : unseenRead({ arvLow: d.arvLow, rehab: d.rehab, level: d.level, bid: d.bid }, this.s.settings); }
+  /** Do Not Call notes count on every deal of the desk. */
+  private dncNotes = () => this.s.deals.flatMap((x) => x.events.filter((e) => e.kind === "note" && /Do Not Call/i.test(e.body)));
 
   // ---------- AcqDesk ----------
   private addDeal(h: House, stage: string, from: string): Deal {
@@ -101,36 +107,39 @@ export class Game {
   }
   private fillPipeline() {
     const have = new Set(this.s.deals.map((d) => d.house));
-    const fit = Object.entries(this.s.leads).filter(([, l]) => l.fits && l.status === "new").map(([id, l]) => ({ id, arv_low: l.v!.lowArv, arv_high: l.v!.highArv, rehab: l.rehab, max_offer: l.max, score: this.byId.get(id)!.score }));
+    const fit = Object.entries(this.s.leads).filter(([, l]) => l.fits && l.status === "new").map(([id, l]) => ({ id, arv_low: l.v!.lowArv, arv_high: l.v!.highArv, rehab: l.rehab, max_offer: l.max, see_first: l.max <= 0, score: this.byId.get(id)!.score }));
     for (let more = fit; more.length; ) {
       const batch = pickForPipeline(more, DEALS_PER_BATCH);
       if (!batch.length) break;
       for (const c of batch) {
         const h = this.byId.get(c.id)!;
-        if (!have.has(c.id)) this.addDeal(h, "lead", `Added ${h.address} to your pipeline: fixed-up ${$(c.arv_low)}–${$(c.arv_high)}, offer up to ${$(c.max_offer)}`);
+        if (!have.has(c.id)) this.addDeal(h, "lead", `Added ${h.address} to your pipeline: fixed-up ${$(c.arv_low)}–${$(c.arv_high)}, ${c.see_first ? "see it first: nothing left if it needs a full gut" : `offer up to ${$(c.max_offer)}`}`);
         this.s.leads[c.id].status = "deal";
       }
       const took = new Set(batch.map((b) => b.id));
       more = more.filter((m) => !took.has(m.id));
     }
   }
-  /** The reminders the live `agents` function writes. It calls dealTasks without the account's mode, so this does too. */
+  /** The reminders the live `agents` function writes. */
   private remind() {
     for (const d of this.s.deals) {
       if (["dead", "closed"].includes(d.stage)) { for (const e of d.events) if (e.kind === "followup" && !e.done_at) e.done_at = this.now().toISOString(); continue; }
       if (d.stage === "lead" || d.stage === "analyzing") continue;
+      for (const e of d.events) if (e.kind === "followup" && !e.done_at && passedStep(d.stage, { task_key: e.key, body: e.body })) e.done_at = this.now().toISOString();
       const h = this.house(d);
-      for (const t of dealTasks({ id: d.id, address: h.address, stage: d.stage, stageAt: dateOf(d.stageDay).toISOString(), contractPath: null, maxOffer: d.maxOffer, offerPrice: d.offer, contractPrice: d.contract, assignmentPrice: d.assign, assignedBuyer: d.assignedBuyer, partyRoles: d.parties.map((p) => p.role), hasCampaign: false, ...(this.fixReminders ? { mode: "wholesaler" as const } : {}) }, this.now()))
-        if (!d.events.some((e) => e.key === t.key && (!e.done_at || Date.parse(e.done_at) > this.now().getTime() - 7 * 86_400_000))) this.log(d, t.agent, "followup", t.body, { key: t.key, due: this.s.day, done_at: null });
+      for (const t of dealTasks({ id: d.id, address: h.address, stage: d.stage, stageAt: dateOf(d.stageDay).toISOString(), contractPath: null, maxOffer: d.maxOffer, offerPrice: d.offer, contractPrice: d.contract, assignmentPrice: d.assign, assignedBuyer: d.assignedBuyer, partyRoles: d.parties.map((p) => p.role), hasCampaign: false, mode: "wholesaler" }, this.now()))
+        if (!d.events.some((e) => !e.done_at && e.key && e.key === sameStep(t.key)) && !d.events.some((e) => e.key === t.key && (!e.done_at || Date.parse(e.done_at) > this.now().getTime() - 7 * 86_400_000))) this.log(d, t.agent, "followup", t.body, { key: t.key, due: this.s.day, done_at: null });
     }
   }
   private tasks = () => this.s.deals.flatMap((d) => d.events.filter((e) => e.kind === "followup" && !e.done_at).map((e) => ({ d, e }))).sort((a, b) => (a.e.due ?? 0) - (b.e.due ?? 0));
-  focus() {
+  focus(limit = 3) {
     const today = dateOf(this.s.day, 0).toISOString().slice(0, 10);
     const worked = new Set(this.s.deals.filter((d) => d.events.some((e) => e.created_at.slice(0, 10) === today && isUserAction(e))).map((d) => d.id));
-    return pickFocus(this.s.deals.map((d) => ({ ...d, updatedAt: d.events[d.events.length - 1]?.created_at, upside: dealUpside({ arvLow: d.arvLow, rehab: d.rehab, price: d.contract ?? d.offer ?? d.maxOffer, buyerPrice: d.assign, pct: this.s.settings.buyer_percent_of_arv as number }, "wholesaler")?.amount ?? null })), worked);
+    const at = (day: number) => dateOf(day, 0).toISOString();
+    const hints = focusHints(this.s.deals.flatMap((d) => d.events.map((e) => ({ deal_id: d.id, kind: e.kind, created_at: e.created_at, due_at: e.due == null ? null : at(e.due), done_at: e.done_at, task_key: e.key }))), this.now());
+    return pickFocus(this.s.deals.map((d) => { const upside = dealUpside({ arvLow: d.arvLow, rehab: d.rehab, price: d.contract ?? d.offer ?? d.maxOffer, buyerPrice: d.assign, pct: this.s.settings.buyer_percent_of_arv as number }, "wholesaler")?.amount ?? null; return { ...d, updatedAt: d.events[d.events.length - 1]?.created_at, ...focusNumbers({ stage: d.stage, arvLow: d.arvLow, rehab: d.rehab, level: d.level, bid: d.bid, maxOffer: d.maxOffer, upside }, this.s.settings), due: hints.due.has(d.id), resting: hints.resting.has(d.id), deal: d }; }), worked, limit);
   }
-  private line = (d: Deal) => { const h = this.house(d); return `${d.id.padEnd(5)} ${h.address}, ${h.zip} · ${d.stage.replace("_", " ")} · max offer ${$(d.maxOffer)} · ${h.sqft.toLocaleString()} sq ft · ${h.signals.join(", ").replace(/_/g, " ") || "searched"}`; };
+  private line = (d: Deal) => { const h = this.house(d); return `${d.id.padEnd(5)} ${h.address}, ${h.zip} · ${d.stage.replace("_", " ")} · ${seeFirst(d.maxOffer, this.unseen(d)) ? "see it first" : `max offer ${$(d.maxOffer)}`} · ${h.sqft.toLocaleString()} sq ft · ${h.signals.join(", ").replace(/_/g, " ") || "searched"}`; };
 
   desk(c: string, a: string[]): string {
     const s = this.s, n = (x?: string) => { const v = Math.round(Number(String(x ?? "").replace(/[$,]/g, ""))); if (!(v > 0)) throw new Error("Type an amount in dollars."); return v; };
@@ -146,7 +155,7 @@ export class Game {
         const f = this.focus(), stages = new Map<string, number>();
         for (const d of s.deals) stages.set(d.stage, (stages.get(d.stage) ?? 0) + 1);
         const t = this.tasks().filter((x) => (x.e.due ?? 0) <= s.day), leadDeals = stages.get("lead") ?? 0, body = ownersTaskBody(leadDeals);
-        return [this.brief, `Your 3 deals today (${f.worked} worked):`, ...f.picks.map((d) => "  " + this.line(d as unknown as Deal)), f.picks.length ? "" : "  None yet.",
+        return [this.brief, `Your 3 deals today (${f.worked} worked):`, ...f.picks.map((d) => "  " + this.line(d.deal)), f.picks.length ? "" : "  None yet.",
           `Due today: ${t.length + (body ? 1 : 0)}`, body ? `  · ${body}` : "", ...t.slice(0, 12).map((x) => `  · ${x.d.id}: ${x.e.body}`), t.length > 12 ? `  · and ${t.length - 12} more (desk tasks)` : "",
           `Pipeline: ${[...stages].map(([k, v]) => `${v} ${k.replace("_", " ")}`).join(", ") || "empty"}. Leads valued ${Object.values(s.leads).filter((l) => l.note).length.toLocaleString()} of ${Object.keys(s.leads).length.toLocaleString()}.`,
           s.inbox.some((m) => !m.read) ? `Messages: ${s.inbox.filter((m) => !m.read).length} waiting (desk messages)` : ""].filter((x, i) => x !== "" || i === 0).join("\n");
@@ -175,7 +184,8 @@ export class Game {
         const up = dealUpside({ arvLow: d.arvLow, rehab: d.rehab, price: d.contract ?? d.offer ?? d.maxOffer, buyerPrice: d.assign, pct: 0.7 }, "wholesaler");
         return [this.line(d), `Analyst: ${vd.verdict}. ${vd.why}.`,
           `Fixed-up value ${$(d.arvLow)}–${$(d.arvHigh)}. Comps: ${v.valuation.renovatedComps.slice(0, 4).map((x) => `${x.address} ${$(x.price)} (${x.sqft} sq ft, ${x.saleDate})`).join("; ")}`,
-          `Repairs (${d.level === "heavy" ? "full gut" : d.level}) ${$(d.rehab)}: ${rehabMath({ address: h.address, zip: h.zip, sqft: h.sqft, yearBuilt: h.year }, box.rehabPerSqft)}. Max offer ${$(d.maxOffer)} = ${Math.round(box.buyerPercentOfArv * 100)}% of value - repairs - ${$(box.minFee)} fee. ${ap ? ap.body + "." : "Not approved yet."}`,
+          `Repairs (${d.bid != null ? "your contractor's bid" : d.level === "heavy" ? "full gut" : d.level}) ${$(d.rehab)}: ${rehabMath({ address: h.address, zip: h.zip, sqft: h.sqft, yearBuilt: h.year }, box.rehabPerSqft)}. Max offer ${$(d.maxOffer)} = ${Math.round(box.buyerPercentOfArv * 100)}% of value - repairs - ${$(box.minFee)} fee. ${ap ? ap.body + "." : "Not approved yet."}`,
+          this.unseen(d) ? `Nobody has seen it, so repairs are a full gut. The max offer could be ${lighterText(this.unseen(d)!)}.` : "",
           k ? `What investors pay here: about ${$(k.price)} (${$(k.low)}–${$(k.high)}), ${k.comps.length} company purchases sized to this house.` : "",
           ...whyNumber({ subject: { sqft: h.sqft, yearBuilt: h.year }, lowArv: d.arvLow, rehab: d.rehab, maxOffer: d.maxOffer, comps: v.valuation.renovatedComps.length, spread: v.valuation.spread, buyersNamed: buyersPublished(v) }, s.settings).map((x) => `${x.title}: ${x.text}`),
           `Who bought closest: ${v.buyers.slice(0, 5).map((b) => `${b.name} (${b.purchasesNearby} nearby)`).join(", ") || "nobody on record"}`,
@@ -190,13 +200,12 @@ export class Game {
       }
       case "script": {
         const d = this.deal(a[0]), h = this.house(d), top = this.ceiling(d), vd = this.verdict(d).verdict;
-        const x = callScript({ address: h.address, city: TOWN, owner: h.owner.name, signals: h.signals, sellerName: null }, { mode: "wholesaler", approvedMax: top, verdict: vd === "VERIFY" && conditionSeen({ photoCount: 0 }, d.events).seen ? "GO" : vd, callerName: s.settings.full_name });
+        const x = callScript({ address: h.address, zip: h.zip, owner: h.owner.name, signals: h.signals, sellerName: null }, { mode: "wholesaler", approvedMax: top, verdict: vd === "VERIFY" && conditionSeen({ photoCount: 0 }, d.events).seen ? "GO" : vd, callerName: s.settings.full_name, unseen: this.unseen(d) });
         return `Goal: ${x.goal}\n${x.numberRule}\nSay: ${x.opener}\nAsk: ${x.questions.join(" / ")}\n` + x.answers.map((q) => `"${q.q}" -> ${q.a}`).join("\n");
       }
       case "emails": {
         const d = this.deal(a[0]), h = this.house(d), q = sequenceState(d.events, { today: this.now() });
         if (!q.next) return q.why;
-        // the deal screen doesn't pass the city either (OwnerPanel), so the draft says what a real user would see
         const m = sellerEmails({ address: h.address, owner: h.owner.name, signals: h.signals, sellerName: d.parties.find((p) => p.role === "seller")?.name }, { name: s.settings.full_name, phone: s.settings.phone, address: s.settings.sender_address }, "wholesaler")[q.next - 1];
         return `Email ${m.touch} of 4, due ${q.dueAt?.toISOString().slice(0, 10)}\nSubject: ${m.subject}\n${m.body}\n(Send it with \`life email ${d.id}\`. It needs the seller's email under People.)`;
       }
@@ -215,10 +224,16 @@ export class Game {
         const seen = conditionSeen({ photoCount: 0 }, d.events), ok = allowedLevel(want, seen.seen);
         if (ok.held) return ok.why;
         const p = repriceForLevel({ address: h.address, zip: h.zip, sqft: h.sqft, yearBuilt: h.year, arvLow: d.arvLow, arvHigh: d.arvHigh, comps: 8 }, s.settings, want)!;
-        Object.assign(d, { level: want, rehab: p.rehab, maxOffer: p.maxOffer });
+        Object.assign(d, { level: want, bid: null, rehab: p.rehab, maxOffer: p.maxOffer });
         const l = repairsLine(want, seen.how || "full gut", p.rehab, p.maxOffer);
         this.log(d, "pricer", "note", l);
         return l;
+      }
+      case "bid": {
+        const d = this.deal(a[0]), v = n(a[1]), p = repriceForBid({ arvLow: d.arvLow }, s.settings, v)!;
+        Object.assign(d, { bid: v, rehab: p.rehab, maxOffer: p.maxOffer });
+        this.log(d, "pricer", "note", bidLine(v, p.maxOffer));
+        return bidLine(v, p.maxOffer);
       }
       case "approve": {
         const d = this.deal(a[0]), v = this.verdict(d);
@@ -294,8 +309,9 @@ export class Game {
         if (a.length) {
           const box = boxFromProfile(s.settings);
           for (const l of Object.values(s.leads)) if (l.v) { const o = offerFromShared(l.v, box); Object.assign(l, { fits: o.fits, max: o.maxOffer, rehab: o.rehab, note: o.why }); }
-          // saved deals keep their own repairs and follow the new percent and fee, unless the user approved one (repriceSaved)
-          for (const d of s.deals) if (["lead", "analyzing", "offer_sent"].includes(d.stage) && !currentApproval(d.events)) d.maxOffer = Math.max(0, Math.floor((Math.round(d.arvLow * box.buyerPercentOfArv) - d.rehab - box.minFee) / 100) * 100);
+          const open = s.deals.filter((d) => ["lead", "analyzing", "offer_sent"].includes(d.stage));
+          for (const r of repriceSaved(open.map((d) => ({ id: d.id, arv_low: d.arvLow, rehab: d.rehab, max_offer: d.maxOffer, sqft: this.house(d).sqft, year_built: this.house(d).year, rehab_level: d.level, repair_bid: d.bid ?? null })), open.flatMap((d) => d.events.map((e) => ({ deal_id: d.id, kind: e.kind, body: e.body, created_at: e.created_at }))), s.settings))
+            Object.assign(this.deal(r.id), { maxOffer: r.max_offer, ...(r.rehab != null ? { rehab: r.rehab } : {}) });
           this.fillPipeline();
         }
         const p = s.settings, fit = Object.values(s.leads).filter((l) => l.fits);
@@ -341,7 +357,7 @@ export class Game {
         const d = this.deal(a[0]), h = this.house(d), t = this.talk(h.id);
         const p = d.parties.find((x) => x.role === "seller" && x.phone)?.phone ?? null;
         if (!p && !t.met) throw new Error("You have no number saved for this owner.");
-        if (!t.met) { const g = callGate(p, d.events); if (!g.ok) return `AcqDesk won't open the call: ${g.why}.`; }
+        if (!t.met) { const g = callGate(p, [...d.events, ...this.dncNotes()]); if (!g.ok) return `AcqDesk won't open the call: ${g.why}.`; }
         if (t.stop) return "They asked you not to call again.";
         this.spend(t.met ? 6 : 4); this.count("dials");
         this.log(d, "logger", "call", "Called the owner");
@@ -382,7 +398,7 @@ export class Game {
         if (!t.met || h.seller === "no") return "You need the owner to let you in. Talk to them first.";
         this.spend(75); t.walked = s.day; this.count("walkthroughs");
         const est = Math.round((h.repairs * between(this.r("est", h.id), 0.87, 1.15)) / 500) * 500;
-        return `You walk ${h.address} with the owner. It looks like ${h.tier === "light" ? "a light job" : h.tier === "medium" ? "a medium job" : "a full gut"}. Your contractor friend looks at the video and says about ${$(est)}. (On the desk: \`desk walked ${d.id}\`, then \`desk repairs ${d.id} ${h.tier === "heavy" ? "gut" : h.tier}\`.)`;
+        return `You walk ${h.address} with the owner. It looks like ${h.tier === "light" ? "a light job" : h.tier === "medium" ? "a medium job" : "a full gut"}. Your contractor friend looks at the video and says about ${$(est)}. (On the desk: \`desk walked ${d.id}\`, then \`desk repairs ${d.id} ${h.tier === "heavy" ? "gut" : h.tier}\`, or \`desk bid ${d.id} ${est}\`.)`;
       }
       case "paper": {
         const d = this.deal(a[0]), h = this.house(d), t = this.talk(h.id);
@@ -500,7 +516,7 @@ export class Game {
 export const HELP = `desk: AcqDesk, your software
   setup ZIP...            today                 tasks | done D1        deals [stage] [offer] [page]   leads [page]
   deal D1                 analyze ADDRESS       owner D1 (find them)   script D1                      emails D1
-  savenumber D1 "PHONE" SOURCE                  dnc-clear D1 | dnc-listed D1                          logcall D1 TEXT | note D1 TEXT
+  bid D1 AMOUNT (your contractor's bid)  savenumber D1 "PHONE" SOURCE                  dnc-clear D1 | dnc-listed D1                          logcall D1 TEXT | note D1 TEXT
   walked D1               repairs D1 light|medium|gut                  approve D1                     offer D1 AMOUNT [anyway]
   contract D1 AMOUNT      title-company NAME    text-buyers D1 [PRICE] buyer-found D1 "NAME" PRICE    closed D1 | dead D1
   find-buyers [page]      add-buyer NAME        buyers                 messages                       buybox [percent=70 fee=10000 light=25 medium=40 gut=60 ...]

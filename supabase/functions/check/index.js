@@ -422,9 +422,12 @@ function investorPrice(subject, sales, before) {
 }
 
 // packages/engine/src/agents.ts
+var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 function analystVerdict(n) {
   const comps = n.comps ?? 0;
   if (!comps) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
+  if (n.maxOffer != null && n.maxOffer <= 0 && (n.ifMedium ?? 0) > 0)
+    return { verdict: "VERIFY", why: `Nothing left to offer if it needs a full gut, about ${money(n.ifMedium)} with medium repairs` };
   if (n.maxOffer != null && n.maxOffer <= 0) return { verdict: "PASS", why: "Repairs eat the whole value at your numbers" };
   if (comps < 3) return { verdict: "VERIFY", why: `Only ${comps} renovated county sale${comps === 1 ? "" : "s"} nearby; walk it or get photos before you offer` };
   if (n.spread != null && n.spread > VALUE_DEFAULTS.maxSpread)

@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-nati
 import { sameCalendarMonth } from "@ares/engine";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
-import { ago, listDeals, modeOf, money, stagesFor, stageKey, stageLabel, upside, upsideLabel, upsideShort, type DealRow, type Mode } from "../data";
+import { ago, listDeals, modeOf, money, offerShown, stagesFor, stageKey, stageLabel, upside, upsideLabel, upsideShort, type DealRow, type Mode } from "../data";
 import Table, { Cell } from "./web/Table";
 import PipelineBoard from "./web/PipelineBoard";
 import ExportButton from "./ExportButton";
@@ -118,7 +118,7 @@ export default function Deals() {
               </View>
             ) },
             { key: "worth", label: "Worth fixed up", flex: 1.6, sort: (d) => d.arv_low, render: (d) => <Cell>{money(d.arv_low)}–{money(d.arv_high)}</Cell> },
-            { key: "max", label: home ? "Offer up to" : "Max offer", align: "right", sort: (d) => d.max_offer, render: (d) => <Cell strong>{money(d.max_offer)}</Cell> },
+            { key: "max", label: home ? "Offer up to" : "Max offer", align: "right", sort: (d) => d.max_offer, render: (d) => <Cell strong>{offerShown(d, nav.profile)}</Cell> },
             { key: "price", label: "Your price", align: "right", sort: (d) => d.contract_price ?? d.offer_price, render: (d) => <Cell>{money(d.contract_price ?? d.offer_price)}</Cell> },
             { key: "next", label: "Next step", flex: 2, render: (d) => <Cell>{stages.find((x) => x.key === stageKey(d.stage, mode))?.next ?? nextStepText(d.next_step) ?? "—"}</Cell> },
             { key: "updated", label: "Updated", sort: (d) => d.updated_at, render: (d) => <Cell>{ago(d.updated_at)}</Cell> },
@@ -142,7 +142,7 @@ export default function Deals() {
               </View>
               <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800" }}>{d.address}</Text>
               <Text style={ui.note}>
-                Worth {money(d.arv_low)}–{money(d.arv_high)} · {home ? "offer up to" : "max offer"} {money(d.max_offer)}
+                Worth {money(d.arv_low)}–{money(d.arv_high)} · {home ? "offer up to" : "max offer"} {offerShown(d, nav.profile).toLowerCase()}
                 {u ? ` · ${u}` : ""}
               </Text>
               {nextStepText(d.next_step) && <Text style={{ color: C.gold, fontSize: 13 }}>Next: {nextStepText(d.next_step)}</Text>}

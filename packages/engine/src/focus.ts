@@ -13,6 +13,10 @@ export interface FocusCandidate {
   updatedAt?: string | null;
   /** The approved-or-computed max offer: a bigger house is a bigger deal when profit is a flat target. */
   maxOffer?: number | null;
+  /** Something on it is due today (a follow-up the user set): it comes first. */
+  due?: boolean;
+  /** It was tried in the last week and nothing is due yet: another house gets the place (focusHints). */
+  resting?: boolean;
 }
 
 export const FOCUS_STAGES = ["lead", "analyzing", "offer_sent"] as const;
@@ -24,6 +28,7 @@ export function pickFocus<T extends FocusCandidate>(deals: T[], workedToday: Rea
   // At the max offer, investor room under the line is $0 on every deal, so upside alone can't rank them.
   const stageRank = (s: string) => Math.max(0, (FOCUS_STAGES as readonly string[]).indexOf(s));
   const byValue = (a: T, b: T) =>
+    Number(!!b.due) - Number(!!a.due) ||
     stageRank(b.stage) - stageRank(a.stage) ||
     (b.upside ?? 0) - (a.upside ?? 0) ||
     (b.maxOffer ?? 0) - (a.maxOffer ?? 0) ||
@@ -34,7 +39,7 @@ export function pickFocus<T extends FocusCandidate>(deals: T[], workedToday: Rea
   const worth = (d: T) => (d.upside ?? 0) > 0 || (d.upside === 0 && (d.maxOffer ?? 0) > 0);
   const worked = open.filter((d) => workedToday.has(d.id)).sort(byValue).slice(0, n);
   const fill = open
-    .filter((d) => !workedToday.has(d.id) && (FOCUS_STAGES as readonly string[]).includes(d.stage) && worth(d))
+    .filter((d) => !workedToday.has(d.id) && (!d.resting || d.due) && (FOCUS_STAGES as readonly string[]).includes(d.stage) && worth(d))
     .sort(byValue)
     .slice(0, n - worked.length);
   return { picks: [...worked, ...fill], worked: worked.length };
@@ -52,4 +57,37 @@ export function isUserAction(e: { kind: string; body?: string | null; done_at?: 
   if (e.kind === "offer") return /^(Max offer approved|Offer range approved)/.test(body);
   if (e.kind === "stage") return /^Moved to /.test(body) && !/^Moved to (Lead|Analyzing)$/.test(body);
   return false;
+}
+
+/** How long a house rests after a call, text or email with nothing to follow up. */
+export const REST_DAYS = 7;
+export interface TryEvent {
+  deal_id: string | null;
+  kind: string;
+  created_at: string;
+  due_at?: string | null;
+  done_at?: string | null;
+  /** Set on agents' reminders; a follow-up the user's own work made has none. */
+  task_key?: string | null;
+}
+
+/**
+ * Which deals have a follow-up due, and which can rest. The AI test user saw the same dead-end house on 17 of 20 days:
+ * nothing took a tried house off today's list. Reads the last week's calls, texts and emails, and the open follow-ups.
+ */
+export function focusHints(events: TryEvent[], now = new Date()): { due: Set<string>; resting: Set<string> } {
+  const due = new Set<string>(), resting = new Set<string>();
+  const endOfDay = new Date(now);
+  endOfDay.setHours(23, 59, 59, 999);
+  const since = now.getTime() - REST_DAYS * 86_400_000;
+  for (const e of events) {
+    if (!e.deal_id) continue;
+    if (e.kind === "followup") {
+      if (e.done_at || !e.due_at || (e.task_key && !e.task_key.startsWith("seller-followup:"))) continue;
+      if (Date.parse(e.due_at) <= endOfDay.getTime()) due.add(e.deal_id);
+      else resting.add(e.deal_id); // the next move is set for another day
+    } else if ((e.kind === "call" || e.kind === "text" || e.kind === "email") && Date.parse(e.created_at) >= since) resting.add(e.deal_id);
+  }
+  for (const id of due) resting.delete(id);
+  return { due, resting };
 }

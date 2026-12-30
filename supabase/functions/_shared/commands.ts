@@ -23,6 +23,8 @@ import type { DeskAction } from "../../../packages/rellm/src";
 import { askHestia } from "./hestia";
 import { dealUpside } from "../../../packages/engine/src/agents";
 import { pickFocus } from "../../../packages/engine/src/focus";
+import { focusNumbers, seeFirst, unseenRead } from "../../../packages/engine/src/unseen";
+import { deskFocusHints } from "./focus";
 import { env, eq, hasAccess, insert, select, update } from "./db";
 import { later } from "./inbound";
 
@@ -32,6 +34,7 @@ type Deal = {
   stage: string;
   arv_low: number | null;
   rehab: number | null;
+  rehab_level?: string | null;
   max_offer: number | null;
   offer_price: number | null;
   answer: { valuation?: { renovatedComps?: unknown[] } } | null;
@@ -42,10 +45,10 @@ type Row = { id: string; status: string; action: Pending | null; expires_at: str
 export type CommandResult = { reply: string; awaitingYes: boolean; bye?: boolean };
 
 const OPEN = "stage=in.(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
-const DEAL_COLS = "id,address,stage,arv_low,rehab,max_offer,offer_price,updated_at";
+const DEAL_COLS = "id,address,stage,arv_low,rehab,rehab_level,max_offer,offer_price,updated_at";
 
 async function profileOf(userId: string) {
-  return (await select<{ mode: string | null; buyer_percent_of_arv: number | null }>(`profiles?id=${eq(userId)}&select=mode,buyer_percent_of_arv`))[0] ?? null;
+  return (await select<{ mode: string | null; buyer_percent_of_arv: number | null; min_fee: number | null; rehab_light: number | null; rehab_medium: number | null; rehab_heavy: number | null }>(`profiles?id=${eq(userId)}&select=mode,buyer_percent_of_arv,min_fee,rehab_light,rehab_medium,rehab_heavy`))[0] ?? null;
 }
 async function openDeals(userId: string): Promise<Deal[]> {
   return await select<Deal>(`deals?user_id=${eq(userId)}&${OPEN}&select=${DEAL_COLS}&order=updated_at.desc&limit=5000`);
@@ -69,16 +72,21 @@ async function find(userId: string, q: string): Promise<{ deal: Deal | null; rep
 async function today(userId: string): Promise<string> {
   const p = await profileOf(userId);
   const mode = (p?.mode ?? "investor") as "investor" | "wholesaler" | "homebuyer";
-  const deals = (await openDeals(userId)).map((d) => ({
+  const [open, hints] = await Promise.all([openDeals(userId), deskFocusHints(userId).catch(() => null)]);
+  const deals = open.map((d) => ({
     ...d,
-    upside: dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.offer_price ?? d.max_offer, pct: p?.buyer_percent_of_arv }, mode)?.amount ?? null,
-    maxOffer: d.max_offer,
+    ...focusNumbers({
+      stage: d.stage, arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level, maxOffer: d.max_offer,
+      upside: dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.offer_price ?? d.max_offer, pct: p?.buyer_percent_of_arv }, mode)?.amount ?? null,
+    }, p ?? {}),
+    due: !!hints?.due.has(d.id),
+    resting: !!hints?.resting.has(d.id),
     updatedAt: d.updated_at,
   }));
   const { picks } = pickFocus(deals, new Set());
   if (!picks.length) return "No deals to work today yet. Your agents add deals that fit your buy box as they find them.";
   return `Your ${picks.length === 1 ? "deal" : `${picks.length} deals`} today: ${picks
-    .map((d, i) => `${i + 1}, ${d.address}, ${stageName(d.stage)}, max offer ${money(d.max_offer)}`)
+    .map((d, i) => `${i + 1}, ${d.address}, ${stageName(d.stage)}, ${seeFirst(d.max_offer, unseenRead({ arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level }, p ?? {})) ? "see it first" : `max offer ${money(d.max_offer)}`}`)
     .join(". ")}.`;
 }
 

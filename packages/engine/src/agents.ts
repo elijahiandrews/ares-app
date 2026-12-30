@@ -17,11 +17,22 @@ export interface LeadNumbers {
   comps: number;
   sqft: number;
   yearBuilt?: number | null;
+  /** With these, a house at $0 only because it's priced as a full gut still fits when medium repairs would leave an offer. */
+  lowArv?: number | null;
+  rehab?: number | null;
 }
 
 /** Does a house fit the user's buy box? */
 export function fitsBuyBox(n: LeadNumbers, box: BuyBox): { fits: boolean; why: string } {
   const max = n.maxOffer;
+  if (max <= 0 && box.mediumPerSqft && box.rehabPerSqft && n.lowArv != null && n.rehab) {
+    // nobody has seen it: at medium repairs there may be a deal, so it is one to go and see (Dec 30, unseen.ts)
+    const mid = maxOffer(n.lowArv, roundDown((n.rehab * box.mediumPerSqft) / box.rehabPerSqft, 500), box).maxOffer;
+    if (mid > 0) {
+      const rest = fitsBuyBox({ maxOffer: mid, comps: n.comps, sqft: n.sqft, yearBuilt: n.yearBuilt }, box);
+      return rest.fits ? { fits: true, why: `See it first: nothing left if it needs a full gut, about ${money(mid)} with medium repairs` } : rest;
+    }
+  }
   if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : box.mode === "wholesaler" ? "Repairs and your fee eat the whole margin" : "Repairs eat the whole margin at your MAO %" };
   if (n.comps < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
   if (n.sqft > 4000) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
@@ -35,7 +46,7 @@ export function fitsBuyBox(n: LeadNumbers, box: BuyBox): { fits: boolean; why: s
 
 /** Does a priced lead fit the user's buy box? */
 export function leadVerdict(a: DealAnswer, box: BuyBox): { fits: boolean; why: string } {
-  return fitsBuyBox({ maxOffer: a.offer.maxOffer, comps: a.valuation.renovatedComps.length, sqft: a.subject.sqft, yearBuilt: a.subject.yearBuilt }, box);
+  return fitsBuyBox({ maxOffer: a.offer.maxOffer, comps: a.valuation.renovatedComps.length, sqft: a.subject.sqft, yearBuilt: a.subject.yearBuilt, lowArv: a.valuation.lowArv, rehab: a.offer.rehab }, box);
 }
 
 /** The buy-box settings saved on a profile (snake_case columns). */
@@ -83,6 +94,7 @@ export function boxFromProfile(p: BuyBoxProfile, level: "light" | "medium" | "he
     yearBuiltMin: opt(p.year_built_min),
     rehabPerSqft: rates[level],
     rehabLevel: level,
+    ...(level === "heavy" && mode !== "homebuyer" ? { mediumPerSqft: rates.medium } : {}),
   };
 }
 
@@ -132,7 +144,7 @@ export function sharedFromAnswer(a: DealAnswer): SharedValue {
 export function offerFromShared(v: SharedValue, box: BuyBox): { rehab: number; maxOffer: number; fee: number; fits: boolean; why: string; line: string } {
   const rehab = estimateRehab({ address: v.address, zip: v.zip, sqft: v.sqft, yearBuilt: v.yearBuilt ?? undefined }, box.rehabPerSqft ?? 40);
   const o = maxOffer(v.lowArv, rehab, box);
-  const verdict = fitsBuyBox({ maxOffer: o.maxOffer, comps: v.comps, sqft: v.sqft, yearBuilt: v.yearBuilt }, box);
+  const verdict = fitsBuyBox({ maxOffer: o.maxOffer, comps: v.comps, sqft: v.sqft, yearBuilt: v.yearBuilt, lowArv: v.lowArv, rehab }, box);
   return { rehab, maxOffer: o.maxOffer, fee: o.fee, ...verdict, line: valuedLine(v.address, v.lowArv, v.highArv, v.comps, rehab, o.maxOffer) };
 }
 
@@ -220,6 +232,7 @@ export function buyerBlast(d: { address: string; zip: string | null; sqft: numbe
     d.arvLow != null && d.arvHigh != null ? `Fixed-up value ${money(d.arvLow)}–${money(d.arvHigh)}, based on recent county sales.` : "",
     d.rehab != null ? `Repairs: about ${money(d.rehab)}.` : "",
     `Your price: ${money(d.price)}.`,
+    "I don't own it: I have it under contract, and it closes through a title company.",
     d.link ? `Photos and details: ${d.link}` : "",
     "Want to walk it? Just reply here.",
   ]
@@ -336,9 +349,11 @@ export type Verdict = "GO" | "VERIFY" | "PASS";
  * sales, or none at all): no offer number goes out until the user has checked the house. PASS when repairs
  eat the whole value at the user's MAO %.
  */
-export function analystVerdict(n: { comps: number | null | undefined; maxOffer: number | null | undefined; spread?: number | null }): { verdict: Verdict; why: string } {
+export function analystVerdict(n: { comps: number | null | undefined; maxOffer: number | null | undefined; spread?: number | null; /** An unseen house's max offer with medium repairs (unseen.ts). */ ifMedium?: number | null }): { verdict: Verdict; why: string } {
   const comps = n.comps ?? 0;
   if (!comps) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
+  if (n.maxOffer != null && n.maxOffer <= 0 && (n.ifMedium ?? 0) > 0)
+    return { verdict: "VERIFY", why: `Nothing left to offer if it needs a full gut, about ${money(n.ifMedium!)} with medium repairs` };
   if (n.maxOffer != null && n.maxOffer <= 0) return { verdict: "PASS", why: "Repairs eat the whole value at your numbers" };
   if (comps < 3) return { verdict: "VERIFY", why: `Only ${comps} renovated county sale${comps === 1 ? "" : "s"} nearby; walk it or get photos before you offer` };
   // the nearby flips disagree too much to trust one number (RE-Bench: error doubles past this spread)
@@ -387,18 +402,34 @@ export function missReason(why: string): string {
 }
 
 /**
+ * A house's repairs at the desk's price per sq ft today, or null when they can't be worked out: then the saved figure
+ * stays. Changing a repair price used to leave every saved lead and deal at the old one (AI test user, Dec 30).
+ */
+export function repairsAt(h: { sqft?: number | null; year_built?: number | null }, box: BuyBox): number | null {
+  if (!h.sqft || !h.year_built || !box.rehabPerSqft) return null;
+  return estimateRehab({ address: "", zip: "", sqft: h.sqft, yearBuilt: h.year_built }, box.rehabPerSqft);
+}
+
+/** Leads whose saved repairs aren't today's price for any age of house: their year built is needed to price them again. */
+export function staleRepairs<T extends { sqft: number | null; rehab: number | null }>(rows: T[], p: BuyBoxProfile): T[] {
+  const box = boxFromProfile(p);
+  return rows.filter((l) => l.sqft && l.rehab != null && ![1900, 2000].some((y) => repairsAt({ sqft: l.sqft, year_built: y }, box) === l.rehab));
+}
+
+/**
  * Score every valued lead against a buy box: how many fit, the typical max offer, the top reasons the rest miss,
  * and which rows changed (to save). Same math as the agents (`boxFromProfile` + `maxOffer` + `fitsBuyBox`).
  */
 export function scoreBuyBox(rows: BoxLead[], p: BuyBoxProfile) {
   const box = boxFromProfile(p);
   const scored = rows.map((l) => {
-    const mo = maxOffer(l.arv_low, l.rehab ?? 0, box).maxOffer;
-    const v = fitsBuyBox({ maxOffer: mo, comps: l.comps ?? 0, sqft: l.sqft ?? 0, yearBuilt: l.year_built }, box);
-    return { id: l.id, max_offer: mo, fits_box: v.fits, price_note: v.why, before: l };
+    const rehab = repairsAt(l, box) ?? l.rehab;
+    const mo = maxOffer(l.arv_low, rehab ?? 0, box).maxOffer;
+    const v = fitsBuyBox({ maxOffer: mo, comps: l.comps ?? 0, sqft: l.sqft ?? 0, yearBuilt: l.year_built, lowArv: l.arv_low, rehab }, box);
+    return { id: l.id, rehab, max_offer: mo, fits_box: v.fits, price_note: v.why, before: l };
   });
   const fit = scored.filter((x) => x.fits_box);
-  const offers = fit.map((x) => x.max_offer).sort((a, b) => a - b);
+  const offers = fit.map((x) => x.max_offer).filter((x) => x > 0).sort((a, b) => a - b);
   const m = new Map<string, number>();
   for (const x of scored) if (!x.fits_box) m.set(missReason(x.price_note), (m.get(missReason(x.price_note)) ?? 0) + 1);
   return {
@@ -407,8 +438,8 @@ export function scoreBuyBox(rows: BoxLead[], p: BuyBoxProfile) {
     typical: offers.length ? offers[Math.floor(offers.length / 2)] : null,
     misses: [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3) as [string, number][],
     changed: scored
-      .filter((x) => x.max_offer !== x.before.max_offer || x.fits_box !== x.before.fits_box || x.price_note !== x.before.price_note)
-      .map(({ id, max_offer, fits_box, price_note }) => ({ id, max_offer, fits_box, price_note })),
+      .filter((x) => x.rehab !== x.before.rehab || x.max_offer !== x.before.max_offer || x.fits_box !== x.before.fits_box || x.price_note !== x.before.price_note)
+      .map(({ id, rehab, max_offer, fits_box, price_note }) => ({ id, rehab, max_offer, fits_box, price_note })),
   };
 }
 
@@ -430,6 +461,8 @@ export interface PipelineCandidate {
   rehab: number | null;
   max_offer: number | null;
   score?: number | null;
+  /** It fits the buy box only once someone has seen it (max offer $0 at a full gut). */
+  see_first?: boolean;
 }
 /** Projected room in a fitting lead: low fixed-up value - repairs - max offer (what the deal leaves after buying and fixing). */
 export const candidateUpside = (c: PipelineCandidate) => Math.max(0, (c.arv_low ?? 0) - (c.rehab ?? 0) - (c.max_offer ?? 0));
@@ -437,7 +470,7 @@ export const candidateUpside = (c: PipelineCandidate) => Math.max(0, (c.arv_low 
 /** Which fitting leads join the pipeline now: best upside first (then lead score), no more than `room`. */
 export function pickForPipeline<T extends PipelineCandidate>(fitting: T[], room: number): T[] {
   return fitting
-    .filter((c) => (c.max_offer ?? 0) > 0)
+    .filter((c) => (c.max_offer ?? 0) > 0 || (c.see_first && c.max_offer != null))
     .map((c, n) => ({ c, n }))
     .sort((a, b) => candidateUpside(b.c) - candidateUpside(a.c) || (b.c.score ?? 0) - (a.c.score ?? 0) || a.n - b.n)
     .slice(0, Math.max(0, room))

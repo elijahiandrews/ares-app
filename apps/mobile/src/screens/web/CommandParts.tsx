@@ -6,6 +6,7 @@ import HouseTile from "../../HouseTile";
 import { Pulse, Rise, lift, useCountUp } from "../../motion";
 import { inWords, showsAgent } from "@ares/engine/src/appMode";
 import { useNav } from "../../nav";
+import { seeFirst, unseenRead } from "@ares/engine";
 import { ago, modeOf, money, stageKey, stageLabel, stagesFor, upside, upsideLabel, type DealRow, type Mode } from "../../data";
 import { C } from "../../theme";
 import type { QuietDay } from "../FocusCard";
@@ -85,10 +86,12 @@ function StageBar({ stage, mode }: { stage: string; mode: Mode }) {
 }
 
 /** The number a deal turns on at its stage, and how the max offer was reached when the deal's own figures add up to it. */
-function dealNumber(d: DealRow, mode: Mode, pct: number, fee: number): { label: string; value: number | null; math: string | null } {
+function dealNumber(d: DealRow, mode: Mode, pct: number, fee: number, profile: Parameters<typeof unseenRead>[1]): { label: string; value: number | null; math: string | null } {
   const k = stageKey(d.stage, mode);
   if (k !== "lead" && k !== "analyzing" && k !== "offer_sent") return { label: d.contract_price != null ? "Accepted price" : "Max offer", value: d.contract_price ?? d.max_offer, math: null };
   if (k === "offer_sent" && d.offer_price != null) return { label: "Your offer", value: d.offer_price, math: d.max_offer != null ? `${mode === "homebuyer" ? "Up to" : "Max offer"} ${money(d.max_offer)}` : null };
+  const u = unseenRead({ arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level }, profile);
+  if (seeFirst(d.max_offer, u)) return { label: "See it first: about this with medium repairs", value: u!.medium, math: `Nothing left if it needs a full gut (${money(d.rehab)} repairs)` };
   let math: string | null = null;
   if (mode !== "homebuyer" && d.arv_low != null && d.rehab != null && d.max_offer != null) {
     const got = d.arv_low * pct - d.rehab - (mode === "wholesaler" ? fee : 0);
@@ -112,7 +115,7 @@ export function DealCards({ picks, worked }: { picks: Pick[]; worked: Set<string
       {picks.map((p, i) => {
         const hero = i === 0;
         const isDone = worked.has(p.id);
-        const num = dealNumber(p, mode, pct, fee);
+        const num = dealNumber(p, mode, pct, fee, nav.profile);
         const next = stagesFor(mode).find((s) => s.key === stageKey(p.stage, mode))?.next;
         const up = upside(p, mode, pct);
         return (

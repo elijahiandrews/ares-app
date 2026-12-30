@@ -65,13 +65,16 @@ describe("Buy box scoring (server-side preview and save)", () => {
   const lead = (id: string, arv: number, rehab: number, sqft = 1200, comps = 4) => ({ id, arv_low: arv, rehab, sqft, comps, max_offer: null, fits_box: null, price_note: null });
   const p = { strategy: "flip", mode: "investor", buyer_percent_of_arv: 0.7, min_fee: 10000, price_min: null, price_max: 60000, max_budget: null, sqft_min: null, sqft_max: null, year_built_min: null, rehab_light: 25, rehab_medium: 40, rehab_heavy: 60 };
   it("counts fits, the typical max offer, and why the rest miss", () => {
-    // no profit target (Dec 7): 70% of 120k = 84k - 30k = 54k (fits); 70% of 200k = 140k - 20k = 120k (over 60k); 70% of 50k = 35k - 40k -> 0 (no room)
-    const r = scoreBuyBox([lead("a", 120000, 30000), lead("b", 200000, 20000), lead("c", 50000, 40000)], p as never);
-    expect(r.total).toBe(3);
-    expect(r.fit).toBe(1);
+    // no profit target (Dec 7): 70% of 120k = 84k - 30k = 54k (fits); 70% of 200k = 140k - 20k = 120k (over 60k); 70% of 50k = 35k - 40k -> 0 at a full gut, 8.5k with medium repairs (one to see first);
+    // 70% of 30k = 21k - 60k -> 0 whatever the repairs
+    const r = scoreBuyBox([lead("a", 120000, 30000), lead("b", 200000, 20000), lead("c", 50000, 40000), lead("d", 30000, 60000)], p as never);
+    expect(r.total).toBe(4);
+    expect(r.fit).toBe(2);
+    expect(r.changed.find((x) => x.id === "c")).toMatchObject({ max_offer: 0, fits_box: true });
+    expect(r.changed.find((x) => x.id === "c")!.price_note).toMatch(/^See it first/);
     expect(r.typical).toBe(54000);
     expect(r.misses.map((m) => m[0]).sort()).toEqual(["Max offer over your highest price", "Repairs leave no room at your MAO %"]);
-    expect(r.changed).toHaveLength(3);
+    expect(r.changed).toHaveLength(4);
   });
   it("only returns rows whose numbers changed", () => {
     const first = scoreBuyBox([lead("a", 120000, 30000)], p as never).changed[0];

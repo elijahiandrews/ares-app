@@ -29,7 +29,7 @@ export function answer(
   const network = matchNetwork(networkBuyers, subject, offer.maxOffer + offer.fee);
   return { subject, valuation, offer, buyers, network, investor: investorPrice(subject, sales) };
 }
-export { buyerBlast, fitsBuyBox, boxFromProfile, DEFAULT_REPAIR_LEVEL, offerFromShared, sharedFromAnswer, closingChecklist, dealUpside, sameCalendarMonth, analystVerdict, offerRange, scoreBuyBox, missReason, type BoxLead, type Verdict, type ChecklistItem, type LeadNumbers, type BuyBoxProfile, type SharedValue } from "./agents";
+export { buyerBlast, fitsBuyBox, boxFromProfile, DEFAULT_REPAIR_LEVEL, offerFromShared, sharedFromAnswer, closingChecklist, dealUpside, sameCalendarMonth, analystVerdict, offerRange, scoreBuyBox, staleRepairs, missReason, type BoxLead, type Verdict, type ChecklistItem, type LeadNumbers, type BuyBoxProfile, type SharedValue } from "./agents";
 export { constantTimeEqual, DNC_WARNING } from "./sms";
 export { quotaAllows, signedInUserId } from "./access";
 export { pickFocus, isUserAction, FOCUS_STAGES, type FocusCandidate } from "./focus";
@@ -63,6 +63,9 @@ export { cityForZip } from "./place";
 export * from "./ownerResearch";
 export * from "./closerPicks";
 export * from "./rehabCondition";
+export * from "./unseen";
+export { focusHints, REST_DAYS, type TryEvent } from "./focus";
+export { passedStep } from "./tasks";
 export * from "./repriceSaved";
 export * from "./wholesaleRules";
 export * from "./simplify";

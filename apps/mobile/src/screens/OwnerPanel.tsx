@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
 import {
-  analystVerdict, callGate, callScript, cityForZip, currentApproval, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, mailtoLink, normalizePhone, outreachAllowed, ownerRoutes, publishedOwner,
-  sellerEmails, senderMissing, sentLine, sequenceState, SELLER_TOUCH_DAYS, STOPPED_LINE, type OutreachLead,
+  analystVerdict, callGate, callScript, cityForZip, conditionSeen, currentApproval, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, mailtoLink, normalizePhone, outreachAllowed, ownerRoutes, publishedOwner,
+  sellerEmails, senderMissing, sentLine, sequenceState, SELLER_TOUCH_DAYS, STOPPED_LINE, unseenRead, type OutreachLead,
 } from "@ares/engine";
 import { stateForZip } from "@ares/engine/src/coverage";
 import { C, ui } from "../theme";
@@ -54,10 +54,11 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
 
   if (!lead) return <ActivityIndicator color={C.gold} />;
   const outreachMode = mode === "wholesaler" ? "wholesaler" : mode === "homebuyer" ? "homebuyer" : "investor";
-  const verdict = analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread }).verdict;
+  const unseen = conditionSeen({ photoCount: deal.photo_paths?.length ?? 0 }, events).seen ? null : unseenRead({ arvLow: deal.arv_low, rehab: deal.rehab, level: deal.rehab_level, bid: deal.repair_bid }, nav.profile);
+  const verdict = analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread, ifMedium: unseen?.medium }).verdict;
   const verified = events.some((e) => e.body?.startsWith("Checked in person"));
   const ceiling = approvedCeiling(events);
-  const script = callScript(lead, { mode: outreachMode, approvedMax: ceiling, verdict: verdict === "VERIFY" && !verified ? "VERIFY" : verdict, callerName: savedSender.name ?? nav.profile.full_name });
+  const script = callScript(lead, { mode: outreachMode, approvedMax: ceiling, verdict: verdict === "VERIFY" && !verified ? "VERIFY" : verdict, callerName: savedSender.name ?? nav.profile.full_name, unseen });
 
   const routes = ownerRoutes({ owner: lead.owner ?? null, ownerMailing: lead.mailing ?? null, address: deal.address, city: cityForZip(deal.zip), state: (deal.zip ? stateForZip(deal.zip) : null) ?? nav.profile.home_state ?? "MI" });
   const foundPhones = foundKey ? foundKey.split(",") : [];

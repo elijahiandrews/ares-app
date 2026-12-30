@@ -1,3 +1,4 @@
+import { roundDown } from "@ares/engine/src/offer";
 import type { NearBuyer } from "@ares/engine/src/nearBuyers";
 import type { CloseoutReason, Ended } from "@ares/engine/src/closeout";
 import { nice, niceRuns, timeoutSignal } from "./format";
@@ -5,7 +6,7 @@ import type { LiveAnswer } from "./api";
 import { planLimitFrom } from "./limits";
 import { supabase } from "./supabase";
 import { SAMPLE_NOTE } from "./sample/backend";
-import { callGate, closingChecklist, dealUpside, phoneDigits, withPicks, type CloserPicks, type TaxStatus } from "@ares/engine";
+import { callGate, closingChecklist, dealUpside, focusHints, focusNumbers, passedStep, phoneDigits, seeFirst, unseenRead, withPicks, type CloserPicks, type TaxStatus } from "@ares/engine";
 
 /** Investor and first-time homebuyer: the user is the buyer. */
 export const STAGES = [
@@ -63,6 +64,8 @@ export interface DealRow {
   arv_high: number | null;
   rehab: number | null;
   rehab_level: "light" | "medium" | "heavy" | null;
+  /** The contractor's bid, when the user typed one (0082). Missing until that migration is applied. */
+  repair_bid?: number | null;
   max_offer: number | null;
   offer_price: number | null;
   contract_price: number | null;
@@ -168,7 +171,32 @@ export const upsideLabel = (mode: Mode) => (mode === "homebuyer" ? "Vs. fair val
  * Wholesaler: your assignment fee (the buyer's price once you have a buyer, else projected from your MAO %).
  */
 export const upside = (d: Pick<DealRow, "arv_low" | "rehab" | "contract_price" | "offer_price" | "max_offer"> & { assignment_price?: number | null }, mode: Mode, pct?: number | null) =>
-  dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.contract_price ?? d.offer_price ?? d.max_offer, buyerPrice: d.assignment_price ?? null, pct: pct ?? null }, mode);
+  // nothing to offer yet, so there's no fee or profit to project (it used to read as a negative one)
+  d.contract_price == null && d.offer_price == null && (d.max_offer ?? 0) <= 0 ? null : dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.contract_price ?? d.offer_price ?? d.max_offer, buyerPrice: d.assignment_price ?? null, pct: pct ?? null }, mode);
+
+/** A deal's max offer as lists show it: a house at $0 only because nobody has seen it says so. */
+export const offerShown = (d: Pick<DealRow, "arv_low" | "rehab" | "rehab_level" | "max_offer" | "stage">, p: Parameters<typeof unseenRead>[1]): string =>
+  (d.stage === "lead" || d.stage === "analyzing") && seeFirst(d.max_offer, unseenRead({ arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level }, p)) ? "See it first" : money(d.max_offer);
+
+/** Calls, texts and emails of the last week and the open follow-ups: which deals are due today, and which can rest. */
+export async function loadFocusHints(): Promise<ReturnType<typeof focusHints>> {
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const cols = "deal_id,kind,created_at,due_at,done_at,task_key";
+  const [tried, open] = await Promise.all([
+    supabase.from("deal_events").select(cols).in("kind", ["call", "text", "email"]).gte("created_at", since).not("deal_id", "is", null).order("created_at", { ascending: false }).limit(1000),
+    supabase.from("deal_events").select(cols).eq("kind", "followup").is("done_at", null).or("task_key.is.null,task_key.like.seller-followup:*").not("deal_id", "is", null).order("due_at").limit(1000),
+  ]);
+  return focusHints([...(tried.data ?? []), ...(open.data ?? [])] as Parameters<typeof focusHints>[0]);
+}
+
+/** A deal as today's list ranks it (engine pickFocus). */
+export function focusCandidate(d: DealRow, mode: Mode, p: Parameters<typeof unseenRead>[1], hints?: ReturnType<typeof focusHints> | null) {
+  const n = focusNumbers(
+    { stage: d.stage, arvLow: d.arv_low, rehab: d.rehab, level: (d.photo_paths ?? []).length ? "seen" : d.rehab_level, maxOffer: d.max_offer, upside: upside(d, mode, p.buyer_percent_of_arv as number | null)?.amount ?? null },
+    p,
+  );
+  return { ...d, ...n, updatedAt: d.updated_at, due: !!hints?.due.has(d.id), resting: !!hints?.resting.has(d.id) };
+}
 
 /** Short upside line for lists and cards: "profit $12,000", "fee $9,500", "under fair value $8,000". */
 export const upsideShort = (d: Parameters<typeof upside>[0], mode: Mode, pct?: number | null) => {
@@ -293,9 +321,14 @@ export async function startDeal(r: LiveAnswer, level: "light" | "medium" | "heav
   };
   const existing = await findDealByAddress(r.subject.address, r.subject.zip);
   if (existing) {
+    // a contractor's bid stays through a refresh: only the value moves
+    if (existing.repair_bid != null) {
+      const max = roundDown(Math.max(0, r.offer.buyerMaxPrice - existing.repair_bid - r.offer.fee));
+      Object.assign(snapshot, { rehab: existing.repair_bid, rehab_level: existing.rehab_level, max_offer: max, buyer_price: max + r.offer.fee });
+    }
     const { data, error } = await supabase.from("deals").update(snapshot).eq("id", existing.id).select("*").single();
     if (error || !data) throw new Error("Couldn't update the deal.");
-    await logEvent(existing.id, { kind: "note", agent: "pricer", body: `Numbers refreshed from county sales: ${money(r.valuation.lowArv)}–${money(r.valuation.highArv)}, max offer ${money(r.offer.maxOffer)}` });
+    await logEvent(existing.id, { kind: "note", agent: "pricer", body: `Numbers refreshed from county sales: ${money(r.valuation.lowArv)}–${money(r.valuation.highArv)}, max offer ${money(snapshot.max_offer)}` });
     return data as DealRow;
   }
   const { data, error } = await supabase
@@ -331,6 +364,9 @@ export async function setStage(d: DealRow, stage: Stage, extra: Partial<DealRow>
   const next = STAGES.find((x) => x.key === stage)?.next ?? "";
   const row = await updateDeal(d.id, { stage, next_step: next || null, ...(stage === "closed" ? { closed_at: new Date().toISOString() } : {}), ...extra });
   await logEvent(d.id, { kind: "stage", agent, body: `Moved to ${stageLabel(stage)}` });
+  // follow-ups the deal has moved past are done (the agents do the same on their next run, so a miss here is fine)
+  const passed = (await upcomingFollowups(d.id).catch(() => [])).filter((e) => passedStep(stage, e)).map((e) => e.id);
+  if (passed.length) await supabase.from("deal_events").update({ done_at: new Date().toISOString() }).in("id", passed);
   return row;
 }
 

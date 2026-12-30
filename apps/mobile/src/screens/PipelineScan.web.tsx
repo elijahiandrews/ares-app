@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text, View, useWindowDimensions } from "react-native";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { getDealRow, listDeals, modeOf, money, stageLabel, type DealRow } from "../data";
+import { getDealRow, listDeals, modeOf, money, offerShown, stageLabel, type DealRow } from "../data";
 import { nice } from "../format";
 import { useNav } from "../nav";
 import { addImagery } from "../mapTiles";
@@ -206,7 +206,7 @@ export default function PipelineScan() {
                 {d.rehab != null ? ` · repairs ${money(d.rehab)}` : ""}
               </Text>
             )}
-            {d.max_offer != null && <Text style={{ color: C.hot, fontSize: 20, fontWeight: "800" }}>Offer up to {money(d.max_offer)}</Text>}
+            {d.max_offer != null && <Text style={{ color: C.hot, fontSize: 20, fontWeight: "800" }}>{d.max_offer > 0 ? `Offer up to ${money(d.max_offer)}` : offerShown(d, nav.profile)}</Text>}
             {buyer && !hide && <Text style={{ color: C.muted, fontSize: 12 }}>Bought closest: {nice(buyer)}</Text>}
             <Text style={{ color: C.gold, fontSize: 12, fontWeight: "700", marginTop: 2 }}>{home ? "Open home →" : "Open deal →"}</Text>
           </Pressable>

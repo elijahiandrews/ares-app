@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useNav } from "../../nav";
 import { C, ui } from "../../theme";
-import { modeOf, money, stagesFor, stageKey, type DealRow } from "../../data";
+import { modeOf, money, offerShown, stagesFor, stageKey, type DealRow } from "../../data";
 import { Rise, lift } from "../../motion";
 
 /** Cards an open column shows at a time: a pipeline can hold thousands. */
@@ -41,7 +41,7 @@ export default function PipelineBoard({ deals }: { deals: DealRow[] }) {
                 <Text style={{ color: C.ink, fontWeight: "700", fontSize: 14 }} numberOfLines={1}>
                   {d.address}
                 </Text>
-                <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800", letterSpacing: -0.4 }}>{money(d.contract_price ?? d.offer_price ?? d.max_offer)}</Text>
+                <Text style={{ color: C.ink, fontSize: 18, fontWeight: "800", letterSpacing: -0.4 }}>{d.contract_price ?? d.offer_price ? money(d.contract_price ?? d.offer_price) : offerShown(d, nav.profile)}</Text>
                 <Text style={{ color: C.muted, fontSize: 12 }} numberOfLines={1}>
                   {s.next}
                 </Text>

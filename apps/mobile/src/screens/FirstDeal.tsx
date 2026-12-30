@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { pickFocus } from "@ares/engine";
 import { bestLevel, firstDeal, type PlanNotice } from "@ares/engine/src/setup";
 import { billingStatus, isNoAccess, noticeFrom } from "../billing";
-import { leadCounts, listDeals, listLeadsPage, modeOf, upside } from "../data";
+import { focusCandidate, leadCounts, listDeals, listLeadsPage, modeOf } from "../data";
 import { useNav } from "../nav";
 import { supabase } from "../supabase";
 import { C, ui } from "../theme";
@@ -52,7 +52,8 @@ export default function FirstDeal() {
       if (c) setCounts(c);
       if (leads?.rows[0]) setTop({ address: leads.rows[0].address, zip: leads.rows[0].zip ?? null });
       const p = latest.current.profile;
-      const cands = deals.map((d) => ({ ...d, upside: upside(d, modeOf(p), p.buyer_percent_of_arv)?.amount ?? null, maxOffer: d.max_offer, updatedAt: d.updated_at }));
+      // the first deal a new user sees has a max offer to approve; houses to see first come after
+      const cands = deals.filter((d) => (d.max_offer ?? 0) > 0).map((d) => focusCandidate(d, modeOf(p), p));
       const best = pickFocus(cands, new Set<string>(), 1).picks[0] ?? cands.find((d) => d.stage === "lead" && (d.max_offer ?? 0) > 0);
       if (best) setDealId(best.id);
     };
