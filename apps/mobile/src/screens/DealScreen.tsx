@@ -303,7 +303,7 @@ export default function DealScreen({ id }: { id: string }) {
         </View>
 
         {!dead && deal.stage !== "closed" && (
-          <Pressable accessibilityRole="button" onPress={async () => onDeal(await setStage(deal, "dead", {}, "auditor"))} style={{ alignSelf: "center", padding: 10 }}>
+          <Pressable accessibilityRole="button" onPress={async () => onDeal(await setStage(deal, "dead", {}, "auditor", mode))} style={{ alignSelf: "center", padding: 10 }}>
             <Text style={ui.note}>{mode === "homebuyer" ? "Pass on this home" : "Mark this deal dead"}</Text>
           </Pressable>
         )}
@@ -550,7 +550,7 @@ export function NextAction({
           run(async () => {
             const v = toInt(amount);
             if (!buyerName.trim() || !v) throw new Error("Enter your buyer and the price they're paying.");
-            const d = await setStage(deal, "assigned", { assigned_buyer: buyerName.trim(), assignment_price: v }, "closer");
+            const d = await setStage(deal, "assigned", { assigned_buyer: buyerName.trim(), assignment_price: v }, "closer", mode);
             if (deal.contract_price != null)
               await logEvent(deal.id, { kind: "note", agent: "closer", body: `Assigned to ${buyerName.trim()} at ${money(v)}: your fee is ${money(v - deal.contract_price)}. Title prepares the assignment.` });
             setAmountBuyer({ name: "" });
@@ -590,7 +590,7 @@ export function NextAction({
         return box("Valuing it", "Analyst hasn't valued this house yet. It does on its next run, or refresh it from Analyze.");
       if (pending) return box("Getting the county sales", "Analyst has valued this house. The sales behind the number are on their way, in a few seconds.");
       if (v0.verdict === "PASS")
-        return box("Pass", `${v0.why}. ${mode !== "homebuyer" && deal.repair_bid == null && (deal.rehab_level ?? "heavy") === "heavy" ? "If it needs less than a full gut, set the repairs you saw under The numbers. Otherwise move on," : "Move on,"} or loosen your ${mode === "homebuyer" ? "budget" : "buy box"}.`, <Btn text={mode === "homebuyer" ? "Pass on it" : "Mark dead"} onPress={() => run(() => setStage(deal, "dead", {}, "auditor"))} />);
+        return box("Pass", `${v0.why}. ${mode !== "homebuyer" && deal.repair_bid == null && (deal.rehab_level ?? "heavy") === "heavy" ? "If it needs less than a full gut, set the repairs you saw under The numbers. Otherwise move on," : "Move on,"} or loosen your ${mode === "homebuyer" ? "budget" : "buy box"}.`, <Btn text={mode === "homebuyer" ? "Pass on it" : "Mark dead"} onPress={() => run(() => setStage(deal, "dead", {}, "auditor", mode))} />);
       if (v0.verdict === "VERIFY" && !verified)
         return box("Verify before you offer", `${v0.why}. ${mode === "homebuyer" ? "See it in person before you put a number on it." : "Analyst won't put an offer number on it until you've seen it."}`, (
           <Btn text="I walked it or have photos" onPress={() => note("Checked in person: the user walked it or has photos")} />
@@ -636,7 +636,7 @@ export function NextAction({
                   return;
                 }
                 setOverOk(false);
-                const d = await setStage(deal, "offer_sent", { offer_price: v }, "offer");
+                const d = await setStage(deal, "offer_sent", { offer_price: v }, "offer", mode);
                 await addFollowup(deal.id, "Seller", `Follow up with the seller on your ${money(v)} offer`, 2, "envoy");
                 // a yes is worth nothing until there is something to sign, and an attorney needs days for the first one
                 if (mode !== "homebuyer") await remindPapers(deal.id).catch(() => null);
@@ -658,7 +658,7 @@ export function NextAction({
               run(async () => {
                 const v = toInt(amount) ?? deal.offer_price;
                 if (!v) throw new Error("Enter the price the seller accepted.");
-                const d = await setStage(deal, "under_contract", { contract_price: v }, "closer");
+                const d = await setStage(deal, "under_contract", { contract_price: v }, "closer", mode);
                 await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null, deal);
                 await logEvent(deal.id, { kind: "note", agent: "closer", body: wholesale ? "Wholesale checklist ready: your title company or attorney handles the contract and the assignment" : "Closing checklist ready: your title company or attorney prepares the purchase agreement" });
                 return d;
@@ -690,7 +690,7 @@ export function NextAction({
                 reload();
               })} />
           )}
-          <Btn text="Closing scheduled" onPress={() => run(() => setStage(deal, "at_title", {}, "closer"))} />
+          <Btn text="Closing scheduled" onPress={() => run(() => setStage(deal, "at_title", {}, "closer", mode))} />
         </>,
       );
     case "marketing":
@@ -710,11 +710,11 @@ export function NextAction({
                 reload();
               })} />
           )}
-          <Btn text="Mark closed" onPress={() => run(() => setStage(deal, "closed", {}, "closer"))} />
+          <Btn text="Mark closed" onPress={() => run(() => setStage(deal, "closed", {}, "closer", mode))} />
         </>
       ));
     case "at_title":
-      return box("Close it", "When title funds and you have the keys, mark it closed.", <Btn text="Mark closed" onPress={() => run(() => setStage(deal, "closed", {}, "closer"))} />);
+      return box("Close it", "When title funds and you have the keys, mark it closed.", <Btn text="Mark closed" onPress={() => run(() => setStage(deal, "closed", {}, "closer", mode))} />);
     case "closed":
       return box(
         "Closed",
@@ -722,7 +722,7 @@ export function NextAction({
         <OutcomeForm deal={deal} mode={mode} />,
       );
     default:
-      return box("Dead", "This deal is off.", <Btn text="Reopen" onPress={() => run(() => setStage(deal, "analyzing", {}, "auditor"))} />);
+      return box("Dead", "This deal is off.", <Btn text="Reopen" onPress={() => run(() => setStage(deal, "analyzing", {}, "auditor", mode))} />);
   }
 }
 

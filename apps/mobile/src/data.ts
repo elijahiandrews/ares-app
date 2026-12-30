@@ -374,10 +374,10 @@ export async function updateDeal(id: string, patch: Partial<DealRow>): Promise<D
   return data as DealRow;
 }
 
-export async function setStage(d: DealRow, stage: Stage, extra: Partial<DealRow> = {}, agent = "closer") {
-  const next = STAGES.find((x) => x.key === stage)?.next ?? "";
+export async function setStage(d: DealRow, stage: Stage, extra: Partial<DealRow> = {}, agent = "closer", mode: Mode = "investor") {
+  const next = stagesFor(mode).find((x) => x.key === stage)?.next ?? "";
   const row = await updateDeal(d.id, { stage, next_step: next || null, ...(stage === "closed" ? { closed_at: new Date().toISOString() } : {}), ...extra });
-  await logEvent(d.id, { kind: "stage", agent, body: `Moved to ${stageLabel(stage)}` });
+  await logEvent(d.id, { kind: "stage", agent, body: `Moved to ${stageLabel(stage, mode === "wholesaler" ? mode : "investor")}` });
   // follow-ups the deal has moved past are done (the agents do the same on their next run, so a miss here is fine)
   const passed = (await upcomingFollowups(d.id).catch(() => [])).filter((e) => passedStep(stage, e)).map((e) => e.id);
   if (passed.length) await supabase.from("deal_events").update({ done_at: new Date().toISOString() }).in("id", passed);
