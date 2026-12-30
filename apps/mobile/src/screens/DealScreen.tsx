@@ -46,7 +46,7 @@ import { paperwork } from "../compose";
 import { dealPanels, morePanels, PANEL_NAME, type DealPanel } from "@ares/engine";
 import { closeoutReasons, endedAs, REASON_LABEL, typedDollars, type CloseoutReason } from "@ares/engine/src/closeout";
 import { levelLabel } from "@ares/engine/src/rehabCondition";
-import { allowedLevel, analystVerdict,buyerBlast, conditionSeen, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, savedMath, type RepairLevel } from "@ares/engine";
+import { allowedLevel, analystVerdict,bidLine, buyerBlast, conditionSeen, lighterText, repriceForBid, unseenRead, type BuyBoxProfile, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, savedMath, type RepairLevel } from "@ares/engine";
 import { calibratedRehab, calibrationFrom, type Outcome } from "@ares/rellm";
 import { saveCampaign } from "../messages";
 import { dealPageLink } from "../deal";
@@ -160,7 +160,7 @@ export default function DealScreen({ id }: { id: string }) {
   {
     const small = !nav.wide;
     const gate = deal.stage === "lead" || deal.stage === "analyzing";
-    const verdict = gate && (deal.answer || deal.arv_low != null) ? analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread }).verdict : null;
+    const verdict = gate && (deal.answer || deal.arv_low != null) ? analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread, ifMedium: unseenFor(deal, events, nav.profile)?.medium }).verdict : null;
     const dead = deal.stage === "dead";
     const tiles: (DealPanel | "people")[] = [...more.filter((k) => !(k === "owner" && placed.owner === "show")), "people"];
     const shownMore = openMore === undefined ? (parties.length ? "people" : null) : openMore;
@@ -546,7 +546,8 @@ export function NextAction({
     case "lead":
     case "analyzing": {
       // MAO gate (Agent Re-point Spec): no offer number until Analyst's verdict isn't VERIFY and the user approved it
-      const v0 = analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread });
+      const unseen = unseenFor(deal, events, nav.profile);
+      const v0 = analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread, ifMedium: unseen?.medium });
       const verified = events.some((e) => e.body?.startsWith("Checked in person"));
       // an approval made before the repairs changed no longer counts (engine currentApproval)
       const approval = currentApproval(events);
@@ -569,7 +570,7 @@ export function NextAction({
       if (!deal.answer && deal.arv_low == null)
         return box("Valuing it", "Analyst hasn't valued this house yet. It does on its next run, or refresh it from Analyze.");
       if (v0.verdict === "PASS")
-        return box("Pass", `${v0.why}. Move on, or loosen your ${mode === "homebuyer" ? "budget" : "buy box"}.`, <Btn text={mode === "homebuyer" ? "Pass on it" : "Mark dead"} onPress={() => run(() => setStage(deal, "dead", {}, "auditor"))} />);
+        return box("Pass", `${v0.why}. ${mode !== "homebuyer" && deal.repair_bid == null && (deal.rehab_level ?? "heavy") === "heavy" ? "If it needs less than a full gut, set the repairs you saw under The numbers. Otherwise move on," : "Move on,"} or loosen your ${mode === "homebuyer" ? "budget" : "buy box"}.`, <Btn text={mode === "homebuyer" ? "Pass on it" : "Mark dead"} onPress={() => run(() => setStage(deal, "dead", {}, "auditor"))} />);
       if (v0.verdict === "VERIFY" && !verified)
         return box("Verify before you offer", `${v0.why}. ${mode === "homebuyer" ? "See it in person before you put a number on it." : "Analyst won't put an offer number on it until you've seen it."}`, (
           <Btn text="I walked it or have photos" onPress={() => note("Checked in person: the user walked it or has photos")} />
@@ -581,7 +582,7 @@ export function NextAction({
             ? range
               ? `Fair value is about ${money(fair)} (fixed-up value minus repairs). Offer ${range.low >= range.high ? span : `between ${money(range.low)} and ${money(range.high)}`}${nav.profile.max_budget ? `, inside your ${money(nav.profile.max_budget)} budget` : ""}.`
               : "Analyst needs a value before it can suggest a range."
-            : `${savedMath(deal, nav.profile) || `Max offer ${money(deal.max_offer)} (${money(deal.rehab)} repairs)`}. Approve it and it becomes your ceiling for this house.`,
+            : `${savedMath(deal, nav.profile) || `Max offer ${money(deal.max_offer)} (${money(deal.rehab)} repairs)`}. Approve it and it becomes your ceiling for this house.${unseen && unseen.medium > (deal.max_offer ?? 0) ? ` This is the lowest it gets: repairs are priced as a full gut because nobody has seen it. It could be ${lighterText(unseen)}, so if the owner wants more, see the house before you say no.` : ""}`,
           range || (mode !== "homebuyer" && deal.max_offer) ? (
             <Btn
               text={range ? `Approve ${span}` : `Approve ${money(deal.max_offer)}`}
@@ -743,8 +744,8 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
             <InvestorLine investor={a.investor} />
           </View>
         )}
-        <Line k={`Repairs (${levelLabel((deal.rehab_level ?? "heavy") as RepairLevel, mode).toLowerCase()})`} v={money(deal.rehab)} />
-        {a?.offer.rehabMath && a.offer.rehab === deal.rehab && <Text style={ui.note}>{a.offer.rehabMath}</Text>}
+        <Line k={deal.repair_bid != null ? "Repairs (your contractor's bid)" : `Repairs (${levelLabel((deal.rehab_level ?? "heavy") as RepairLevel, mode).toLowerCase()})`} v={money(deal.rehab)} />
+        {a?.offer.rehabMath && deal.repair_bid == null && a.offer.rehab === deal.rehab && <Text style={ui.note}>{a.offer.rehabMath}</Text>}
         <Condition deal={deal} events={events} onDeal={onDeal} />
         <RepairTrack estimate={deal.rehab} />
       </View>
@@ -794,6 +795,12 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
   );
 }
 
+/** What the max offer would be with lighter repairs, while nobody has seen the house (engine unseen.ts). Null once they have. */
+function unseenFor(deal: DealRow, events: DealEvent[], profile: BuyBoxProfile) {
+  if (conditionSeen({ photoCount: deal.photo_paths?.length ?? 0 }, events).seen) return null;
+  return unseenRead({ arvLow: deal.arv_low, rehab: deal.rehab, level: deal.rehab_level, bid: deal.repair_bid }, profile);
+}
+
 /**
  * Repairs by condition: light / medium / full gut, set once the house has been seen (photos on the deal, or the
  * walkthrough check). Full gut until then. A change reprices repairs and the max offer from the same value, and the
@@ -802,11 +809,12 @@ function Numbers({ deal, mode, events, onDeal }: { deal: DealRow; mode: Mode; ev
 function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[]; onDeal: (d: DealRow) => void }) {
   const nav = useNav();
   const [busy, setBusy] = useState(false);
+  const [bid, setBid] = useState("");
   const current = (deal.rehab_level ?? "heavy") as RepairLevel;
   const seen = conditionSeen({ photoCount: deal.photo_paths?.length ?? 0 }, events);
   if (deal.stage === "closed" || deal.stage === "dead") return null;
   async function pick(level: RepairLevel) {
-    if (level === current || busy) return;
+    if ((level === current && deal.repair_bid == null) || busy) return;
     const ok = allowedLevel(level, seen.seen);
     if (ok.held) return nav.toast(ok.why);
     const r = repriceForLevel(
@@ -817,7 +825,7 @@ function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[
     if (!r) return nav.toast("Analyst needs this house's size and value before repairs can change.");
     setBusy(true);
     try {
-      const d = await updateDeal(deal.id, { rehab_level: level, rehab: r.rehab, max_offer: r.maxOffer, buyer_price: r.maxOffer + r.fee });
+      const d = await updateDeal(deal.id, { rehab_level: level, rehab: r.rehab, max_offer: r.maxOffer, buyer_price: r.maxOffer + r.fee, ...("repair_bid" in deal ? { repair_bid: null } : {}) });
       await logEvent(deal.id, { kind: "note", agent: "pricer", body: repairsLine(level, seen.how || "full gut until seen", r.rehab, r.maxOffer) });
       onDeal(d);
     } catch {
@@ -826,12 +834,30 @@ function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[
       setBusy(false);
     }
   }
+  async function saveBid() {
+    const v = toInt(bid);
+    if (busy) return;
+    if (v == null) return nav.toast("Type what the contractor said it would cost.");
+    const r = repriceForBid({ arvLow: deal.arv_low }, nav.profile, v);
+    if (!r) return nav.toast("Analyst needs this house's value before repairs can change.");
+    setBusy(true);
+    try {
+      const d = await updateDeal(deal.id, { repair_bid: v, rehab: r.rehab, max_offer: r.maxOffer, buyer_price: r.maxOffer + r.fee });
+      await logEvent(deal.id, { kind: "note", agent: "pricer", body: bidLine(v, r.maxOffer) });
+      setBid("");
+      onDeal(d);
+    } catch {
+      nav.toast("Couldn't save the bid. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <View style={{ gap: 4, marginTop: 4 }}>
       <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
         {(["light", "medium", "heavy"] as const).map((l) => (
-          <Pressable key={l} onPress={() => pick(l)} style={[ui.chip, current === l && { backgroundColor: C.fill }, !seen.seen && l !== "heavy" && { opacity: 0.5 }]} accessibilityRole="button" accessibilityState={{ selected: current === l }}>
-            <Text style={[ui.chipText, current === l && { color: C.onFill }]}>{levelLabel(l, nav.profile.mode)}</Text>
+          <Pressable key={l} onPress={() => pick(l)} style={[ui.chip, current === l && deal.repair_bid == null && { backgroundColor: C.fill }, !seen.seen && l !== "heavy" && { opacity: 0.5 }]} accessibilityRole="button" accessibilityState={{ selected: current === l && deal.repair_bid == null }}>
+            <Text style={[ui.chipText, current === l && deal.repair_bid == null && { color: C.onFill }]}>{levelLabel(l, nav.profile.mode)}</Text>
           </Pressable>
         ))}
       </View>
@@ -840,6 +866,14 @@ function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[
           ? `Set repairs from what you saw (${seen.how}). Changing them reprices the max offer, and you approve it again.`
           : "Priced as a full gut until you add photos or walk it. Then set light or medium here."}
       </Text>
+      {"repair_bid" in deal && (
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
+          <TextInput accessibilityLabel="Your contractor's bid" style={[ui.input, { flexGrow: 1, flexBasis: 180 }]} keyboardType="number-pad" placeholder={deal.repair_bid != null ? `Contractor's bid: ${money(deal.repair_bid)}` : "Got a contractor's bid? Type it"} placeholderTextColor={C.muted} value={bid} onChangeText={setBid} />
+          <Pressable accessibilityRole="button" style={[ui.ghost, ui.small, (busy || !bid.trim()) && { opacity: 0.5 }]} disabled={busy || !bid.trim()} onPress={saveBid}>
+            <Text style={ui.ghostText}>Use this bid</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }

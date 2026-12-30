@@ -7,6 +7,7 @@
  * approval made before the change no longer counts: the user approves the new max offer again (MAO gate).
  */
 import { boxFromProfile, DEFAULT_REPAIR_LEVEL, offerFromShared, type BuyBoxProfile } from "./agents";
+import { maxOffer } from "./offer";
 
 export type RepairLevel = "light" | "medium" | "heavy";
 export const REPAIR_LEVEL_LABEL: Record<RepairLevel, string> = { light: "Light", medium: "Medium", heavy: "Full gut" };
@@ -15,6 +16,7 @@ export const REPAIR_LEVEL_LABEL: Record<RepairLevel, string> = { light: "Light",
 export const HOME_LEVEL_LABEL: Record<RepairLevel, string> = { light: "Move-in ready", medium: "Needs work", heavy: "Full gut" };
 export const levelLabel = (level: RepairLevel, mode?: string | null) => (mode === "homebuyer" ? HOME_LEVEL_LABEL : REPAIR_LEVEL_LABEL)[level];
 
+const BID = /^Repairs set to your contractor's bid/;
 type Ev = { kind?: string | null; body: string | null; created_at: string };
 
 /** Has the user seen the house? Photos on the deal, or the "walked it or have photos" check. */
@@ -22,6 +24,7 @@ export function conditionSeen(d: { photoCount: number }, events: Ev[]): { seen: 
   if (d.photoCount > 0) return { seen: true, how: `${d.photoCount} photo${d.photoCount === 1 ? "" : "s"} on the deal` };
   const walked = events.find((e) => (e.body ?? "").startsWith("Checked in person"));
   if (walked) return { seen: true, how: "you walked it or have photos" };
+  if (events.some((e) => BID.test(e.body ?? ""))) return { seen: true, how: "you have a contractor's bid" };
   return { seen: false, how: "" };
 }
 
@@ -49,6 +52,19 @@ const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 /** Activity-log line for a level change. Also how an earlier approval is known to be out of date. */
 export const repairsLine = (level: RepairLevel, how: string, rehab: number, maxOffer: number) =>
   `Repairs set to ${REPAIR_LEVEL_LABEL[level].toLowerCase()} (${how}): ${money(rehab)}. Max offer now ${money(maxOffer)}; approve it again before any offer.`;
+
+/**
+ * Repairs as the contractor bid them (Dec 30: the AI test user's contractor said $34,500 where the desk could only say
+ * $61,000). The bid replaces the per-square-foot figure for this house; the formula and the approval step are the same.
+ */
+export function repriceForBid(d: { arvLow: number | null }, profile: BuyBoxProfile, bid: number): { rehab: number; maxOffer: number; fee: number } | null {
+  if (d.arvLow == null || !Number.isFinite(bid) || bid < 0) return null;
+  const rehab = Math.round(bid);
+  const o = maxOffer(d.arvLow, rehab, boxFromProfile(profile));
+  return { rehab, maxOffer: o.maxOffer, fee: o.fee };
+}
+/** Activity-log line for a bid. It starts like `repairsLine`, so an earlier approval stops counting. */
+export const bidLine = (bid: number, maxOffer: number) => `Repairs set to your contractor's bid: ${money(bid)}. Max offer now ${money(maxOffer)}; approve it again before any offer.`;
 
 /**
  * The approval that still counts: the latest "Max offer approved" / "Offer range approved" made after the last

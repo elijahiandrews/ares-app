@@ -8,11 +8,12 @@ import { answer, type BuyBox, type DealAnswer, type NetworkBuyer } from "../../.
 import { boxFromProfile, DEFAULT_REPAIR_LEVEL, dealTasks, OWNERS_TASK_KEY, ownersTaskBody, pickForPipeline, pipelineRoom, morningBrief, networkTasks, offerFromShared, sharedFromAnswer, type AgentName, type AgentTask, type SharedValue } from "../../../packages/engine/src/agents";
 import { learn, lessonFromRow, lessonLine, lessonPlan, lessonToRow, reviewRun, runOutcome, RUN_STEPS, type Lesson, type LessonRow, type RunStep, type StepPlan, type StepResult } from "../../../packages/engine/src/lessons";
 import { autoMarketFor, HOUSE_NOTES, isDetroit, NOT_HERE, noValueWhy } from "../../../packages/engine/src/autoValues";
+import { maxOffer } from "../../../packages/engine/src/offer";
 import { REACH_OWNER_STEP } from "../../../packages/engine/src/nextStep";
-import { APPROVAL_EVENTS, REPRICE_STAGES, repriceSaved, savedOffer } from "../../../packages/engine/src/repriceSaved";
+import { APPROVAL_EVENTS, REPRICE_STAGES, repairsNow, repriceSaved, savedOffer } from "../../../packages/engine/src/repriceSaved";
 import { fetchDetroitSales, findDetroitParcel, findDetroitParcelById } from "../../../packages/engine/src/sources/detroit";
 import { scoutDetroit } from "../../../packages/engine/src/sources/detroitLeads";
-import { sameStep } from "../../../packages/engine/src/tasks";
+import { passedStep, sameStep } from "../../../packages/engine/src/tasks";
 import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { countyFetch, type Kept } from "../_shared/countyCache";
 import { timed, workSpent } from "../_shared/workBudget";
@@ -61,7 +62,7 @@ interface Contact { id: string; name: string; phone: string | null; email: strin
 interface Deal {
   id: string; address: string; zip: string | null; stage: string; created_at: string; contract_path: string | null; max_offer: number | null; offer_price: number | null;
   contract_price: number | null; assignment_price: number | null; buyer_price: number | null; assigned_buyer: string | null; sqft: number | null; year_built: number | null;
-  lat: number | null; lng: number | null; arv_low: number | null; arv_high: number | null; rehab: number | null; rehab_level: "light" | "medium" | "heavy" | null;
+  lat: number | null; lng: number | null; arv_low: number | null; arv_high: number | null; rehab: number | null; rehab_level: "light" | "medium" | "heavy" | null; repair_bid: number | null;
   share_id: string | null; priced_at: string | null;
   /** Whether the deal has its county sales saved (`answer`), without downloading them (about 14 kB each). */
   has_comps: number | null;
@@ -449,7 +450,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         await log(p.id, "pricer", "price", o.line, { lead_id: l.id });
         if (o.fits && gate.mao !== false) {
           fits++;
-          await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money(o.maxOffer)}`, { lead_id: l.id });
+          await log(p.id, "offer", "offer", o.maxOffer > 0 ? `${l.address} fits your buy box: offer up to ${money(o.maxOffer)}` : `${l.address}: ${o.why.charAt(0).toLowerCase()}${o.why.slice(1)}`, { lead_id: l.id });
           if (v.buyersNearby && v.topBuyer) {
             await log(p.id, "matchmaker", "match", `${v.buyersNearby} cash buyer${v.buyersNearby === 1 ? "" : "s"} bought near ${l.address}, led by ${v.topBuyer}`, { lead_id: l.id });
           }
@@ -471,12 +472,12 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     // Deals is the big list), a batch a run; homebuyers a few a day (`pipelineRoom`). Covers new fits and buy box changes.
     if (left() > 30_000 && gate.mao !== false) {
       const fitting = await select<{ id: string; address: string; zip: string | null; lat: number | null; lng: number | null; parcel_id: string | null; sqft: number | null; arv_low: number | null; arv_high: number | null; rehab: number | null; max_offer: number | null; score: number | null }>(
-        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,parcel_id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`,
+        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gte.0&select=id,parcel_id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`,
       );
       const addedToday = fitting.length && p.mode === "homebuyer"
         ? (await select<{ id: string }>(`deal_events?user_id=${eq(p.id)}&agent=eq.offer&kind=eq.stage&created_at=gt.${new Date(Date.now() - 24 * HOUR).toISOString()}&select=id`)).length
         : 0;
-      const joining = pickForPipeline(fitting, pipelineRoom(p.mode, addedToday));
+      const joining = pickForPipeline(fitting.map((l) => ({ ...l, see_first: (l.max_offer ?? 0) <= 0 })), pipelineRoom(p.mode, addedToday));
       // the year built comes along: without it, repairs set after a walkthrough lose the 15% for a pre-1950 house
       const known = await sharedValues(joining.map((l) => l.parcel_id ?? ""));
       for (const l of joining) {
@@ -494,7 +495,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
             dealId = d?.id ?? null;
             if (dealId) {
               added++;
-              await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(l.arv_low ?? 0)}–${money(l.arv_high ?? l.arv_low ?? 0)}, offer up to ${money(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
+              await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money(l.arv_low ?? 0)}–${money(l.arv_high ?? l.arv_low ?? 0)}, ${l.see_first ? "see it first: nothing left if it needs a full gut" : `offer up to ${money(l.max_offer ?? 0)}`}`, { deal_id: dealId, lead_id: l.id });
             }
           }
           await update("leads", `id=${eq(l.id)}`, { status: "deal" });
@@ -524,7 +525,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     // never priced, priced over a week ago, or still without its county sales a day after the last try.
     const dayAgo = new Date(Date.now() - 24 * HOUR).toISOString();
     const due = await select<Deal>(
-      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${dayAgo}))&select=id,address,zip,stage,year_built,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`,
+      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${dayAgo}))&select=id,address,zip,stage,sqft,year_built,rehab,max_offer,rehab_level,repair_bid,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`,
     );
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15_000 || workSpent()) break;
@@ -540,16 +541,18 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           continue;
         }
         const a = r.a;
+        // a contractor's bid is this house's own number: a new value moves the max offer, never the repairs
+        const o = d.repair_bid != null ? maxOffer(a.valuation.lowArv, d.repair_bid, boxFor(p, d.rehab_level ?? DEFAULT_REPAIR_LEVEL)) : a.offer;
         const moved = d.arv_low != null && Math.abs(a.valuation.lowArv - d.arv_low) / d.arv_low >= 0.03;
         if (d.arv_low == null || moved) {
-          await update("deals", `id=${eq(d.id)}`, { arv_low: a.valuation.lowArv, arv_high: a.valuation.highArv, rehab: a.offer.rehab, max_offer: a.offer.maxOffer, answer: a, priced_at: now, ...(d.year_built == null && a.subject.yearBuilt ? { year_built: a.subject.yearBuilt } : {}) });
+          await update("deals", `id=${eq(d.id)}`, { arv_low: a.valuation.lowArv, arv_high: a.valuation.highArv, rehab: o.rehab, max_offer: o.maxOffer, answer: a, priced_at: now, ...(d.year_built == null && a.subject.yearBuilt ? { year_built: a.subject.yearBuilt } : {}) });
           await log(
             p.id,
             "pricer",
             "price",
             d.arv_low == null
-              ? `Priced ${d.address} from county sales: fixed-up ${money(a.valuation.lowArv)}–${money(a.valuation.highArv)}, max offer ${money(a.offer.maxOffer)}`
-              : `New county sales moved ${d.address}: fixed-up value now ${money(a.valuation.lowArv)}–${money(a.valuation.highArv)} (was ${money(d.arv_low)}–${money(d.arv_high ?? d.arv_low)}), max offer ${money(a.offer.maxOffer)}`,
+              ? `Priced ${d.address} from county sales: fixed-up ${money(a.valuation.lowArv)}–${money(a.valuation.highArv)}, max offer ${money(o.maxOffer)}`
+              : `New county sales moved ${d.address}: fixed-up value now ${money(a.valuation.lowArv)}–${money(a.valuation.highArv)} (was ${money(d.arv_low)}–${money(d.arv_high ?? d.arv_low)}), max offer ${money(o.maxOffer)}`,
             { deal_id: d.id },
           );
           repriced++;
@@ -557,11 +560,11 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
           // same value: keep the numbers, and attach the county sales behind them if the deal has none yet
           await update("deals", `id=${eq(d.id)}`, { priced_at: now, ...(d.has_comps != null ? {} : { answer: a }), ...(d.year_built == null && a.subject.yearBuilt ? { year_built: a.subject.yearBuilt } : {}) });
           // but the max offer must still be the desk's formula on those numbers (unless the user approved it)
-          if ((REPRICE_STAGES as readonly string[]).includes(d.stage) && savedOffer(d, p)?.maxOffer !== d.max_offer) {
+          if ((REPRICE_STAGES as readonly string[]).includes(d.stage) && (repairsNow({ ...d, year_built: d.year_built ?? a.subject.yearBuilt ?? null }, p) !== d.rehab || savedOffer(d, p)?.maxOffer !== d.max_offer)) {
             const evs = await select<{ deal_id: string; kind: string; body: string; created_at: string }>(`deal_events?deal_id=${eq(d.id)}&${encodeURI(APPROVAL_EVENTS)}`);
-            const [fix] = repriceSaved([d], evs, p);
+            const [fix] = repriceSaved([{ ...d, year_built: d.year_built ?? a.subject.yearBuilt ?? null }], evs, p);
             if (fix) {
-              await update("deals", `id=${eq(d.id)}`, { max_offer: fix.max_offer, buyer_price: fix.buyer_price });
+              await update("deals", `id=${eq(d.id)}`, { max_offer: fix.max_offer, buyer_price: fix.buyer_price, ...(fix.rehab != null ? { rehab: fix.rehab } : {}) });
               await log(p.id, "pricer", "note", `Max offer on ${d.address} brought in line with your buy box: ${money(fix.max_offer)} (was ${money(d.max_offer ?? 0)})`, { deal_id: d.id });
               repriced++;
             }
@@ -577,6 +580,14 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     // CLOSER: tasks on deals that are now dead or closed are no longer due.
     const finished = await select<{ id: string }>(`deals?user_id=${eq(p.id)}&stage=in.(closed,dead)&select=id`);
     if (finished.length) await update("deal_events", `user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&deal_id=in.(${finished.map((d) => d.id).join(",")})`, { done_at: new Date().toISOString() });
+
+    // CLOSER: so are steps a deal has already moved past (the offer is signed, the buyer is found).
+    const signed = deals.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage));
+    if (signed.length) {
+      const open = await select<{ id: string; deal_id: string; task_key: string | null; body: string }>(`deal_events?user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&deal_id=in.(${signed.map((d) => d.id).join(",")})&select=id,deal_id,task_key,body`);
+      const passed = open.filter((t) => passedStep(signed.find((d) => d.id === t.deal_id)!.stage, t)).map((t) => t.id);
+      if (passed.length) await update("deal_events", `id=in.(${passed.join(",")})`, { done_at: new Date().toISOString() });
+    }
 
     // Facts the deal checks need.
     const ids = deals.map((d) => d.id);

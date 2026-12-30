@@ -139,6 +139,10 @@ export interface DeskDeal {
   maxOffer: number | null;
   /** The offer the user logged, once there is one. */
   offerPrice: number | null;
+  /** What the max offer would be with medium repairs, while they're still priced as a full gut (engine unseen.ts). */
+  ifMedium?: number | null;
+  /** How today's list ranks it (engine focusNumbers and focusHints); left out, its own numbers are used. */
+  focus?: { upside: number | null; maxOffer: number | null; due?: boolean; resting?: boolean };
   /** What the deal is worth to the user at today's price (engine `dealUpside`). Ranks today's deals; not shown. */
   upside: number | null;
   nextStep: string | null;

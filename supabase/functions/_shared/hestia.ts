@@ -8,6 +8,8 @@
 import { ask, anthropicAdapter, costUsd, inputTokensAll, parsePrice, worstCaseUsd, type AccountBrain, type BrainAnswer, type BrainRequest, type Desk, type DeskDeal, type Memory, type ModelPrice, type Outcome } from "../../../packages/rellm/src";
 import { boxFromProfile, dealUpside, type BuyBoxProfile } from "../../../packages/engine/src/agents";
 import { samePhone } from "../../../packages/engine/src/commands";
+import { focusNumbers, unseenRead } from "../../../packages/engine/src/unseen";
+import { deskFocusHints } from "./focus";
 import { callGate, phoneDigits } from "../../../packages/engine/src/ownerResearch";
 import { currentApproval } from "../../../packages/engine/src/rehabCondition";
 import { nextStepText } from "../../../packages/engine/src/nextStep";
@@ -59,10 +61,10 @@ export async function loadBrain(deskId: string): Promise<AccountBrain> {
 
 type DealRow = {
   id: string; user_id: string; address: string; zip: string | null; stage: string; sqft: number | null; year_built: number | null;
-  arv_low: number | null; arv_high: number | null; rehab: number | null; max_offer: number | null; offer_price: number | null;
+  arv_low: number | null; arv_high: number | null; rehab: number | null; rehab_level: string | null; max_offer: number | null; offer_price: number | null;
   next_step: string | null; updated_at: string; priced_at: string | null;
 };
-const DEAL_COLS = "id,user_id,address,zip,stage,sqft,year_built,arv_low,arv_high,rehab,max_offer,offer_price,next_step,updated_at,priced_at";
+const DEAL_COLS = "id,user_id,address,zip,stage,sqft,year_built,arv_low,arv_high,rehab,rehab_level,max_offer,offer_price,next_step,updated_at,priced_at";
 type DeskProfile = Partial<BuyBoxProfile> & { sender_name?: string | null; full_name?: string | null };
 const PAGE = 1000; // the database returns at most this many rows a read
 const MAX_DEALS = 20000;
@@ -78,12 +80,18 @@ export function deskReader(deskId: string, profile: DeskProfile | undefined): De
       rows.push(...page);
       if (page.length < PAGE) break;
     }
-    return rows.map((d): DeskDeal => ({
+    const hints = await deskFocusHints(deskId).catch(() => null);
+    return rows.map((d): DeskDeal => {
+      const upside = dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.offer_price ?? d.max_offer, pct: Number(profile?.buyer_percent_of_arv) || null }, mode)?.amount ?? null;
+      return {
       id: d.id, accountId: d.user_id, address: d.address, zip: d.zip, stage: d.stage, sqft: d.sqft, yearBuilt: d.year_built,
       arvLow: d.arv_low, arvHigh: d.arv_high, rehab: d.rehab, maxOffer: d.max_offer, offerPrice: d.offer_price,
-      upside: dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.offer_price ?? d.max_offer, pct: Number(profile?.buyer_percent_of_arv) || null }, mode)?.amount ?? null,
+      upside,
+      ifMedium: unseenRead({ arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level }, profile ?? {})?.medium ?? null,
+      focus: { ...focusNumbers({ stage: d.stage, arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level, maxOffer: d.max_offer, upside }, profile ?? {}), due: !!hints?.due.has(d.id), resting: !!hints?.resting.has(d.id) },
       nextStep: nextStepText(d.next_step), updatedAt: d.updated_at, pricedAt: d.priced_at,
-    }));
+      };
+    });
   };
   return {
     mode,

@@ -436,6 +436,13 @@ var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 var k = (n) => n >= 1e3 ? `$${Math.round(n / 1e3)}k` : money(n);
 function fitsBuyBox(n, box) {
   const max = n.maxOffer;
+  if (max <= 0 && box.mediumPerSqft && box.rehabPerSqft && n.lowArv != null && n.rehab) {
+    const mid = maxOffer(n.lowArv, roundDown(n.rehab * box.mediumPerSqft / box.rehabPerSqft, 500), box).maxOffer;
+    if (mid > 0) {
+      const rest = fitsBuyBox({ maxOffer: mid, comps: n.comps, sqft: n.sqft, yearBuilt: n.yearBuilt }, box);
+      return rest.fits ? { fits: true, why: `See it first: nothing left if it needs a full gut, about ${money(mid)} with medium repairs` } : rest;
+    }
+  }
   if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : box.mode === "wholesaler" ? "Repairs and your fee eat the whole margin" : "Repairs eat the whole margin at your MAO %" };
   if (n.comps < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
   if (n.sqft > 4e3) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
@@ -465,7 +472,8 @@ function boxFromProfile(p, level = DEFAULT_REPAIR_LEVEL) {
     sqftMax: opt(p.sqft_max),
     yearBuiltMin: opt(p.year_built_min),
     rehabPerSqft: rates[level],
-    rehabLevel: level
+    rehabLevel: level,
+    ...level === "heavy" && mode !== "homebuyer" ? { mediumPerSqft: rates.medium } : {}
   };
 }
 function valuedLine(address, lowArv, highArv, n, rehab, max) {
@@ -488,7 +496,7 @@ function sharedFromAnswer(a) {
 function offerFromShared(v, box) {
   const rehab = estimateRehab({ address: v.address, zip: v.zip, sqft: v.sqft, yearBuilt: v.yearBuilt ?? void 0 }, box.rehabPerSqft ?? 40);
   const o = maxOffer(v.lowArv, rehab, box);
-  const verdict = fitsBuyBox({ maxOffer: o.maxOffer, comps: v.comps, sqft: v.sqft, yearBuilt: v.yearBuilt }, box);
+  const verdict = fitsBuyBox({ maxOffer: o.maxOffer, comps: v.comps, sqft: v.sqft, yearBuilt: v.yearBuilt, lowArv: v.lowArv, rehab }, box);
   return { rehab, maxOffer: o.maxOffer, fee: o.fee, ...verdict, line: valuedLine(v.address, v.lowArv, v.highArv, v.comps, rehab, o.maxOffer) };
 }
 var daysSince = (iso, now) => Math.floor((now.getTime() - new Date(iso).getTime()) / 864e5);
@@ -536,12 +544,16 @@ function morningBrief(counts, newLeads, fits, dueToday, drafts) {
   if (dueToday) parts.push(`${dueToday} task${dueToday === 1 ? "" : "s"} due today`);
   return parts.length ? `Morning brief: ${parts.join(", ")}.` : "Morning brief: a quiet night. Your agents are watching your markets.";
 }
+function repairsAt(h, box) {
+  if (!h.sqft || !h.year_built || !box.rehabPerSqft) return null;
+  return estimateRehab({ address: "", zip: "", sqft: h.sqft, yearBuilt: h.year_built }, box.rehabPerSqft);
+}
 var HOMES_PER_DAY = 5;
 var DEALS_PER_BATCH = 100;
 var pipelineRoom = (mode, addedToday) => mode === "homebuyer" ? Math.max(0, HOMES_PER_DAY - Math.max(0, addedToday)) : DEALS_PER_BATCH;
 var candidateUpside = (c) => Math.max(0, (c.arv_low ?? 0) - (c.rehab ?? 0) - (c.max_offer ?? 0));
 function pickForPipeline(fitting, room) {
-  return fitting.filter((c) => (c.max_offer ?? 0) > 0).map((c, n) => ({ c, n })).sort((a, b) => candidateUpside(b.c) - candidateUpside(a.c) || (b.c.score ?? 0) - (a.c.score ?? 0) || a.n - b.n).slice(0, Math.max(0, room)).map((p) => p.c);
+  return fitting.filter((c) => (c.max_offer ?? 0) > 0 || c.see_first && c.max_offer != null).map((c, n) => ({ c, n })).sort((a, b) => candidateUpside(b.c) - candidateUpside(a.c) || (b.c.score ?? 0) - (a.c.score ?? 0) || a.n - b.n).slice(0, Math.max(0, room)).map((p) => p.c);
 }
 var OWNERS_TASK_KEY = "reach-owners";
 function ownersTaskBody(leadDeals) {
@@ -824,6 +836,22 @@ function currentApproval(events) {
   return null;
 }
 
+// packages/engine/src/tasks.ts
+function sameStep(key) {
+  const m = /^(market|title):(.+)$/.exec(key);
+  return m ? `close:${m[2]}:${m[1]}` : null;
+}
+var AFTER = ["under_contract", "marketing", "assigned", "at_title", "closed", "dead"];
+function passedStep(stage, t) {
+  const at = AFTER.indexOf(stage);
+  if (at < 0) return false;
+  if (stage === "dead" || stage === "closed") return true;
+  const key = t.task_key ?? "", body = t.body ?? "";
+  if (key.startsWith("seller-followup:") || !key && /^(Follow up with the seller on your|Send seller email \d of 4)/.test(body)) return true;
+  if (at >= 1 && (/^close:.+:market$/.test(key) || key.startsWith("market:"))) return true;
+  return at >= 2 && (/^close:.+:(show|buyer)$/.test(key) || key.startsWith("no-buyer:"));
+}
+
 // packages/engine/src/repriceSaved.ts
 var REPRICE_STAGES = ["lead", "analyzing", "offer_sent"];
 function savedOffer(d, p) {
@@ -831,14 +859,21 @@ function savedOffer(d, p) {
   const { maxOffer: m, fee, math } = maxOffer(d.arv_low, d.rehab ?? 0, boxFromProfile(p));
   return { maxOffer: m, fee, math };
 }
+function repairsNow(d, p) {
+  if (d.repair_bid != null) return d.repair_bid;
+  const level = d.rehab_level === "light" || d.rehab_level === "medium" ? d.rehab_level : "heavy";
+  return repairsAt(d, boxFromProfile(p, level)) ?? d.rehab;
+}
 function repriceSaved(deals, events, p) {
   const byDeal = /* @__PURE__ */ new Map();
   for (const e of events) if (e.deal_id) byDeal.set(e.deal_id, [...byDeal.get(e.deal_id) ?? [], e]);
   const out = [];
   for (const d of deals) {
-    const o = savedOffer(d, p);
-    if (!o || o.maxOffer === d.max_offer || currentApproval(byDeal.get(d.id) ?? [])) continue;
-    out.push({ id: d.id, max_offer: o.maxOffer, buyer_price: o.maxOffer + o.fee });
+    const rehab = repairsNow(d, p);
+    const o = savedOffer({ arv_low: d.arv_low, rehab }, p);
+    const same = rehab === d.rehab;
+    if (!o || same && o.maxOffer === d.max_offer || currentApproval(byDeal.get(d.id) ?? [])) continue;
+    out.push({ id: d.id, ...same || rehab == null ? {} : { rehab }, max_offer: o.maxOffer, buyer_price: o.maxOffer + o.fee });
   }
   return out;
 }
@@ -1900,12 +1935,6 @@ async function fetchDetroitSales(zip, today = /* @__PURE__ */ new Date(), fetchI
     })
   );
   return toSales(rows, floorArea).map((s) => s.parcelId && facts.has(s.parcelId) ? { ...s, facts: facts.get(s.parcelId) } : s);
-}
-
-// packages/engine/src/tasks.ts
-function sameStep(key) {
-  const m = /^(market|title):(.+)$/.exec(key);
-  return m ? `close:${m[2]}:${m[1]}` : null;
 }
 
 // supabase/functions/_shared/db.ts
@@ -3164,7 +3193,7 @@ async function runUser(p, deadline) {
         await log(p.id, "pricer", "price", o.line, { lead_id: l.id });
         if (o.fits && gate.mao !== false) {
           fits++;
-          await log(p.id, "offer", "offer", `${l.address} fits your buy box: offer up to ${money4(o.maxOffer)}`, { lead_id: l.id });
+          await log(p.id, "offer", "offer", o.maxOffer > 0 ? `${l.address} fits your buy box: offer up to ${money4(o.maxOffer)}` : `${l.address}: ${o.why.charAt(0).toLowerCase()}${o.why.slice(1)}`, { lead_id: l.id });
           if (v.buyersNearby && v.topBuyer) {
             await log(p.id, "matchmaker", "match", `${v.buyersNearby} cash buyer${v.buyersNearby === 1 ? "" : "s"} bought near ${l.address}, led by ${v.topBuyer}`, { lead_id: l.id });
           }
@@ -3183,10 +3212,10 @@ async function runUser(p, deadline) {
     );
     if (left() > 3e4 && gate.mao !== false) {
       const fitting = await select(
-        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gt.0&select=id,parcel_id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`
+        `leads?user_id=${eq(p.id)}&fits_box=is.true&status=in.(new,saved)&priced_at=not.is.null&max_offer=gte.0&select=id,parcel_id,address,zip,lat,lng,sqft,arv_low,arv_high,rehab,max_offer,score&order=score.desc&limit=200`
       );
       const addedToday = fitting.length && p.mode === "homebuyer" ? (await select(`deal_events?user_id=${eq(p.id)}&agent=eq.offer&kind=eq.stage&created_at=gt.${new Date(Date.now() - 24 * HOUR2).toISOString()}&select=id`)).length : 0;
-      const joining = pickForPipeline(fitting, pipelineRoom(p.mode, addedToday));
+      const joining = pickForPipeline(fitting.map((l) => ({ ...l, see_first: (l.max_offer ?? 0) <= 0 })), pipelineRoom(p.mode, addedToday));
       const known = await sharedValues(joining.map((l) => l.parcel_id ?? ""));
       for (const l of joining) {
         if (left() < 25e3) break;
@@ -3214,7 +3243,7 @@ async function runUser(p, deadline) {
             dealId = d?.id ?? null;
             if (dealId) {
               added++;
-              await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(l.arv_low ?? 0)}\u2013${money4(l.arv_high ?? l.arv_low ?? 0)}, offer up to ${money4(l.max_offer ?? 0)}`, { deal_id: dealId, lead_id: l.id });
+              await log(p.id, "offer", "stage", `Added ${l.address} to your pipeline: fixed-up ${money4(l.arv_low ?? 0)}\u2013${money4(l.arv_high ?? l.arv_low ?? 0)}, ${l.see_first ? "see it first: nothing left if it needs a full gut" : `offer up to ${money4(l.max_offer ?? 0)}`}`, { deal_id: dealId, lead_id: l.id });
             }
           }
           await update("leads", `id=${eq(l.id)}`, { status: "deal" });
@@ -3238,7 +3267,7 @@ async function runUser(p, deadline) {
     let repriced = 0, checked = 0;
     const dayAgo = new Date(Date.now() - 24 * HOUR2).toISOString();
     const due = await select(
-      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${dayAgo}))&select=id,address,zip,stage,year_built,rehab,max_offer,rehab_level,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`
+      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&or=(priced_at.is.null,priced_at.lt.${weekAgo},and(answer.is.null,priced_at.lt.${dayAgo}))&select=id,address,zip,stage,sqft,year_built,rehab,max_offer,rehab_level,repair_bid,arv_low,arv_high,priced_at,has_comps:answer->valuation->lowArv&order=priced_at.asc.nullsfirst&limit=${DEALS_PER_RUN}`
     );
     for (const d of due.slice(0, DEALS_PER_RUN)) {
       if (left() < 15e3 || workSpent()) break;
@@ -3253,24 +3282,25 @@ async function runUser(p, deadline) {
           continue;
         }
         const a = r.a;
+        const o = d.repair_bid != null ? maxOffer(a.valuation.lowArv, d.repair_bid, boxFor(p, d.rehab_level ?? DEFAULT_REPAIR_LEVEL)) : a.offer;
         const moved = d.arv_low != null && Math.abs(a.valuation.lowArv - d.arv_low) / d.arv_low >= 0.03;
         if (d.arv_low == null || moved) {
-          await update("deals", `id=${eq(d.id)}`, { arv_low: a.valuation.lowArv, arv_high: a.valuation.highArv, rehab: a.offer.rehab, max_offer: a.offer.maxOffer, answer: a, priced_at: now, ...d.year_built == null && a.subject.yearBuilt ? { year_built: a.subject.yearBuilt } : {} });
+          await update("deals", `id=${eq(d.id)}`, { arv_low: a.valuation.lowArv, arv_high: a.valuation.highArv, rehab: o.rehab, max_offer: o.maxOffer, answer: a, priced_at: now, ...d.year_built == null && a.subject.yearBuilt ? { year_built: a.subject.yearBuilt } : {} });
           await log(
             p.id,
             "pricer",
             "price",
-            d.arv_low == null ? `Priced ${d.address} from county sales: fixed-up ${money4(a.valuation.lowArv)}\u2013${money4(a.valuation.highArv)}, max offer ${money4(a.offer.maxOffer)}` : `New county sales moved ${d.address}: fixed-up value now ${money4(a.valuation.lowArv)}\u2013${money4(a.valuation.highArv)} (was ${money4(d.arv_low)}\u2013${money4(d.arv_high ?? d.arv_low)}), max offer ${money4(a.offer.maxOffer)}`,
+            d.arv_low == null ? `Priced ${d.address} from county sales: fixed-up ${money4(a.valuation.lowArv)}\u2013${money4(a.valuation.highArv)}, max offer ${money4(o.maxOffer)}` : `New county sales moved ${d.address}: fixed-up value now ${money4(a.valuation.lowArv)}\u2013${money4(a.valuation.highArv)} (was ${money4(d.arv_low)}\u2013${money4(d.arv_high ?? d.arv_low)}), max offer ${money4(o.maxOffer)}`,
             { deal_id: d.id }
           );
           repriced++;
         } else {
           await update("deals", `id=${eq(d.id)}`, { priced_at: now, ...d.has_comps != null ? {} : { answer: a }, ...d.year_built == null && a.subject.yearBuilt ? { year_built: a.subject.yearBuilt } : {} });
-          if (REPRICE_STAGES.includes(d.stage) && savedOffer(d, p)?.maxOffer !== d.max_offer) {
+          if (REPRICE_STAGES.includes(d.stage) && (repairsNow({ ...d, year_built: d.year_built ?? a.subject.yearBuilt ?? null }, p) !== d.rehab || savedOffer(d, p)?.maxOffer !== d.max_offer)) {
             const evs = await select(`deal_events?deal_id=${eq(d.id)}&${encodeURI(APPROVAL_EVENTS)}`);
-            const [fix] = repriceSaved([d], evs, p);
+            const [fix] = repriceSaved([{ ...d, year_built: d.year_built ?? a.subject.yearBuilt ?? null }], evs, p);
             if (fix) {
-              await update("deals", `id=${eq(d.id)}`, { max_offer: fix.max_offer, buyer_price: fix.buyer_price });
+              await update("deals", `id=${eq(d.id)}`, { max_offer: fix.max_offer, buyer_price: fix.buyer_price, ...fix.rehab != null ? { rehab: fix.rehab } : {} });
               await log(p.id, "pricer", "note", `Max offer on ${d.address} brought in line with your buy box: ${money4(fix.max_offer)} (was ${money4(d.max_offer ?? 0)})`, { deal_id: d.id });
               repriced++;
             }
@@ -3284,6 +3314,12 @@ async function runUser(p, deadline) {
     s.checked = checked;
     const finished = await select(`deals?user_id=${eq(p.id)}&stage=in.(closed,dead)&select=id`);
     if (finished.length) await update("deal_events", `user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&deal_id=in.(${finished.map((d) => d.id).join(",")})`, { done_at: (/* @__PURE__ */ new Date()).toISOString() });
+    const signed = deals.filter((d) => ["under_contract", "marketing", "assigned", "at_title"].includes(d.stage));
+    if (signed.length) {
+      const open2 = await select(`deal_events?user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&deal_id=in.(${signed.map((d) => d.id).join(",")})&select=id,deal_id,task_key,body`);
+      const passed = open2.filter((t) => passedStep(signed.find((d) => d.id === t.deal_id).stage, t)).map((t) => t.id);
+      if (passed.length) await update("deal_events", `id=in.(${passed.join(",")})`, { done_at: (/* @__PURE__ */ new Date()).toISOString() });
+    }
     const ids2 = deals.map((d) => d.id);
     const inList = `(${ids2.join(",")})`;
     const [stageEvents, parties, campaigns] = ids2.length ? await Promise.all([

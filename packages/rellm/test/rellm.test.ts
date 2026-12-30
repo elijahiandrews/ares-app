@@ -447,6 +447,7 @@ describe("the desk reader (supabase/functions/_shared/hestia.ts)", () => {
     globalThis.fetch = (async (u: unknown) => {
       const url = String(u);
       urls.push(url);
+      if (url.includes("deal_events")) return new Response("[]", { status: 200 });
       const offset = Number(url.match(/offset=(\d+)/)?.[1] ?? 0);
       const rows = Array.from({ length: Math.min(1000, 2500 - offset) }, (_, i) => ({
         id: `d${offset + i}`, user_id: "desk-1", address: `${offset + i} TEST ST`, zip: "48224", stage: "lead", sqft: 1000, year_built: 1930,
@@ -460,7 +461,8 @@ describe("the desk reader (supabase/functions/_shared/hestia.ts)", () => {
       const [a, b] = await Promise.all([desk.deals(), desk.deals()]);
       expect(a.length).toBe(2500);
       expect(b).toBe(a);
-      expect(urls.length).toBe(3);
+      expect(urls.filter((u) => u.includes("/deals?")).length).toBe(3);
+      expect(urls.length).toBe(5); // and once for what is due or resting today
       expect(urls.every((u) => u.includes("user_id=eq.desk-1"))).toBe(true);
       expect(a[0].nextStep).toBe("Reach the owner"); // the outdated amount is dropped
     } finally {

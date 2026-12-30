@@ -425,6 +425,13 @@ function investorPrice(subject, sales, before) {
 var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 function fitsBuyBox(n, box) {
   const max = n.maxOffer;
+  if (max <= 0 && box.mediumPerSqft && box.rehabPerSqft && n.lowArv != null && n.rehab) {
+    const mid = maxOffer(n.lowArv, roundDown(n.rehab * box.mediumPerSqft / box.rehabPerSqft, 500), box).maxOffer;
+    if (mid > 0) {
+      const rest = fitsBuyBox({ maxOffer: mid, comps: n.comps, sqft: n.sqft, yearBuilt: n.yearBuilt }, box);
+      return rest.fits ? { fits: true, why: `See it first: nothing left if it needs a full gut, about ${money(mid)} with medium repairs` } : rest;
+    }
+  }
   if (max <= 0) return { fits: false, why: box.mode === "homebuyer" ? "Repairs eat the whole value" : box.mode === "wholesaler" ? "Repairs and your fee eat the whole margin" : "Repairs eat the whole margin at your MAO %" };
   if (n.comps < 2) return { fits: false, why: "Too few renovated sales to trust the value" };
   if (n.sqft > 4e3) return { fits: false, why: "Bigger than the single-family homes the value is based on" };
@@ -454,12 +461,15 @@ function boxFromProfile(p, level = DEFAULT_REPAIR_LEVEL) {
     sqftMax: opt(p.sqft_max),
     yearBuiltMin: opt(p.year_built_min),
     rehabPerSqft: rates[level],
-    rehabLevel: level
+    rehabLevel: level,
+    ...level === "heavy" && mode !== "homebuyer" ? { mediumPerSqft: rates.medium } : {}
   };
 }
 function analystVerdict(n) {
   const comps = n.comps ?? 0;
   if (!comps) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
+  if (n.maxOffer != null && n.maxOffer <= 0 && (n.ifMedium ?? 0) > 0)
+    return { verdict: "VERIFY", why: `Nothing left to offer if it needs a full gut, about ${money(n.ifMedium)} with medium repairs` };
   if (n.maxOffer != null && n.maxOffer <= 0) return { verdict: "PASS", why: "Repairs eat the whole value at your numbers" };
   if (comps < 3) return { verdict: "VERIFY", why: `Only ${comps} renovated county sale${comps === 1 ? "" : "s"} nearby; walk it or get photos before you offer` };
   if (n.spread != null && n.spread > VALUE_DEFAULTS.maxSpread)
@@ -480,15 +490,24 @@ function missReason(why) {
   if (!why) return "Not enough information";
   return why.length > 120 ? "Other" : why;
 }
+function repairsAt(h, box) {
+  if (!h.sqft || !h.year_built || !box.rehabPerSqft) return null;
+  return estimateRehab({ address: "", zip: "", sqft: h.sqft, yearBuilt: h.year_built }, box.rehabPerSqft);
+}
+function staleRepairs(rows, p) {
+  const box = boxFromProfile(p);
+  return rows.filter((l) => l.sqft && l.rehab != null && ![1900, 2e3].some((y) => repairsAt({ sqft: l.sqft, year_built: y }, box) === l.rehab));
+}
 function scoreBuyBox(rows, p) {
   const box = boxFromProfile(p);
   const scored = rows.map((l) => {
-    const mo = maxOffer(l.arv_low, l.rehab ?? 0, box).maxOffer;
-    const v = fitsBuyBox({ maxOffer: mo, comps: l.comps ?? 0, sqft: l.sqft ?? 0, yearBuilt: l.year_built }, box);
-    return { id: l.id, max_offer: mo, fits_box: v.fits, price_note: v.why, before: l };
+    const rehab = repairsAt(l, box) ?? l.rehab;
+    const mo = maxOffer(l.arv_low, rehab ?? 0, box).maxOffer;
+    const v = fitsBuyBox({ maxOffer: mo, comps: l.comps ?? 0, sqft: l.sqft ?? 0, yearBuilt: l.year_built, lowArv: l.arv_low, rehab }, box);
+    return { id: l.id, rehab, max_offer: mo, fits_box: v.fits, price_note: v.why, before: l };
   });
   const fit = scored.filter((x) => x.fits_box);
-  const offers = fit.map((x) => x.max_offer).sort((a, b) => a - b);
+  const offers = fit.map((x) => x.max_offer).filter((x) => x > 0).sort((a, b) => a - b);
   const m = /* @__PURE__ */ new Map();
   for (const x of scored) if (!x.fits_box) m.set(missReason(x.price_note), (m.get(missReason(x.price_note)) ?? 0) + 1);
   return {
@@ -496,7 +515,7 @@ function scoreBuyBox(rows, p) {
     fit: fit.length,
     typical: offers.length ? offers[Math.floor(offers.length / 2)] : null,
     misses: [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3),
-    changed: scored.filter((x) => x.max_offer !== x.before.max_offer || x.fits_box !== x.before.fits_box || x.price_note !== x.before.price_note).map(({ id, max_offer, fits_box, price_note }) => ({ id, max_offer, fits_box, price_note }))
+    changed: scored.filter((x) => x.rehab !== x.before.rehab || x.max_offer !== x.before.max_offer || x.fits_box !== x.before.fits_box || x.price_note !== x.before.price_note).map(({ id, rehab, max_offer, fits_box, price_note }) => ({ id, rehab, max_offer, fits_box, price_note }))
   };
 }
 
@@ -693,14 +712,21 @@ function savedOffer(d, p) {
   const { maxOffer: m, fee, math } = maxOffer(d.arv_low, d.rehab ?? 0, boxFromProfile(p));
   return { maxOffer: m, fee, math };
 }
+function repairsNow(d, p) {
+  if (d.repair_bid != null) return d.repair_bid;
+  const level = d.rehab_level === "light" || d.rehab_level === "medium" ? d.rehab_level : "heavy";
+  return repairsAt(d, boxFromProfile(p, level)) ?? d.rehab;
+}
 function repriceSaved(deals, events, p) {
   const byDeal = /* @__PURE__ */ new Map();
   for (const e of events) if (e.deal_id) byDeal.set(e.deal_id, [...byDeal.get(e.deal_id) ?? [], e]);
   const out = [];
   for (const d of deals) {
-    const o = savedOffer(d, p);
-    if (!o || o.maxOffer === d.max_offer || currentApproval(byDeal.get(d.id) ?? [])) continue;
-    out.push({ id: d.id, max_offer: o.maxOffer, buyer_price: o.maxOffer + o.fee });
+    const rehab = repairsNow(d, p);
+    const o = savedOffer({ arv_low: d.arv_low, rehab }, p);
+    const same = rehab === d.rehab;
+    if (!o || same && o.maxOffer === d.max_offer || currentApproval(byDeal.get(d.id) ?? [])) continue;
+    out.push({ id: d.id, ...same || rehab == null ? {} : { rehab }, max_offer: o.maxOffer, buyer_price: o.maxOffer + o.fee });
   }
   return out;
 }
@@ -3929,6 +3955,9 @@ async function parcelFromPastSearches(address) {
 }
 var BOX_FIELDS = "strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_max,max_budget,sqft_min,sqft_max,year_built_min,rehab_light,rehab_medium,rehab_heavy";
 async function olderHouses(rows, min) {
+  return yearsBuilt(rows, `&year_built=lt.${min}`);
+}
+async function yearsBuilt(rows, only = "&year_built=not.is.null") {
   const ids2 = [...new Set(rows.map((r) => r.parcel_id).filter((x) => !!x))];
   const chunks4 = [];
   for (let i = 0; i < ids2.length; i += 200) chunks4.push(ids2.slice(i, i + 200));
@@ -3937,7 +3966,7 @@ async function olderHouses(rows, min) {
     const got = await Promise.all(
       chunks4.slice(i, i + 6).map((c) => {
         const list = `(${c.map((x) => `"${x.replace(/["\\]/g, "\\$&")}"`).join(",")})`;
-        return select(`parcel_values?parcel_id=in.${encodeURIComponent(list)}&year_built=lt.${min}&select=parcel_id,year_built`);
+        return select(`parcel_values?parcel_id=in.${encodeURIComponent(list)}${only}&select=parcel_id,year_built`);
       })
     );
     for (const r of got.flat()) out.set(r.parcel_id, r.year_built);
@@ -3972,6 +4001,11 @@ async function buyBox(req, action, draft) {
     const older = await olderHouses(rows, minYear);
     for (const r of rows) r.year_built = r.parcel_id && older.get(r.parcel_id) || null;
   }
+  const stale = staleRepairs(rows, profile);
+  if (stale.length) {
+    const years = await yearsBuilt(stale).catch(() => /* @__PURE__ */ new Map());
+    for (const r of stale) r.year_built = r.year_built ?? (r.parcel_id ? years.get(r.parcel_id) ?? null : null);
+  }
   const score = scoreBuyBox(rows, profile);
   if (action === "box_preview") {
     const c = await get2(`leads?select=id&priced_at=is.null&status=neq.dismissed`, { Prefer: "count=exact", Range: "0-0" });
@@ -4000,7 +4034,8 @@ async function buyBox(req, action, draft) {
       }
       return out;
     };
-    const deals = await all(`deals?user_id=eq.${userId}&stage=in.(${REPRICE_STAGES.join(",")})&arv_low=not.is.null&select=id,arv_low,rehab,max_offer&order=id`);
+    const deals = await all(`deals?user_id=eq.${userId}&stage=in.(${REPRICE_STAGES.join(",")})&arv_low=not.is.null&select=id,arv_low,rehab,max_offer,sqft,year_built,rehab_level,repair_bid,year:answer->subject->>yearBuilt&order=id`);
+    for (const d of deals) d.year_built = d.year_built ?? (Number(d.year) || null);
     const events = await all(`deal_events?user_id=eq.${userId}&deal_id=not.is.null&${encodeURI(APPROVAL_EVENTS)}&order=id`);
     const changed = repriceSaved(deals, events, profile);
     for (let i = 0; i < changed.length; i += 1e3) {

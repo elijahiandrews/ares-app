@@ -1,7 +1,7 @@
 // Source for the `lookup` Edge Function. Bundled into index.js by `npm run build:functions`.
 // POST { address } -> the three answers (DealAnswer) from live Detroit county data.
 import type { CountyRecord } from "../../../packages/engine/src/countyRecord";
-import { answer, boxFromProfile, bulkResult, APPROVAL_EVENTS, DEFAULT_REPAIR_LEVEL, REPRICE_STAGES, repriceSaved, scoreBuyBox, type BoxLead, type BuyBox, type BuyBoxProfile, type DealAnswer, type NetworkBuyer, type SavedDeal } from "../../../packages/engine/src/index";
+import { answer, boxFromProfile, bulkResult, APPROVAL_EVENTS, DEFAULT_REPAIR_LEVEL, REPRICE_STAGES, repriceSaved, scoreBuyBox, staleRepairs, type BoxLead, type BuyBox, type BuyBoxProfile, type DealAnswer, type NetworkBuyer, type SavedDeal } from "../../../packages/engine/src/index";
 import { canSuggest, countyLine, houseLine, matchScore, pickHouse, placeName, rankHouses, readAddress, streetOf, type House } from "../../../packages/engine/src/addressSearch";
 import { fetchDetroitSales, type DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import { deskIdFrom, userIdFrom } from "../_shared/auth";
@@ -117,6 +117,9 @@ const BOX_FIELDS = "strategy,mode,buyer_percent_of_arv,min_fee,price_min,price_m
  * only when "Built in or after" is set. A failed read throws: saving scores that skip the filter would let old houses in.
  */
 async function olderHouses(rows: { parcel_id?: string | null }[], min: number): Promise<Map<string, number>> {
+  return yearsBuilt(rows, `&year_built=lt.${min}`);
+}
+async function yearsBuilt(rows: { parcel_id?: string | null }[], only = "&year_built=not.is.null"): Promise<Map<string, number>> {
   const ids = [...new Set(rows.map((r) => r.parcel_id).filter((x): x is string => !!x))];
   const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
@@ -125,7 +128,7 @@ async function olderHouses(rows: { parcel_id?: string | null }[], min: number): 
     const got = await Promise.all(
       chunks.slice(i, i + 6).map((c) => {
         const list = `(${c.map((x) => `"${x.replace(/["\\]/g, "\\$&")}"`).join(",")})`;
-        return select<{ parcel_id: string; year_built: number }>(`parcel_values?parcel_id=in.${encodeURIComponent(list)}&year_built=lt.${min}&select=parcel_id,year_built`);
+        return select<{ parcel_id: string; year_built: number }>(`parcel_values?parcel_id=in.${encodeURIComponent(list)}${only}&select=parcel_id,year_built`);
       }),
     );
     for (const r of got.flat()) out.set(r.parcel_id, r.year_built);
@@ -169,6 +172,12 @@ async function buyBox(req: Request, action: "box_preview" | "box_rescore", draft
     const older = await olderHouses(rows, minYear);
     for (const r of rows) r.year_built = (r.parcel_id && older.get(r.parcel_id)) || null;
   }
+  // a new repair price reaches the leads too; how much depends on the house's age, so it's looked up for those only
+  const stale = staleRepairs(rows, profile);
+  if (stale.length) {
+    const years = await yearsBuilt(stale).catch(() => new Map<string, number>());
+    for (const r of stale) r.year_built = r.year_built ?? (r.parcel_id ? years.get(r.parcel_id) ?? null : null);
+  }
   const score = scoreBuyBox(rows, profile);
 
   if (action === "box_preview") {
@@ -199,7 +208,8 @@ async function buyBox(req: Request, action: "box_preview" | "box_rescore", draft
       }
       return out;
     };
-    const deals = await all<SavedDeal>(`deals?user_id=eq.${userId}&stage=in.(${REPRICE_STAGES.join(",")})&arv_low=not.is.null&select=id,arv_low,rehab,max_offer&order=id`);
+    const deals = await all<SavedDeal & { year?: string | null }>(`deals?user_id=eq.${userId}&stage=in.(${REPRICE_STAGES.join(",")})&arv_low=not.is.null&select=id,arv_low,rehab,max_offer,sqft,year_built,rehab_level,repair_bid,year:answer->subject->>yearBuilt&order=id`);
+    for (const d of deals) d.year_built = d.year_built ?? (Number(d.year) || null);
     const events = await all<{ deal_id: string; kind: string; body: string; created_at: string }>(`deal_events?user_id=eq.${userId}&deal_id=not.is.null&${encodeURI(APPROVAL_EVENTS)}&order=id`);
     const changed = repriceSaved(deals, events, profile);
     for (let i = 0; i < changed.length; i += 1000) {

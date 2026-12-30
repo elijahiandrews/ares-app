@@ -5,7 +5,7 @@
 import { Game, type Deal } from "./game";
 import { ASSUME, makeWorld, type Assume } from "./world";
 
-interface Variant { name: string; box?: string[]; A?: Partial<Assume>; order?: "desk" | "offer"; fee?: number }
+interface Variant { name: string; box?: string[]; A?: Partial<Assume>; order?: "desk" | "offer"; fee?: number; noBid?: boolean; skipUnseen?: boolean }
 export function play(seed: number, v: Variant) {
   const A = { ...ASSUME, ...v.A } as Assume;
   const g = new Game(Game.fresh(seed), A, makeWorld(seed, A)), s = g.s;
@@ -24,22 +24,23 @@ export function play(seed: number, v: Variant) {
     desk("approve", d.id);
     const cap = () => { const m = desk("script", d.id).match(/approved max offer \(\$([\d,]+)\)/); return m ? Number(m[1].replace(/,/g, "")) : 0; };
     const bid = () => { const top = cap(); for (const f of [0.7, 0.85, 1]) { if (top <= 0) return; const r = life("say-offer", String(Math.floor(top * f))); if (/all right/.test(r)) return; if (/too far apart|isn't for sale|aren't talking/.test(r)) return; } };
-    if (cap() >= wants * 0.7) bid();
+    if (cap() > 0 && cap() >= wants * 0.7) bid();
     if (s.talks[d.house].agreed == null && s.onCall) {
       life("bye");
-      const w = life("walk", d.id), lvl = w.match(/desk repairs \S+ (\w+)/)?.[1];
-      if (lvl) { desk("walked", d.id); desk("repairs", d.id, lvl); desk("approve", d.id); if (room(6)) { lastTalk = life("call", d.id); if (/life say-offer/.test(lastTalk) && cap() >= wants * 0.45) bid(); } }
+      const w = life("walk", d.id), cost = w.match(v.noBid ? /desk repairs \S+ (\w+)/ : /desk bid \S+ (\d+)/)?.[1];
+      if (cost) { desk("walked", d.id); desk(v.noBid ? "repairs" : "bid", d.id, cost); desk("approve", d.id); if (room(6)) { lastTalk = life("call", d.id); if (/life say-offer/.test(lastTalk) && cap() >= wants * 0.45) bid(); } }
     }
     life("bye");
   };
   let lastTalk = "";
-  const open = () => (v.order === "offer" ? [...s.deals].sort((a, b) => b.maxOffer - a.maxOffer) : (() => { const f = g.focus().picks.map((x) => x.id); return [...s.deals].sort((a, b) => Number(f.includes(b.id)) - Number(f.includes(a.id)) || b.maxOffer - a.maxOffer); })()).filter((d) => d.stage === "lead" && !done.has(d.id));
+  // the desk's own ranking, carried on past its first three
+  const open = () => (v.order === "offer" ? [...s.deals].sort((a, b) => b.maxOffer - a.maxOffer) : g.focus(s.deals.length).picks.map((x) => x.deal)).filter((d) => d.stage === "lead" && !done.has(d.id) && !(v.skipUnseen && d.maxOffer <= 0));
   while (!s.over) {
     // people who wrote back, first
     for (const m of [...s.inbox].filter((x) => !x.read)) { const d = s.deals.find((x) => x.house === m.house); if (d && !/Not selling/.test(m.body) && room(100)) { lastTalk = life("call", d.id); haggle(d); } m.read = true; }
     for (const d of s.deals) {
       const t = s.talks[d.house]; if (!t || d.stage === "dead" || d.stage === "closed") continue;
-      if (t.agreed != null && !t.signed && !s.paper.some((p) => p.house === d.house) && !d.contract) { if (!t.walked && room(80)) { const w = life("walk", d.id), lvl = w.match(/desk repairs \S+ (\w+)/)?.[1]; if (lvl) { desk("walked", d.id); desk("repairs", d.id, lvl); } } if (room(30)) { life("paper", d.id); desk("offer", d.id, String(t.agreed), "anyway"); } }
+      if (t.agreed != null && !t.signed && !s.paper.some((p) => p.house === d.house) && !d.contract) { if (!t.walked && room(80)) { const w = life("walk", d.id), cost = w.match(v.noBid ? /desk repairs \S+ (\w+)/ : /desk bid \S+ (\d+)/)?.[1]; if (cost) { desk("walked", d.id); desk(v.noBid ? "repairs" : "bid", d.id, cost); } } if (room(30)) { life("paper", d.id); desk("offer", d.id, String(t.agreed), "anyway"); } }
       if (t.agreed != null && !t.signed && !d.contract && s.paper.some((p) => p.house === d.house && p.ready <= s.day) && room(60)) { const r = life("sign", d.id); if (/^Signed/.test(r)) desk("contract", d.id, String(t.agreed)); else if (/sold it/.test(r)) desk("dead", d.id); }
       if (t.signed && d.contract && !s.closings.some((c) => c.deal === d.id)) {
         const yes = s.interest.find((i) => i.deal === d.id && i.state === "in");
@@ -81,6 +82,9 @@ export function play(seed: number, v: Variant) {
 }
 const VARIANTS: Variant[] = [
   { name: "As the app is today" },
+  { name: "Without the contractor's bid (light, medium or gut only)", noBid: true },
+  { name: "Without the houses to see first", skipUnseen: true },
+  { name: "Working the highest max offer first, not today's list", order: "offer" },
   { name: "Repairs priced at $40 a sq ft", box: ["gut=40"] },
   { name: "80% of value instead of 70%", box: ["percent=80"] },
   { name: "$5,000 fee instead of $10,000", box: ["fee=5000"] },

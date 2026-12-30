@@ -78,6 +78,8 @@ export interface BuyBox {
   /** Local repair cost, $ per sq ft, for the chosen rehab level. Default 40. */
   rehabPerSqft?: number;
   rehabLevel?: "light" | "medium" | "heavy";
+  /** Set only while repairs are priced as a full gut nobody has checked: the desk's price for medium repairs. */
+  mediumPerSqft?: number;
 }
 
 /** A buyer in the user's own network, with their buy box. */

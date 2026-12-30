@@ -1,4 +1,4 @@
-import { boxFromProfile, type BuyBoxProfile } from "./agents";
+import { boxFromProfile, repairsAt, type BuyBoxProfile } from "./agents";
 import { maxOffer } from "./offer";
 import { currentApproval } from "./rehabCondition";
 
@@ -13,9 +13,17 @@ export interface SavedDeal {
   arv_low: number | null;
   rehab: number | null;
   max_offer: number | null;
+  /** With these, repairs follow the desk's prices too (Dec 30); without them the saved repairs stay. */
+  sqft?: number | null;
+  year_built?: number | null;
+  rehab_level?: string | null;
+  /** The contractor's bid is this house's own number: a buy box change never touches it. */
+  repair_bid?: number | null;
 }
 export interface RepricedDeal {
   id: string;
+  /** Only when the repairs changed with the desk's prices. */
+  rehab?: number;
   max_offer: number;
   buyer_price: number;
 }
@@ -31,6 +39,13 @@ export function savedOffer(d: Pick<SavedDeal, "arv_low" | "rehab">, p: BuyBoxPro
   return { maxOffer: m, fee, math };
 }
 
+/** What the deal's repairs come to at the desk's prices today: the bid if there is one, the saved figure when it can't be worked out. */
+export function repairsNow(d: Omit<SavedDeal, "id" | "max_offer" | "arv_low">, p: BuyBoxProfile): number | null {
+  if (d.repair_bid != null) return d.repair_bid;
+  const level = d.rehab_level === "light" || d.rehab_level === "medium" ? d.rehab_level : "heavy";
+  return repairsAt(d, boxFromProfile(p, level)) ?? d.rehab;
+}
+
 /** The math line for a deal, only when it really ends in the max offer the deal shows. */
 export function savedMath(d: Pick<SavedDeal, "arv_low" | "rehab" | "max_offer">, p: BuyBoxProfile): string | null {
   const o = savedOffer(d, p);
@@ -43,9 +58,11 @@ export function repriceSaved(deals: SavedDeal[], events: Ev[], p: BuyBoxProfile)
   for (const e of events) if (e.deal_id) byDeal.set(e.deal_id, [...(byDeal.get(e.deal_id) ?? []), e]);
   const out: RepricedDeal[] = [];
   for (const d of deals) {
-    const o = savedOffer(d, p);
-    if (!o || o.maxOffer === d.max_offer || currentApproval(byDeal.get(d.id) ?? [])) continue;
-    out.push({ id: d.id, max_offer: o.maxOffer, buyer_price: o.maxOffer + o.fee });
+    const rehab = repairsNow(d, p);
+    const o = savedOffer({ arv_low: d.arv_low, rehab }, p);
+    const same = rehab === d.rehab;
+    if (!o || (same && o.maxOffer === d.max_offer) || currentApproval(byDeal.get(d.id) ?? [])) continue;
+    out.push({ id: d.id, ...(same || rehab == null ? {} : { rehab }), max_offer: o.maxOffer, buyer_price: o.maxOffer + o.fee });
   }
   return out;
 }

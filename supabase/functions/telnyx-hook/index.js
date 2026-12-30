@@ -320,6 +320,7 @@ function maxOffer(lowArv, rehab, box) {
 }
 
 // packages/engine/src/agents.ts
+var money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 var opt = (v) => v == null || !(Number(v) > 0) ? void 0 : Number(v);
 var DEFAULT_REPAIR_LEVEL = "heavy";
 function boxFromProfile(p, level = DEFAULT_REPAIR_LEVEL) {
@@ -339,7 +340,8 @@ function boxFromProfile(p, level = DEFAULT_REPAIR_LEVEL) {
     sqftMax: opt(p.sqft_max),
     yearBuiltMin: opt(p.year_built_min),
     rehabPerSqft: rates[level],
-    rehabLevel: level
+    rehabLevel: level,
+    ...level === "heavy" && mode !== "homebuyer" ? { mediumPerSqft: rates.medium } : {}
   };
 }
 function dealUpside(d, mode) {
@@ -361,6 +363,8 @@ function dealUpside(d, mode) {
 function analystVerdict(n) {
   const comps2 = n.comps ?? 0;
   if (!comps2) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
+  if (n.maxOffer != null && n.maxOffer <= 0 && (n.ifMedium ?? 0) > 0)
+    return { verdict: "VERIFY", why: `Nothing left to offer if it needs a full gut, about ${money(n.ifMedium)} with medium repairs` };
   if (n.maxOffer != null && n.maxOffer <= 0) return { verdict: "PASS", why: "Repairs eat the whole value at your numbers" };
   if (comps2 < 3) return { verdict: "VERIFY", why: `Only ${comps2} renovated county sale${comps2 === 1 ? "" : "s"} nearby; walk it or get photos before you offer` };
   if (n.spread != null && n.spread > VALUE_DEFAULTS.maxSpread)
@@ -419,7 +423,7 @@ function samePhone(a, b) {
   const d = (s) => (s ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
   return d(a).length === 10 && d(a) === d(b);
 }
-var money = (n) => n == null ? "not valued yet" : "$" + Math.round(n).toLocaleString("en-US");
+var money2 = (n) => n == null ? "not valued yet" : "$" + Math.round(n).toLocaleString("en-US");
 var STAGES = {
   lead: "Lead",
   analyzing: "Analyzing",
@@ -497,7 +501,7 @@ function deliveryStatus(result) {
   if (/^sent$/.test(r)) return "sent";
   return null;
 }
-var money2 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+var money3 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
 function fallbackReply(last, who, facts2) {
   const t = ` ${last.toLowerCase().replace(/[^a-z0-9$' ]+/g, " ")} `;
   const has = (re) => re.test(t);
@@ -514,7 +518,7 @@ function fallbackReply(last, who, facts2) {
   }
   if (has(/\b(walk|walkthrough|see it|showing|tour|look at|access|lockbox)\b/)) return `Happy to get you in${facts2?.address ? ` at ${facts2.address}` : ""}. What day and time works for a walkthrough?`;
   if (has(/\b(price|how much|best|lowest|number|offer)\b|\$/))
-    return facts2?.askingPrice ? `I'm at ${money2(facts2.askingPrice)}${facts2.address ? ` on ${facts2.address}` : ""}. What number works for you?` : `What number works for you? I'll see what I can do.`;
+    return facts2?.askingPrice ? `I'm at ${money3(facts2.askingPrice)}${facts2.address ? ` on ${facts2.address}` : ""}. What number works for you?` : `What number works for you? I'll see what I can do.`;
   if (has(/\b(comps?|arv|repairs?|rehab|photos?|pics?)\b/)) return facts2?.shareLink ? `Comps, repairs and photos are here: ${facts2.shareLink}` : `I'll send over the comps and repair estimate shortly.`;
   if (has(/\b(yes|yeah|yep|sure|interested|details|info|more|send)\b/)) return facts2?.shareLink ? `Great. Everything's here: ${facts2.shareLink}. Want to set a walkthrough?` : `Great, I'll send the details over. Want to set a walkthrough?`;
   if (has(/\b(no|nope|pass)\b/)) return `No problem, thanks for the quick reply.`;
@@ -575,7 +579,7 @@ function e164(raw) {
 }
 
 // supabase/functions/_shared/envoy.ts
-var money3 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
+var money4 = (n) => n == null ? "" : `$${Math.round(n).toLocaleString("en-US")}`;
 var SYSTEM = `You are Envoy, the messaging agent inside AcqDesk, an AI acquisitions team for real estate investors and first-time homebuyers.
 You draft ONE text message reply for the user to review, edit and send from their own texting number.
 Rules:
@@ -598,7 +602,7 @@ async function draftReply(history, who, facts2, contactName, sender, allowAi = a
   const lines = [
     `Talking to: ${who === "buyer" ? "a BUYER" : who === "seller" ? "a SELLER/OWNER" : "a contact on the deal (title, attorney, agent...)"}${contactName ? ` named ${contactName}` : ""}`,
     safe.address ? `Property: ${safe.address}${facts2.zip ? `, ${[cityForZip(facts2.zip), facts2.zip].filter(Boolean).join(" ")}` : ""}` : null,
-    safe.askingPrice ? `Asking price to buyers: ${money3(safe.askingPrice)}` : null,
+    safe.askingPrice ? `Asking price to buyers: ${money4(safe.askingPrice)}` : null,
     safe.shareLink ? `Deal link (photos, comps): ${safe.shareLink}` : null
   ].filter(Boolean).join("\n");
   const convo = history.slice(-12).map((h) => `${h.direction === "in" ? "THEM" : "ME"}: ${h.body}`).join("\n");
@@ -830,7 +834,7 @@ var median2 = (xs) => {
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
-var money4 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+var money5 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
 function calibrationFrom(outcomes) {
   const out = [];
   for (const metric of ["rehab", "arv", "days"]) {
@@ -851,7 +855,7 @@ function calibratedRehab(estimate, cal) {
   const value = Math.floor(estimate * c.factor / 500) * 500;
   return {
     value,
-    line: `Your last ${c.n} repair bills ran ${pct(c.factor)} our estimate. At that rate: ${money4(value)}`,
+    line: `Your last ${c.n} repair bills ran ${pct(c.factor)} our estimate. At that rate: ${money5(value)}`,
     deals: c.deals
   };
 }
@@ -1100,11 +1104,28 @@ function pickFocus(deals, workedToday, n = 3) {
   if (n <= 0) return { picks: [], worked: 0 };
   const open2 = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead");
   const stageRank = (s) => Math.max(0, FOCUS_STAGES.indexOf(s));
-  const byValue = (a, b) => stageRank(b.stage) - stageRank(a.stage) || (b.upside ?? 0) - (a.upside ?? 0) || (b.maxOffer ?? 0) - (a.maxOffer ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.id.localeCompare(b.id);
+  const byValue = (a, b) => Number(!!b.due) - Number(!!a.due) || stageRank(b.stage) - stageRank(a.stage) || (b.upside ?? 0) - (a.upside ?? 0) || (b.maxOffer ?? 0) - (a.maxOffer ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.id.localeCompare(b.id);
   const worth = (d) => (d.upside ?? 0) > 0 || d.upside === 0 && (d.maxOffer ?? 0) > 0;
   const worked = open2.filter((d) => workedToday.has(d.id)).sort(byValue).slice(0, n);
-  const fill = open2.filter((d) => !workedToday.has(d.id) && FOCUS_STAGES.includes(d.stage) && worth(d)).sort(byValue).slice(0, n - worked.length);
+  const fill = open2.filter((d) => !workedToday.has(d.id) && (!d.resting || d.due) && FOCUS_STAGES.includes(d.stage) && worth(d)).sort(byValue).slice(0, n - worked.length);
   return { picks: [...worked, ...fill], worked: worked.length };
+}
+var REST_DAYS = 7;
+function focusHints(events, now = /* @__PURE__ */ new Date()) {
+  const due = /* @__PURE__ */ new Set(), resting = /* @__PURE__ */ new Set();
+  const endOfDay = new Date(now);
+  endOfDay.setHours(23, 59, 59, 999);
+  const since = now.getTime() - REST_DAYS * 864e5;
+  for (const e of events) {
+    if (!e.deal_id) continue;
+    if (e.kind === "followup") {
+      if (e.done_at || !e.due_at || e.task_key && !e.task_key.startsWith("seller-followup:")) continue;
+      if (Date.parse(e.due_at) <= endOfDay.getTime()) due.add(e.deal_id);
+      else resting.add(e.deal_id);
+    } else if ((e.kind === "call" || e.kind === "text" || e.kind === "email") && Date.parse(e.created_at) >= since) resting.add(e.deal_id);
+  }
+  for (const id of due) resting.delete(id);
+  return { due, resting };
 }
 
 // packages/engine/src/sellerOutreach.ts
@@ -1137,9 +1158,10 @@ function callScript(lead, opts = {}) {
   const reason = openerLine(lead);
   const buys = mode === "wholesaler" ? "I put houses under contract as they are" : "I buy houses as they are, for myself";
   const approved = opts.approvedMax != null && opts.approvedMax > 0 && opts.verdict !== "VERIFY";
-  const money6 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+  const money7 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+  const lighter = approved && opts.unseen && opts.unseen.medium > opts.approvedMax ? opts.unseen : null;
   return {
-    goal: approved ? `Make an offer at or under your approved max offer (${money6(opts.approvedMax)}) and book a walkthrough.` : "Find out why they'd sell and when, then book a walkthrough.",
+    goal: lighter ? "Hear their price first, then book a walkthrough. Your number can go up once you've seen the house." : approved ? `Make an offer at or under your approved max offer (${money7(opts.approvedMax)}) and book a walkthrough.` : "Find out why they'd sell and when, then book a walkthrough.",
     opener: `${hi}, ${name}. I'm calling about your house on ${street}. ${buys}: no repairs, no agent fees, and we close through a title company. ${reason ? reason + " " : ""}Would you ever consider an offer if it was simple?`,
     questions: [
       "What shape is the house in? Anything that needs work: roof, furnace, water, electrical?",
@@ -1154,7 +1176,7 @@ function callScript(lead, opts = {}) {
       },
       {
         q: "What's your offer?",
-        a: approved ? `Say a number by phone, starting lower than your ceiling. Never above ${money6(opts.approvedMax)}. Then: "I'd want to walk through it before we put it in writing. When could I come by?"` : `"I'd want to see the house before I give you a real number, so I'm not guessing. When could I come by?" (No number yet: approve your max offer on the deal first.)`
+        a: lighter ? `"I'd want to see the house before I give you a number, so I'm fair to you. What would you need to walk away happy?" If their price is at or under ${money7(opts.approvedMax)}, you can agree by phone. If it's higher, don't say a number yet: book the walkthrough.` : approved ? `Say a number by phone, starting lower than your ceiling. Never above ${money7(opts.approvedMax)}. Then: "I'd want to walk through it before we put it in writing. When could I come by?"` : `"I'd want to see the house before I give you a real number, so I'm not guessing. When could I come by?" (No number yet: approve your max offer on the deal first.)`
       },
       ...mode === "wholesaler" ? [{ q: "Are you going to live there?", a: "Be straight with them: you may assign the contract to another investor or close and resell. Closer's checklist has your state's wholesaling rules." }] : [],
       {
@@ -1162,7 +1184,7 @@ function callScript(lead, opts = {}) {
         a: '"No problem at all. Would it be all right if I checked back in a few months?" If they say no, mark them do-not-contact.'
       }
     ],
-    numberRule: approved ? `Ceiling for this call: ${money6(opts.approvedMax)} (your approved max offer). Say it only by phone.` : opts.verdict === "VERIFY" ? "No number yet: Analyst needs you to see the house first." : "No number yet: approve your max offer on this deal first."
+    numberRule: approved ? `Ceiling for this call: ${money7(opts.approvedMax)} (your approved max offer). Say it only by phone.${lighter ? ` It assumes a full gut. Once you've seen the house it could be about ${money7(lighter.medium)} with medium repairs, or ${money7(lighter.light)} with light ones; set the repairs on the deal and approve it again before you go above it.` : ""}` : opts.verdict === "VERIFY" ? "No number yet: Analyst needs you to see the house first." : "No number yet: approve your max offer on this deal first."
   };
 }
 
@@ -1231,7 +1253,7 @@ var myDealsTool = {
     );
     const limit = Math.min(MAX_ROWS, Math.max(1, Math.round(Number(i.limit) || 5)));
     const sort = i.sort && (i.sort === "today" || Object.prototype.hasOwnProperty.call(ORDER, i.sort)) ? i.sort : "today";
-    const rows = sort === "today" ? pickFocus(deals, /* @__PURE__ */ new Set(), limit).picks : [...deals].sort(ORDER[sort]).slice(0, limit);
+    const rows = sort === "today" ? pickFocus(deals.map((d) => ({ ...d, ...d.focus, deal: d })), /* @__PURE__ */ new Set(), limit).picks.map((x) => x.deal) : [...deals].sort(ORDER[sort]).slice(0, limit);
     const byStage = {};
     for (const d of deals) byStage[stageName(d.stage)] = (byStage[stageName(d.stage)] ?? 0) + 1;
     return {
@@ -1277,7 +1299,7 @@ var dealDetailTool = {
     const f = await openDeal(i.address, ctx);
     if ("miss" in f) return f.miss;
     const x = await ctx.desk.detail(f.deal.id);
-    const v = f.deal.maxOffer == null ? null : analystVerdict({ comps: x.comps, maxOffer: f.deal.maxOffer });
+    const v = f.deal.maxOffer == null ? null : analystVerdict({ comps: x.comps, maxOffer: f.deal.maxOffer, ifMedium: x.seen ? null : f.deal.ifMedium });
     const p = introduce(x.people, tagOf(f.deal));
     return {
       data: {
@@ -1312,7 +1334,7 @@ var callSheetTool = {
     const x = await ctx.desk.detail(f.deal.id);
     const seller = x.people.filter((p2) => p2.role === "seller");
     if (seller.some((p2) => p2.doNotContact)) return { ...none("The seller is marked do not contact. Don't call."), names: seller.flatMap((p2) => p2.name ?? []) };
-    const v = analystVerdict({ comps: x.comps, maxOffer: f.deal.maxOffer }).verdict;
+    const v = analystVerdict({ comps: x.comps, maxOffer: f.deal.maxOffer, ifMedium: x.seen ? null : f.deal.ifMedium }).verdict;
     const s = callScript(
       { address: f.deal.address, owner: x.owner?.name, sellerName: seller[0]?.name ?? null, signals: x.owner?.signals ?? [] },
       { mode: ctx.desk.mode, approvedMax: x.approvedMax, verdict: v === "VERIFY" && !x.seen ? "VERIFY" : v, callerName: ctx.desk.callerName }
@@ -1504,7 +1526,7 @@ var principlesTool = {
     required: ["zip", "comps", "maxOffer"]
   },
   async run(i, ctx) {
-    const money6 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+    const money7 = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
     const out = [];
     const numbers = [];
     const today2 = ctx.today.toISOString().slice(0, 10);
@@ -1520,7 +1542,7 @@ var principlesTool = {
       out.push({
         key: "buy",
         title: "The deal is made when you buy",
-        line: `Your max offer ${money6(i.maxOffer)} is ${pct2}% of what the ${i.asIsCount} closest unrenovated houses sold for (median ${money6(i.asIsMedian)}). Your margin is set at this price, not by the market rising later.`
+        line: `Your max offer ${money7(i.maxOffer)} is ${pct2}% of what the ${i.asIsCount} closest unrenovated houses sold for (median ${money7(i.asIsMedian)}). Your margin is set at this price, not by the market rising later.`
       });
     } else {
       out.push({
@@ -1586,7 +1608,7 @@ var accountBrainTool = {
 var TOOLS = [valueHouse, maxOfferTool, verdictTool, principlesTool, replyIntentTool, checkRules, accountBrainTool, myDealsTool, dealDetailTool, callSheetTool, findBuyersTool, actTool];
 
 // packages/rellm/src/brain.ts
-var money5 = (n) => `$${n.toLocaleString("en-US")}`;
+var money6 = (n) => `$${n.toLocaleString("en-US")}`;
 function merge(parts) {
   return {
     numbers: parts.flatMap((p) => p.numbers),
@@ -1614,7 +1636,7 @@ async function dealAnswer(req, ctx) {
   const m = merge([value, offer, principles, verdict, { ...brain, usedMemory: (brain.suggestions ?? []).flatMap((x) => x.from), caveats: [] }]);
   return {
     ...m,
-    answer: `Fixed-up value ${money5(lowArv)}\u2013${money5(value.data.highArv)} from the ${value.data.comps} closest renovated county sales. Max offer ${money5(offer.data.maxOffer)} (${offer.data.math}). Verdict: ${verdict.verdict}. Nothing goes to the seller until you approve the max offer, and then by phone only.`,
+    answer: `Fixed-up value ${money6(lowArv)}\u2013${money6(value.data.highArv)} from the ${value.data.comps} closest renovated county sales. Max offer ${money6(offer.data.maxOffer)} (${offer.data.math}). Verdict: ${verdict.verdict}. Nothing goes to the seller until you approve the max offer, and then by phone only.`,
     path: "rules"
   };
 }
@@ -1799,6 +1821,34 @@ function anthropicAdapter(opts) {
       throw Object.assign(new Error("model used too many steps"), { usage });
     }
   };
+}
+
+// packages/engine/src/unseen.ts
+function unseenRead(d, p) {
+  if (p.mode === "homebuyer" || d.arvLow == null || !d.rehab || d.bid != null || (d.level ?? "heavy") !== "heavy") return null;
+  const gut = boxFromProfile(p, "heavy");
+  const at = (l) => {
+    const box = boxFromProfile(p, l);
+    return maxOffer(d.arvLow, roundDown(d.rehab * box.rehabPerSqft / gut.rehabPerSqft, 500), box).maxOffer;
+  };
+  return { medium: at("medium"), light: at("light") };
+}
+var seeFirst = (maxOfferNow, u) => !!u && (maxOfferNow ?? 0) <= 0 && u.medium > 0;
+function focusNumbers(d, p) {
+  const u = d.stage === "lead" || d.stage === "analyzing" ? unseenRead(d, p) : null;
+  if (!u || u.medium <= 0) return { upside: d.upside, maxOffer: d.maxOffer };
+  return { upside: p.mode === "wholesaler" ? boxFromProfile(p).minFee : 0, maxOffer: u.medium };
+}
+
+// supabase/functions/_shared/focus.ts
+async function deskFocusHints(userId) {
+  const since = new Date(Date.now() - REST_DAYS * 864e5).toISOString();
+  const read = (filter) => select(`deal_events?user_id=${eq(userId)}&deal_id=not.is.null&${filter}&select=deal_id,kind,created_at,due_at,done_at,task_key&limit=1000`);
+  const [tried, open2] = await Promise.all([
+    read(`kind=in.(call,text,email)&created_at=gte.${since}&order=created_at.desc`),
+    read("kind=eq.followup&done_at=is.null&or=(task_key.is.null,task_key.like.seller-followup:*)&order=due_at")
+  ]);
+  return focusHints([...tried, ...open2]);
 }
 
 // packages/engine/src/sources/detroitLeads.ts
@@ -3079,7 +3129,7 @@ async function loadBrain(deskId) {
     outcomes: cal.map((c) => ({ dealId: c.deal_id, metric: c.metric, estimate: Number(c.estimate), actual: Number(c.actual), closedAt: c.closed_at }))
   };
 }
-var DEAL_COLS = "id,user_id,address,zip,stage,sqft,year_built,arv_low,arv_high,rehab,max_offer,offer_price,next_step,updated_at,priced_at";
+var DEAL_COLS = "id,user_id,address,zip,stage,sqft,year_built,arv_low,arv_high,rehab,rehab_level,max_offer,offer_price,next_step,updated_at,priced_at";
 var PAGE = 1e3;
 var MAX_DEALS = 2e4;
 function deskReader(deskId, profile) {
@@ -3092,24 +3142,30 @@ function deskReader(deskId, profile) {
       rows.push(...page);
       if (page.length < PAGE) break;
     }
-    return rows.map((d) => ({
-      id: d.id,
-      accountId: d.user_id,
-      address: d.address,
-      zip: d.zip,
-      stage: d.stage,
-      sqft: d.sqft,
-      yearBuilt: d.year_built,
-      arvLow: d.arv_low,
-      arvHigh: d.arv_high,
-      rehab: d.rehab,
-      maxOffer: d.max_offer,
-      offerPrice: d.offer_price,
-      upside: dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.offer_price ?? d.max_offer, pct: Number(profile?.buyer_percent_of_arv) || null }, mode)?.amount ?? null,
-      nextStep: nextStepText(d.next_step),
-      updatedAt: d.updated_at,
-      pricedAt: d.priced_at
-    }));
+    const hints = await deskFocusHints(deskId).catch(() => null);
+    return rows.map((d) => {
+      const upside = dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.offer_price ?? d.max_offer, pct: Number(profile?.buyer_percent_of_arv) || null }, mode)?.amount ?? null;
+      return {
+        id: d.id,
+        accountId: d.user_id,
+        address: d.address,
+        zip: d.zip,
+        stage: d.stage,
+        sqft: d.sqft,
+        yearBuilt: d.year_built,
+        arvLow: d.arv_low,
+        arvHigh: d.arv_high,
+        rehab: d.rehab,
+        maxOffer: d.max_offer,
+        offerPrice: d.offer_price,
+        upside,
+        ifMedium: unseenRead({ arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level }, profile ?? {})?.medium ?? null,
+        focus: { ...focusNumbers({ stage: d.stage, arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level, maxOffer: d.max_offer, upside }, profile ?? {}), due: !!hints?.due.has(d.id), resting: !!hints?.resting.has(d.id) },
+        nextStep: nextStepText(d.next_step),
+        updatedAt: d.updated_at,
+        pricedAt: d.priced_at
+      };
+    });
   };
   return {
     mode,
@@ -3260,9 +3316,9 @@ async function askHestia(deskId, request) {
 
 // supabase/functions/_shared/commands.ts
 var OPEN = "stage=in.(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
-var DEAL_COLS2 = "id,address,stage,arv_low,rehab,max_offer,offer_price,updated_at";
+var DEAL_COLS2 = "id,address,stage,arv_low,rehab,rehab_level,max_offer,offer_price,updated_at";
 async function profileOf(userId) {
-  return (await select(`profiles?id=${eq(userId)}&select=mode,buyer_percent_of_arv`))[0] ?? null;
+  return (await select(`profiles?id=${eq(userId)}&select=mode,buyer_percent_of_arv,min_fee,rehab_light,rehab_medium,rehab_heavy`))[0] ?? null;
 }
 async function openDeals(userId) {
   return await select(`deals?user_id=${eq(userId)}&${OPEN}&select=${DEAL_COLS2}&order=updated_at.desc&limit=5000`);
@@ -3284,15 +3340,24 @@ async function find(userId, q) {
 async function today(userId) {
   const p = await profileOf(userId);
   const mode = p?.mode ?? "investor";
-  const deals = (await openDeals(userId)).map((d) => ({
+  const [open2, hints] = await Promise.all([openDeals(userId), deskFocusHints(userId).catch(() => null)]);
+  const deals = open2.map((d) => ({
     ...d,
-    upside: dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.offer_price ?? d.max_offer, pct: p?.buyer_percent_of_arv }, mode)?.amount ?? null,
-    maxOffer: d.max_offer,
+    ...focusNumbers({
+      stage: d.stage,
+      arvLow: d.arv_low,
+      rehab: d.rehab,
+      level: d.rehab_level,
+      maxOffer: d.max_offer,
+      upside: dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.offer_price ?? d.max_offer, pct: p?.buyer_percent_of_arv }, mode)?.amount ?? null
+    }, p ?? {}),
+    due: !!hints?.due.has(d.id),
+    resting: !!hints?.resting.has(d.id),
     updatedAt: d.updated_at
   }));
   const { picks } = pickFocus(deals, /* @__PURE__ */ new Set());
   if (!picks.length) return "No deals to work today yet. Your agents add deals that fit your buy box as they find them.";
-  return `Your ${picks.length === 1 ? "deal" : `${picks.length} deals`} today: ${picks.map((d, i) => `${i + 1}, ${d.address}, ${stageName(d.stage)}, max offer ${money(d.max_offer)}`).join(". ")}.`;
+  return `Your ${picks.length === 1 ? "deal" : `${picks.length} deals`} today: ${picks.map((d, i) => `${i + 1}, ${d.address}, ${stageName(d.stage)}, ${seeFirst(d.max_offer, unseenRead({ arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level }, p ?? {})) ? "see it first" : `max offer ${money2(d.max_offer)}`}`).join(". ")}.`;
 }
 async function pipeline(userId) {
   const rows = await select(`deals?user_id=${eq(userId)}&${OPEN.replace(")", ",closed)")}&select=stage&limit=20000`);
@@ -3324,7 +3389,7 @@ async function dealLine(userId, q) {
   const tasks = await select(`deal_events?user_id=${eq(userId)}&deal_id=${eq(d.id)}&kind=eq.followup&done_at=is.null&select=body&order=due_at&limit=1`);
   return [
     `${d.address}: ${stageName(d.stage)}.`,
-    d.arv_low != null ? `Fixed-up value ${money(d.arv_low)}, repairs ${money(d.rehab)}, max offer ${money(d.max_offer)}${ok2 ? ", approved" : ""}.` : "Analyst hasn't valued it yet.",
+    d.arv_low != null ? `Fixed-up value ${money2(d.arv_low)}, repairs ${money2(d.rehab)}, max offer ${money2(d.max_offer)}${ok2 ? ", approved" : ""}.` : "Analyst hasn't valued it yet.",
     tasks[0] ? `Next: ${tasks[0].body.replace(/\s*\(mails to [^)]*\)/gi, "")}.` : ""
   ].filter(Boolean).join(" ");
 }
@@ -3339,7 +3404,7 @@ async function askApprovalOf(userId, dealId, channel) {
   if (!check.ok) return { reply: `${d.address}: ${check.why}.` };
   const how = channel === "app" ? "Tap YES" : "Say or text YES";
   return {
-    reply: `Approve the max offer of ${money(d.max_offer)} on ${d.address}? ${how} within 10 minutes. This only sets your ceiling: no offer goes to anyone until you make it.`,
+    reply: `Approve the max offer of ${money2(d.max_offer)} on ${d.address}? ${how} within 10 minutes. This only sets your ceiling: no offer goes to anyone until you make it.`,
     action: { type: "approve", deal_id: d.id, amount: d.max_offer, address: d.address }
   };
 }
@@ -3369,9 +3434,9 @@ async function confirm(userId, channel) {
     return `Not approved: ${!d ? "that deal is gone" : !check.ok ? check.why : "its max offer changed since you asked"}. Ask again to see the new number.`;
   }
   const how = channel === "app" ? "from the Talk panel" : channel === "voice" ? "by voice from your phone" : "by text from your phone";
-  await insert("deal_events", { user_id: userId, deal_id: d.id, kind: "offer", agent: "offer", body: `Max offer approved: ${money(a.amount)} (YES ${how})` }, { returning: false });
+  await insert("deal_events", { user_id: userId, deal_id: d.id, kind: "offer", agent: "offer", body: `Max offer approved: ${money2(a.amount)} (YES ${how})` }, { returning: false });
   await update("agent_commands", `id=${eq(p.id)}`, { status: "done" });
-  return `Approved. ${d.address} has a max offer of ${money(a.amount)}. Make the offer by phone when you're ready, never above that.`;
+  return `Approved. ${d.address} has a max offer of ${money2(a.amount)}. Make the offer by phone when you're ready, never above that.`;
 }
 async function cancel(userId) {
   const [p] = await select(`agent_commands?user_id=${eq(userId)}&status=eq.awaiting_yes&select=id,status,action,expires_at&order=created_at.desc&limit=1`);
