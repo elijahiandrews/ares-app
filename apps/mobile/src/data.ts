@@ -171,7 +171,8 @@ export const upsideLabel = (mode: Mode) => (mode === "homebuyer" ? "Vs. fair val
  * Wholesaler: your assignment fee (the buyer's price once you have a buyer, else projected from your MAO %).
  */
 export const upside = (d: Pick<DealRow, "arv_low" | "rehab" | "contract_price" | "offer_price" | "max_offer"> & { assignment_price?: number | null }, mode: Mode, pct?: number | null) =>
-  dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.contract_price ?? d.offer_price ?? d.max_offer, buyerPrice: d.assignment_price ?? null, pct: pct ?? null }, mode);
+  // nothing to offer yet, so there's no fee or profit to project (it used to read as a negative one)
+  d.contract_price == null && d.offer_price == null && (d.max_offer ?? 0) <= 0 ? null : dealUpside({ arvLow: d.arv_low, rehab: d.rehab, price: d.contract_price ?? d.offer_price ?? d.max_offer, buyerPrice: d.assignment_price ?? null, pct: pct ?? null }, mode);
 
 /** A deal's max offer as lists show it: a house at $0 only because nobody has seen it says so. */
 export const offerShown = (d: Pick<DealRow, "arv_low" | "rehab" | "rehab_level" | "max_offer" | "stage">, p: Parameters<typeof unseenRead>[1]): string =>

@@ -117,7 +117,7 @@ export function DealCards({ picks, worked }: { picks: Pick[]; worked: Set<string
         const isDone = worked.has(p.id);
         const num = dealNumber(p, mode, pct, fee, nav.profile);
         const next = stagesFor(mode).find((s) => s.key === stageKey(p.stage, mode))?.next;
-        const up = (p.max_offer ?? 0) > 0 || p.offer_price != null || p.contract_price != null ? upside(p, mode, pct) : null;
+        const up = upside(p, mode, pct);
         return (
           <Rise key={p.id} index={i} style={{ flexGrow: hero ? 1.5 : 1, flexShrink: 1, flexBasis: hero ? 340 : 250, minWidth: 0 }}>
             <Pressable
