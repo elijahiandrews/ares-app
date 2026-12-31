@@ -43,9 +43,10 @@ export function envelopeName(owner: string | null): string {
 export function mailLines(mailing: string | null): string[] | null {
   const parts = (mailing ?? "").split(",").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
   if (parts.length < 2 || !/^(\d|P\.? ?O\.? ?BOX)/i.test(parts[0])) return null;
-  const last = parts.join(", ").match(/^(.*?)[,\s]+([A-Za-z]{2})[,\s]+(\d{5})(?:-?(\d{4}))?$/);
+  // Spaces are single and commas are ", " by now, so the end is matched exactly: no pattern here can run long on odd input.
+  const all = parts.join(", "), last = all.match(/(?:, | )([A-Za-z]{2})(?:, | )(\d{5})(?:-?(\d{4}))?$/);
   if (!last) return null;
-  const [, front, st, zip, plus4] = last, head = front.split(", ");
+  const [end, st, zip, plus4] = last, head = all.slice(0, -end.length).split(", ");
   if (head.length < 2) return null; // the street and the town came as one piece: a person has to read it
   const city = head.pop()!;
   return [title(head.join(", ")), `${title(city)}, ${st.toUpperCase()} ${zip}${plus4 && plus4 !== "0000" ? `-${plus4}` : ""}`];
@@ -106,8 +107,10 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 /** The sender's address as two lines when it ends in "Town, ST 12345". */
 function fromLines(sender: OutreachSender): string[] {
-  const m = sender.address!.trim().match(/^(.*?),\s*([^,]+,\s*[A-Za-z]{2}\.?\s+\d{5}(?:-\d{4})?)$/);
-  return [sender.name!.trim(), ...(m ? [m[1], m[2]] : [sender.address!.trim()])];
+  const whole = sender.address!.trim();
+  const parts = whole.split(",").map((x) => x.replace(/\s+/g, " ").trim());
+  const end = parts.length > 2 && parts.every(Boolean) && /^[A-Za-z]{2}\.? \d{5}(-\d{4})?$/.test(parts[parts.length - 1]);
+  return [sender.name!.trim(), ...(end ? [parts.slice(0, -2).join(", "), parts.slice(-2).join(", ")] : [whole])];
 }
 
 /** Address labels, 30 to a letter-size sheet (1 by 2 5/8 inches), in the letters' order. */

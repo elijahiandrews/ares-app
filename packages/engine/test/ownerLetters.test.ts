@@ -85,4 +85,16 @@ describe("what to ask a buyer", () => {
     expect(t).toContain("$79,800"); expect(t).toContain("$50,000"); expect(t).toContain("ran from $67,000 to $173,000");
     expect(t).not.toMatch(/will (pay|sell)|guarantee/i);
   });
+
+  it("reads odd input quickly", () => {
+    const from = Date.now();
+    expect(mailLines("1 A St, " + "\t ,".repeat(60_000) + "x")).toBeNull();
+    expect(mailLines("1 A St" + ", B".repeat(60_000) + " MI")).toBeNull();
+    expect(Date.now() - from).toBeLessThan(1500);
+  });
+  it("reads a town and state with or without commas", () => {
+    expect(mailLines("12 Sample St, Tampa, FL, 33601")).toEqual(["12 Sample St", "Tampa, FL 33601"]);
+    expect(mailLines("12  Sample St,Tampa FL 33601-1234")).toEqual(["12 Sample St", "Tampa, FL 33601-1234"]);
+    expect(mailLines("12 Sample St Tampa FL 33601")).toBeNull();
+  });
 });
