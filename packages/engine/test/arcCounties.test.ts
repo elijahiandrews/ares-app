@@ -230,6 +230,28 @@ describe("county layers as settings", () => {
     const home = r({ OBJECTID: 6, ParcelNo: "00 00 00 0 000 001.000", PropertyAddr1: "200 TEST AVE", OwnerName: "TEST OWNER 2", OwnerName2: "", MailAddress1: "200 TEST AVE", MailCity: "TESTVILLE", MailState: "AL", MailZip: "12345", AssessmentClass: "3                  " });
     expect(arcCountyLeads(M, [r(), home], at).map((l) => l.parcelId)).toEqual(["00 00 00 0 000 000.000"]);
   });
+  it("Virginia: City of Roanoke has no site ZIP, so it takes the ZIP from owner-occupied homes on the street in the same neighborhood", () => {
+    const M = ARC_COUNTIES.find((c) => c.id === "va-roanoke")!;
+    expect(new URL(arcCountyPageUrl(M, 5000)).searchParams.get("where")).toBe("(PROPERTYDE IN ('200-SingleFamily','Multi-Family Duplex') AND OWNER IS NOT NULL AND LOCADDR IS NOT NULL) AND OBJECTID > 5000");
+    expect(new URL(arcCountyPageUrl(M, 0)).searchParams.get("outFields")).toContain("NEIGHBORHO");
+    expect(ARC_SALES as readonly string[]).not.toContain("va-roanoke");
+    // SQFT on this layer is land area: never read as a house size
+    expect(M.fields.sqft).toBeUndefined();
+    const r = (o: Record<string, unknown> = {}) => ({ OBJECTID: 1, TAXID: "0000001", LOCADDR: "100 TEST ST SW", OWNER: "TEST OWNER", OWNER2: "", OWNERADDR1: "100 TEST ST SW", MAILCITY: "TESTVILLE", MAILSTATE: "VA", MAINZIPCOD: "12345", NEIGHBORHO: 101, TOTALVAL1: 150000, SALEDATE1: Date.parse("2019-05-30"), SALEAMT1: 85000, PROPERTYDE: "200-SingleFamily", LOCZIP: null, ...o });
+    const away = { MAILCITY: "SAMPLETON", MAILSTATE: "NC", MAINZIPCOD: "12346-1234", SALEDATE1: Date.parse("2004-03-15"), SALEAMT1: 41000 };
+    const rows = [
+      r(), r({ OBJECTID: 2, TAXID: "0000002", LOCADDR: "104 TEST ST SW", OWNERADDR1: "104 TEST ST SW", OWNER: "TEST OWNER 2" }),
+      r({ OBJECTID: 3, TAXID: "0000003", LOCADDR: "102 TEST ST SW", OWNER: "TEST HOLDINGS LLC", OWNER2: "SECOND TEST OWNER", OWNERADDR1: "9 SAMPLE RD", PROPERTYDE: "Multi-Family Duplex", ...away }),
+      // same street, other neighborhood: no owner-occupied home there says its ZIP, so it is skipped, never guessed
+      r({ OBJECTID: 4, TAXID: "0000004", LOCADDR: "900 TEST ST SW", OWNER: "OTHER TEST LLC", OWNERADDR1: "9 SAMPLE RD", NEIGHBORHO: 202, ...away }),
+      // a post office box mailing in another state still reads its state
+      r({ OBJECTID: 5, TAXID: "0000005", LOCADDR: "106 TEST ST SW", OWNER: "THIRD TEST LLC", OWNERADDR1: "PO BOX 123", ...away }),
+    ];
+    const out = arcCountyLeads(M, rows, at);
+    expect(out.map((l) => l.parcelId)).toEqual(["0000003", "0000005"]);
+    expect(out[0]).toMatchObject({ address: "102 TEST ST SW", zip: "12345", owner: "TEST HOLDINGS LLC & SECOND TEST OWNER", mailing: "9 SAMPLE RD, SAMPLETON, NC, 12346-1234", ownerState: "NC", use: "Multi-Family Duplex", lastSaleDate: "2004-03-15", lastSalePrice: 41000, market: "va-roanoke", marketState: "VA" });
+    expect(out[1]).toMatchObject({ zip: "12345", ownerState: "NC" });
+  });
   it("every configured layer is well formed and listed once", () => {
     expect(new Set(ARC_COUNTIES.map((c) => c.id)).size).toBe(ARC_COUNTIES.length);
     for (const c of ARC_COUNTIES) {
