@@ -91,7 +91,10 @@ export function since(month: string, lastYear: number): Pick {
   };
 }
 
-/** Lines of these parcels. The number is always the second field, seven digits in the same place. */
+/**
+ * Lines of these parcels. The number is the second field, seven digits in the same place. A few thousand parcels are numbered
+ * another way (six digits, or a letter) and are passed over; hardly any of them is a home.
+ */
 export function ofParcels(ids: Iterable<string>): Pick {
   const on = new Uint8Array(10_000_000);
   for (const id of ids) if (/^\d{7}$/.test(id)) on[Number(id)] = 1;
