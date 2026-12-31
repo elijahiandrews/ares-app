@@ -2,8 +2,9 @@
  * "Your deals today": a short, stable list to work instead of a pipeline of thousands.
  *
  * Deals the user already worked today stay on the list (so progress reads "2 of 3 worked"),
- * then the rest is filled with the open deals worth the most to them. Only early stages count:
- * a deal under contract has its own closing checklist.
+ * then the rest is filled with the open deals worth the most to them. Early stages count, and a wholesaler's house
+ * under contract with no buyer yet comes before all of them: that one has an end date (`needsBuyer`). Any other signed
+ * deal has its own closing checklist.
  */
 export interface FocusCandidate {
   id: string;
@@ -17,7 +18,12 @@ export interface FocusCandidate {
   due?: boolean;
   /** It was tried in the last week and nothing is due yet: another house gets the place (focusHints). */
   resting?: boolean;
+  /** Under contract with the days running and no buyer yet (needsBuyer): nothing on the list matters more. */
+  clock?: boolean;
 }
+
+/** A wholesaler's signed house nobody has agreed to buy yet. */
+export const needsBuyer = (stage: string, mode: string | null | undefined): boolean => mode === "wholesaler" && (stage === "under_contract" || stage === "marketing");
 
 export const FOCUS_STAGES = ["lead", "analyzing", "offer_sent"] as const;
 
@@ -28,6 +34,7 @@ export function pickFocus<T extends FocusCandidate>(deals: T[], workedToday: Rea
   // At the max offer, investor room under the line is $0 on every deal, so upside alone can't rank them.
   const stageRank = (s: string) => Math.max(0, (FOCUS_STAGES as readonly string[]).indexOf(s));
   const byValue = (a: T, b: T) =>
+    Number(!!b.clock) - Number(!!a.clock) ||
     Number(!!b.due) - Number(!!a.due) ||
     stageRank(b.stage) - stageRank(a.stage) ||
     (b.upside ?? 0) - (a.upside ?? 0) ||
@@ -39,7 +46,7 @@ export function pickFocus<T extends FocusCandidate>(deals: T[], workedToday: Rea
   const worth = (d: T) => (d.upside ?? 0) > 0 || (d.upside === 0 && (d.maxOffer ?? 0) > 0);
   const worked = open.filter((d) => workedToday.has(d.id)).sort(byValue).slice(0, n);
   const fill = open
-    .filter((d) => !workedToday.has(d.id) && (!d.resting || d.due) && (FOCUS_STAGES as readonly string[]).includes(d.stage) && worth(d))
+    .filter((d) => !workedToday.has(d.id) && (d.clock || ((!d.resting || d.due) && (FOCUS_STAGES as readonly string[]).includes(d.stage) && worth(d))))
     .sort(byValue)
     .slice(0, n - worked.length);
   return { picks: [...worked, ...fill], worked: worked.length };

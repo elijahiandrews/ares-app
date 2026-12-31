@@ -9,6 +9,7 @@ import { ask, anthropicAdapter, costUsd, inputTokensAll, parsePrice, worstCaseUs
 import { boxFromProfile, dealUpside, type BuyBoxProfile } from "../../../packages/engine/src/agents";
 import { samePhone } from "../../../packages/engine/src/commands";
 import { focusNumbers, unseenRead } from "../../../packages/engine/src/unseen";
+import { needsBuyer } from "../../../packages/engine/src/focus";
 import { deskFocusHints } from "./focus";
 import { callGate, phoneDigits } from "../../../packages/engine/src/ownerResearch";
 import { currentApproval } from "../../../packages/engine/src/rehabCondition";
@@ -88,7 +89,7 @@ export function deskReader(deskId: string, profile: DeskProfile | undefined): De
       arvLow: d.arv_low, arvHigh: d.arv_high, rehab: d.rehab, maxOffer: d.max_offer, offerPrice: d.offer_price,
       upside,
       ifMedium: unseenRead({ arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level }, profile ?? {})?.medium ?? null,
-      focus: { ...focusNumbers({ stage: d.stage, arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level, maxOffer: d.max_offer, upside }, profile ?? {}), due: !!hints?.due.has(d.id), resting: !!hints?.resting.has(d.id) },
+      focus: { ...focusNumbers({ stage: d.stage, arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level, maxOffer: d.max_offer, upside }, profile ?? {}), due: !!hints?.due.has(d.id), resting: !!hints?.resting.has(d.id), clock: needsBuyer(d.stage, profile?.mode) },
       nextStep: nextStepText(d.next_step), updatedAt: d.updated_at, pricedAt: d.priced_at,
       };
     });

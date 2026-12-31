@@ -843,6 +843,7 @@ function dealUpside(d, mode) {
   return { label: "Projected profit", amount: line - d.price };
 }
 function analystVerdict(n) {
+  if (n.comps == null && n.maxOffer != null) return { verdict: "VERIFY", why: "The county sales behind this value aren't attached yet" };
   const comps2 = n.comps ?? 0;
   if (!comps2) return { verdict: "VERIFY", why: "No renovated county sales to value it from yet" };
   if (n.maxOffer != null && n.maxOffer <= 0 && (n.ifMedium ?? 0) > 0)
@@ -1309,15 +1310,16 @@ function buyerFit(box, target, today2 = /* @__PURE__ */ new Date()) {
 }
 
 // packages/engine/src/focus.ts
+var needsBuyer = (stage, mode) => mode === "wholesaler" && (stage === "under_contract" || stage === "marketing");
 var FOCUS_STAGES = ["lead", "analyzing", "offer_sent"];
 function pickFocus(deals, workedToday, n = 3) {
   if (n <= 0) return { picks: [], worked: 0 };
   const open2 = deals.filter((d) => d.stage !== "closed" && d.stage !== "dead");
   const stageRank = (s) => Math.max(0, FOCUS_STAGES.indexOf(s));
-  const byValue = (a, b) => Number(!!b.due) - Number(!!a.due) || stageRank(b.stage) - stageRank(a.stage) || (b.upside ?? 0) - (a.upside ?? 0) || (b.maxOffer ?? 0) - (a.maxOffer ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.id.localeCompare(b.id);
+  const byValue = (a, b) => Number(!!b.clock) - Number(!!a.clock) || Number(!!b.due) - Number(!!a.due) || stageRank(b.stage) - stageRank(a.stage) || (b.upside ?? 0) - (a.upside ?? 0) || (b.maxOffer ?? 0) - (a.maxOffer ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.id.localeCompare(b.id);
   const worth = (d) => (d.upside ?? 0) > 0 || d.upside === 0 && (d.maxOffer ?? 0) > 0;
   const worked = open2.filter((d) => workedToday.has(d.id)).sort(byValue).slice(0, n);
-  const fill = open2.filter((d) => !workedToday.has(d.id) && (!d.resting || d.due) && FOCUS_STAGES.includes(d.stage) && worth(d)).sort(byValue).slice(0, n - worked.length);
+  const fill = open2.filter((d) => !workedToday.has(d.id) && (d.clock || (!d.resting || d.due) && FOCUS_STAGES.includes(d.stage) && worth(d))).sort(byValue).slice(0, n - worked.length);
   return { picks: [...worked, ...fill], worked: worked.length };
 }
 var REST_DAYS = 7;
@@ -2037,9 +2039,11 @@ function anthropicAdapter(opts) {
 function unseenRead(d, p) {
   if (p.mode === "homebuyer" || d.arvLow == null || !d.rehab || d.bid != null || (d.level ?? "heavy") !== "heavy") return null;
   const gut = boxFromProfile(p, "heavy");
+  const house = { address: "", zip: "", sqft: d.sqft ?? 0, yearBuilt: d.yearBuilt ?? void 0 };
+  const known = house.sqft > 0 && estimateRehab(house, gut.rehabPerSqft) === d.rehab;
   const at = (l) => {
     const box = boxFromProfile(p, l);
-    return maxOffer(d.arvLow, roundDown(d.rehab * box.rehabPerSqft / gut.rehabPerSqft, 500), box).maxOffer;
+    return maxOffer(d.arvLow, known ? estimateRehab(house, box.rehabPerSqft) : roundDown(d.rehab * box.rehabPerSqft / gut.rehabPerSqft, 500), box).maxOffer;
   };
   return { medium: at("medium"), light: at("light") };
 }
@@ -3373,7 +3377,7 @@ function deskReader(deskId, profile) {
         offerPrice: d.offer_price,
         upside,
         ifMedium: unseenRead({ arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level }, profile ?? {})?.medium ?? null,
-        focus: { ...focusNumbers({ stage: d.stage, arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level, maxOffer: d.max_offer, upside }, profile ?? {}), due: !!hints?.due.has(d.id), resting: !!hints?.resting.has(d.id) },
+        focus: { ...focusNumbers({ stage: d.stage, arvLow: d.arv_low, rehab: d.rehab, level: d.rehab_level, maxOffer: d.max_offer, upside }, profile ?? {}), due: !!hints?.due.has(d.id), resting: !!hints?.resting.has(d.id), clock: needsBuyer(d.stage, profile?.mode) },
         nextStep: nextStepText(d.next_step),
         updatedAt: d.updated_at,
         pricedAt: d.priced_at
@@ -3566,6 +3570,7 @@ async function today(userId) {
     }, p ?? {}),
     due: !!hints?.due.has(d.id),
     resting: !!hints?.resting.has(d.id),
+    clock: needsBuyer(d.stage, mode),
     updatedAt: d.updated_at
   }));
   const { picks } = pickFocus(deals, /* @__PURE__ */ new Set());

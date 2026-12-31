@@ -785,7 +785,7 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
   async function markMarketing() {
     if (!dealId) return;
     const d = await getDealRow(dealId).catch(() => null);
-    if (d && d.stage === "under_contract") await setStage(d, "marketing", {}, "matchmaker").catch(() => null);
+    if (d && d.stage === "under_contract") await setStage(d, "marketing", {}, "matchmaker", "wholesaler").catch(() => null);
   }
 
   /** Phone mode: save the blast, then text each picked buyer from the phone, one tap each. */

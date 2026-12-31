@@ -20,7 +20,7 @@ import { timed, workSpent } from "../_shared/workBudget";
 import { scoutZip } from "../_shared/marketLeads";
 import { fromCron } from "../_shared/cron";
 import { valueHouses, type HouseValue } from "../_shared/autoValues";
-import { env, eq, hasAccess, insert, NO_ACCESS, remove, rpc, select, update } from "../_shared/db";
+import { countOf, env, eq, hasAccess, insert, NO_ACCESS, remove, rpc, select, update } from "../_shared/db";
 import { makeDraft } from "../_shared/drafts";
 
 const CORS = {
@@ -69,6 +69,7 @@ interface Deal {
 }
 
 const ACTIVE = "(lead,analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
+const WORKED = "(analyzing,offer_sent,under_contract,marketing,assigned,at_title)";
 const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
 
 // one buy box for the agents, the search and the Buy box screen (packages/engine)
@@ -105,7 +106,7 @@ async function addTasks(userId: string, tasks: (AgentTask & { deal_id?: string |
 
 /** Keep one open owner-outreach task with the current count of Lead-stage deals; close the old per-lead ones. */
 async function rollOwnersTask(userId: string): Promise<void> {
-  const leads = (await select<{ id: string }>(`deals?user_id=${eq(userId)}&stage=eq.lead&select=id`)).length;
+  const leads = await countOf(`deals?user_id=${eq(userId)}&stage=eq.lead&select=id`);
   const body = ownersTaskBody(leads);
   const open = await select<{ id: string; body: string }>(`deal_events?user_id=${eq(userId)}&kind=eq.followup&task_key=eq.${OWNERS_TASK_KEY}&done_at=is.null&select=id,body&limit=1`);
   const now = new Date().toISOString();
@@ -516,9 +517,14 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
   // ANALYST on active deals: re-check against new county sales once a week.
   await phase(run, "deals", async () => {
     const weekAgo = new Date(Date.now() - 7 * 24 * HOUR).toISOString();
-    const deals = await select<Deal>(
-      `deals?user_id=${eq(p.id)}&stage=in.${ACTIVE}&select=id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,has_comps:answer->valuation->lowArv&order=created_at.desc&limit=50`,
-    );
+    // Deals the user is working come first, all of them: every fitting lead is a deal now, so the 50 newest are all leads
+    // and an offer or a contract got no reminders (AI test user, Dec 30, 2026).
+    const COLS = "id,address,zip,stage,created_at,contract_path,max_offer,offer_price,contract_price,assignment_price,buyer_price,assigned_buyer,sqft,year_built,lat,lng,arv_low,arv_high,rehab,rehab_level,share_id,priced_at,has_comps:answer->valuation->lowArv";
+    const [worked, fresh] = await Promise.all([
+      select<Deal>(`deals?user_id=${eq(p.id)}&stage=in.${WORKED}&select=${COLS}&order=updated_at.desc&limit=200`),
+      select<Deal>(`deals?user_id=${eq(p.id)}&stage=eq.lead&select=${COLS}&order=created_at.desc&limit=50`),
+    ]);
+    const deals = [...worked, ...fresh];
     let repriced = 0, checked = 0;
     // deals added from a shared value have numbers but no comps yet: they go first, so their county sales show up within minutes
     // Deals due a re-check, at any age (the list above holds only the 50 newest). Same rule as account_next_due (migration 0073):
@@ -578,7 +584,7 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     s.checked = checked;
 
     // CLOSER: tasks on deals that are now dead or closed are no longer due.
-    const finished = await select<{ id: string }>(`deals?user_id=${eq(p.id)}&stage=in.(closed,dead)&select=id`);
+    const finished = await select<{ id: string }>(`deals?user_id=${eq(p.id)}&stage=in.(closed,dead)&select=id&order=updated_at.desc&limit=150`); // the newest: a list of every dead deal outgrows the address line
     if (finished.length) await update("deal_events", `user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&deal_id=in.(${finished.map((d) => d.id).join(",")})`, { done_at: new Date().toISOString() });
 
     // CLOSER: so are steps a deal has already moved past (the offer is signed, the buyer is found).
@@ -654,15 +660,18 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
     const today = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
     if (gate.brief !== false && local.getHours() >= 6 && local.getHours() < 12 && p.brief_on !== today) {
       const since = new Date(Date.now() - 24 * HOUR).toISOString();
-      const recent = await select<{ agent: string; kind: string }>(`deal_events?user_id=${eq(p.id)}&created_at=gt.${since}&kind=neq.followup&select=agent,kind`);
-      const counts: Partial<Record<AgentName, number>> = {};
-      for (const e of recent) if (e.kind !== "brief") counts[e.agent as AgentName] = (counts[e.agent as AgentName] ?? 0) + 1;
-      const newLeads = (await select<{ id: string }>(`leads?user_id=${eq(p.id)}&found_at=gt.${since}&select=id`)).length;
-      const fitsToday = (await select<{ id: string }>(`leads?user_id=${eq(p.id)}&fits_box=eq.true&priced_at=gt.${since}&select=id`)).length;
+      const mine = `user_id=${eq(p.id)}`;
+      const [valued, fitsToday, matched, newLeads] = await Promise.all([
+        countOf(`leads?${mine}&priced_at=gt.${since}&max_offer=not.is.null&select=id`),
+        countOf(`leads?${mine}&fits_box=is.true&priced_at=gt.${since}&select=id`),
+        countOf(`deal_events?${mine}&agent=eq.matchmaker&kind=neq.followup&created_at=gt.${since}&select=id`),
+        countOf(`leads?${mine}&found_at=gt.${since}&select=id`),
+      ]);
+      const counts: Partial<Record<AgentName, number>> = { pricer: valued, matchmaker: matched };
       const end = new Date();
       end.setUTCHours(23, 59, 59, 999);
-      const due = (await select<{ id: string }>(`deal_events?user_id=${eq(p.id)}&kind=eq.followup&done_at=is.null&due_at=lte.${end.toISOString()}&select=id`)).length;
-      const waiting = (await select<{ id: string }>(`sms_messages?user_id=${eq(p.id)}&status=eq.draft&select=id`)).length;
+      const due = await countOf(`deal_events?${mine}&kind=eq.followup&done_at=is.null&due_at=lte.${end.toISOString()}&select=id`);
+      const waiting = await countOf(`sms_messages?${mine}&status=eq.draft&select=id`);
       await log(p.id, "logger", "brief", morningBrief(counts, newLeads, fitsToday, due, waiting));
       await update("profiles", `id=${eq(p.id)}`, { brief_on: today });
       s.brief = 1;

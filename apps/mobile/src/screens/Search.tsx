@@ -158,7 +158,7 @@ export default function Search({ initialAddress, initialRef }: { initialAddress?
   // wide screens: the answer has its own layout (the address is the headline; the search box in the top bar finds the next one)
   const home = modeOf(nav.profile) === "homebuyer";
   if (result && !home)
-    return <AnalyzeAnswer result={result} pulledAt={pulledAt} onStart={start} starting={starting || joined === "adding"} note={nav.sample ? null : searchedDealLine(joined, result.offer.maxOffer)} existing={!!existing} onAnother={() => { setResult(null); setAddress(""); }} />;
+    return <AnalyzeAnswer result={result} level={level} pulledAt={pulledAt} onStart={start} starting={starting || joined === "adding"} note={nav.sample ? null : searchedDealLine(joined, result.offer.maxOffer)} existing={!!existing} onAnother={() => { setResult(null); setAddress(""); }} />;
 
   return (
     <View style={{ gap: 14 }}>

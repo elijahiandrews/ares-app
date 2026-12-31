@@ -15,7 +15,7 @@ import { findAnywhere, placesLike } from "../_shared/anyHouse";
 import { addressesLike, recordByRef, valuedMarket } from "../_shared/addresses";
 import { withSales } from "../_shared/illinoisSales";
 import { fromCron } from "../_shared/cron";
-import { eq, rpc, select } from "../_shared/db";
+import { eq, hasAccess, rpc, select, update } from "../_shared/db";
 import { findMarketParcel, liveMarkets, marketForAddress, marketIdForZip, marketSalesNear, marketSource, salesHousesAt, valueOptionsFor } from "../_shared/markets";
 
 const CORS = {
@@ -264,6 +264,7 @@ export async function handle(req: Request): Promise<Response> {
         return json({ error: "Couldn't check your leads just now. Try again in a minute." }, 500);
       }
     }
+    if (b.action === "deal_sales") return await dealSales(req, String((b as { id?: unknown }).id ?? ""));
     if (b.action === "suggest") return await suggest(req, String((b as { q?: unknown }).q ?? ""));
     address = String(b.address ?? "");
     ref = String((b as { ref?: unknown }).ref ?? "").slice(0, 300);
@@ -537,6 +538,27 @@ async function analyze(address: string, county: CountyFetch, boxFor: () => Promi
     console.error("lookup failed", msg);
     return fail(502, "Detroit's county records aren't answering right now.", { countyDown: true });
   }
+}
+
+/**
+ * POST { action: "deal_sales", id }: the county sales behind a deal the agents just added. They add a deal with its value
+ * first and its sales on a later run, so a new desk's first deal said "from 0 renovated county sales" (AI test user, Dec
+ * 30, 2026). The deal screen asks when it opens one of those. It never moves a number: a value that no longer agrees is
+ * left for the agents' own re-check, which logs the change. Not an analysis: the agents already valued this house.
+ */
+async function dealSales(req: Request, id: string): Promise<Response> {
+  const who = await deskIdFrom(req);
+  if (!who) return json({ error: "Sign in to open a deal." }, 401);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Which deal?" }, 400);
+  if (!(await hasAccess(who.deskId)) || !(await allow(who.userId, "deal_sales", 300))) return json({ attached: false });
+  const [d] = await select<{ address: string; zip: string | null; arv_low: number | null; rehab_level: Level | null; year_built: number | null }>(`deals?id=${eq(id)}&user_id=${eq(who.deskId)}&answer=is.null&arv_low=not.is.null&select=address,zip,arv_low,rehab_level,year_built`);
+  if (!d) return json({ attached: false });
+  const level = d.rehab_level ?? DEFAULT_REPAIR_LEVEL;
+  const out = await analyze(d.zip ? `${d.address}, ${d.zip}` : d.address, countyFetch(9000), () => deskBox(who.deskId, level));
+  if (!out.ok) return json({ attached: false });
+  const same = Math.abs(out.result.valuation.lowArv - d.arv_low!) / d.arv_low! < 0.03;
+  await update("deals", `id=${eq(id)}&answer=is.null`, same ? { answer: out.payload, ...(d.year_built == null && out.result.subject.yearBuilt ? { year_built: out.result.subject.yearBuilt } : {}) } : { priced_at: null });
+  return json({ attached: same });
 }
 
 interface BulkItem { id: string; run_id: string; user_id: string; address: string; zip: string | null; attempts: number }

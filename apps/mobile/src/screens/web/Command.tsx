@@ -42,7 +42,8 @@ export default function Command() {
   const desk = nav.app.commandCenter; // the homebuyer version has the day, the homes and its own few agents, no command center
   const gain = (d: DealRow) => Math.max(0, upside(d, mode, nav.profile.buyer_percent_of_arv)?.amount ?? 0);
   // closed_at, or updated_at when a closed deal was saved before closed_at existed. Year and month both count.
-  const closedGain = (deals ?? []).filter((d) => d.stage === "closed" && sameCalendarMonth(d.closed_at ?? d.updated_at, now)).reduce((a, d) => a + gain(d), 0);
+  const thisMonth = (deals ?? []).filter((d) => d.stage === "closed" && sameCalendarMonth(d.closed_at ?? d.updated_at, now));
+  const closedMonth = thisMonth.length, closedGain = thisMonth.reduce((a, d) => a + gain(d), 0);
   const heroH = Math.round(Math.min(boxW * 0.5625, height * 0.72));
 
   const focus = useFocus(deals);
@@ -53,7 +54,7 @@ export default function Command() {
     { label: desk ? "Fit your box" : "In your budget", value: counts.fits, sub: "worth an offer", go: () => nav.go({ tab: "leads" }) },
     { label: desk ? "In pipeline" : "My homes", value: active.length, sub: desk ? "active deals" : "homes you're weighing up", go: () => nav.go({ tab: "deals" }) },
     { label: desk ? "Under contract" : "Accepted", value: contracted.length, sub: mode === "homebuyer" ? "offers accepted" : `${money(contracted.reduce((a, d) => a + gain(d), 0))} projected profit`, go: () => nav.go({ tab: "deals" }) },
-    { label: "Closed", value: (deals ?? []).filter((d) => d.stage === "closed").length, sub: mode === "homebuyer" ? "homes bought" : `${money(closedGain)} projected, closed this month`, go: () => nav.go({ tab: "deals" }) },
+    { label: "Closed", value: (deals ?? []).filter((d) => d.stage === "closed").length, sub: mode === "homebuyer" ? "homes bought" : `${money(closedGain)} projected from the ${closedMonth} closed this month`, go: () => nav.go({ tab: "deals" }) },
   ];
 
   return (

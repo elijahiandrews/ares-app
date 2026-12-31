@@ -14,7 +14,7 @@ export interface Column<T> {
 }
 
 /** Dashboard table: sortable headers, hover rows, click to open. Web only. */
-export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialSort, limit, bare }: {
+export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialSort, limit, bare, onSort }: {
   rows: T[];
   columns: Column<T>[];
   rowKey: (r: T) => string;
@@ -23,12 +23,14 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
   initialSort?: { key: string; dir: 1 | -1 };
   /** show only the first N rows after sorting (the screen offers "Show more") */
   limit?: number;
+  /** The rows come already in this order (a long list sorted by the server); called when a header is pressed. */
+  onSort?: (s: { key: string; dir: 1 | -1 }) => void;
   /** no card of its own, for a table inside a tile */
   bare?: boolean;
 }) {
   const [sort, setSort] = useState(initialSort ?? null);
   const col = sort && columns.find((c) => c.key === sort.key);
-  const sorted = col?.sort
+  const sorted = col?.sort && !onSort
     ? [...rows].sort((a, b) => {
         const x = col.sort!(a), y = col.sort!(b);
         if (x == null && y == null) return 0;
@@ -45,7 +47,11 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
           <Pressable accessibilityRole="button"
             key={c.key}
             disabled={!c.sort}
-            onPress={() => setSort((s) => (s?.key === c.key ? { key: c.key, dir: s.dir === 1 ? -1 : 1 } : { key: c.key, dir: -1 }))}
+            onPress={() => {
+              const next = { key: c.key, dir: (sort?.key === c.key && sort.dir === -1 ? 1 : -1) as 1 | -1 };
+              setSort(next);
+              onSort?.(next);
+            }}
             style={{ flex: c.flex ?? 1, flexDirection: "row", alignItems: "center", gap: 4, paddingRight: 8, justifyContent: c.align === "right" ? "flex-end" : "flex-start" }}
           >
             <Text style={{ color: sort?.key === c.key ? C.gold : C.muted, fontSize: 12, fontWeight: "600" }}>{c.label}</Text>

@@ -54,7 +54,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
 
   if (!lead) return <ActivityIndicator color={C.gold} />;
   const outreachMode = mode === "wholesaler" ? "wholesaler" : mode === "homebuyer" ? "homebuyer" : "investor";
-  const unseen = conditionSeen({ photoCount: deal.photo_paths?.length ?? 0 }, events).seen ? null : unseenRead({ arvLow: deal.arv_low, rehab: deal.rehab, level: deal.rehab_level, bid: deal.repair_bid }, nav.profile);
+  const unseen = conditionSeen({ photoCount: deal.photo_paths?.length ?? 0 }, events).seen ? null : unseenRead({ arvLow: deal.arv_low, rehab: deal.rehab, level: deal.rehab_level, bid: deal.repair_bid, sqft: deal.sqft, yearBuilt: deal.year_built }, nav.profile);
   const verdict = analystVerdict({ comps: deal.answer?.valuation.renovatedComps.length ?? (deal.answer ? 0 : null), maxOffer: deal.max_offer, spread: deal.answer?.valuation.spread, ifMedium: unseen?.medium }).verdict;
   const verified = events.some((e) => e.body?.startsWith("Checked in person"));
   const ceiling = approvedCeiling(events);
@@ -182,6 +182,8 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
                 if (!senderName.trim() || !senderAddress.trim()) throw new Error("Add both your name and your mailing address.");
                 await saveSender(nav.profile.id, senderName, senderAddress);
                 setSavedSender({ name: senderName.trim(), address: senderAddress.trim() });
+                // the next deal reads it from here
+                nav.setProfile({ ...nav.profile, sender_name: senderName.trim(), sender_address: senderAddress.trim() });
               })
             }
           />
