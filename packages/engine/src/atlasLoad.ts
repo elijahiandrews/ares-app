@@ -16,6 +16,7 @@ import { floridaHomeSales, floridaSalesPageUrl } from "./sources/florida";
 import { NJ_SR1A, njHomeSales, njSalesPage, type NjPage } from "./sources/newJersey";
 import { NYC_PAGE, NYC_ROLLING, NYC_YEARLY, nycHomeSales, nycPageUrl, nycWhole, type NycRow } from "./sources/newYorkCity";
 import { INDIANA_SDF, indianaHomeSales, indianaPage, type IndianaPage } from "./sources/indiana";
+import { SUMMIT_PAGE, summitPage, type SummitPage } from "./sources/summit";
 import { ALLEGHENY_PAGE, alleghenyHomeSales, alleghenyPageUrl, alleghenyRows, alleghenyWhole } from "./sources/allegheny";
 import { CITY_HOMES, type CityHomes, type CityPage } from "./sources/cityHomes";
 import { autoMarketById } from "./autoValues";
@@ -335,6 +336,21 @@ const indianaSales: AtlasLoadSource = {
   next: (o, _returned, _exceeded, last) => (last != null && last > o ? last : null),
 };
 
+/**
+ * Summit County, OH (Akron) home sales (`sources/summit.ts`), keyed by the transfer's year and number. A page is a
+ * calendar year, in a run of its own: each one unpacks both files. No size or location is read. Names are only ever saved as business or person.
+ */
+const summitSales: AtlasLoadSource = {
+  id: "oh-summit-sales", state: "OH", table: "market_sales", label: "Summit County Fiscal Office (Akron, OH) sales and parcel files: home sales", restDays: 30, months: 24, onePagePerRun: true,
+  pageUrl: () => SUMMIT_PAGE,
+  getPage: (o, at) => summitPage(o, sinceFor(24, at), at),
+  read(page) {
+    const { sales, next } = page as SummitPage;
+    return { returned: sales.length, last: next ?? undefined, rows: sales.flatMap((s) => toMarketRows("oh-summit", [s]).map((r) => ({ ...r, sale_key: s.saleKey, loaded_at: now() }))) };
+  },
+  next: (o, _returned, _exceeded, last) => (last != null && last > o ? last : null),
+};
+
 /** Places read by `sources/cityHomes.ts`: a page of sales, joined to each house's size. A page takes several requests but little work. */
 const citySales = (c: CityHomes, months = 24): AtlasLoadSource => ({
   id: `${c.id}-sales`, state: c.state, table: "market_sales", label: `${autoMarketById(c.id)?.source ?? c.id}: house sales with sizes`, restDays: 30, months, pagesPerRun: 6,
@@ -371,6 +387,7 @@ const LOADS: AtlasLoadSource[] = [
   nycSales("ny-nyc-rolling-sales", NYC_ROLLING, "NYC Department of Finance rolling sales, last twelve months (NYC Open Data usep-8jbt): home sales"),
   alleghenySales,
   indianaSales,
+  summitSales,
   fultonSalesSource,
   // Columbus is valued as of the end of 2025, from the two years before it
   ...CITY_HOMES.map((c) => citySales(c, c.id === "oh-franklin" ? 38 : 24)),

@@ -140,17 +140,48 @@ export function inflateBlocks(src: Uint8Array, to: number, each: (block: Uint8Ar
       const lb = build(lengths, nl, lit);
       const db = build(lengths.subarray(nl, nl + nd), nd, dist);
       while (on && base + w < to) {
+        // most of the work: the same steps as below with every value at hand, while there is input to spare
+        let p = pos, h = hold, n = have, q = w;
+        const lm = (1 << lb) - 1, dm = (1 << db) - 1, safe = src.length - 8, room = Math.min(FULL, to - base);
+        let ended = false;
+        while (p < safe && q < room) {
+          while (n < 15) { h |= src[p++] << n; n += 8; }
+          let e = lit[h & lm];
+          if (!e) throw new Error("packed data has a bad code");
+          h >>>= e & 15; n -= e & 15;
+          const s = e >> 4;
+          if (s < 256) { win[q++] = s; continue; }
+          if (s === 256) { ended = true; break; }
+          if (s > 285) throw new Error("packed data has a bad code");
+          let x = LEN_BITS[s - 257];
+          while (n < 20) { h |= src[p++] << n; n += 8; } // 5 more bits of length and 15 of distance
+          const len = LEN_BASE[s - 257] + (h & ((1 << x) - 1));
+          h >>>= x; n -= x;
+          e = dist[h & dm];
+          if (!e || e >> 4 > 29) throw new Error("packed data has a bad code");
+          h >>>= e & 15; n -= e & 15;
+          x = DIST_BITS[e >> 4];
+          while (n < x) { h |= src[p++] << n; n += 8; }
+          const d = DIST_BASE[e >> 4] + (h & ((1 << x) - 1));
+          h >>>= x; n -= x;
+          if (d > base + q) throw new Error("packed data has a bad distance");
+          if (len > 40 && d >= len) { win.copyWithin(q, q - d, q - d + len); q += len; } else for (const end = q + len; q < end; q++) win[q] = win[q - d];
+        }
+        pos = p; hold = h; have = n; w = q;
+        if (w >= FULL) flush();
+        if (ended) break;
+        if (!on || base + w >= to || pos < safe) continue;
         const s = symbol(lit, lb);
         if (s < 256) { win[w++] = s; if (w >= FULL) flush(); continue; }
         if (s === 256) break;
         if (s > 285) throw new Error("packed data has a bad code");
-        const n = LEN_BASE[s - 257] + take(LEN_BITS[s - 257]);
+        const len = LEN_BASE[s - 257] + take(LEN_BITS[s - 257]);
         const ds = symbol(dist, db);
         if (ds > 29) throw new Error("packed data has a bad code");
         const d = DIST_BASE[ds] + take(DIST_BITS[ds]);
         if (d > base + w) throw new Error("packed data has a bad distance");
         // a long repeat is copied in one go; one that overlaps itself has to go byte by byte
-        if (n > 24 && d >= n) { win.copyWithin(w, w - d, w - d + n); w += n; } else for (const end = w + n; w < end; w++) win[w] = win[w - d];
+        if (len > 24 && d >= len) { win.copyWithin(w, w - d, w - d + len); w += len; } else for (const end = w + len; w < end; w++) win[w] = win[w - d];
         if (w >= FULL) flush();
       }
     }
