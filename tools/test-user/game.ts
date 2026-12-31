@@ -13,6 +13,7 @@ import { fallbackReply } from "../../packages/engine/src/sms";
 import { whyNumber, buyersPublished } from "../../packages/engine/src/whyNumber";
 import { ASSUME, between, dateOf, makeWorld, roll, scoutLeads, TOWN, ZIPS, type Assume, type Buyer, type House, type World } from "./world";
 
+export { dncClearLine };
 const $ = (n: number | null | undefined) => (n == null ? "—" : `$${Math.round(n).toLocaleString("en-US")}`);
 const LAST_DAY = 60, START = 510, END = 1110; // 8:30 AM to 6:30 PM
 export interface Ev { kind: string; agent: string; body: string; created_at: string; key?: string; due?: number; done_at?: string | null }
@@ -34,7 +35,7 @@ export interface State {
 
 export class Game {
   w: World; s: State; A: Assume;
-  private byId = new Map<string, House>(); private answers = new Map<string, DealAnswer>();
+  protected byId = new Map<string, House>(); private answers = new Map<string, DealAnswer>();
   constructor(s: State, A: Assume = ASSUME, w?: World) {
     this.s = s; this.A = A; this.w = w ?? makeWorld(s.seed, A);
     for (const h of this.w.houses) this.byId.set(h.id, h);
@@ -46,36 +47,36 @@ export class Game {
       leads: {}, valued: 0, deals: [], nextDeal: 1, contacts: [], talks: {}, researched: {}, mail: [], inbox: [], buyersTalked: {}, interest: [], paper: [], closings: [], templates: false, sold: {}, journal: [], stats: {}, lines: [], onCall: null, over: false,
     };
   }
-  private r = (...k: (string | number)[]) => roll(this.s.seed, "g", ...k);
-  private now = () => dateOf(this.s.day, this.s.min + 300); // the town is on Eastern time
-  private count(k: string, n = 1) { this.s.stats[k] = (this.s.stats[k] ?? 0) + n; }
-  private spend(min: number) { if (this.s.min + min > END) throw new Error("There isn't enough of the day left for that. Try something shorter, or `life sleep`."); this.s.min += min; }
-  private pay(n: number, what: string) { if (this.s.cash < n) throw new Error(`You can't afford that: ${what} is ${$(n)} and you have ${$(this.s.cash)}.`); this.s.cash -= n; }
-  private near = (h: House): Sale[] => this.w.sales.filter((x) => x.zip === h.zip || milesBetween(h, x as { lat: number; lng: number }) <= 1.6);
-  private value(h: House): DealAnswer {
+  protected r = (...k: (string | number)[]) => roll(this.s.seed, "g", ...k);
+  protected now = () => dateOf(this.s.day, this.s.min + 300); // the town is on Eastern time
+  protected count(k: string, n = 1) { this.s.stats[k] = (this.s.stats[k] ?? 0) + n; }
+  protected spend(min: number) { if (this.s.min + min > END) throw new Error("There isn't enough of the day left for that. Try something shorter, or `life sleep`."); this.s.min += min; }
+  protected pay(n: number, what: string) { if (this.s.cash < n) throw new Error(`You can't afford that: ${what} is ${$(n)} and you have ${$(this.s.cash)}.`); this.s.cash -= n; }
+  protected near = (h: House): Sale[] => this.w.sales.filter((x) => x.zip === h.zip || milesBetween(h, x as { lat: number; lng: number }) <= 1.6);
+  protected value(h: House): DealAnswer {
     const hit = this.answers.get(h.id);
     if (hit) return hit;
     const a = answer({ address: h.address, zip: h.zip, sqft: h.sqft, yearBuilt: h.year, lat: h.lat, lng: h.lng }, this.near(h), boxFromProfile(this.s.settings), dateOf(1));
     this.answers.set(h.id, a);
     return a;
   }
-  private log(d: Deal, agent: string, kind: string, body: string, more: Partial<Ev> = {}) { d.events.push({ agent, kind, body, created_at: new Date(this.now().getTime() + d.events.length).toISOString(), ...more }); }
-  private deal(id: string): Deal {
+  protected log(d: Deal, agent: string, kind: string, body: string, more: Partial<Ev> = {}) { d.events.push({ agent, kind, body, created_at: new Date(this.now().getTime() + d.events.length).toISOString(), ...more }); }
+  protected deal(id: string): Deal {
     const d = this.s.deals.find((x) => x.id === (id ?? "").toUpperCase());
     if (!d) throw new Error(`No deal ${id ?? ""}. Deals are numbered like D12.`);
     return d;
   }
-  private house = (d: Deal) => this.byId.get(d.house)!;
-  private stage(d: Deal, to: string, agent: string) { d.stage = to; d.stageDay = this.s.day; this.log(d, agent, "stage", `Moved to ${to.replace("_", " ").replace(/^./, (c) => c.toUpperCase())}`); }
-  private talk = (id: string): Talk => (this.s.talks[id] ??= { met: false, asked: false, walked: 0, patience: 3, rounds: 0, cut: 0, agreed: null, gone: false, stop: false, signed: null });
-  private verdict(d: Deal) { const a = this.value(this.house(d)); return analystVerdict({ comps: a.valuation.renovatedComps.length, maxOffer: d.maxOffer, spread: a.valuation.spread, ifMedium: this.unseen(d)?.medium }); }
+  protected house = (d: Deal) => this.byId.get(d.house)!;
+  protected stage(d: Deal, to: string, agent: string) { d.stage = to; d.stageDay = this.s.day; this.log(d, agent, "stage", `Moved to ${to.replace("_", " ").replace(/^./, (c) => c.toUpperCase())}`); }
+  protected talk = (id: string): Talk => (this.s.talks[id] ??= { met: false, asked: false, walked: 0, patience: 3, rounds: 0, cut: 0, agreed: null, gone: false, stop: false, signed: null });
+  protected verdict(d: Deal) { const a = this.value(this.house(d)); return analystVerdict({ comps: a.valuation.renovatedComps.length, maxOffer: d.maxOffer, spread: a.valuation.spread, ifMedium: this.unseen(d)?.medium }); }
   /** Nobody has seen it: what lighter repairs would leave (engine unseen.ts). Null once they have. */
-  private unseen(d: Deal) { return conditionSeen({ photoCount: 0 }, d.events).seen ? null : unseenRead({ arvLow: d.arvLow, rehab: d.rehab, level: d.level, bid: d.bid }, this.s.settings); }
+  protected unseen(d: Deal) { return conditionSeen({ photoCount: 0 }, d.events).seen ? null : unseenRead({ arvLow: d.arvLow, rehab: d.rehab, level: d.level, bid: d.bid }, this.s.settings); }
   /** Do Not Call notes count on every deal of the desk. */
-  private dncNotes = () => this.s.deals.flatMap((x) => x.events.filter((e) => e.kind === "note" && /Do Not Call/i.test(e.body)));
+  protected dncNotes = () => this.s.deals.flatMap((x) => x.events.filter((e) => e.kind === "note" && /Do Not Call/i.test(e.body)));
 
   // ---------- AcqDesk ----------
-  private addDeal(h: House, stage: string, from: string): Deal {
+  protected addDeal(h: House, stage: string, from: string): Deal {
     const a = this.value(h), o = offerFromShared(sharedFromAnswer(a), boxFromProfile(this.s.settings));
     const d: Deal = { id: `D${this.s.nextDeal++}`, house: h.id, stage, stageDay: this.s.day, arvLow: a.valuation.lowArv, arvHigh: a.valuation.highArv, rehab: o.rehab, level: "heavy", maxOffer: o.maxOffer, offer: null, contract: null, assign: null, assignedBuyer: null, events: [], parties: [], answer: true };
     this.s.deals.push(d);
@@ -83,7 +84,7 @@ export class Game {
     return d;
   }
   /** What the agents do while the user sleeps or works: scan, value (60 a run, the next run at once), add what fits. */
-  private agents(runs: number): { found: number; priced: number; fits: number } {
+  protected agents(runs: number): { found: number; priced: number; fits: number } {
     const s = this.s, box = boxFromProfile(s.settings), out = { found: 0, priced: 0, fits: 0 };
     for (const h of scoutLeads(this.w)) {
       // most of the file is there on the first scan; a few houses start to qualify later
@@ -105,7 +106,7 @@ export class Game {
     this.fillPipeline();
     return out;
   }
-  private fillPipeline() {
+  protected fillPipeline() {
     const have = new Set(this.s.deals.map((d) => d.house));
     const fit = Object.entries(this.s.leads).filter(([, l]) => l.fits && l.status === "new").map(([id, l]) => ({ id, arv_low: l.v!.lowArv, arv_high: l.v!.highArv, rehab: l.rehab, max_offer: l.max, see_first: l.max <= 0, score: this.byId.get(id)!.score }));
     for (let more = fit; more.length; ) {
@@ -121,7 +122,7 @@ export class Game {
     }
   }
   /** The reminders the live `agents` function writes. */
-  private remind() {
+  protected remind() {
     for (const d of this.s.deals) {
       if (["dead", "closed"].includes(d.stage)) { for (const e of d.events) if (e.kind === "followup" && !e.done_at) e.done_at = this.now().toISOString(); continue; }
       if (d.stage === "lead" || d.stage === "analyzing") continue;
@@ -131,7 +132,7 @@ export class Game {
         if (!d.events.some((e) => !e.done_at && e.key && e.key === sameStep(t.key)) && !d.events.some((e) => e.key === t.key && (!e.done_at || Date.parse(e.done_at) > this.now().getTime() - 7 * 86_400_000))) this.log(d, t.agent, "followup", t.body, { key: t.key, due: this.s.day, done_at: null });
     }
   }
-  private tasks = () => this.s.deals.flatMap((d) => d.events.filter((e) => e.kind === "followup" && !e.done_at).map((e) => ({ d, e }))).sort((a, b) => (a.e.due ?? 0) - (b.e.due ?? 0));
+  protected tasks = () => this.s.deals.flatMap((d) => d.events.filter((e) => e.kind === "followup" && !e.done_at).map((e) => ({ d, e }))).sort((a, b) => (a.e.due ?? 0) - (b.e.due ?? 0));
   focus(limit = 3) {
     const today = dateOf(this.s.day, 0).toISOString().slice(0, 10);
     const worked = new Set(this.s.deals.filter((d) => d.events.some((e) => e.created_at.slice(0, 10) === today && isUserAction(e))).map((d) => d.id));
@@ -139,7 +140,7 @@ export class Game {
     const hints = focusHints(this.s.deals.flatMap((d) => d.events.map((e) => ({ deal_id: d.id, kind: e.kind, created_at: e.created_at, due_at: e.due == null ? null : at(e.due), done_at: e.done_at, task_key: e.key }))), this.now());
     return pickFocus(this.s.deals.map((d) => { const upside = dealUpside({ arvLow: d.arvLow, rehab: d.rehab, price: d.contract ?? d.offer ?? d.maxOffer, buyerPrice: d.assign, pct: this.s.settings.buyer_percent_of_arv as number }, "wholesaler")?.amount ?? null; return { ...d, updatedAt: d.events[d.events.length - 1]?.created_at, ...focusNumbers({ stage: d.stage, arvLow: d.arvLow, rehab: d.rehab, level: d.level, bid: d.bid, maxOffer: d.maxOffer, upside }, this.s.settings), due: hints.due.has(d.id), resting: hints.resting.has(d.id), deal: d }; }), worked, limit);
   }
-  private line = (d: Deal) => { const h = this.house(d); return `${d.id.padEnd(5)} ${h.address}, ${h.zip} · ${d.stage.replace("_", " ")} · ${seeFirst(d.maxOffer, this.unseen(d)) ? "see it first" : `max offer ${$(d.maxOffer)}`} · ${h.sqft.toLocaleString()} sq ft · ${h.signals.join(", ").replace(/_/g, " ") || "searched"}`; };
+  protected line = (d: Deal) => { const h = this.house(d); return `${d.id.padEnd(5)} ${h.address}, ${h.zip} · ${d.stage.replace("_", " ")} · ${seeFirst(d.maxOffer, this.unseen(d)) ? "see it first" : `max offer ${$(d.maxOffer)}`} · ${h.sqft.toLocaleString()} sq ft · ${h.signals.join(", ").replace(/_/g, " ") || "searched"}`; };
 
   desk(c: string, a: string[]): string {
     const s = this.s, n = (x?: string) => { const v = Math.round(Number(String(x ?? "").replace(/[$,]/g, ""))); if (!(v > 0)) throw new Error("Type an amount in dollars."); return v; };
@@ -321,14 +322,14 @@ export class Game {
       default: return HELP;
     }
   }
-  private brief = "Morning brief: your agents start once you set up your ZIP codes (desk setup).";
+  protected brief = "Morning brief: your agents start once you set up your ZIP codes (desk setup).";
   setBrief(b: string) { this.brief = b; }
-  private ceiling(d: Deal): number | null { const m = [...(currentApproval(d.events)?.body ?? "").matchAll(/\$([\d,]+)/g)].pop(); return m ? Number(m[1].replace(/,/g, "")) : null; }
+  protected ceiling(d: Deal): number | null { const m = [...(currentApproval(d.events)?.body ?? "").matchAll(/\$([\d,]+)/g)].pop(); return m ? Number(m[1].replace(/,/g, "")) : null; }
 
   // ---------- the town ----------
-  private buyer = (name: string): Buyer | undefined => this.w.buyers.find((b) => b.name === name.toUpperCase());
-  private worth(b: Buyer, h: House) { return Math.floor(Math.min(b.cap, (b.pct * h.arv - b.repairShare * h.repairs) * between(this.r("worth", b.name, h.id), 0.92, 1.05)) / 500) * 500; }
-  private pitchBuyer(d: Deal, b: Buyer, price: number, how: "call" | "text"): string {
+  protected buyer = (name: string): Buyer | undefined => this.w.buyers.find((b) => b.name === name.toUpperCase());
+  protected worth(b: Buyer, h: House) { return Math.floor(Math.min(b.cap, (b.pct * h.arv - b.repairShare * h.repairs) * between(this.r("worth", b.name, h.id), 0.92, 1.05)) / 500) * 500; }
+  protected pitchBuyer(d: Deal, b: Buyer, price: number, how: "call" | "text"): string {
     const h = this.house(d), v = this.worth(b, h);
     if (!b.zips.includes(h.zip)) return `"Not my area. I buy in ${b.zips.join(" and ")}."`;
     const old = this.s.interest.find((i) => i.deal === d.id && i.buyer === b.name);
@@ -342,8 +343,8 @@ export class Game {
     if (how === "text") this.s.lines.push(`Text from ${b.name} about ${d.id}: ${say}`);
     return say;
   }
-  private ownerGone(h: House) { return this.s.sold[h.id] != null && this.s.sold[h.id] <= this.s.day; }
-  private pickLine = (h: House, id: string) => { const l = this.s.deals.find((d) => d.house === h.id); if (!l) throw new Error(`No deal ${id}`); return l; };
+  protected ownerGone(h: House) { return this.s.sold[h.id] != null && this.s.sold[h.id] <= this.s.day; }
+  protected pickLine = (h: House, id: string) => { const l = this.s.deals.find((d) => d.house === h.id); if (!l) throw new Error(`No deal ${id}`); return l; };
 
   life(c: string, a: string[]): string {
     const s = this.s;
@@ -456,18 +457,18 @@ export class Game {
     }
   }
   clock = () => `${((Math.floor(this.s.min / 60) + 11) % 12) + 1}:${String(this.s.min % 60).padStart(2, "0")} ${this.s.min >= 720 ? "PM" : "AM"}`;
-  private line2() { const id = this.s.onCall; if (!id) throw new Error("You aren't talking to an owner. Call or visit one first."); const h = this.byId.get(id)!; return { h, d: this.pickLine(h, id), t: this.talk(id) }; }
-  private meet(d: Deal, h: House, t: Talk): string {
+  protected line2() { const id = this.s.onCall; if (!id) throw new Error("You aren't talking to an owner. Call or visit one first."); const h = this.byId.get(id)!; return { h, d: this.pickLine(h, id), t: this.talk(id) }; }
+  protected meet(d: Deal, h: House, t: Talk): string {
     if (this.ownerGone(h)) { this.stageIf(d); return `"I already sold it."`; }
     if (t.gone) return `"I told you, no."`;
     if (!t.met) this.count("ownersReached"); t.met = true; this.s.onCall = h.id; if (t.patience <= 0) t.patience = 1;
     if (h.seller === "no") { t.stop = this.r("stop", h.id) < 0.35; return t.stop ? `"Not interested. Take me off your list."` : `"I'm not looking to sell."`; }
     return `The owner of ${h.address} is ${h.seller === "motivated" ? "listening" : "polite but careful"}. "What did you have in mind?" (life ask, life say-offer AMOUNT, life bye)`;
   }
-  private stageIf(d: Deal) { this.log(d, "user", "note", "The owner says it's sold"); }
+  protected stageIf(d: Deal) { this.log(d, "user", "note", "The owner says it's sold"); }
 
   /** One night: living costs, the town moves on, and the agents work. */
-  private night(): string {
+  protected night(): string {
     const s = this.s, A = this.A; s.onCall = null; s.day++; s.min = START; s.cash -= 70;
     const news: string[] = s.lines.splice(0);
     for (const h of scoutLeads(this.w)) if (s.sold[h.id] == null && !s.talks[h.id]?.signed && this.r("comp", h.id, s.day) < A.soldToSomeoneElse[h.seller]) s.sold[h.id] = s.day;
