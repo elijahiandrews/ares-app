@@ -30,6 +30,7 @@ export interface ParcelRow {
   taxpayer_address?: string | null;
   taxpayer_city?: string | null;
   taxpayer_state?: string | null;
+  taxpayer_zip_code?: string | null;
   sale_date?: number | string | null;
   property_class_description?: string | null;
   tax_status_description?: string | null;
@@ -95,7 +96,9 @@ export function buildLeads(
     if (lb) signals.push("land_bank");
     const score = scoreSignals(signals);
     if (!lb && score < 4) continue;
-    const mailing = [p.taxpayer_address, p.taxpayer_city, p.taxpayer_state].filter(Boolean).join(", ");
+    // the ZIP makes it an address the post office can use (letters to owners); a ZIP that isn't one is left off
+    const mailZip = /^\d{5}(-\d{4})?$/.test(String(p.taxpayer_zip_code ?? "").trim()) ? String(p.taxpayer_zip_code).trim() : null;
+    const mailing = [p.taxpayer_address, p.taxpayer_city, p.taxpayer_state, mailZip].filter(Boolean).join(", ");
     leads.push({
       parcel_id: p.parcel_id,
       address: p.address,
@@ -121,7 +124,7 @@ export function leadQueryUrls(zips: string[], today = new Date()) {
   fifteen.setFullYear(fifteen.getFullYear() - 15);
   const two = new Date(today);
   two.setFullYear(two.getFullYear() - 2);
-  const parcelFields = "parcel_id,address,zip_code,taxpayer_1,taxpayer_address,taxpayer_city,taxpayer_state,sale_date,property_class_description,tax_status_description";
+  const parcelFields = "parcel_id,address,zip_code,taxpayer_1,taxpayer_address,taxpayer_city,taxpayer_state,taxpayer_zip_code,sale_date,property_class_description,tax_status_description";
   return {
     parcels: q(LEAD_SOURCES.parcels, {
       where: `zip_code IN (${zipList(zips)}) AND property_class_description='RESIDENTIAL-IMPROVED' AND tax_status_description='TAXABLE' AND (taxpayer_state<>'MI' OR sale_date<DATE '${isoDay(fifteen)}' OR sale_date IS NULL)`,

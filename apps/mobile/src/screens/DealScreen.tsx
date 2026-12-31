@@ -21,6 +21,8 @@ import {
   completeFollowup,
   getCloseout,
   attachSales,
+  dealAsk,
+  dealAskWhy,
   remindPapers,
   getDealRow,
   listEvents,
@@ -48,7 +50,7 @@ import { paperwork } from "../compose";
 import { dealPanels, morePanels, PANEL_NAME, type DealPanel } from "@ares/engine";
 import { closeoutReasons, endedAs, REASON_LABEL, typedDollars, type CloseoutReason } from "@ares/engine/src/closeout";
 import { levelLabel } from "@ares/engine/src/rehabCondition";
-import { allowedLevel, analystVerdict,bidLine, buyerBlast, conditionSeen, lighterText, repriceForBid, unseenRead, type BuyBoxProfile, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, savedMath, type RepairLevel } from "@ares/engine";
+import { allowedLevel, analystVerdict,bidLine, buyerBlast, conditionSeen, lighterText, repriceForBid, unseenRead, type BuyBoxProfile, currentApproval, offerRange, REPAIR_LEVEL_LABEL, repairsLine, repriceForLevel, savedMath, startAsk, type RepairLevel } from "@ares/engine";
 import { calibratedRehab, calibrationFrom, type Outcome } from "@ares/rellm";
 import { saveCampaign } from "../messages";
 import { dealPageLink } from "../deal";
@@ -450,6 +452,7 @@ export function NextAction({
   const [amount, setAmount] = useState("");
   const [overOk, setOverOk] = useState(false);
   const [amountBuyer, setAmountBuyer] = useState({ name: "" });
+  const [ask, setAsk] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -527,7 +530,11 @@ export function NextAction({
       onPress={() =>
         run(async () => {
           const fee = nav.profile.min_fee || 0;
-          const price = deal.assignment_price ?? (deal.contract_price != null ? deal.contract_price + fee : deal.max_offer != null ? deal.max_offer + fee : null);
+          const typed = ask === "" ? null : toInt(ask);
+          if (typed != null && deal.contract_price != null && typed <= deal.contract_price) throw new Error(`That's not above your ${money(deal.contract_price)} contract, so it would leave you nothing.`);
+          const price = deal.assignment_price ?? typed ?? dealAsk(deal, fee);
+          // saved, so the text, the intro emails and Envoy's answers all quote one price
+          if (price && deal.assignment_price == null && price !== deal.buyer_price) onDeal(await updateDeal(deal.id, { buyer_price: price }));
           if (!price) throw new Error("Enter the contract price first (THE NUMBERS → Edit).");
           const c = await saveCampaign({
             name: deal.address,
@@ -538,6 +545,13 @@ export function NextAction({
         })
       }
     />
+  );
+  const askBox = deal.contract_price != null && deal.assignment_price == null && (
+    <View style={{ gap: 6 }}>
+      <Text style={ui.label}>What to ask your buyers</Text>
+      <TextInput accessibilityLabel="Price to ask buyers" style={ui.input} keyboardType="numeric" placeholder={money(dealAsk(deal, nav.profile.min_fee || 0))} placeholderTextColor={C.muted} value={ask} onChangeText={setAsk} />
+      <Text style={ui.note}>{dealAskWhy(deal, nav.profile.min_fee || 0)}</Text>
+    </View>
   );
   const [buyerName, setBuyerName] = [amountBuyer.name, (t: string) => setAmountBuyer({ ...amountBuyer, name: t })];
   const buyerFound = (
@@ -658,7 +672,7 @@ export function NextAction({
               run(async () => {
                 const v = toInt(amount) ?? deal.offer_price;
                 if (!v) throw new Error("Enter the price the seller accepted.");
-                const d = await setStage(deal, "under_contract", { contract_price: v }, "closer", mode);
+                const d = await setStage(deal, "under_contract", { contract_price: v, ...(wholesale ? { buyer_price: startAsk({ contract: v, maxOffer: deal.max_offer, fee: nav.profile.min_fee || 0 }) } : {}) }, "closer", mode);
                 await addClosingChecklist(deal.id, mode, nav.profile.home_state ?? null, deal);
                 await logEvent(deal.id, { kind: "note", agent: "closer", body: wholesale ? "Wholesale checklist ready: your title company or attorney handles the contract and the assignment" : "Closing checklist ready: your title company or attorney prepares the purchase agreement" });
                 return d;
@@ -671,6 +685,7 @@ export function NextAction({
       if (wholesale)
         return box("Get it to your buyers", `Under contract at ${money(deal.contract_price)}. Matchmaker writes the text for your opted-in buyers; you check it and send it. Found a buyer already? Enter them below.`, (
           <>
+            {askBox}
             {textBuyers}
             {buyerFound}
           </>
@@ -697,6 +712,7 @@ export function NextAction({
       return box("Find your buyer", "Your deal is out to your buyers. When one commits, enter them and their price; title prepares the assignment.", (
         <>
           {buyerFound}
+          {askBox}
           {textBuyers}
         </>
       ));
@@ -847,7 +863,7 @@ function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[
     if (!r) return nav.toast("Analyst needs this house's size and value before repairs can change.");
     setBusy(true);
     try {
-      const d = await updateDeal(deal.id, { rehab_level: level, rehab: r.rehab, max_offer: r.maxOffer, buyer_price: r.maxOffer + r.fee, ...("repair_bid" in deal ? { repair_bid: null } : {}) });
+      const d = await updateDeal(deal.id, { rehab_level: level, rehab: r.rehab, max_offer: r.maxOffer, buyer_price: deal.contract_price != null ? startAsk({ contract: deal.contract_price, maxOffer: r.maxOffer, fee: r.fee }) : r.maxOffer + r.fee, ...("repair_bid" in deal ? { repair_bid: null } : {}) });
       await logEvent(deal.id, { kind: "note", agent: "pricer", body: repairsLine(level, seen.how || "full gut until seen", r.rehab, r.maxOffer) });
       onDeal(d);
     } catch {
@@ -865,7 +881,7 @@ function Condition({ deal, events, onDeal }: { deal: DealRow; events: DealEvent[
     // the level is no longer the unseen full gut, so lists that don't load the bid stop saying "See it first"
     setBusy(true);
     try {
-      const d = await updateDeal(deal.id, { repair_bid: v, rehab_level: "medium", rehab: r.rehab, max_offer: r.maxOffer, buyer_price: r.maxOffer + r.fee });
+      const d = await updateDeal(deal.id, { repair_bid: v, rehab_level: "medium", rehab: r.rehab, max_offer: r.maxOffer, buyer_price: deal.contract_price != null ? startAsk({ contract: deal.contract_price, maxOffer: r.maxOffer, fee: r.fee }) : r.maxOffer + r.fee });
       await logEvent(deal.id, { kind: "note", agent: "pricer", body: bidLine(v, r.maxOffer) });
       setBid("");
       onDeal(d);

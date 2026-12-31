@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
 import { introDraft, introStageOk, mailtoLink, rankIntroBuyers, replyAction, type IntroContact, type IntroDeal } from "@ares/engine";
 import { C, ui } from "../theme";
-import { money, type DealRow } from "../data";
+import { dealAsk, dealAskFloor, money, type DealRow } from "../data";
 import { dealPageLink } from "../deal";
 import { useNav } from "../nav";
 import { useScreenshotMode } from "../privacy";
@@ -44,7 +44,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
   }, [load]);
 
   const fee = nav.profile.min_fee || 0;
-  const price = deal.assignment_price ?? (deal.contract_price != null ? deal.contract_price + fee : null);
+  const price = deal.contract_price != null || deal.assignment_price != null ? dealAsk(deal, fee) : null;
   const introDeal: IntroDeal | null = price
     ? {
         address: deal.address, zip: deal.zip, sqft: deal.sqft, yearBuilt: deal.year_built, arvLow: deal.arv_low, arvHigh: deal.arv_high,
@@ -53,7 +53,7 @@ export default function IntrosPanel({ deal }: { deal: DealRow }) {
     : null;
   const already = useMemo(() => new Set(intros.filter((i) => i.status !== "cancelled").map((i) => i.contact_id)), [intros]);
   const ranked = useMemo(
-    () => (introDeal && contacts ? rankIntroBuyers(introDeal, contacts.filter((c) => !already.has(c.id))) : []),
+    () => (introDeal && contacts ? rankIntroBuyers({ ...introDeal, price: dealAskFloor(deal, fee) ?? introDeal.price }, contacts.filter((c) => !already.has(c.id))) : []),
     [introDeal?.price, introDeal?.zip, contacts, already],
   );
   // the top 5 who can get one start ticked

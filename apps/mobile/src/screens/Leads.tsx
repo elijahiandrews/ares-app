@@ -11,6 +11,7 @@ import { ago, leadFilterCounts, listLeadsPage, money, runScout, setLeadStatus, s
 import Table, { Cell } from "./web/Table";
 import { mask, useScreenshotMode } from "../privacy";
 import ExportButton from "./ExportButton";
+import Letters from "./Letters";
 import { exportLeadsCsv } from "../exportCsv";
 
 export const SIGNAL_LABEL: Record<string, string> = {
@@ -134,6 +135,8 @@ export default function Leads() {
       )}
       {msg && <Text style={[ui.note, { color: msg.startsWith("Scout found") || msg.startsWith("No new") ? C.green : C.steel }]}>{msg}</Text>}
 
+      <Letters />
+
       {nav.wide ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -206,7 +209,7 @@ export default function Leads() {
             {
               key: "owner", label: "Owner", flex: 1.7, sort: (l) => l.owner,
               render: (l) => (
-                <View style={{ gap: 2 }}>
+                <View style={{ gap: 2, maxWidth: "100%" }}>
                   <Cell>{mask(hide, l.owner) ?? "—"}</Cell>
                   {!!l.owner_mailing && <Text style={{ color: C.muted, fontSize: 12 }} numberOfLines={1}>Mails to {mask(hide, l.owner_mailing)}</Text>}
                 </View>

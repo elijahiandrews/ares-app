@@ -4,7 +4,7 @@ import { Initials, PageHeader, Segmented } from "../PageHeader";
 import { ActivityIndicator, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useNav } from "../nav";
 import { C, ui } from "../theme";
-import { ago, buyerFits, getDealRow, isBuyer, listDeals, listNetwork, modeOf, setStage, type DealRow, type NetworkContact } from "../data";
+import { dealAsk, dealAskFloor, ago, buyerFits, getDealRow, isBuyer, listDeals, listNetwork, modeOf, setStage, type DealRow, type NetworkContact } from "../data";
 import { buyerBlast } from "@ares/engine";
 import { dealPageLink } from "../deal";
 import { outcomeVerb, type Outcome } from "../compose";
@@ -728,8 +728,6 @@ function Blasts({ viaPhone = false, openId }: { viaPhone?: boolean; openId?: str
   );
 }
 
-const askPrice = (d: DealRow, fee: number) => d.assignment_price ?? (d.contract_price != null ? d.contract_price + fee : d.max_offer != null ? d.max_offer + fee : null);
-
 function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | null; onClose: () => void; viaPhone?: boolean }) {
   const nav = useNav();
   const fee = nav.profile.min_fee || 0;
@@ -747,7 +745,8 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
   const [texted, setTexted] = useState<Set<string>>(new Set());
 
   const deal = deals.find((d) => d.id === dealId) ?? null;
-  const price = deal ? askPrice(deal, fee) : null;
+  // a buyer is worth asking when their top price reaches the lowest that still pays the fee
+  const price = deal ? dealAskFloor(deal, fee) : null;
   const fits = (b: NetworkContact) => !deal || buyerFits(b, { zip: deal.zip, price });
 
   useEffect(() => {
@@ -757,7 +756,7 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
       const list = b.filter(isBuyer);
       setBuyers(list);
       const dl = live.find((x) => x.id === (start?.deal_id ?? null));
-      const p = dl ? askPrice(dl, fee) : null;
+      const p = dl ? dealAskFloor(dl, fee) : null;
       setPicked(new Set(list.filter((x) => x.opted_in && !x.do_not_contact && x.phone && (!dl || buyerFits(x, { zip: dl.zip, price: p }))).map((x) => x.id)));
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -768,9 +767,9 @@ function BlastEditor({ start, onClose, viaPhone = false }: { start: Campaign | n
     setDealId(row.id);
     if (!name) setName(row.address);
     const d = (await getDealRow(row.id).catch(() => null)) ?? row;
-    const p = askPrice(d, fee);
+    const p = dealAsk(d, fee), floor = dealAskFloor(d, fee);
     if (p) setBody(buyerBlast({ address: d.address, zip: d.zip, sqft: d.sqft, arvLow: d.arv_low, arvHigh: d.arv_high, rehab: d.rehab, price: p, link: dealPageLink(d) }));
-    setPicked(new Set(eligible.filter((b) => buyerFits(b, { zip: d.zip, price: p })).map((b) => b.id)));
+    setPicked(new Set(eligible.filter((b) => buyerFits(b, { zip: d.zip, price: floor })).map((b) => b.id)));
   }
 
   async function save(): Promise<Campaign | null> {
