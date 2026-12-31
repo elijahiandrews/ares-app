@@ -9,8 +9,8 @@ import { zipDirectory } from "./indiana";
  *  - SC706_SALES: every transfer of every parcel, a row a parcel: number, day, price, the county's word on the sale.
  *  - SC731_PARDATMTD: the parcel's address, class and land use.
  * What the codes mean is in the county's own table, SC718_AEDIT.
- * House sizes and years built are in a third file, SC710_DWELL, which isn't read: one run that unpacked all three took
- * about 2.2 s of processor time in Deno, and the function gets 2. Without them these sales can't be used as comps, and a
+ * House sizes and years built are in a third file, SC710_DWELL, which isn't read: a run that unpacked all three took
+ * 1.9 to 2.4 s of processor time in Deno, and the function gets 2. Without them these sales can't be used as comps, and a
  * lot sold to a builder just before its house was built is counted unless the county marked it vacant (roughly 100 of
  * the first 19,468, going by that file's years built and prices under $150,000; none of those is marked valid).
  */
@@ -93,7 +93,8 @@ export function since(month: string, lastYear: number): Pick {
 
 /**
  * Lines of these parcels. The number is the second field, seven digits in the same place. A few thousand parcels are numbered
- * another way (six digits, or a letter) and are passed over; hardly any of them is a home.
+ * another way: six digits are passed over, and seven with a letter come along only when the plain number is wanted, under
+ * their own full number. Hardly any of them is a home.
  */
 export function ofParcels(ids: Iterable<string>): Pick {
   const on = new Uint8Array(10_000_000);
