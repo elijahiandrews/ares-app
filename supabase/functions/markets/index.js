@@ -187,12 +187,12 @@ async function insert(table, rows, opts = {}) {
 var token = null;
 async function fromCron(req) {
   if ((req.headers.get("Authorization") ?? "") === `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`) return true;
-  const got = req.headers.get("x-cron-key") ?? "";
-  if (!got) return false;
+  const got2 = req.headers.get("x-cron-key") ?? "";
+  if (!got2) return false;
   if (!token) token = (await select("app_config?key=eq.cron_token&select=value"))[0]?.value ?? null;
-  if (!token || got.length !== token.length) return false;
+  if (!token || got2.length !== token.length) return false;
   let diff = 0;
-  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ token.charCodeAt(i);
+  for (let i = 0; i < got2.length; i++) diff |= got2.charCodeAt(i) ^ token.charCodeAt(i);
   return diff === 0;
 }
 
@@ -1731,10 +1731,10 @@ function starkToSales(rows, opts = {}) {
     const r = g[0];
     const date = iso4(r.TRANSFER_DATE), price = num7(r.SALE_PRICE);
     const parcels = Math.max(g.length, Number(r.NUMBER_OF_PARCELS) || 1);
-    const deed2 = clean6(r.INSTR_TYPE_DESC);
+    const deed3 = clean6(r.INSTR_TYPE_DESC);
     const arms = yes(r.ARMS_LENGTH);
     const single = parcels <= 1 && price >= 1e4;
-    const armsLength = single && (arms === true || !!opts.includePending && arms !== false && starkPending(r) && MARKET_DEED.test(deed2) && !NON_MARKET_DEED2.test(deed2));
+    const armsLength = single && (arms === true || !!opts.includePending && arms !== false && starkPending(r) && MARKET_DEED.test(deed3) && !NON_MARKET_DEED2.test(deed3));
     const addr = clean6(r.SITE_ADDRESS);
     const pt = r.__centroid;
     out.push({
@@ -2063,10 +2063,10 @@ function arcCountySales(c, rows, sinceIso, today = /* @__PURE__ */ new Date(), p
     }
     if (any) seen.add(p.parcelId);
   });
-  const deed2 = (s) => `${s.saleDate}|${Math.round(s.price)}|${s.zip}`;
+  const deed3 = (s) => `${s.saleDate}|${Math.round(s.price)}|${s.zip}`;
   const n2 = /* @__PURE__ */ new Map();
-  for (const s of out) n2.set(deed2(s), (n2.get(deed2(s)) ?? 0) + 1);
-  return out.map((s) => n2.get(deed2(s)) > 1 ? { ...s, armsLength: false } : s);
+  for (const s of out) n2.set(deed3(s), (n2.get(deed3(s)) ?? 0) + 1);
+  return out.map((s) => n2.get(deed3(s)) > 1 ? { ...s, armsLength: false } : s);
 }
 var ARC_COUNTIES = ARC_COUNTY_LIST;
 
@@ -2282,6 +2282,61 @@ function inflateBlocks(src, to, each) {
       const lb = build(lengths, nl, lit);
       const db = build(lengths.subarray(nl, nl + nd), nd, dist);
       while (on && base3 + w < to) {
+        let p = pos, h = hold, n2 = have, q = w;
+        const lm = (1 << lb) - 1, dm = (1 << db) - 1, safe2 = src.length - 8, room = Math.min(FULL, to - base3);
+        let ended = false;
+        while (p < safe2 && q < room) {
+          while (n2 < 15) {
+            h |= src[p++] << n2;
+            n2 += 8;
+          }
+          let e = lit[h & lm];
+          if (!e) throw new Error("packed data has a bad code");
+          h >>>= e & 15;
+          n2 -= e & 15;
+          const s2 = e >> 4;
+          if (s2 < 256) {
+            win[q++] = s2;
+            continue;
+          }
+          if (s2 === 256) {
+            ended = true;
+            break;
+          }
+          if (s2 > 285) throw new Error("packed data has a bad code");
+          let x = LEN_BITS[s2 - 257];
+          while (n2 < 20) {
+            h |= src[p++] << n2;
+            n2 += 8;
+          }
+          const len2 = LEN_BASE[s2 - 257] + (h & (1 << x) - 1);
+          h >>>= x;
+          n2 -= x;
+          e = dist[h & dm];
+          if (!e || e >> 4 > 29) throw new Error("packed data has a bad code");
+          h >>>= e & 15;
+          n2 -= e & 15;
+          x = DIST_BITS[e >> 4];
+          while (n2 < x) {
+            h |= src[p++] << n2;
+            n2 += 8;
+          }
+          const d2 = DIST_BASE[e >> 4] + (h & (1 << x) - 1);
+          h >>>= x;
+          n2 -= x;
+          if (d2 > base3 + q) throw new Error("packed data has a bad distance");
+          if (len2 > 40 && d2 >= len2) {
+            win.copyWithin(q, q - d2, q - d2 + len2);
+            q += len2;
+          } else for (const end = q + len2; q < end; q++) win[q] = win[q - d2];
+        }
+        pos = p;
+        hold = h;
+        have = n2;
+        w = q;
+        if (w >= FULL) flush();
+        if (ended) break;
+        if (!on || base3 + w >= to || pos < safe2) continue;
         const s = symbol(lit, lb);
         if (s < 256) {
           win[w++] = s;
@@ -2290,15 +2345,15 @@ function inflateBlocks(src, to, each) {
         }
         if (s === 256) break;
         if (s > 285) throw new Error("packed data has a bad code");
-        const n2 = LEN_BASE[s - 257] + take(LEN_BITS[s - 257]);
+        const len = LEN_BASE[s - 257] + take(LEN_BITS[s - 257]);
         const ds = symbol(dist, db);
         if (ds > 29) throw new Error("packed data has a bad code");
         const d = DIST_BASE[ds] + take(DIST_BITS[ds]);
         if (d > base3 + w) throw new Error("packed data has a bad distance");
-        if (n2 > 24 && d >= n2) {
-          win.copyWithin(w, w - d, w - d + n2);
-          w += n2;
-        } else for (const end = w + n2; w < end; w++) win[w] = win[w - d];
+        if (len > 24 && d >= len) {
+          win.copyWithin(w, w - d, w - d + len);
+          w += len;
+        } else for (const end = w + len; w < end; w++) win[w] = win[w - d];
         if (w >= FULL) flush();
       }
     }
@@ -2408,18 +2463,18 @@ function njHomeSales(lines, sinceIso, today = /* @__PURE__ */ new Date()) {
     if (!address || !block || !lot) continue;
     const qualifier = at(620, 624).trim();
     const parcelId = [at(1, 4), block, lot, ...qualifier ? [qualifier] : []].join("_");
-    const deed2 = `${at(1, 2)}|${at(329, 338)}|${saleDate}|${price}`;
-    const prev = byDeed.get(deed2);
-    byDeed.delete(deed2);
-    if (prev && (several.has(deed2) || prev.parcelId !== parcelId)) {
-      several.add(deed2);
-      byDeed.set(deed2, { ...prev, armsLength: false, sqft: null });
+    const deed3 = `${at(1, 2)}|${at(329, 338)}|${saleDate}|${price}`;
+    const prev = byDeed.get(deed3);
+    byDeed.delete(deed3);
+    if (prev && (several.has(deed3) || prev.parcelId !== parcelId)) {
+      several.add(deed3);
+      byDeed.set(deed3, { ...prev, armsLength: false, sqft: null });
       continue;
     }
     const bundled = moreLots(s);
     const size2 = Number(at(657, 663));
     const built = Number(at(653, 656));
-    byDeed.set(deed2, {
+    byDeed.set(deed3, {
       address,
       zip: "",
       saleDate,
@@ -2617,13 +2672,13 @@ async function bytes(url, range, f, etag) {
 }
 async function entry(url, e, etag, f) {
   if (!e) throw new Error("a file is missing from the zip");
-  const got = await bytes(url, `${e.at}-${e.at + e.packed + 1e3}`, f, etag);
-  if (!got) throw new Error("the file was replaced while it was read");
-  const v = new DataView(got.data.buffer, got.data.byteOffset, got.data.byteLength);
+  const got2 = await bytes(url, `${e.at}-${e.at + e.packed + 1e3}`, f, etag);
+  if (!got2) throw new Error("the file was replaced while it was read");
+  const v = new DataView(got2.data.buffer, got2.data.byteOffset, got2.data.byteLength);
   if (v.getUint32(0, true) !== 67324752) throw new Error("zip isn't in the expected form");
   const start = 30 + v.getUint16(26, true) + v.getUint16(28, true);
-  if (got.data.length < start + e.packed) throw new Error("the file came back short");
-  return got.data.subarray(start, start + e.packed);
+  if (got2.data.length < start + e.packed) throw new Error("the file came back short");
+  return got2.data.subarray(start, start + e.packed);
 }
 var RECORD = /\r\n(?="C\d\d-\d{4}-[^"\t]{1,12}"\t)/;
 var START = /^"(C\d\d-\d{4}-[^"\t]{1,12})"\t/;
@@ -2642,9 +2697,9 @@ function eachRecord(packed, size2, from, columns, take) {
     if (!id || id < from) return true;
     if (id < last) throw new Error("the file isn't sorted by form number");
     last = own(id);
-    const cells = text6.slice(1, text6.endsWith("\r\n") ? -3 : -1).split('"	"');
-    if (cells.length !== width) return true;
-    return take(Object.fromEntries(columns.map((k, i) => [k, own(cells[place[i]].replaceAll('""', '"').trim())])), id);
+    const cells2 = text6.slice(1, text6.endsWith("\r\n") ? -3 : -1).split('"	"');
+    if (cells2.length !== width) return true;
+    return take(Object.fromEntries(columns.map((k, i) => [k, own(cells2[place[i]].replaceAll('""', '"').trim())])), id);
   };
   const lastStart = (b) => {
     const step = wide ? 2 : 1;
@@ -2855,9 +2910,232 @@ function indianaHomeSales(page, sinceIso, today = /* @__PURE__ */ new Date()) {
   });
 }
 
+// packages/engine/src/sources/summit.ts
+var SUMMIT_PAGE = "https://fiscaloffice.summitoh.net/data-downloads";
+var SUMMIT_MIN_PRICE = 1e4;
+var SALES = { file: "SC706_SALES", columns: ["PARCEL", "TRANSNO", "OLDOWN", "OWN1", "SALEDATE", "PRICE", "SALEVAL"] };
+var PARCELS = { file: "SC731_PARDATMTD", columns: ["PARCEL", "ADRNO", "ADRDIR", "ADRSTR", "ADRSUF", "CLASS", "LUC", "ZIPCD"] };
+var SUMMIT_LEAST = { sales: 12e7, parcels: 41e6 };
+function summitHome(cls, use) {
+  if (cls !== "R") return null;
+  if (use === "550") return "condo";
+  if (/^53[01]$/.test(use)) return "three family";
+  return /^5[12][0-5]$/.test(use) ? use[1] === "1" ? "one family" : "two family" : null;
+}
+var MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+function summitDay(v) {
+  const m = /^(\d\d)-([A-Z]{3})-(\d{4})$/.exec(v);
+  const month = m ? MONTHS.indexOf(m[2]) + 1 : 0;
+  if (!m || !month) return null;
+  const iso7 = `${m[3]}-${String(month).padStart(2, "0")}-${m[1]}`;
+  const t = Date.parse(`${iso7}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === iso7 ? iso7 : null;
+}
+var yearBefore = (iso7) => new Date(Date.parse(iso7) - 366 * 864e5).toISOString().slice(0, 10);
+function cells(line, width) {
+  const quick = line.slice(1, -1).split('","');
+  if (quick.length === width) return quick;
+  const out = [...line.matchAll(/"((?:[^"]|"")*)"(?:,|$)/g)].map((m) => m[1].replaceAll('""', '"'));
+  return out.length === width ? out : null;
+}
+function since(month, lastYear) {
+  const first = Number(month.slice(0, 4));
+  const at = [0, 0, 0];
+  return (b, start, end) => {
+    let q = end;
+    for (let quotes = 1; quotes <= 15; quotes++) {
+      do
+        q--;
+      while (b[q] !== 34 && q > start);
+      if (quotes === 7) at[0] = q;
+      else if (quotes === 13) at[1] = q;
+      else if (quotes === 15) at[2] = q;
+    }
+    const [code, price, day6] = at;
+    if (b[day6 - 1] === 34) return false;
+    if (b[day6 - 5] !== 45) return true;
+    const year = (b[day6 - 4] - 48) * 1e3 + (b[day6 - 3] - 48) * 100 + (b[day6 - 2] - 48) * 10 + b[day6 - 1] - 48;
+    if (year < first || year > lastYear || b[price - 1] === 34 && b[code - 1] === 126) return false;
+    return year > first || MONTHS.indexOf(String.fromCharCode(b[day6 - 8], b[day6 - 7], b[day6 - 6])) + 1 >= Number(month.slice(5, 7));
+  };
+}
+function ofParcels(ids2) {
+  const on = new Uint8Array(1e7);
+  for (const id of ids2) if (/^\d{7}$/.test(id)) on[Number(id)] = 1;
+  return (b, start) => {
+    let n2 = 0;
+    for (let i = start + 15; i < start + 22; i++) n2 = n2 * 10 + b[i] - 48;
+    return on[n2] === 1;
+  };
+}
+function summitRecords(packed, size2, columns, want) {
+  const decoder = new TextDecoder("latin1");
+  const out = [];
+  let rest = new Uint8Array(0);
+  let place = null;
+  let width = 0;
+  const line = (b, start, end) => {
+    if (place && !want(b, start, end)) return;
+    const text6 = decoder.decode(b.subarray(start, end));
+    if (!place) {
+      const top = text6.slice(1, -1).split('","');
+      place = columns.map((k) => top.indexOf(k));
+      const gone = columns.find((_, i) => place[i] < 0);
+      if (gone) throw new Error(`the file has no column ${gone}`);
+      width = top.length;
+      return;
+    }
+    const c = cells(text6, width);
+    if (!c) return;
+    const o = {};
+    for (let i = 0; i < columns.length; i++) o[columns[i]] = (columns[i] === "ZIPCD" && /^44\d{3}$/.test(c[width - 1]) ? c[width - 1] : c[place[i]]).trim();
+    out.push(o);
+  };
+  inflateBlocks(packed, size2, (block) => {
+    let a = 0;
+    for (let n2 = block.indexOf(10); n2 >= 0; n2 = block.indexOf(10, n2 + 1)) {
+      if ((n2 ? block[n2 - 1] : rest[rest.length - 1]) !== 13) continue;
+      if (a || !rest.length) line(block, a, n2 - 1);
+      else {
+        const whole = new Uint8Array(rest.length + n2);
+        whole.set(rest);
+        whole.set(block.subarray(0, n2), rest.length);
+        line(whole, 0, whole.length - 1);
+        rest = new Uint8Array(0);
+      }
+      a = n2 + 1;
+    }
+    const tail = new Uint8Array((a ? 0 : rest.length) + block.length - a);
+    if (!a) tail.set(rest);
+    tail.set(block.subarray(a), tail.length - (block.length - a));
+    rest = tail;
+    return true;
+  });
+  if (rest.length) line(rest, 0, rest.length);
+  return out;
+}
+function summitLink(page, file) {
+  const m = new RegExp(`href="(/sites/default/files/[^"]*/${file}(?:_\\d{1,3})?\\.zip)"`).exec(page);
+  if (!m) throw new Error(`no link to ${file} on the county's page`);
+  return new URL(m[1], SUMMIT_PAGE).href;
+}
+async function got(url, f) {
+  const r = await f(url, { signal: AbortSignal.timeout(6e4) });
+  if (!r.ok) {
+    await r.body?.cancel();
+    throw new Error(`HTTP ${r.status} for ${url.slice(url.lastIndexOf("/") + 1)}`);
+  }
+  return r;
+}
+async function records(page, t, least, want, f) {
+  const zip = new Uint8Array(await (await got(summitLink(page, t.file), f)).arrayBuffer());
+  const [entry2, ...more] = [...zipDirectory(zip, zip.length).values()];
+  if (!entry2 || more.length) throw new Error(`${t.file} isn't a zip of one file`);
+  if (entry2.size < least) throw new Error(`${t.file} is far shorter than usual`);
+  const v = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  const start = entry2.at + 30 + v.getUint16(entry2.at + 26, true) + v.getUint16(entry2.at + 28, true);
+  return summitRecords(zip.subarray(start, start + entry2.packed), entry2.size, t.columns, want);
+}
+async function summitData(from, year, f = fetch, least = SUMMIT_LEAST) {
+  const page = await (await got(SUMMIT_PAGE, f)).text();
+  const transfers = await records(page, SALES, least.sales, since(yearBefore(from).slice(0, 7), year), f);
+  const parcels = new Map((await records(page, PARCELS, least.parcels, ofParcels(transfers.map((t) => t.PARCEL)), f)).map((p) => [p.PARCEL, p]));
+  return { transfers, parcels };
+}
+function deed(key, rows, parcels, dayOf2) {
+  const priced = rows.filter((r) => Number(r.PRICE) >= SUMMIT_MIN_PRICE && dayOf2(r.SALEDATE));
+  const use = (r) => {
+    const p = parcels.get(r.PARCEL);
+    return p ? summitHome(p.CLASS, p.LUC) : null;
+  };
+  const homes = priced.filter(use).sort((a, b) => a.PARCEL < b.PARCEL ? -1 : 1);
+  if (!homes.length || rows.some((r) => r.SALEVAL === "V")) return null;
+  const all = [...new Set(rows.map((r) => r.PARCEL))];
+  const [first] = homes;
+  return {
+    key,
+    no: Number(first.TRANSNO),
+    date: priced.map((r) => dayOf2(r.SALEDATE)).sort()[0],
+    price: Math.max(...priced.map((r) => Number(r.PRICE))),
+    parcels: all,
+    home: first.PARCEL,
+    use: use(first),
+    buyer: first.OWN1,
+    seller: first.OLDOWN,
+    market: rows.every((r) => r.SALEVAL === "1"),
+    mixed: all.length > 1 || new Set(rows.map((r) => r.PRICE)).size > 1
+  };
+}
+function summitHomeSales(data, sinceIso, today = /* @__PURE__ */ new Date()) {
+  const until = today.toISOString().slice(0, 10);
+  const from = yearBefore(sinceIso);
+  const days2 = /* @__PURE__ */ new Map();
+  const dayOf2 = (v) => {
+    let d = days2.get(v);
+    if (d === void 0) days2.set(v, d = summitDay(v));
+    return d;
+  };
+  const rows = /* @__PURE__ */ new Map();
+  for (const t of data.transfers) {
+    const day6 = dayOf2(t.SALEDATE);
+    if (!day6 || day6 < from || day6 > until || !t.TRANSNO || !t.PARCEL) continue;
+    const key = `${day6.slice(0, 4)}|${t.TRANSNO}`;
+    const g = rows.get(key);
+    if (g) g.push(t);
+    else rows.set(key, [t]);
+  }
+  const deeds = [...rows].flatMap(([key, g]) => deed(key, g, data.parcels, dayOf2) ?? []).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.no - b.no);
+  const sameDay = /* @__PURE__ */ new Map();
+  const samePrice = /* @__PURE__ */ new Map();
+  const put = (m, k, d) => {
+    const g = m.get(k);
+    if (g) {
+      if (g[g.length - 1] !== d) g.push(d);
+    } else m.set(k, [d]);
+    return m.get(k);
+  };
+  const near = deeds.map((d) => {
+    const day6 = d.parcels.map((p) => put(sameDay, `${d.date}|${p}`, d));
+    if (d.buyer) day6.push(put(sameDay, `${d.date}|${d.price}|${d.buyer}`, d));
+    const price = d.parcels.map((p) => put(samePrice, `${d.price}|${p}`, d));
+    price.push(put(samePrice, `${d.price}|#${d.no}`, d));
+    return { day: day6, price };
+  });
+  return deeds.flatMap((d, i) => {
+    if (d.date < sinceIso) return [];
+    const mates = near[i].day.flatMap((g) => g.length > 1 ? g.filter((x) => x !== d) : []);
+    if (mates.some((x) => x.price > d.price || x.price === d.price && x.no < d.no)) return [];
+    if (near[i].price.some((g) => g.length > 1 && g.some((x) => x.date < d.date && x.date >= yearBefore(d.date)))) return [];
+    const p = data.parcels.get(d.home);
+    return [{
+      saleKey: d.key,
+      address: [p.ADRNO, p.ADRDIR, p.ADRSTR, p.ADRSUF].filter(Boolean).join(" ").replace(/ +/g, " "),
+      zip: /^44\d{3}$/.test(p.ZIPCD) ? p.ZIPCD : "",
+      saleDate: d.date,
+      price: d.price,
+      buyer: d.buyer,
+      seller: d.seller,
+      condition: "unknown",
+      parcelId: d.home,
+      armsLength: d.market && !d.mixed && !mates.length,
+      sqft: null,
+      facts: { style: d.use }
+    }];
+  });
+}
+async function summitPage(offset, sinceIso, today, f = fetch, least = SUMMIT_LEAST) {
+  const year = Math.max(offset, Number(sinceIso.slice(0, 4)));
+  const last = today.getUTCFullYear();
+  const from = year > Number(sinceIso.slice(0, 4)) ? `${year}-01-01` : sinceIso;
+  const data = await summitData(from, year, f, least);
+  const placed = [...data.parcels.values()].filter((p) => /^44\d{3}$/.test(p.ZIPCD)).length;
+  if (placed <= data.parcels.size / 2 || !data.transfers.some((t) => t.SALEVAL === "1")) throw new Error("the county's files aren't in the expected form");
+  return { sales: summitHomeSales(data, from, today), next: year < last ? year + 1 : null };
+}
+
 // packages/engine/src/sources/allegheny.ts
 var ALLEGHENY_SQL = "https://data.wprdc.org/api/3/action/datastore_search_sql";
-var SALES = '"5bbe6c55-bce6-4edb-9d04-68edeb6bf7b1"';
+var SALES2 = '"5bbe6c55-bce6-4edb-9d04-68edeb6bf7b1"';
 var ROLL = '"9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5"';
 var ALLEGHENY_PAGE = 1e4;
 var ALLEGHENY_FULL = 505e3;
@@ -2869,12 +3147,12 @@ function alleghenyPageUrl(sinceIso, offset) {
   const rank = (t) => `(CASE WHEN ${t}."SALECODE" = '99' THEN 1 ELSE 0 END, ${t}."SALEDATE", ${t}."DEEDBOOK", ${t}."DEEDPAGE")`;
   const sql = `SELECT s."PARID", s."FULL_ADDRESS", s."PROPERTYZIP", s."SALEDATE", s."PRICE", s."DEEDBOOK", s."DEEDPAGE", s."SALECODE", s."INSTRTYP",
  a."USEDESC", a."FINISHEDLIVINGAREA", a."YEARBLT", a."LOTAREA", a."BEDROOMS", a."FULLBATHS", a."HALFBATHS", a."STORIES", a."STYLEDESC",
- EXISTS (SELECT 1 FROM ${SALES} o WHERE o."PARID" = s."PARID" AND o."PRICE" >= ${ALLEGHENY_MIN_PRICE} AND o."INSTRTYP" NOT IN (${NOT_A_SALE.map((x) => `'${x}'`).join(", ")})
+ EXISTS (SELECT 1 FROM ${SALES2} o WHERE o."PARID" = s."PARID" AND o."PRICE" >= ${ALLEGHENY_MIN_PRICE} AND o."INSTRTYP" NOT IN (${NOT_A_SALE.map((x) => `'${x}'`).join(", ")})
   AND (o."DEEDBOOK", o."DEEDPAGE") <> (s."DEEDBOOK", s."DEEDPAGE")
   AND (o."SALEDATE" = s."SALEDATE" OR (o."PRICE" = s."PRICE" AND o."SALEDATE" BETWEEN s."SALEDATE" - 365 AND s."SALEDATE" + 365))
   AND ${rank("o")} < ${rank("s")}) AS again,
- (SELECT count(*) FROM ${SALES}) AS in_file
- FROM ${SALES} s LEFT JOIN ${ROLL} a ON a."PARID" = s."PARID"
+ (SELECT count(*) FROM ${SALES2}) AS in_file
+ FROM ${SALES2} s LEFT JOIN ${ROLL} a ON a."PARID" = s."PARID"
  WHERE s."SALEDATE" >= '${sinceIso}'
  ORDER BY s."DEEDBOOK", s."DEEDPAGE", s."SALEDATE", s."PARID", s."PRICE", s."_id" LIMIT ${ALLEGHENY_PAGE} OFFSET ${offset}`;
   return `${ALLEGHENY_SQL}?${new URLSearchParams({ sql: sql.replace(/\n */g, " ") })}`;
@@ -2888,7 +3166,7 @@ var day4 = (v) => {
   const iso7 = text3(v).slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(iso7) && Number.isFinite(Date.parse(`${iso7}T00:00:00Z`)) ? iso7 : null;
 };
-var deed = (r) => {
+var deed2 = (r) => {
   const [b, p] = [text3(r.DEEDBOOK), text3(r.DEEDPAGE)];
   return /[^0]/.test(b) && /[^0]/.test(p) ? `deed:${b}-${p}` : `${text3(r.PARID)}|${day4(r.SALEDATE)}|${num10(r.PRICE)}`;
 };
@@ -2900,9 +3178,9 @@ function alleghenyRows(page) {
 }
 function alleghenyWhole(rows) {
   if (rows.length < ALLEGHENY_PAGE) return rows;
-  const last = deed(rows[rows.length - 1]);
+  const last = deed2(rows[rows.length - 1]);
   let n2 = rows.length;
-  while (n2 > 0 && deed(rows[n2 - 1]) === last) n2--;
+  while (n2 > 0 && deed2(rows[n2 - 1]) === last) n2--;
   return n2 > 0 ? rows.slice(0, n2) : rows;
 }
 function salesOn(rows) {
@@ -2917,7 +3195,7 @@ function salesOn(rows) {
 function alleghenyHomeSales(rows, sinceIso, today = /* @__PURE__ */ new Date()) {
   const until = today.toISOString().slice(0, 10);
   const deeds = /* @__PURE__ */ new Map();
-  for (const r of rows) deeds.set(deed(r), [...deeds.get(deed(r)) ?? [], r]);
+  for (const r of rows) deeds.set(deed2(r), [...deeds.get(deed2(r)) ?? [], r]);
   const out = [];
   for (const [key, all] of deeds) {
     for (const lots of salesOn(all)) {
@@ -3030,14 +3308,14 @@ var denver = {
   id: "co-denver",
   state: "CO",
   /** The parcel file itself: each house's newest sale. The list of every transfer needs a join that can take minutes (it graded 11.7%, this 12.6%). */
-  async page(after, since, f = fetch) {
-    const { rows, next } = await pageOf(DENVER_LOTS, `${DENVER_HOUSES} AND SALE_YEAR>=${since.slice(0, 4)} AND SALE_PRICE>=${MIN_PRICE}`, `${DENVER_COLS},SALE_YEAR,SALE_MONTHDAY,SALE_PRICE,ASAL_INSTR,RECEPTION_NUM`, after, f);
+  async page(after, since2, f = fetch) {
+    const { rows, next } = await pageOf(DENVER_LOTS, `${DENVER_HOUSES} AND SALE_YEAR>=${since2.slice(0, 4)} AND SALE_PRICE>=${MIN_PRICE}`, `${DENVER_COLS},SALE_YEAR,SALE_MONTHDAY,SALE_PRICE,ASAL_INSTR,RECEPTION_NUM`, after, f);
     const lots = /* @__PURE__ */ new Map();
     for (const r of rows) lots.set(text4(r.RECEPTION_NUM), (lots.get(text4(r.RECEPTION_NUM)) ?? 0) + 1);
     return { returned: rows.length, next, sales: rows.flatMap((r) => {
-      const h = denverHouse(r), md = text4(r.SALE_MONTHDAY).padStart(4, "0"), date = `${r.SALE_YEAR}-${md.slice(0, 2)}-${md.slice(2)}`, price = num11(r.SALE_PRICE), deed2 = text4(r.RECEPTION_NUM);
-      if (!h.zip || !price || date < since || !Number.isFinite(Date.parse(date))) return [];
-      return [made(h, date, price, DENVER_DEEDS.test(text4(r.ASAL_INSTR)) && (!deed2 || lots.get(deed2) === 1), deed2 ? `deed:${deed2}|${date}|${Math.round(price)}` : void 0)];
+      const h = denverHouse(r), md = text4(r.SALE_MONTHDAY).padStart(4, "0"), date = `${r.SALE_YEAR}-${md.slice(0, 2)}-${md.slice(2)}`, price = num11(r.SALE_PRICE), deed3 = text4(r.RECEPTION_NUM);
+      if (!h.zip || !price || date < since2 || !Number.isFinite(Date.parse(date))) return [];
+      return [made(h, date, price, DENVER_DEEDS.test(text4(r.ASAL_INSTR)) && (!deed3 || lots.get(deed3) === 1), deed3 ? `deed:${deed3}|${date}|${Math.round(price)}` : void 0)];
     }) };
   },
   async houses(ask, f = fetch) {
@@ -3055,8 +3333,8 @@ var columbus = {
   id: "oh-franklin",
   state: "OH",
   /** The Auditor's own list of valid sales of one property: every row is a market sale. Each house's newest only. */
-  async page(after, since, f = fetch) {
-    const { rows, next } = await pageOf(COLUMBUS_SALES, `SALE_DATE>=DATE '${since}' AND SALE_PRICE>=${MIN_PRICE}`, "PARCELID,SALE_DATE,SALE_PRICE", after, f);
+  async page(after, since2, f = fetch) {
+    const { rows, next } = await pageOf(COLUMBUS_SALES, `SALE_DATE>=DATE '${since2}' AND SALE_PRICE>=${MIN_PRICE}`, "PARCELID,SALE_DATE,SALE_PRICE", after, f);
     const at = new Map((await byId(COLUMBUS_LOTS, "PARCELID", rows.map((r) => text4(r.PARCELID)), COLUMBUS_COLS, f, COLUMBUS_HOUSES)).map((a) => [text4(a.PARCELID), columbusHouse(a)]));
     return { returned: rows.length, next, sales: rows.flatMap((r) => {
       const h = at.get(text4(r.PARCELID)), p = num11(r.SALE_PRICE);
@@ -3090,8 +3368,8 @@ var dc = {
   id: "dc-washington",
   state: "DC",
   /** Every recorded sale, with the tax office's mark: Q is a sale it uses as a market price. */
-  async page(after, since, f = fetch) {
-    const { rows, next } = await pageOf(DC_SALES, `SALE_DATE>=DATE '${since}' AND SALE_PRICE>=${MIN_PRICE}`, "SSL,SALE_DATE,SALE_PRICE,QUALIFIED", after, f, 1e3);
+  async page(after, since2, f = fetch) {
+    const { rows, next } = await pageOf(DC_SALES, `SALE_DATE>=DATE '${since2}' AND SALE_PRICE>=${MIN_PRICE}`, "SSL,SALE_DATE,SALE_PRICE,QUALIFIED", after, f, 1e3);
     const lots = await byId(DC_LOTS, "SSL", rows.map((r) => String(r.SSL ?? "")), "SSL,PREMISEADD", f, DC_HOUSES);
     const at = new Map((await dcHouses(lots, f)).map((h) => [h.parcelId, h]));
     return { returned: rows.length, next, sales: rows.flatMap((r) => {
@@ -3124,8 +3402,8 @@ var milwaukee = {
   id: "wi-milwaukee",
   state: "WI",
   /** One file a year, every row an arm's-length sale by the Assessor's check. A page is a year, oldest first. */
-  async page(year, since, f = fetch) {
-    const from = Number(since.slice(0, 4)), y = Math.max(year, from);
+  async page(year, since2, f = fetch) {
+    const from = Number(since2.slice(0, 4)), y = Math.max(year, from);
     const all = (await getJson3(MKE, f)).result?.resources ?? [], years = all.filter((r2) => /^20\d\d$/.test(text4(r2.name)) && Number(r2.name) >= y).sort((a, b) => Number(a.name) - Number(b.name));
     if (!years.length) throw new Error("no sales file on the city's page");
     const r = await f(years[0].url, { signal: AbortSignal.timeout(4e4) });
@@ -3135,7 +3413,7 @@ var milwaukee = {
     const lots = new Map((await byId(MKE_LOTS, "TAXKEY", rows.map((x) => text4(x.taxkey).padStart(10, "0")), MKE_COLS, f)).map((a) => [mkeId(a.TAXKEY), mkeHouse(a)]));
     return { returned: rows.length, next: years[1] ? Number(years[1].name) : null, sales: rows.flatMap((x) => {
       const h = lots.get(mkeId(x.taxkey)), p = num11(x.Sale_price), d = mkeDay(x.Sale_date);
-      return h?.zip && p && p >= MIN_PRICE && d >= since ? [made({ ...h, address: text4(x.Address) || h.address, sqft: size(x.FinishedSqft), yearBuilt: num11(x.Year_Built) }, d, p, true)] : [];
+      return h?.zip && p && p >= MIN_PRICE && d >= since2 ? [made({ ...h, address: text4(x.Address) || h.address, sqft: size(x.FinishedSqft), yearBuilt: num11(x.Year_Built) }, d, p, true)] : [];
     }) };
   },
   async houses(ask, f = fetch) {
@@ -3149,10 +3427,10 @@ var suburbs = {
   id: "cook-suburbs",
   state: "IL",
   /** The same Assessor files and rules as Chicago (`markets.ts` cook), for the 30 townships outside it. */
-  async page(offset, since, f = fetch) {
+  async page(offset, since2, f = fetch) {
     const rows = await getJson3(`${COOK_HOMES.sales}?${new URLSearchParams({
       $select: "pin,sale_date,sale_price,class,township_code,is_multisale,sale_filter_same_sale_within_365,sale_filter_less_than_10k,sale_filter_deed_type",
-      $where: `sale_date >= '${since}T00:00:00' AND township_code < '70' AND class in ('202','203','204','205','206','207','208','209','210','234','278','295')`,
+      $where: `sale_date >= '${since2}T00:00:00' AND township_code < '70' AND class in ('202','203','204','205','206','207','208','209','210','234','278','295')`,
       $order: "sale_date,pin,sale_price",
       $limit: String(COOK_PAGE),
       $offset: String(offset)
@@ -3876,7 +4154,7 @@ function mydecSource(county) {
     label,
     restDays: 7,
     months: 24,
-    pageUrl: (o, since) => mydecPageUrl(county, since, o),
+    pageUrl: (o, since2) => mydecPageUrl(county, since2, o),
     read(page, asOf) {
       const rows = Array.isArray(page) ? page : [];
       const sales = mydecHomeSales(rows);
@@ -3894,7 +4172,7 @@ var mydecOthers = {
   label: mydecOtherLabel,
   restDays: 7,
   months: 24,
-  pageUrl: (o, since) => mydecOthersPageUrl(MYDEC_HELD, since, o),
+  pageUrl: (o, since2) => mydecOthersPageUrl(MYDEC_HELD, since2, o),
   read(page, asOf) {
     const rows = Array.isArray(page) ? page : [];
     return {
@@ -3919,7 +4197,7 @@ var stark = {
   label: starkLabel,
   restDays: 7,
   months: 24,
-  pageUrl: (o, since) => starkSalesPageUrl(since, o),
+  pageUrl: (o, since2) => starkSalesPageUrl(since2, o),
   read(page, asOf) {
     const p = page;
     const feats = p.features ?? [];
@@ -4024,7 +4302,7 @@ var floridaSales = {
   label: "Florida Department of Revenue tax roll, statewide parcel layer: home sales under $2M",
   restDays: 30,
   months: 24,
-  pageUrl: (o, since) => floridaSalesPageUrl(o, since),
+  pageUrl: (o, since2) => floridaSalesPageUrl(o, since2),
   read(page, asOf) {
     const p = page;
     const feats = p.features ?? [];
@@ -4062,7 +4340,7 @@ var nycSales = (id, resource, label) => ({
   restDays: 30,
   months: 24,
   onePagePerRun: true,
-  pageUrl: (o, since) => nycPageUrl(resource, since, o),
+  pageUrl: (o, since2) => nycPageUrl(resource, since2, o),
   read(page, asOf) {
     const all = Array.isArray(page) ? page : [];
     const whole = nycWhole(all);
@@ -4098,7 +4376,7 @@ var alleghenySales = {
   restDays: 30,
   months: 24,
   onePagePerRun: true,
-  pageUrl: (o, since) => alleghenyPageUrl(since, o),
+  pageUrl: (o, since2) => alleghenyPageUrl(since2, o),
   read(page, asOf) {
     const all = alleghenyRows(page);
     const whole = alleghenyWhole(all);
@@ -4123,6 +4401,22 @@ var indianaSales = {
     const at = /* @__PURE__ */ new Date(`${asOf}T12:00:00Z`);
     const rows = indianaHomeSales(p, sinceFor(24, at), at).flatMap((s) => toMarketRows("in-statewide", [s]).map((r) => ({ ...r, sale_key: s.saleKey, loaded_at: now() })));
     return { returned: p.returned, last: p.next ?? void 0, rows };
+  },
+  next: (o, _returned, _exceeded, last) => last != null && last > o ? last : null
+};
+var summitSales = {
+  id: "oh-summit-sales",
+  state: "OH",
+  table: "market_sales",
+  label: "Summit County Fiscal Office (Akron, OH) sales and parcel files: home sales",
+  restDays: 30,
+  months: 24,
+  onePagePerRun: true,
+  pageUrl: () => SUMMIT_PAGE,
+  getPage: (o, at) => summitPage(o, sinceFor(24, at), at),
+  read(page) {
+    const { sales, next } = page;
+    return { returned: sales.length, last: next ?? void 0, rows: sales.flatMap((s) => toMarketRows("oh-summit", [s]).map((r) => ({ ...r, sale_key: s.saleKey, loaded_at: now() }))) };
   },
   next: (o, _returned, _exceeded, last) => last != null && last > o ? last : null
 };
@@ -4168,6 +4462,7 @@ var LOADS = [
   nycSales("ny-nyc-rolling-sales", NYC_ROLLING, "NYC Department of Finance rolling sales, last twelve months (NYC Open Data usep-8jbt): home sales"),
   alleghenySales,
   indianaSales,
+  summitSales,
   fultonSalesSource,
   // Columbus is valued as of the end of 2025, from the two years before it
   ...CITY_HOMES.map((c) => citySales(c, c.id === "oh-franklin" ? 38 : 24))
@@ -4258,8 +4553,8 @@ async function cookRefresh(now2 = /* @__PURE__ */ new Date()) {
   }
   if (p.phase === "rest") return { resting: true, finished: p.finished, saved: p.saved };
   const asOf = now2.toISOString().slice(0, 10);
-  const since = new Date(now2);
-  since.setUTCFullYear(since.getUTCFullYear() - 3);
+  const since2 = new Date(now2);
+  since2.setUTCFullYear(since2.getUTCFullYear() - 3);
   let pages = 0;
   while (Date.now() - t0 < BUDGET_MS && p.phase !== "rest") {
     if (p.phase === "parcels") {
@@ -4276,7 +4571,7 @@ async function cookRefresh(now2 = /* @__PURE__ */ new Date()) {
         p.offset = 0;
       }
     } else {
-      const page = await fetchCookDealsPage(since.toISOString().slice(0, 10), p.year, p.offset, 4e3);
+      const page = await fetchCookDealsPage(since2.toISOString().slice(0, 10), p.year, p.offset, 4e3);
       const rows = new Map(page.deals.map((d) => [`${d.buyer}|${d.date}|${d.price}|${d.parcels[0]}`, d]));
       await saveBatches("market_deals", [...rows].map(([k, d]) => dealRow(d, k, asOf)), "market,deal_key");
       p.saved += page.deals.length;
@@ -4332,7 +4627,7 @@ async function gaRefresh(now2 = /* @__PURE__ */ new Date()) {
   }
   if (p.phase === "rest") return { resting: true, finished: p.finished, parcels: p.parcels, sales: p.sales };
   const asOf = now2.toISOString().slice(0, 10);
-  const since = new Date(Date.UTC(now2.getUTCFullYear(), now2.getUTCMonth() - SALES_MONTHS, 1)).toISOString().slice(0, 10);
+  const since2 = new Date(Date.UTC(now2.getUTCFullYear(), now2.getUTCMonth() - SALES_MONTHS, 1)).toISOString().slice(0, 10);
   let pages = 0;
   while (Date.now() - t0 < BUDGET_MS && p.phase !== "rest") {
     if (p.phase === "dekalb") {
@@ -4346,11 +4641,11 @@ async function gaRefresh(now2 = /* @__PURE__ */ new Date()) {
     } else {
       let page;
       try {
-        page = await fetchAugustaSalesPage(since, p.offset, !p.noDateFilter);
+        page = await fetchAugustaSalesPage(since2, p.offset, !p.noDateFilter);
       } catch (e) {
         if (p.noDateFilter || p.offset > 0) throw e;
         p.noDateFilter = true;
-        page = await fetchAugustaSalesPage(since, 0, false);
+        page = await fetchAugustaSalesPage(since2, 0, false);
       }
       const rows = new Map(page.sales.map((s) => [`${s.parcelId}|${s.saleDate}|${s.price}`, s]));
       await saveBatches("market_deals", [...rows.values()].map((s) => gaSaleRow(s, asOf)), "market,deal_key");
