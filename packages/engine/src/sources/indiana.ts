@@ -60,7 +60,7 @@ export function indianaYears(at: Date): number[] {
   return Array.from({ length: at.getUTCFullYear() - first + 1 }, (_, i) => first + i);
 }
 
-interface Entry { at: number; packed: number; size: number }
+export interface Entry { at: number; packed: number; size: number }
 
 /** The zip's own directory, from the last bytes of the file. */
 export function zipDirectory(tail: Uint8Array, length: number): Map<string, Entry> {
