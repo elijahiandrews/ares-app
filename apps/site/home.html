@@ -147,8 +147,8 @@
   .hero h1 { font-size: clamp(42px, 6.4vw, 84px); font-weight: 800; }
   .hero h1 { text-shadow: 0 0 44px rgba(241,255,249,.28); }
   .hero h1 span { display: block; color: var(--neon); text-shadow: 0 0 46px rgba(57,255,136,.5); }
-  .hero .lede { margin: 20px auto 0; font-size: clamp(13px, 1.7vw, 19px); color: var(--muted); white-space: nowrap; }
-  @media (max-width: 760px) { .hero .lede { white-space: normal; font-size: 16px; max-width: 30em; text-wrap: balance; } }
+  .hero .lede { margin: 20px auto 0; font-size: 20px; line-height: 1.5; max-width: 42em; color: var(--muted); text-wrap: balance; }
+  @media (max-width: 760px) { .hero .lede { font-size: 16px; max-width: 30em; } }
   .signup { margin: 26px auto 0; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; max-width: 520px; }
   .signup input { flex: 1 1 220px; min-width: 0; min-height: 52px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); padding: 0 22px; font: 500 16px var(--display); color: var(--ink); }
   .signup input::placeholder { color: var(--muted); opacity: 1; } .cta .signup input::placeholder { color: #9DB3AC; }
@@ -203,6 +203,7 @@
 <section class="hero">
   <div class="wrap">
     <h1>Agents. Leads. Buyers. <span>Deals.</span></h1>
+    <p class="lede">Open a desk and eight AI agents find off-market owners, price the house, work out your max offer, show you who's buying nearby, write your call scripts and track every follow-up to closing.</p>
     <form class="signup wl-form wl-hero pre-only" novalidate>
       <input type="email" name="email" autocomplete="email" placeholder="you@email.com" required aria-label="Your email" />
       <button class="pill green" type="submit">Start free today</button>
@@ -226,6 +227,36 @@
       <div class="deal"><span><small class="st">2 · Lead</small><strong>118 Example Ave</strong><small>$296,000 × 70% − $34,000 repairs</small></span><em><small>Max offer</small>$173,200</em></div>
       <div class="deal"><span><small class="st">3 · Lead</small><strong>905 Demo Blvd</strong><small>$282,000 × 70% − $31,000 repairs</small></span><em><small>Max offer</small>$166,400</em></div>
     </div>
+  </div>
+</section>
+
+<!-- ───────── what you can do once you open a desk (only what is live; limits are in the line under the cards) ───────── -->
+<style>
+  .can { padding: 84px 0 92px; }
+  .can h2 { font-size: clamp(34px, 5vw, 64px); font-weight: 800; text-align: center; }
+  .can h2 span { color: var(--green); }
+  .can .grid { list-style: none; margin-top: 36px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .can li { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 26px; }
+  .can h3 { font-size: 23px; font-weight: 800; }
+  .can li p { margin-top: 10px; font-size: 16px; color: var(--muted); }
+  .can .home { max-width: 44em; margin: 26px auto 0; text-align: center; font-size: 17px; text-wrap: balance; }
+  .can .fine { max-width: 52em; margin: 10px auto 0; text-align: center; text-wrap: balance; }
+  @media (max-width: 1000px) { .can .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 620px) { .can { padding: 64px 0 68px; } .can .grid { grid-template-columns: minmax(0, 1fr); gap: 10px; } .can li { padding: 20px 22px; } .can li p { margin-top: 6px; } }
+</style>
+<section class="can" id="what">
+  <div class="wrap">
+    <h2 class="rev">Open a desk. <span>Here's what you can do.</span></h2>
+    <ul class="grid">
+      <li class="rev"><h3>Price a house</h3><p>Type an address. See what it's worth and the dated county sales behind it.</p></li>
+      <li class="rev"><h3>Know your max offer</h3><p>Worked out from your own numbers. Nothing goes out until you approve it.</p></li>
+      <li class="rev"><h3>Find <span style="white-space:nowrap">off-market</span> owners</h3><p>Pick your ZIPs. Scout finds owners in public records and ranks them for you.</p></li>
+      <li class="rev"><h3>Reach the owner</h3><p>A call script and emails, written for that house. You make the call and press send.</p></li>
+      <li class="rev"><h3>See who's buying</h3><p>Cash buyers from county deeds: where they buy and what they pay. In Detroit, and for $1 million+ homes in Chicago.</p></li>
+      <li class="rev"><h3>Work it to closing</h3><p>Every call logged, the next follow-up set and a closing checklist, all on the deal.</p></li>
+    </ul>
+    <p class="home rev"><b>Buying a home to live in?</b> Check the price and get an offer range inside your budget.</p>
+    <p class="fine">What a desk can do depends on the market and your plan. <a href="#faq">See where homes can be valued</a> or <a href="/pricing">compare plans</a>.</p>
   </div>
 </section>
 
