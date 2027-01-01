@@ -1,0 +1,16 @@
+# Read by Supabase's GitHub integration on every push to `foundations` (the "Supabase Preview" check).
+# It must never change the live project. Migrations are applied by hand, one at a time, after the merge, and
+# functions are deployed by hand; tools/guards/drift.mjs compares both with what is live.
+#
+# Keep it this way:
+# - Don't turn migrations on here. Supabase would then try to run every file it has no history row for, and some
+#   must never run (0015_cleanup_superseded, 0028_trial_and_pro, 0056_hestia_market: tools/guards/allow.json).
+# - Don't add [remotes.*] with the live project's id, or any [functions.*], [storage.buckets.*] or [db.vault]
+#   section: those would push settings, functions or secrets to the live project on a merge.
+project_id = "ares-app"
+
+[db.migrations]
+enabled = false
+
+[db.seed]
+enabled = false
