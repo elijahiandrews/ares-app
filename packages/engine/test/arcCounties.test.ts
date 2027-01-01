@@ -224,7 +224,7 @@ describe("county layers as settings", () => {
     expect(out[1]).toMatchObject({ zip: "12345", ownerState: "SC", mailing: "PO BOX 123, TESTVILLE, SC, 12347", lastSaleDate: "2001-06-01" });
     // a house with no sale on file (the layer sends null) has no sale date or price, never a made-up one
     expect(arcCountyParcel(M, r({ SaleDate: null, SalePrice: null }), new Map([["TEST ST|TEST ACRES", "12345"]]))).toMatchObject({ lastSaleDate: null, lastSalePrice: null });
-    // the owner who lives in the house is never a lead
+    // the owner-occupied home is read (its ZIP and in-state owner are what the street's ZIP is learned from); arcCountyLeads above leaves it out
     expect(arcCountyParcel(M, r(), new Map([["TEST ST|TEST ACRES", "12345"]]))).toMatchObject({ ownerState: "SC", zip: "12345", lastSaleDate: "2019-05-30" });
   });
   it("Tennessee: Montgomery County (Clarksville) takes each house's ZIP from owner-occupied homes on its street", () => {
