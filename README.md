@@ -6,7 +6,7 @@
 
 AcqDesk is agentic real estate software for wholesalers, investors and people buying a home to live in. Eight agents find off-market owners in free public county records, value houses from dated county sales, work out a max offer for the user to approve, and keep the pipeline moving. Nothing is sent, signed or spent until the user taps yes.
 
-**Yasuke** is the brain behind AcqDesk: one reasoning service built for every agent to call, with a brain for each account that learns how that user works. The name is from Yasuke, the African warrior who served Oda Nobunaga in Japan in the 1580s.
+**Yasuke** is the brain behind AcqDesk: one predictive intelligence and reasoning service built for every agent to call, with a brain for each account that learns how that user works. The name is from Yasuke, the African warrior who served Oda Nobunaga in Japan in the 1580s.
 
 - Live at [acqdesk.app](https://acqdesk.app). Checkout opens **January 1, 2027** for the waitlist and January 2 for everyone.
 - iPhone, Android and web from one Expo app. Phone builds ship by EAS update; no store build yet.
