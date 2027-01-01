@@ -43,17 +43,17 @@ async function getJson(url: string, f: Fetch, init: RequestInit = {}, ms = 40_00
   if (b?.error) throw new Error("county service failed: service error");
   return b;
 }
-const arc = async (layer: string, q: Record<string, string>, f: Fetch, ms?: number): Promise<{ attributes: Row; centroid?: { x?: number; y?: number } }[]> =>
+export const arc = async (layer: string, q: Record<string, string>, f: Fetch, ms?: number): Promise<{ attributes: Row; centroid?: { x?: number; y?: number } }[]> =>
   (await getJson(`${layer}/query`, f, { method: "POST", body: new URLSearchParams({ f: "json", returnGeometry: "false", ...q }) }, ms)).features ?? [];
 /** Records by id, a few hundred at a time. */
-async function byId(layer: string, col: string, list: string[], fields: string, f: Fetch, where = "1=1"): Promise<Row[]> {
+export async function byId(layer: string, col: string, list: string[], fields: string, f: Fetch, where = "1=1"): Promise<Row[]> {
   const parts = chunks([...new Set(list)], 200), out: Row[] = [];
   // three requests at a time
   for (const three of chunks(parts, 3)) out.push(...(await Promise.all(three.map(async (part) => { const l = ids(part); return l ? (await arc(layer, { where: `${col} IN (${l}) AND (${where})`, outFields: fields }, f)).map((x) => x.attributes) : []; }))).flat());
   return out;
 }
 /** One page of a sales table by record id. */
-async function pageOf(layer: string, where: string, fields: string, after: number, f: Fetch, n = 2000): Promise<{ rows: Row[]; next: number | null }> {
+export async function pageOf(layer: string, where: string, fields: string, after: number, f: Fetch, n = 2000): Promise<{ rows: Row[]; next: number | null }> {
   const rows = (await arc(layer, { where: `(${where}) AND OBJECTID>${after}`, outFields: `OBJECTID,${fields}`, orderByFields: "OBJECTID", resultRecordCount: String(n) }, f)).map((x) => x.attributes);
   const last = Number(rows.at(-1)?.OBJECTID);
   return { rows, next: rows.length && last > after ? last : null };
@@ -99,8 +99,8 @@ const denver: CityHomes = {
 };
 
 // ---------- Columbus (Franklin County, OH) ----------
-const COLUMBUS_SALES = "https://services1.arcgis.com/7r2Wl09a1Apy459r/arcgis/rest/services/ValidSalePoints_CYHV/FeatureServer/0";
-const COLUMBUS_LOTS = "https://gis.franklincountyohio.gov/hosting/rest/services/ParcelFeatures/Parcel_Features/MapServer/0";
+export const COLUMBUS_SALES = "https://services1.arcgis.com/7r2Wl09a1Apy459r/arcgis/rest/services/ValidSalePoints_CYHV/FeatureServer/0";
+export const COLUMBUS_LOTS = "https://gis.franklincountyohio.gov/hosting/rest/services/ParcelFeatures/Parcel_Features/MapServer/0";
 const COLUMBUS_HOUSES = "CLASSCD IN ('510','511')", COLUMBUS_COLS = "PARCELID,SITEADDRESS,ZIPCD,RESFLRAREA_AG,RESYRBLT";
 const columbusHouse = (a: Row) => house({ id: text(a.PARCELID), address: a.SITEADDRESS, zip: zip5(a.ZIPCD), sqft: a.RESFLRAREA_AG, built: a.RESYRBLT });
 const columbus: CityHomes = {
