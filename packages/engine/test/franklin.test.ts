@@ -108,7 +108,7 @@ describe("Franklin County transfers", () => {
     expect(brief([on(pid(2)), on(pid(1))], lots(), held)).toEqual([]); // whichever of the deed's parcels is listed
   });
 
-  it("leaves out a deed whose listed house is in another file, and no other sale of that day and price", () => {
+  it("leaves out a deed whose listed house is in another file, by its day and price", () => {
     const held: Held = new Map([["020-000100|2026-05-01", 200000]]);
     const valid = { VALID: "17 - MULTIPLE PARCEL SALE" };
     expect(brief([sale({ NOPAR: "2", ...valid })], lots(), held)).toEqual([]);

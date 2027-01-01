@@ -201,7 +201,8 @@ const beside = (a: string, b: string) => a.slice(0, 4) === b.slice(0, 4) && Math
  * `held` is the list `oh-franklin` is loaded from. That market keeps the ones of land use 510 and 511, and those are left
  * out here, with any repeat of them. `transfers` are one file's: a deed with more parcels than the file shows is also left
  * out when a parcel of another file is on the list with its day and price. One the county counts as a single parcel, and
- * hasn't coded as several, can't be seen that way.
+ * hasn't coded as several, can't be seen that way; and an unrelated listed sale in another file, on the same day at the
+ * same price, drops such a deed. Neither happens on the files of Dec 15, 2026.
  */
 export function franklinHomeSales(transfers: FranklinTransfer[], lots: Map<string, FranklinLot>, held: Held, sinceIso: string, today = new Date()): FranklinSale[] {
   const until = today.toISOString().slice(0, 10);
@@ -259,8 +260,8 @@ async function heldSales(sinceIso: string, f: typeof fetch): Promise<Map<string,
 
 /**
  * One of the three sales files; the offset is its place in `FRANKLIN_SALES`. A parcel is in one file only, so the repeats of
- * a house are all in view. A deed over houses in two files has one key and ends as one row; of the 36 home deeds
- * like that since 2025, none is marked valid with one parcel, so none is a market price.
+ * a house are all in view. A deed over houses in two files has one key and ends as one row; of the 33 home deeds
+ * with rows in more than one file since 2025, none is marked valid with one parcel, so none is a market price.
  */
 export async function franklinPage(offset: number, sinceIso: string, today: Date, f: typeof fetch = fetch, least?: number): Promise<FranklinPage> {
   const file = FRANKLIN_SALES[offset];
