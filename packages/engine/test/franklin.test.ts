@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ATLAS_LOADS, advance } from "../src/atlasLoad";
 import { LIVE_MARKETS } from "../src/markets";
 import { COLUMBUS_LOTS, COLUMBUS_SALES } from "../src/sources/cityHomes";
-import { FRANKLIN_FILES, FRANKLIN_SALES, franklinDay, franklinHome, franklinHomeSales, franklinPage, franklinParcelId, franklinTransfers, franklinZip, type FranklinLot, type FranklinTransfer } from "../src/sources/franklin";
+import { FRANKLIN_FILES, FRANKLIN_SALES, franklinDay, franklinHome, franklinHomeSales, franklinPage, franklinParcelId, franklinTransfers, franklinZip, type FranklinLot, type FranklinTransfer, type Held } from "../src/sources/franklin";
 
 const today = new Date("2027-01-01T12:00:00Z");
 const from = "2025-01-01";
@@ -16,9 +16,9 @@ const sale = (o: Partial<FranklinTransfer> = {}): FranklinTransfer => ({ ...SALE
 const on = (id: string, o: Partial<FranklinTransfer> = {}) => sale({ "PARCEL ID": `${id}-00`, ...o });
 const lot = (id: string, o: Partial<FranklinLot> = {}): [string, FranklinLot] => [id, { PARCELID: id, SITEADDRESS: "1 TEST ST", ZIPCD: "43200", CLASSCD: "510", ...o }];
 const lots = (...more: [string, FranklinLot][]) => new Map([...Array.from({ length: 9 }, (_, i) => lot(pid(i + 1))), ...more]);
-const none = new Set<string>();
-const read = (t: FranklinTransfer[], l = lots(), held: ReadonlySet<string> = none, start = from) => franklinHomeSales(t, l, held, start, today);
-const brief = (t: FranklinTransfer[], l = lots(), held: ReadonlySet<string> = none) => read(t, l, held).map((s) => [s.saleKey, s.price, s.armsLength]);
+const none: Held = new Map();
+const read = (t: FranklinTransfer[], l = lots(), held: Held = none, start = from) => franklinHomeSales(t, l, held, start, today);
+const brief = (t: FranklinTransfer[], l = lots(), held: Held = none) => read(t, l, held).map((s) => [s.saleKey, s.price, s.armsLength]);
 
 describe("Franklin County transfers", () => {
   it("reads a sale", () => {
@@ -98,7 +98,7 @@ describe("Franklin County transfers", () => {
   });
 
   it("leaves out what oh-franklin holds: houses on the list of valid sales, and any repeat of them", () => {
-    const held = new Set([`${pid(1)}|2026-05-01`]);
+    const held: Held = new Map([[`${pid(1)}|2026-05-01`, 200000]]);
     expect(brief([sale(), on(pid(2), { INSTRUNO: "260000300" })], lots(), held).map((s) => s[0])).toEqual(["2026|260000300"]);
     expect(brief([sale()], lots(lot(pid(1), { CLASSCD: "511" })), held)).toEqual([]);
     expect(brief([sale()], lots(lot(pid(1), { CLASSCD: "550" })), held)).toHaveLength(1); // that market loads 510 and 511 only
@@ -106,6 +106,18 @@ describe("Franklin County transfers", () => {
     expect(brief([sale(), sale({ INSTRUNO: "260000101", PRICE: "210000" })], lots(), held)).toEqual([]);
     expect(brief([sale(), sale({ INSTRUNO: "260000900", SALEDT: "04/01/2026" })], lots(), held)).toEqual([]);
     expect(brief([on(pid(2)), on(pid(1))], lots(), held)).toEqual([]); // whichever of the deed's parcels is listed
+  });
+
+  it("leaves out a deed whose listed house is in another file, and no other sale of that day and price", () => {
+    const held: Held = new Map([["020-000100|2026-05-01", 200000]]);
+    const valid = { VALID: "17 - MULTIPLE PARCEL SALE" };
+    expect(brief([sale({ NOPAR: "2", ...valid })], lots(), held)).toEqual([]);
+    expect(brief([sale(valid)], lots(), held)).toEqual([]); // the county's count can be wrong, its code says several
+    expect(brief([sale()], lots(), held)).toHaveLength(1); // one house, by count and code
+    expect(brief([on(pid(1), { NOPAR: "2" }), on(pid(2), { NOPAR: "2" })], lots(), held)).toHaveLength(1); // the whole deed is here
+    expect(brief([sale({ NOPAR: "2", PRICE: "210000" })], lots(), held)).toHaveLength(1);
+    expect(brief([sale({ NOPAR: "2", SALEDT: "05/02/2026" })], lots(), held)).toHaveLength(1);
+    expect(brief([sale({ NOPAR: "2" })], lots(), new Map([[`${pid(2)}|2026-05-01`, 200000]]))).toHaveLength(1); // the listed house is in this file, on another deed
   });
 });
 
@@ -134,7 +146,7 @@ const LISTS: Record<string, string> = {
 };
 const inFile = (name: string) => (n: FranklinTransfer[]) => ({ [name]: tsv(n) });
 /** The county's listings, zip, parcel layer and valid list. */
-const county = (o: { files?: Record<string, Buffer>; lists?: Record<string, string>; listed?: [string, string][]; lot?: FranklinLot[]; etag?: () => string; status?: number } = {}) => {
+const county = (o: { files?: Record<string, Buffer>; lists?: Record<string, string>; listed?: [string, string, number?][]; lot?: FranklinLot[]; etag?: () => string; status?: number } = {}) => {
   const asked: string[] = [];
   const z = zip({ "Build.txt": Buffer.from("x"), "Sales010.txt": tsv([sale()]), "Sales020-277.txt": tsv([on("020-000100", { INSTRUNO: "260000200" })]), "Sales410-610.txt": tsv([on("420-000100", { INSTRUNO: "260000300" })]), ...o.files });
   const all = o.lot ?? [...lots(lot("020-000100"), lot("420-000100")).values()];
@@ -144,7 +156,7 @@ const county = (o: { files?: Record<string, Buffer>; lists?: Record<string, stri
     asked.push(q ? `${url} ${q.get("outFields")}` : url);
     if (url.startsWith(COLUMBUS_SALES)) {
       const after = Number(/OBJECTID>(\d+)/.exec(q!.get("where")!)?.[1] ?? 0);
-      const rows = (o.listed ?? [[pid(9), "2026-03-01"]]).map(([PARCELID, d], i) => ({ attributes: { OBJECTID: i + 1, PARCELID, SALE_DATE: Date.parse(`${d}T04:00:00Z`) } }));
+      const rows = (o.listed ?? [[pid(9), "2026-03-01"]]).map(([PARCELID, d, SALE_PRICE = 200000], i) => ({ attributes: { OBJECTID: i + 1, PARCELID, SALE_DATE: Date.parse(`${d}T04:00:00Z`), SALE_PRICE } }));
       return Response.json({ features: rows.filter((r) => r.attributes.OBJECTID > after) });
     }
     if (url.startsWith(COLUMBUS_LOTS)) return Response.json({ features: all.filter((l) => q!.get("where")!.includes(`'${l.PARCELID}'`)).map((attributes) => ({ attributes })) });
@@ -192,6 +204,10 @@ describe("Franklin County files", () => {
 
   it("leaves out the sales on the Auditor's valid list", async () => {
     expect((await franklinPage(0, from, today, county({ listed: [[pid(1), "2026-05-01"]], files: inFile("Sales010.txt")([sale(), on(pid(2), { INSTRUNO: "260000500" })]) }).f, 0)).sales.map((s) => s.saleKey)).toEqual(["2026|260000500"]);
+    // a deed over two files, whose listed house is in the first: neither page keeps it
+    const split = { NOPAR: "2", INSTRUNO: "260000700", VALID: "17 - MULTIPLE PARCEL SALE", PRICE: "300000" };
+    const two = county({ listed: [[pid(1), "2026-05-01", 300000]], files: { "Sales010.txt": tsv([on(pid(1), split), on(pid(2))]), "Sales020-277.txt": tsv([on("020-000100", split), on("020-000100", { SALEDT: "06/01/2026", INSTRUNO: "260000800" })]) } }).f;
+    expect([...(await franklinPage(0, from, today, two, 0)).sales, ...(await franklinPage(1, from, today, two, 0)).sales].map((x) => x.saleKey)).toEqual(["2026|260000100", "2026|260000800"]);
   });
 
   it("refuses a file that is short, missing, replaced or in another form", async () => {

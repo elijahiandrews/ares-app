@@ -3459,7 +3459,7 @@ async function packedFile(url, want, least, f) {
   if (b.length < start + e.packed) throw new Error("the file came back short");
   return { packed: b.subarray(start, start + e.packed), size: e.size };
 }
-function deed2(key, date, rows, lots, held) {
+function deed2(key, date, rows, lots, held, away) {
   const price = Math.max(...rows.map((r) => Number(r.PRICE) || 0));
   if (price < FRANKLIN_MIN_PRICE) return null;
   const parcels = [...new Set(rows.map((r) => franklinParcelId(r["PARCEL ID"])))].sort();
@@ -3467,11 +3467,12 @@ function deed2(key, date, rows, lots, held) {
   const id = parcels.find((p) => built.has(p) && franklinHome(lots.get(p)?.CLASSCD ?? null));
   if (!id) return null;
   const home = lots.get(id);
+  const more = rows.some((r) => Number(r.NOPAR) > parcels.length || parcels.length === 1 && r.VALID.startsWith("17 "));
   return {
     key,
     no: Number(rows[0].INSTRUNO) || 0,
-    held: parcels.some((p) => /^51[01]$/.test(lots.get(p)?.CLASSCD ?? "") && held.has(`${p}|${date}`)),
     date,
+    held: parcels.some((p) => /^51[01]$/.test(lots.get(p)?.CLASSCD ?? "") && held.has(`${p}|${date}`)) || more && away.has(`${date}|${price}`),
     price,
     parcels,
     home,
@@ -3495,7 +3496,9 @@ function franklinHomeSales(transfers, lots, held, sinceIso, today = /* @__PURE__
       if (date < g.date) g.date = date;
     } else rows.set(key, { date, rows: [t] });
   }
-  const deeds = [...rows].flatMap(([key, g]) => deed2(key, g.date, g.rows, lots, held) ?? []).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.no - b.no || (a.key < b.key ? -1 : 1));
+  const here = new Set(transfers.map((t) => t["PARCEL ID"].slice(0, 3)));
+  const away = new Set([...held].filter(([k]) => !here.has(k.slice(0, 3))).map(([k, price]) => `${k.split("|")[1]}|${price}`));
+  const deeds = [...rows].flatMap(([key, g]) => deed2(key, g.date, g.rows, lots, held, away) ?? []).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.no - b.no || (a.key < b.key ? -1 : 1));
   const byHouse = /* @__PURE__ */ new Map();
   const byPrice = /* @__PURE__ */ new Map();
   const put = (m, k, d) => {
@@ -3536,10 +3539,10 @@ function franklinHomeSales(transfers, lots, held, sinceIso, today = /* @__PURE__
   });
 }
 async function heldSales(sinceIso, f) {
-  const held = /* @__PURE__ */ new Set();
+  const held = /* @__PURE__ */ new Map();
   for (let after = 0; after != null; ) {
-    const p = await pageOf(COLUMBUS_SALES, `SALE_DATE>=DATE '${sinceIso}' AND SALE_PRICE>=${FRANKLIN_MIN_PRICE}`, "PARCELID,SALE_DATE", after, f);
-    for (const r of p.rows) held.add(`${String(r.PARCELID).trim()}|${new Date(Number(r.SALE_DATE)).toISOString().slice(0, 10)}`);
+    const p = await pageOf(COLUMBUS_SALES, `SALE_DATE>=DATE '${sinceIso}' AND SALE_PRICE>=${FRANKLIN_MIN_PRICE}`, "PARCELID,SALE_DATE,SALE_PRICE", after, f);
+    for (const r of p.rows) held.set(`${String(r.PARCELID).trim()}|${new Date(Number(r.SALE_DATE)).toISOString().slice(0, 10)}`, Math.round(Number(r.SALE_PRICE)));
     after = p.next;
   }
   return held;

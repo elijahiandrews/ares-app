@@ -158,7 +158,7 @@ async function packedFile(url: string, want: (typeof FRANKLIN_SALES)[number], le
 interface Deed { key: string; no: number; date: string; price: number; parcels: string[]; home: FranklinLot; use: string; market: boolean; /** `oh-franklin` has it. */ held: boolean }
 
 /** One deed: all its rows, a row a parcel. Null unless a home changed hands at a real price. */
-function deed(key: string, date: string, rows: FranklinTransfer[], lots: Map<string, FranklinLot>, held: ReadonlySet<string>): Deed | null {
+function deed(key: string, date: string, rows: FranklinTransfer[], lots: Map<string, FranklinLot>, held: Held, away: ReadonlySet<string>): Deed | null {
   const price = Math.max(...rows.map((r) => Number(r.PRICE) || 0));
   if (price < FRANKLIN_MIN_PRICE) return null;
   const parcels = [...new Set(rows.map((r) => franklinParcelId(r["PARCEL ID"])))].sort();
@@ -167,13 +167,19 @@ function deed(key: string, date: string, rows: FranklinTransfer[], lots: Map<str
   const id = parcels.find((p) => built.has(p) && franklinHome(lots.get(p)?.CLASSCD ?? null));
   if (!id) return null;
   const home = lots.get(id)!;
+  // part of this deed is in another file, by the county's own count or its code for several parcels
+  const more = rows.some((r) => Number(r.NOPAR) > parcels.length || (parcels.length === 1 && r.VALID.startsWith("17 ")));
   return {
-    key, no: Number(rows[0].INSTRUNO) || 0, held: parcels.some((p) => /^51[01]$/.test(lots.get(p)?.CLASSCD ?? "") && held.has(`${p}|${date}`)), date, price, parcels, home, use: franklinHome(home.CLASSCD)!,
+    key, no: Number(rows[0].INSTRUNO) || 0, date,
+    held: parcels.some((p) => /^51[01]$/.test(lots.get(p)?.CLASSCD ?? "") && held.has(`${p}|${date}`)) || (more && away.has(`${date}|${price}`)), price, parcels, home, use: franklinHome(home.CLASSCD)!,
     market: parcels.length === 1 && rows.every((r) => r.VALID === "0 - VALID" && r.SALETYPE.startsWith("2") && Number(r.NOPAR) === 1 && Number(r.PRICE) === price),
   };
 }
 
-/** A whole deed number: the year and seven more digits, or the seven of the numbering used until mid-2025. Eighteen in 40,000 are blank or cut short. */
+/** The Auditor's list of valid sales: "<parcel>|<day>" and the price. */
+export type Held = ReadonlyMap<string, number>;
+
+/** A whole deed number: the year and seven more digits, or the seven of the numbering used until mid-2025. A few are blank or cut short: 19 of the priced rows since 2025. */
 const WHOLE = /^(\d{7}|\d{9})$/;
 
 /** Two parcels side by side in the county's numbering: the same tax district, and at most 50 numbers apart. */
@@ -192,10 +198,12 @@ const beside = (a: string, b: string) => a.slice(0, 4) === b.slice(0, 4) && Math
  *    resold at the price it was bought for counts once, which is the safe side.
  * Arm's length is the Auditor's own code, "0 - VALID". A sale it hasn't checked yet ("Y - WF FLAG", nearly all of the
  * current year) or has turned down is kept and isn't one.
- * `held` are the sales on the list `oh-franklin` is loaded from, as "<parcel>|<day>". That market keeps the ones of land use
- * 510 and 511, and those are left out here, with any repeat of them.
+ * `held` is the list `oh-franklin` is loaded from. That market keeps the ones of land use 510 and 511, and those are left
+ * out here, with any repeat of them. `transfers` are one file's: a deed with more parcels than the file shows is also left
+ * out when a parcel of another file is on the list with its day and price. One the county counts as a single parcel, and
+ * hasn't coded as several, can't be seen that way.
  */
-export function franklinHomeSales(transfers: FranklinTransfer[], lots: Map<string, FranklinLot>, held: ReadonlySet<string>, sinceIso: string, today = new Date()): FranklinSale[] {
+export function franklinHomeSales(transfers: FranklinTransfer[], lots: Map<string, FranklinLot>, held: Held, sinceIso: string, today = new Date()): FranklinSale[] {
   const until = today.toISOString().slice(0, 10);
   const from = yearBefore(sinceIso);
   const rows = new Map<string, { date: string; rows: FranklinTransfer[] }>();
@@ -206,7 +214,9 @@ export function franklinHomeSales(transfers: FranklinTransfer[], lots: Map<strin
     const g = rows.get(key);
     if (g) { g.rows.push(t); if (date < g.date) g.date = date; } else rows.set(key, { date, rows: [t] });
   }
-  const deeds = [...rows].flatMap(([key, g]) => deed(key, g.date, g.rows, lots, held) ?? []).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.no - b.no || (a.key < b.key ? -1 : 1)));
+  const here = new Set(transfers.map((t) => t["PARCEL ID"].slice(0, 3)));
+  const away = new Set([...held].filter(([k]) => !here.has(k.slice(0, 3))).map(([k, price]) => `${k.split("|")[1]}|${price}`));
+  const deeds = [...rows].flatMap(([key, g]) => deed(key, g.date, g.rows, lots, held, away) ?? []).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.no - b.no || (a.key < b.key ? -1 : 1)));
 
   const byHouse = new Map<string, Deed[]>();
   const byPrice = new Map<string, Deed[]>();
@@ -236,12 +246,12 @@ export function franklinHomeSales(transfers: FranklinTransfer[], lots: Map<strin
   });
 }
 
-/** The days of the valid sales `oh-franklin` is loaded from, as "<parcel>|<day>". */
-async function heldSales(sinceIso: string, f: typeof fetch): Promise<Set<string>> {
-  const held = new Set<string>();
+/** The valid sales `oh-franklin` is loaded from. */
+async function heldSales(sinceIso: string, f: typeof fetch): Promise<Map<string, number>> {
+  const held = new Map<string, number>();
   for (let after: number | null = 0; after != null;) {
-    const p: Awaited<ReturnType<typeof pageOf>> = await pageOf(COLUMBUS_SALES, `SALE_DATE>=DATE '${sinceIso}' AND SALE_PRICE>=${FRANKLIN_MIN_PRICE}`, "PARCELID,SALE_DATE", after, f);
-    for (const r of p.rows) held.add(`${String(r.PARCELID).trim()}|${new Date(Number(r.SALE_DATE)).toISOString().slice(0, 10)}`);
+    const p: Awaited<ReturnType<typeof pageOf>> = await pageOf(COLUMBUS_SALES, `SALE_DATE>=DATE '${sinceIso}' AND SALE_PRICE>=${FRANKLIN_MIN_PRICE}`, "PARCELID,SALE_DATE,SALE_PRICE", after, f);
+    for (const r of p.rows) held.set(`${String(r.PARCELID).trim()}|${new Date(Number(r.SALE_DATE)).toISOString().slice(0, 10)}`, Math.round(Number(r.SALE_PRICE)));
     after = p.next;
   }
   return held;
@@ -249,8 +259,8 @@ async function heldSales(sinceIso: string, f: typeof fetch): Promise<Set<string>
 
 /**
  * One of the three sales files; the offset is its place in `FRANKLIN_SALES`. A parcel is in one file only, so the repeats of
- * a house are all in view. A deed over houses in two files has one key and ends as one row; of the 36 since 2025, none is
- * marked valid with one parcel, so none is a market price.
+ * a house are all in view. A deed over houses in two files has one key and ends as one row; of the 36 home deeds
+ * like that since 2025, none is marked valid with one parcel, so none is a market price.
  */
 export async function franklinPage(offset: number, sinceIso: string, today: Date, f: typeof fetch = fetch, least?: number): Promise<FranklinPage> {
   const file = FRANKLIN_SALES[offset];
