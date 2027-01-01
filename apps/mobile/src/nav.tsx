@@ -17,6 +17,8 @@ export interface Route {
   ref?: string;
   /** Messages: open this text blast (wholesaler mode) */
   blastId?: string;
+  /** Messages: open on Calls, where the AcqDesk number is */
+  calls?: boolean;
   /** Contacts: show the people matching this name */
   find?: string;
   /** Home, Pricing and Learn tabs: the site page to show ("/blog/…"), and the section to open on ("waitlist") */

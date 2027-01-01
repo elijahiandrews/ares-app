@@ -31,6 +31,10 @@ async function update(table, filter, patch) {
   const r = await fetch(`${base()}/${table}?${filter}`, { method: "PATCH", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(patch), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db update ${table}: ${r.status} ${await r.text()}`);
 }
+async function remove(table, filter) {
+  const r = await fetch(`${base()}/${table}?${filter}`, { method: "DELETE", headers: headers({ Prefer: "return=minimal" }), signal: AbortSignal.timeout(8e3) });
+  if (!r.ok) throw new Error(`db delete ${table}: ${r.status} ${await r.text()}`);
+}
 async function rpc(fn, args) {
   const r = await fetch(`${base()}/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), signal: AbortSignal.timeout(8e3) });
   if (!r.ok) throw new Error(`db rpc ${fn}: ${r.status} ${await r.text()}`);
@@ -83,6 +87,11 @@ async function deskIdFrom(req) {
     }
   }
   return { userId, deskId, role };
+}
+
+// packages/engine/src/numbers.ts
+function numberStale(createdAt, ordered, now = Date.now()) {
+  return now - new Date(createdAt).getTime() > (ordered ? 10 : 2) * 6e4;
 }
 
 // packages/engine/src/voice.ts
@@ -539,17 +548,25 @@ async function handle(req) {
     }
     const userId = who.userId;
     if (action === "status") {
-      const l = await voiceLine(userId);
+      let l = await voiceLine(userId);
       const app = await connectionId();
       if (l && l.provider === "telnyx" && !l.voice_ready && app && telnyxReady()) {
-        l.voice_ready = await attachNumber(l.from_number).catch(() => false);
+        const on = await attachNumber(l.from_number).catch(() => null);
+        l.voice_ready = on === true;
+        if (on === false) {
+          const row = (await select(`sms_lines?user_id=${eq(userId)}&select=provider_number_id,created_at`))[0];
+          if (row && numberStale(row.created_at, !!row.provider_number_id)) {
+            await remove("sms_lines", `user_id=${eq(userId)}&from_number=${eq(l.from_number)}&voice_ready=is.false`);
+            l = null;
+          }
+        }
       }
       const ready = !!(l && l.provider === "telnyx" && l.voice_ready && app && telnyxReady());
       const mine = l ? await userPhone(l) : null;
       const current = (await select(`calls?user_id=${eq(userId)}&status=in.(ringing_you,ringing_them,in_progress,assistant)&created_at=gt.${new Date(Date.now() - 2 * 36e5).toISOString()}&select=id,kind,status,phone,name,deal_id&order=created_at.desc&limit=1`))[0] ?? null;
       return json({
         ready,
-        note: ready ? null : !l ? "Get your AcqDesk number in Messages first." : NOT_READY,
+        note: ready ? null : !l ? "Get your AcqDesk number first." : app && telnyxReady() ? "Your number is being switched on. This can take a few minutes. Call from your phone for now." : NOT_READY,
         line: l ? { from_number: l.from_number, ring_me: l.ring_me, ai_answer: l.ai_answer, my_phone: mine } : null,
         live: current
       });

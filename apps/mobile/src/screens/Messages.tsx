@@ -10,11 +10,10 @@ import { dealPageLink } from "../deal";
 import { outcomeVerb, type Outcome } from "../compose";
 import { nicePhone } from "../format";
 import Calls from "./Calls";
+import GetNumber from "./GetNumber";
 import {
   MessagesError,
   askEnvoy,
-  claimNumber,
-  getNumber,
   listenForMessages,
   logPhoneText,
   logReply,
@@ -41,10 +40,10 @@ import {
  * Envoy drafts every reply; nothing goes out until the user taps send. Text blasts to buyers are for wholesaler mode
  * only (investors and homebuyers have none, per the Agent Re-point Spec), and only to buyers who agreed to texts.
  */
-export default function Messages({ blastId }: { blastId?: string }) {
+export default function Messages({ blastId, calls }: { blastId?: string; calls?: boolean }) {
   const nav = useNav();
   const wholesale = modeOf(nav.profile) === "wholesaler";
-  const [tab, setTab] = useState<"inbox" | "calls" | "blasts">(blastId ? "blasts" : "inbox");
+  const [tab, setTab] = useState<"inbox" | "calls" | "blasts">(blastId ? "blasts" : calls ? "calls" : "inbox");
   const [status, setStatus] = useState<Line | null | undefined>(undefined);
   const [mode, setMode] = useState<"phone" | "line">("phone");
   const [note, setNote] = useState<string | null>(null);
@@ -162,60 +161,6 @@ function PhoneTexting({ onWaiting, newText, onOpen }: { onWaiting?: (n: number) 
         </View>
       )}
       <Inbox phone onWaiting={onWaiting} composeTick={newText} onOpen={(o) => { setInThread(o); onOpen?.(o); }} />
-    </View>
-  );
-}
-
-/** First run: AcqDesk gives the user a local texting number in one tap. */
-function GetNumber({ onDone }: { onDone: () => void }) {
-  const nav = useNav();
-  const fromProfile = (nav.profile.phone ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "").slice(0, 3);
-  const [area, setArea] = useState(fromProfile || "313");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [more, setMore] = useState<"none" | "claim">("none");
-  const [claim, setClaim] = useState("");
-  async function go(kind: "new" | "claim") {
-    setBusy(true);
-    setErr(null);
-    try {
-      if (kind === "new") await getNumber(area);
-      else await claimNumber(claim);
-      onDone();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Couldn't set up your number. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <View style={{ gap: 12, maxWidth: 640 }}>
-      <View style={[ui.card, { gap: 10 }]}>
-        <Text style={ui.label}>Your AcqDesk number</Text>
-        <Text style={ui.body}>
-          Get a local number for your deals. Call and text sellers, title and your other contacts from it right here: calls are recorded and summarized on the deal, your assistant answers the calls you miss, and Envoy drafts every text reply for you to edit and send. You only text people who agreed to it, and a STOP reply opts them out on the spot.
-        </Text>
-        <Text style={ui.note}>Area code you want</Text>
-        <TextInput style={[ui.input, { maxWidth: 160 }]} value={area} onChangeText={(t) => setArea(t.replace(/\D/g, "").slice(0, 3))} keyboardType="number-pad" placeholder="313" placeholderTextColor={C.muted} accessibilityLabel="Area code" />
-        {err && <Text style={ui.error}>{err}</Text>}
-        <Pressable style={[ui.button, busy && { opacity: 0.6 }]} onPress={() => go("new")} disabled={busy} accessibilityRole="button">
-          {busy && more === "none" ? <ActivityIndicator color={C.onFill} /> : <Text style={ui.buttonText}>Get my number</Text>}
-        </Pressable>
-        <Text style={ui.note}>Included with AcqDesk. If that area code is sold out, you get another US number.</Text>
-      </View>
-      <View style={ui.row}>
-        <Pressable onPress={() => setMore(more === "claim" ? "none" : "claim")} accessibilityRole="button">
-          <Text style={[ui.note, { textDecorationLine: "underline" }]}>I have an AcqDesk number already</Text>
-        </Pressable>
-      </View>
-      {more === "claim" && (
-        <View style={[ui.card, { gap: 10 }]}>
-          <TextInput style={ui.input} value={claim} onChangeText={setClaim} keyboardType="phone-pad" placeholder="The number, like (313) 555-0100" placeholderTextColor={C.muted} accessibilityLabel="Your AcqDesk number" />
-          <Pressable style={[ui.button, (!claim || busy) && { opacity: 0.6 }]} onPress={() => go("claim")} disabled={!claim || busy} accessibilityRole="button">
-            <Text style={ui.buttonText}>Use this number</Text>
-          </Pressable>
-        </View>
-      )}
     </View>
   );
 }

@@ -5,9 +5,11 @@ import { deskIdFrom, viewerRefusal } from "../_shared/auth";
 import { MAX_TEXT, STOP_LINE, hasOptOut, keyword, withOptOut } from "../../../packages/engine/src/sms";
 import { e164, env, eq, hasAccess, insert, NO_ACCESS, remove, rpc, select, update } from "../_shared/db";
 import { makeDraft } from "../_shared/drafts";
+import { giveNumber, type SavedLine } from "../../../packages/engine/src/numbers";
+import { attachNumber } from "../_shared/voice";
 import { voiceEdit } from "../../../packages/rellm/src/memory";
 import { allowed, firstOut, line, queueText, upsertThread, work, type Line, type Thread } from "../_shared/outbound";
-import { TelnyxError, assignCampaign, campaignAssignment, doctor, findNumber, messagingProfileId, numberHealth, orderNumber, ownedNumber, releaseNumber, repairWebhook, telnyxReady } from "../_shared/telnyx";
+import { TelnyxError, assignCampaign, campaignAssignment, doctor, findNumbers, messagingProfileId, numberHealth, numberSupply, orderNumber, ownedNumber, releaseNumber, repairWebhook, telnyxReady } from "../_shared/telnyx";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -33,6 +35,7 @@ async function textingMode(): Promise<"phone" | "line"> {
   const row = (await select<{ value: string }>(`app_config?key=eq.texting_mode&select=value`).catch(() => []))[0];
   return row?.value === "line" ? "line" : "phone";
 }
+const NO_PLAN_NUMBER = "Your number comes with your plan. Start one in Settings, Plan & billing, then come back for it.";
 const PHONE_MODE = "Texts go from your own phone right now. Use the Text button, and your phone sends it from your number.";
 
 /** Is the user's line ready to send and receive? Plain words for the Messages screen. */
@@ -91,6 +94,8 @@ export async function handle(req: Request): Promise<Response> {
       const out: Record<string, unknown> = { apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), campaignSet: !!env("TELNYX_CAMPAIGN_ID"), anthropic: !!env("ANTHROPIC_API_KEY"), profile, carrier };
       const phone = e164(String(b.phone ?? ""));
       if (phone && telnyxReady()) out.number = await numberHealth(phone).catch((e) => ({ error: e instanceof TelnyxError ? `${e.status} ${e.message}` : "unreachable" }));
+      // the balance is ours, so only the server (cron key) sees it
+      if (telnyxReady() && b.deep && (await cronOk(req))) out.supply = await numberSupply();
       // The deep report names the 10DLC brand and campaign, so only the server (cron key) gets it.
       if (phone && telnyxReady() && b.deep && (await cronOk(req))) out.deep = await doctor(phone);
       return json(out);
@@ -105,7 +110,8 @@ export async function handle(req: Request): Promise<Response> {
       const out: string[] = [];
       for (const l of due ?? []) {
         try {
-          const id = l.provider_number_id ?? (await ownedNumber(l.from_number))?.id ?? null;
+          // provider_number_id can be the order's id, which Telnyx won't release: always look the number itself up
+          const id = (await ownedNumber(l.from_number))?.id ?? null;
           if (id) await releaseNumber(id);
           await remove("sms_lines", `user_id=${eq(l.user_id)}&from_number=${eq(l.from_number)}`);
           out.push(`…${l.from_number.slice(-4)} ${id ? "released" : "not at Telnyx; line removed"}`);
@@ -156,19 +162,46 @@ export async function handle(req: Request): Promise<Response> {
       return json({ line: { provider: l.provider, from_number: l.from_number }, mode, ...r, failedRecently: stuck });
     }
 
-    // The user tapped "Get my number": AcqDesk buys a local number for them (about $1/month).
+    // The user tapped "Get my number": AcqDesk buys one local number for them (about $1/month). engine numbers.ts
     if (action === "get_number") {
-      if (!(await hasAccess(userId))) return json({ error: NO_ACCESS }, 402);
-      const existing = await line(userId);
-      if (existing) return json({ ok: true, provider: existing.provider, fromNumber: existing.from_number });
-      if (!telnyxReady()) return json({ error: "Texting numbers aren't switched on yet. Try again soon." }, 503);
+      if (!(await hasAccess(userId))) return json({ error: NO_PLAN_NUMBER }, 402);
+      const had = await line(userId);
+      if (had && had.provider !== "telnyx") return json({ ok: true, provider: had.provider, fromNumber: had.from_number });
+      if (!telnyxReady()) return json({ error: "Phone numbers aren't switched on yet. Try again soon." }, 503);
       const area = String(b.areaCode ?? "").replace(/\D/g, "").slice(0, 3) || null;
-      let phone = await findNumber(area);
-      if (!phone && area) phone = await findNumber(null);
-      if (!phone) return json({ error: "No numbers available right now. Try another area code." }, 404);
-      const o = await orderNumber(phone);
-      await insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: phone, provider_number_id: o.orderId }, { returning: false });
-      return json({ ok: true, provider: "telnyx", fromNumber: phone });
+      const p = (await select<{ home_state: string | null; mode: string | null }>(`profiles?id=${eq(userId)}&select=home_state,mode`))[0];
+      const mine = `user_id=${eq(userId)}`;
+      const r = await giveNumber(
+        {
+          line: async () => (await select<SavedLine>(`sms_lines?${mine}&select=from_number,provider_number_id,voice_ready,created_at`))[0] ?? null,
+          owned: async (n) => !!(await ownedNumber(n)),
+          find: findNumbers,
+          // the table holds one row per account and one per number, so a clash means it's already taken
+          claim: (n) =>
+            insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: n, ai_answer: p?.mode !== "homebuyer" }, { returning: false }).then(
+              () => true,
+              (e) => {
+                if (e instanceof Error && e.message.includes(" 409 ")) return false;
+                throw e;
+              },
+            ),
+          drop: (n) => remove("sms_lines", `${mine}&from_number=${eq(n)}`),
+          order: async (n) => (await orderNumber(n)).orderId,
+          ordered: (n, id) => update("sms_lines", `${mine}&from_number=${eq(n)}`, { provider_number_id: id }),
+        },
+        area,
+        p?.home_state ?? null,
+      );
+      if (!r.ok) {
+        // our account can't buy numbers: nobody can get one until that's fixed, so the log says why
+        if (r.why === "blocked") console.error("number order blocked", r.detail);
+        return r.why === "blocked"
+          ? json({ error: "We can't hand out new numbers right now. Nothing was charged. Please try again later." }, 503)
+          : json({ error: "No numbers available right now. Try another area code." }, 404);
+      }
+      // ready for calls right away when Telnyx has already switched it on; the Calls screen finishes it otherwise
+      if (r.fresh) await attachNumber(r.phone).catch(() => false);
+      return json({ ok: true, provider: "telnyx", fromNumber: r.phone });
     }
 
     // Use a number already bought in AcqDesk's Telnyx account (set up by hand in the Telnyx portal).

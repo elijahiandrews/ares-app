@@ -433,7 +433,7 @@ function Shell({ profile, setProfile, onSignIn, onSwitch }: { profile: Profile; 
   else if (route.tab === "search") screen = <Search key={route.ref ?? route.address ?? "search"} initialAddress={route.address} initialRef={route.ref} />;
   else if (route.tab === "deals") screen = <Deals />;
   else if (route.tab === "buyers") screen = <Network key={route.find ?? "contacts"} />;
-  else if (route.tab === "messages") screen = <Messages key={route.blastId ?? "messages"} blastId={route.blastId} />;
+  else if (route.tab === "messages") screen = <Messages key={route.blastId ?? (route.calls ? "calls" : "messages")} blastId={route.blastId} calls={route.calls} />;
   else if (route.tab === "buybox") screen = <BuyBox />;
   else if (route.tab === "billing") screen = <Billing />;
   else if (route.tab === "rentals") screen = <Rentals />;

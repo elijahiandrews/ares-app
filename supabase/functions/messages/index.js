@@ -260,14 +260,56 @@ async function makeDraft(t) {
   return { draft: r.text, ai: r.ai };
 }
 
-// packages/rellm/src/memory.ts
-function voiceEdit(draft, sent) {
-  const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
-  const before = draft.trim().slice(0, 600), after = sent.replace(/\s*Reply STOP to opt out\.?\s*$/i, "").trim().slice(0, 600);
-  if (!before || !after || norm(before) === norm(after)) return null;
-  if (/\$\s?\d/.test(before + after)) return null;
-  const clip = (s) => s.length > 160 ? `${s.slice(0, 157)}\u2026` : s;
-  return { content: `You rewrote a draft: "${clip(before)}" \u2192 "${clip(after)}"`, facts: { before, after } };
+// packages/engine/src/numbers.ts
+function numberSearches(area, state) {
+  const a = /^[2-9]\d\d$/.test(area ?? "") ? area : null;
+  const s = /^[A-Za-z]{2}$/.test(state ?? "") ? state.toUpperCase() : null;
+  return [...a ? [{ area: a, state: null }] : [], ...s ? [{ area: null, state: s }] : [], { area: null, state: null }];
+}
+var NUMBER_MAX_MONTHLY = 2;
+var NUMBER_MAX_UPFRONT = 2;
+var ordinaryNumber = (n) => (n.monthly ?? 0) <= NUMBER_MAX_MONTHLY && (n.upfront ?? 0) <= NUMBER_MAX_UPFRONT;
+function orderProblem(status, message = "") {
+  if (!status || status >= 500 || status === 408) return "unsure";
+  if ([401, 402, 403, 429].includes(status)) return "blocked";
+  return /balance|credit|insufficient|limit|permitted|not allowed|account level|verif|upgrade|exceed/i.test(message) ? "blocked" : "gone";
+}
+function numberStale(createdAt, ordered, now = Date.now()) {
+  return now - new Date(createdAt).getTime() > (ordered ? 10 : 2) * 6e4;
+}
+async function giveNumber(d, area, state, now = Date.now()) {
+  const have = await d.line();
+  if (have) {
+    if (have.voice_ready || !numberStale(have.created_at, !!have.provider_number_id, now) || await d.owned(have.from_number)) return { ok: true, phone: have.from_number, fresh: false };
+    await d.drop(have.from_number);
+  }
+  const tried = /* @__PURE__ */ new Set();
+  for (const s of numberSearches(area, state)) {
+    for (const n of (await d.find(s)).filter(ordinaryNumber)) {
+      if (tried.has(n.phone)) continue;
+      if (tried.size >= 6) return { ok: false, why: "none" };
+      tried.add(n.phone);
+      if (!await d.claim(n.phone)) {
+        const mine = await d.line();
+        if (mine) return { ok: true, phone: mine.from_number, fresh: false };
+        continue;
+      }
+      let orderId;
+      try {
+        orderId = await d.order(n.phone);
+      } catch (e) {
+        const x = e;
+        const p = orderProblem(x.status ?? null, x.message);
+        if (p === "unsure") return { ok: true, phone: n.phone, fresh: true };
+        await d.drop(n.phone);
+        if (p === "blocked") return { ok: false, why: "blocked", detail: `${x.status} ${x.message ?? ""}`.trim() };
+        continue;
+      }
+      if (orderId) await d.ordered(n.phone, orderId);
+      return { ok: true, phone: n.phone, fresh: true };
+    }
+  }
+  return { ok: false, why: "none" };
 }
 
 // supabase/functions/_shared/telnyx.ts
@@ -324,12 +366,20 @@ async function sendTelnyx(from, to, text, idempotencyKey) {
   if (!r.ok) throw new TelnyxError(r.status, (body.errors ?? []).map((e) => e.detail || e.title).join("; ") || `HTTP ${r.status}`, firstCode(body));
   return { id: body.data?.id ?? null };
 }
-async function findNumber(areaCode) {
-  const q = new URLSearchParams({ "filter[country_code]": "US", "filter[features][]": "sms", "filter[limit]": "1" });
-  if (areaCode) q.set("filter[national_destination_code]", areaCode);
+async function findNumbers(s) {
+  const q = new URLSearchParams({ "filter[country_code]": "US", "filter[phone_number_type]": "local", "filter[limit]": "10" });
+  for (const f of ["sms", "voice"]) q.append("filter[features][]", f);
+  if (s.area) q.set("filter[national_destination_code]", s.area);
+  if (s.state) q.set("filter[administrative_area]", s.state);
   const r = await call("GET", `/available_phone_numbers?${q}`);
-  return r.data?.[0]?.phone_number ?? null;
+  const cost = (v) => v == null || Number.isNaN(Number(v)) ? null : Number(v);
+  return (r.data ?? []).map((n) => ({ phone: n.phone_number, monthly: cost(n.cost_information?.monthly_cost), upfront: cost(n.cost_information?.upfront_cost) }));
 }
+var numberSupply = () => settle(async () => {
+  const b = await call("GET", "/balance");
+  const n = await call("GET", "/phone_numbers?page[size]=1");
+  return { balance: b.data?.balance ?? null, availableCredit: b.data?.available_credit ?? null, currency: b.data?.currency ?? null, numbersOwned: n.meta?.total_results ?? null };
+});
 async function orderNumber(phone) {
   const r = await call("POST", "/number_orders", { phone_numbers: [{ phone_number: phone }], messaging_profile_id: await messagingProfileId() });
   const campaign = env("TELNYX_CAMPAIGN_ID");
@@ -409,6 +459,63 @@ async function doctor(phone) {
     return (r.data ?? []).map((m) => ({ at: m.created_at ?? m.sent_at, direction: m.direction, status: m.status, from: last4(m.cli), to: last4(m.cld), errors: m.errors ?? m.error_code ?? null }));
   });
   return { campaignSecretSet: !!campaignSecret, campaignSecretMatches: campaignSecret ? assignment.campaignId === campaignSecret : null, assignment, brands, campaigns, messaging, records };
+}
+
+// supabase/functions/_shared/voice.ts
+var API2 = "https://api.telnyx.com/v2";
+async function call2(method, path, body) {
+  const key = env("TELNYX_API_KEY");
+  if (!key) throw new TelnyxError(0, "Calling isn't set up on the server yet.");
+  const r = await fetch(`${API2}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: body === void 0 ? void 0 : JSON.stringify(body),
+    signal: AbortSignal.timeout(15e3)
+  });
+  const text = await r.text();
+  if (!r.ok) {
+    let msg = text, code = null;
+    try {
+      const j = JSON.parse(text);
+      msg = j.errors?.map((e) => e.detail || e.title).filter(Boolean).join("; ") || text;
+      code = j.errors?.[0]?.code != null ? String(j.errors[0].code) : null;
+    } catch {
+    }
+    throw new TelnyxError(r.status, msg.slice(0, 300), code);
+  }
+  return text ? JSON.parse(text) : {};
+}
+var connCache = null;
+async function connectionId() {
+  if (env("TELNYX_CONNECTION_ID")) return env("TELNYX_CONNECTION_ID");
+  if (connCache) return connCache;
+  connCache = (await select(`app_config?key=eq.voice_connection_id&select=value`).catch(() => []))[0]?.value ?? null;
+  return connCache;
+}
+async function attachNumber(phone) {
+  const app = await connectionId();
+  if (!app) return false;
+  const q = new URLSearchParams({ "filter[phone_number]": phone });
+  const n = (await call2("GET", `/phone_numbers?${q}`)).data?.find((x) => x.phone_number === phone);
+  if (!n) return false;
+  await call2("PATCH", `/phone_numbers/${n.id}/voice`, { connection_id: app }).catch(() => call2("PATCH", `/phone_numbers/${n.id}`, { connection_id: app }));
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  await fetch(`${env("SUPABASE_URL")}/rest/v1/sms_lines?from_number=eq.${encodeURIComponent(phone)}`, {
+    method: "PATCH",
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ voice_ready: true })
+  });
+  return true;
+}
+
+// packages/rellm/src/memory.ts
+function voiceEdit(draft, sent) {
+  const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  const before = draft.trim().slice(0, 600), after = sent.replace(/\s*Reply STOP to opt out\.?\s*$/i, "").trim().slice(0, 600);
+  if (!before || !after || norm(before) === norm(after)) return null;
+  if (/\$\s?\d/.test(before + after)) return null;
+  const clip = (s) => s.length > 160 ? `${s.slice(0, 157)}\u2026` : s;
+  return { content: `You rewrote a draft: "${clip(before)}" \u2192 "${clip(after)}"`, facts: { before, after } };
 }
 
 // supabase/functions/_shared/outbound.ts
@@ -567,6 +674,7 @@ async function textingMode() {
   const row = (await select(`app_config?key=eq.texting_mode&select=value`).catch(() => []))[0];
   return row?.value === "line" ? "line" : "phone";
 }
+var NO_PLAN_NUMBER = "Your number comes with your plan. Start one in Settings, Plan & billing, then come back for it.";
 var PHONE_MODE = "Texts go from your own phone right now. Use the Text button, and your phone sends it from your number.";
 async function readiness(l) {
   if (!telnyxReady()) return { canSend: false, note: "Texting is being switched on. Your texts are saved and go out as soon as it is." };
@@ -615,6 +723,7 @@ async function handle(req) {
       const out = { apiKey: telnyxReady(), publicKey: !!env("TELNYX_PUBLIC_KEY"), campaignSet: !!env("TELNYX_CAMPAIGN_ID"), anthropic: !!env("ANTHROPIC_API_KEY"), profile, carrier };
       const phone = e164(String(b.phone ?? ""));
       if (phone && telnyxReady()) out.number = await numberHealth(phone).catch((e) => ({ error: e instanceof TelnyxError ? `${e.status} ${e.message}` : "unreachable" }));
+      if (telnyxReady() && b.deep && await cronOk(req)) out.supply = await numberSupply();
       if (phone && telnyxReady() && b.deep && await cronOk(req)) out.deep = await doctor(phone);
       return json(out);
     }
@@ -626,7 +735,7 @@ async function handle(req) {
       const out = [];
       for (const l of due ?? []) {
         try {
-          const id = l.provider_number_id ?? (await ownedNumber(l.from_number))?.id ?? null;
+          const id = (await ownedNumber(l.from_number))?.id ?? null;
           if (id) await releaseNumber(id);
           await remove("sms_lines", `user_id=${eq(l.user_id)}&from_number=${eq(l.from_number)}`);
           out.push(`\u2026${l.from_number.slice(-4)} ${id ? "released" : "not at Telnyx; line removed"}`);
@@ -670,17 +779,39 @@ async function handle(req) {
       return json({ line: { provider: l.provider, from_number: l.from_number }, mode, ...r, failedRecently: stuck });
     }
     if (action === "get_number") {
-      if (!await hasAccess(userId)) return json({ error: NO_ACCESS }, 402);
-      const existing = await line(userId);
-      if (existing) return json({ ok: true, provider: existing.provider, fromNumber: existing.from_number });
-      if (!telnyxReady()) return json({ error: "Texting numbers aren't switched on yet. Try again soon." }, 503);
+      if (!await hasAccess(userId)) return json({ error: NO_PLAN_NUMBER }, 402);
+      const had = await line(userId);
+      if (had && had.provider !== "telnyx") return json({ ok: true, provider: had.provider, fromNumber: had.from_number });
+      if (!telnyxReady()) return json({ error: "Phone numbers aren't switched on yet. Try again soon." }, 503);
       const area = String(b.areaCode ?? "").replace(/\D/g, "").slice(0, 3) || null;
-      let phone = await findNumber(area);
-      if (!phone && area) phone = await findNumber(null);
-      if (!phone) return json({ error: "No numbers available right now. Try another area code." }, 404);
-      const o = await orderNumber(phone);
-      await insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: phone, provider_number_id: o.orderId }, { returning: false });
-      return json({ ok: true, provider: "telnyx", fromNumber: phone });
+      const p = (await select(`profiles?id=${eq(userId)}&select=home_state,mode`))[0];
+      const mine = `user_id=${eq(userId)}`;
+      const r = await giveNumber(
+        {
+          line: async () => (await select(`sms_lines?${mine}&select=from_number,provider_number_id,voice_ready,created_at`))[0] ?? null,
+          owned: async (n) => !!await ownedNumber(n),
+          find: findNumbers,
+          // the table holds one row per account and one per number, so a clash means it's already taken
+          claim: (n) => insert("sms_lines", { user_id: userId, provider: "telnyx", from_number: n, ai_answer: p?.mode !== "homebuyer" }, { returning: false }).then(
+            () => true,
+            (e) => {
+              if (e instanceof Error && e.message.includes(" 409 ")) return false;
+              throw e;
+            }
+          ),
+          drop: (n) => remove("sms_lines", `${mine}&from_number=${eq(n)}`),
+          order: async (n) => (await orderNumber(n)).orderId,
+          ordered: (n, id) => update("sms_lines", `${mine}&from_number=${eq(n)}`, { provider_number_id: id })
+        },
+        area,
+        p?.home_state ?? null
+      );
+      if (!r.ok) {
+        if (r.why === "blocked") console.error("number order blocked", r.detail);
+        return r.why === "blocked" ? json({ error: "We can't hand out new numbers right now. Nothing was charged. Please try again later." }, 503) : json({ error: "No numbers available right now. Try another area code." }, 404);
+      }
+      if (r.fresh) await attachNumber(r.phone).catch(() => false);
+      return json({ ok: true, provider: "telnyx", fromNumber: r.phone });
     }
     if (action === "claim_number") {
       if (!await hasAccess(userId)) return json({ error: NO_ACCESS }, 402);
