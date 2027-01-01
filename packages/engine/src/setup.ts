@@ -109,14 +109,16 @@ export function homeExample(a: BoxAnswers): string {
 export const setupLanding = (mode: string | null | undefined): "analyze" | "first" => (mode === "homebuyer" ? "analyze" : "first");
 
 export interface SetupItem {
-  key: "caller" | "title" | "buyer";
+  key: "caller" | "title" | "buyer" | "number";
   title: string;
   why: string;
 }
 /** What's still missing for a desk to work start to finish. Empty when it's all there. Never holds anything up. */
-export function setupLeft(p: { mode: string | null | undefined; full_name?: string | null; phone?: string | null; title_company?: string | null }, buyers: number | null): SetupItem[] {
+export function setupLeft(p: { mode: string | null | undefined; full_name?: string | null; phone?: string | null; title_company?: string | null }, buyers: number | null, hasNumber: boolean | null = null): SetupItem[] {
   return [
     ...(p.full_name && p.phone ? [] : [{ key: "caller" as const, title: "Add your name and phone", why: "They go in your call scripts, and your phone is the one that rings when you call an owner." }]),
+    // null: not known, or there is no plan to get one with
+    ...(hasNumber === false ? [{ key: "number" as const, title: "Add your AcqDesk number", why: "Your own local number for calls. It comes with your plan: pick an area code and tap once." }] : []),
     ...(p.mode === "wholesaler" && buyers === 0 ? [{ key: "buyer" as const, title: "Add your first cash buyer", why: "So there's someone to send a deal to once it's under contract." }] : []),
     ...(p.title_company ? [] : [{ key: "title" as const, title: p.mode === "homebuyer" ? "Add your title company or attorney" : "Add your title company", why: "Your closing checklist names them, so you know who gets the contract." }]),
   ];

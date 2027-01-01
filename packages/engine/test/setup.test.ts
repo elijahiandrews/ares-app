@@ -69,6 +69,12 @@ describe("what's left to set up", () => {
     expect(setupLeft({ mode: "wholesaler", full_name: "A B", phone: "1", title_company: "T" }, 1)).toEqual([]);
     expect(setupLeft({ mode: "wholesaler", full_name: "A B", phone: "1", title_company: "T" }, null)).toEqual([]);
   });
+  it("asks for the AcqDesk number only when it's known there is none", () => {
+    const done = { mode: "investor", full_name: "A B", phone: "1", title_company: "T" };
+    expect(setupLeft(done, 0, false).map((x) => x.key)).toEqual(["number"]);
+    expect(setupLeft(done, 0, true)).toEqual([]);
+    expect(setupLeft(done, 0, null)).toEqual([]);
+  });
 });
 
 describe("what works in a ZIP", () => {

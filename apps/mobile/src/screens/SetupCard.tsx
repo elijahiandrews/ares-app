@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { setupLeft, type SetupItem } from "@ares/engine/src/setup";
+import { lineStatus } from "../messages";
 import { useNav, type Tab } from "../nav";
 import { supabase } from "../supabase";
 import { C, ui } from "../theme";
 
-const WHERE: Record<SetupItem["key"], Tab> = { caller: "me", title: "me", buyer: "buyers" };
+const WHERE: Record<SetupItem["key"], Tab> = { caller: "me", title: "me", buyer: "buyers", number: "messages" };
 
 /** FINISH SETTING UP: what a desk still needs to work start to finish (engine setupLeft). Gone once it's all there. */
 export default function SetupCard() {
@@ -26,7 +27,19 @@ export default function SetupCard() {
       live = false;
     };
   }, [member, wholesaler, nav.version]);
-  const left = member ? [] : setupLeft(p, buyers);
+  // only asked where they could get one: not the sample desk, not without a plan. Unknown says nothing
+  const canHave = !member && !nav.sample && !nav.agentsOff;
+  const [hasNumber, setHasNumber] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!canHave) return setHasNumber(null);
+    let live = true;
+    lineStatus().then((l) => live && setHasNumber(!!l), () => live && setHasNumber(null));
+    return () => {
+      live = false;
+    };
+  }, [canHave, nav.version]);
+  const open = (k: SetupItem["key"]) => nav.go(k === "number" && !nav.app.tools.messages ? { tab: "me" } : { tab: WHERE[k], ...(k === "number" ? { calls: true } : {}) });
+  const left = member ? [] : setupLeft(p, buyers, hasNumber);
   if (!left.length) return null;
   if (nav.wide) {
     // wide screens: one quiet row, a chip per thing still missing (redesign mockup)
@@ -39,7 +52,7 @@ export default function SetupCard() {
         </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {left.map((x) => (
-            <Pressable key={x.key} onPress={() => nav.go({ tab: WHERE[x.key] })} accessibilityRole="button" accessibilityLabel={x.title} accessibilityHint={x.why} style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: C.card, borderColor: C.line, borderWidth: 1 }}>
+            <Pressable key={x.key} onPress={() => open(x.key)} accessibilityRole="button" accessibilityLabel={x.title} accessibilityHint={x.why} style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: C.card, borderColor: C.line, borderWidth: 1 }}>
               <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: C.silver }} />
               <Text style={{ color: C.ink, fontSize: 14, fontWeight: "600" }}>{x.title.replace(/^Add /, "").replace(/^./, (c) => c.toUpperCase())}</Text>
             </Pressable>
@@ -52,7 +65,7 @@ export default function SetupCard() {
     <View style={[ui.card, { gap: 10 }]}>
       <Text style={ui.label}>Finish setting up</Text>
       {left.map((x) => (
-        <Pressable key={x.key} style={[ui.between, { gap: 12 }]} onPress={() => nav.go({ tab: WHERE[x.key] })} accessibilityRole="button" accessibilityLabel={x.title}>
+        <Pressable key={x.key} style={[ui.between, { gap: 12 }]} onPress={() => open(x.key)} accessibilityRole="button" accessibilityLabel={x.title}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[ui.body, { fontWeight: "700" }]}>{x.title}</Text>
             <Text style={ui.note}>{x.why}</Text>

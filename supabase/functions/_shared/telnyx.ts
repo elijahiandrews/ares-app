@@ -1,4 +1,5 @@
 // Telnyx v2, with AcqDesk's own account. Docs: https://developers.telnyx.com
+import type { FoundNumber, NumberSearch } from "../../../packages/engine/src/numbers";
 import { env, eq, select } from "./db";
 
 const API = "https://api.telnyx.com/v2";
@@ -62,13 +63,24 @@ export async function sendTelnyx(from: string, to: string, text: string, idempot
   return { id: body.data?.id ?? null };
 }
 
-/** Find one local number with SMS, near the area code asked for. */
-export async function findNumber(areaCode: string | null): Promise<string | null> {
-  const q = new URLSearchParams({ "filter[country_code]": "US", "filter[features][]": "sms", "filter[limit]": "1" });
-  if (areaCode) q.set("filter[national_destination_code]", areaCode);
-  const r = await call<{ data?: { phone_number: string }[] }>("GET", `/available_phone_numbers?${q}`);
-  return r.data?.[0]?.phone_number ?? null;
+/** Local numbers that can call and text, in an area code, a state, or anywhere in the US. */
+export async function findNumbers(s: NumberSearch): Promise<FoundNumber[]> {
+  const q = new URLSearchParams({ "filter[country_code]": "US", "filter[phone_number_type]": "local", "filter[limit]": "10" });
+  for (const f of ["sms", "voice"]) q.append("filter[features][]", f);
+  if (s.area) q.set("filter[national_destination_code]", s.area);
+  if (s.state) q.set("filter[administrative_area]", s.state);
+  const r = await call<{ data?: { phone_number: string; cost_information?: { monthly_cost?: string; upfront_cost?: string } }[] }>("GET", `/available_phone_numbers?${q}`);
+  const cost = (v?: string) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
+  return (r.data ?? []).map((n) => ({ phone: n.phone_number, monthly: cost(n.cost_information?.monthly_cost), upfront: cost(n.cost_information?.upfront_cost) }));
 }
+
+/** Can we keep handing out numbers? The balance left on our Telnyx account and how many numbers it holds. Server only. */
+export const numberSupply = () =>
+  settle(async () => {
+    const b = await call<{ data?: { balance?: string; available_credit?: string; currency?: string } }>("GET", "/balance");
+    const n = await call<{ meta?: { total_results?: number } }>("GET", "/phone_numbers?page[size]=1");
+    return { balance: b.data?.balance ?? null, availableCredit: b.data?.available_credit ?? null, currency: b.data?.currency ?? null, numbersOwned: n.meta?.total_results ?? null };
+  });
 
 /** Buy it onto AcqDesk's messaging profile, and attach it to the registered 10DLC campaign when there is one. */
 export async function orderNumber(phone: string): Promise<{ orderId: string | null }> {

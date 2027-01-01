@@ -8,8 +8,9 @@
 //   settings        ring my phone / the assistant answers / my phone number
 //   call_ok, dnc    the user confirms someone agreed to calls / asked not to be called
 import { deskIdFrom } from "../_shared/auth";
+import { numberStale } from "../../../packages/engine/src/numbers";
 import { assistantCallBlock, callingBusiness, consentProblem, userCallBlock, type CallPurpose, type ConsentHow, type ConsentRecord } from "../../../packages/engine/src/voice";
-import { e164, env, eq, hasAccess, insert, NO_ACCESS, select, update, useQuota } from "../_shared/db";
+import { e164, env, eq, hasAccess, insert, NO_ACCESS, remove, select, update, useQuota } from "../_shared/db";
 import { getCall, startAssistantCall, startBridge, userPhone, voiceLine, type CallRow } from "../_shared/calls";
 import { upsertThread, type Thread } from "../_shared/outbound";
 import { TelnyxError, telnyxReady } from "../_shared/telnyx";
@@ -94,18 +95,27 @@ export async function handle(req: Request): Promise<Response> {
     const userId = who.userId;
 
     if (action === "status") {
-      const l = await voiceLine(userId);
+      let l = await voiceLine(userId);
       const app = await connectionId();
       if (l && l.provider === "telnyx" && !l.voice_ready && app && telnyxReady()) {
         // a number bought before calling was switched on: put it on the voice app now
-        l.voice_ready = await attachNumber(l.from_number).catch(() => false);
+        const on = await attachNumber(l.from_number).catch(() => null);
+        l.voice_ready = on === true;
+        // Telnyx answered and we don't have it: once the order has had its time, take it off so "Get my number" comes back
+        if (on === false) {
+          const row = (await select<{ provider_number_id: string | null; created_at: string }>(`sms_lines?user_id=${eq(userId)}&select=provider_number_id,created_at`))[0];
+          if (row && numberStale(row.created_at, !!row.provider_number_id)) {
+            await remove("sms_lines", `user_id=${eq(userId)}&from_number=${eq(l.from_number)}&voice_ready=is.false`);
+            l = null;
+          }
+        }
       }
       const ready = !!(l && l.provider === "telnyx" && l.voice_ready && app && telnyxReady());
       const mine = l ? await userPhone(l) : null;
       const current = (await select<CallRow>(`calls?user_id=${eq(userId)}&status=in.(ringing_you,ringing_them,in_progress,assistant)&created_at=gt.${new Date(Date.now() - 2 * 3600_000).toISOString()}&select=id,kind,status,phone,name,deal_id&order=created_at.desc&limit=1`))[0] ?? null;
       return json({
         ready,
-        note: ready ? null : !l ? "Get your AcqDesk number in Messages first." : NOT_READY,
+        note: ready ? null : !l ? "Get your AcqDesk number first." : app && telnyxReady() ? "Your number is being switched on. This can take a few minutes. Call from your phone for now." : NOT_READY,
         line: l ? { from_number: l.from_number, ring_me: l.ring_me, ai_answer: l.ai_answer, my_phone: mine } : null,
         live: current,
       });

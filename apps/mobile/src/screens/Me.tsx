@@ -8,6 +8,8 @@ import { setScreenshotMode, useScreenshotMode } from "../privacy";
 import { useNav } from "../nav";
 import { signOutHere, supabase, type Profile } from "../supabase";
 import { C, setTheme, ui, useTheme } from "../theme";
+import Calls from "./Calls";
+import GetNumber from "./GetNumber";
 import TeamCard from "./TeamCard";
 import { heldNote, switchAccount, switchNote, useHeld } from "./VersionSwitch";
 import { VERSION_ORDER, VERSIONS, type AppMode } from "@ares/engine/src/appMode";
@@ -210,7 +212,13 @@ export default function Me() {
 
             <View style={[group, at === "Connections" && { borderColor: C.heroLine }]}>
               <Text accessibilityRole="header" style={h2}>Connections</Text>
-              {nav.app.tools.messages && <Row title="Calls and texts" about="Your texting and calling setup lives under Messages." right={<Act text="Open Messages" onPress={() => nav.go({ tab: "messages" })} />} />}
+              {nav.app.tools.messages && <Row title="Calls and texts" about="Your AcqDesk number, calls and texting setup live under Messages." right={<Act text="Open Messages" onPress={() => nav.go({ tab: "messages", calls: true })} />} />}
+              {/* homebuyers have no Messages tab, so their number and its calls live here */}
+              {!nav.app.tools.messages && !member && (
+                <View style={{ paddingVertical: 16 }}>
+                  <Calls noLine={<GetNumber onDone={nav.touch} />} />
+                </View>
+              )}
               <Row
                 title="Phone link"
                 about={phone ? "Messages you approve on the computer go to this phone to send, from your own number and email." : "Sign in to AcqDesk on your phone and it links to this account automatically."}
