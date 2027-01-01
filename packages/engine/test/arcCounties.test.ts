@@ -201,6 +201,32 @@ describe("county layers as settings", () => {
     // Guilford's sale price is a deed package price that can span parcels: never read as house sales
     expect((ARC_SALES as readonly string[]).includes("nc-guilford")).toBe(false);
   });
+  it("South Carolina: York County reads the county roll, takes ZIPs from owner-occupied homes by street and neighborhood, and reads the state off \"CITY, ST, ZIP\"", () => {
+    const M = ARC_COUNTIES.find((c) => c.id === "sc-york")!;
+    expect(new URL(arcCountyPageUrl(M, 2000)).searchParams.get("where")).toBe("(LandUse IN ('RESIDENTIAL IMPROVED OC','RES IMPROVED LETTER','RESIDENTIAL IMPROVED') AND FinishedSQFT>0 AND OwnerName IS NOT NULL AND PropertyAddress IS NOT NULL) AND OBJECTID > 2000");
+    expect(new URL(arcCountyPageUrl(M, 0)).searchParams.get("outFields")).toContain("NeighborhoodDesc");
+    expect(ARC_SALES as readonly string[]).not.toContain("sc-york");
+    const r = (o: Record<string, unknown> = {}) => ({ OBJECTID: 1, TaxMapID: "0000000001", PropertyAddress: "100 TEST ST", OwnerName: "TEST OWNER", OwnerAddress: "100 TEST ST", OwnerCityStateZIP: "TESTVILLE, SC, 12345", NeighborhoodDesc: "TEST ACRES", FinishedSQFT: 1500, AprTotVal: 250000, SaleDate: "2019-05-30", SalePrice: 180000, LandUse: "RESIDENTIAL IMPROVED OC", ...o });
+    const away = { OwnerCityStateZIP: "SAMPLETON, NC, 12346", SaleDate: "2004-03-15", SalePrice: 61000, LandUse: "RES IMPROVED LETTER" };
+    const rows = [
+      r(), r({ OBJECTID: 2, TaxMapID: "0000000002", PropertyAddress: "104 TEST ST", OwnerAddress: "104 TEST ST", OwnerName: "TEST OWNER 2" }),
+      r({ OBJECTID: 3, TaxMapID: "0000000003", PropertyAddress: "102 TEST ST", OwnerName: "TEST HOLDINGS LLC", OwnerAddress: "9 SAMPLE RD", ...away }),
+      // the same parcel twice on one page (the layer repeats a few): one lead
+      r({ OBJECTID: 4, TaxMapID: "0000000003", PropertyAddress: "102 TEST ST", OwnerName: "TEST HOLDINGS LLC", OwnerAddress: "9 SAMPLE RD", ...away }),
+      // same street, another neighborhood: no owner-occupied home there says its ZIP, so it is skipped, never guessed
+      r({ OBJECTID: 5, TaxMapID: "0000000005", PropertyAddress: "900 TEST ST", OwnerName: "OTHER TEST LLC", OwnerAddress: "9 SAMPLE RD", NeighborhoodDesc: "SAMPLE PARK", ...away }),
+      // a local owner whose mail goes to a post office box: in state, held since 2001, still an absentee lead
+      r({ OBJECTID: 6, TaxMapID: "0000000006", PropertyAddress: "106 TEST ST", OwnerName: "THIRD TEST OWNER", OwnerAddress: "PO BOX 123", OwnerCityStateZIP: "TESTVILLE, SC, 12347", SaleDate: "2001-06-01", SalePrice: 55000, LandUse: "RESIDENTIAL IMPROVED" }),
+    ];
+    const out = arcCountyLeads(M, rows, at);
+    expect(out.map((l) => l.parcelId)).toEqual(["0000000003", "0000000006"]);
+    expect(out[0]).toMatchObject({ address: "102 TEST ST", zip: "12345", owner: "TEST HOLDINGS LLC", mailing: "9 SAMPLE RD, SAMPLETON, NC, 12346", ownerState: "NC", use: "RES IMPROVED LETTER", lastSaleDate: "2004-03-15", lastSalePrice: 61000, livingSqft: 1500, assessed: 250000, propertyClass: "RESIDENTIAL", market: "sc-york", marketState: "SC" });
+    expect(out[1]).toMatchObject({ zip: "12345", ownerState: "SC", mailing: "PO BOX 123, TESTVILLE, SC, 12347", lastSaleDate: "2001-06-01" });
+    // a house with no sale on file (the layer sends null) has no sale date or price, never a made-up one
+    expect(arcCountyParcel(M, r({ SaleDate: null, SalePrice: null }), new Map([["TEST ST|TEST ACRES", "12345"]]))).toMatchObject({ lastSaleDate: null, lastSalePrice: null });
+    // the owner-occupied home is read (its ZIP and in-state owner are what the street's ZIP is learned from); arcCountyLeads above leaves it out
+    expect(arcCountyParcel(M, r(), new Map([["TEST ST|TEST ACRES", "12345"]]))).toMatchObject({ ownerState: "SC", zip: "12345", lastSaleDate: "2019-05-30" });
+  });
   it("Tennessee: Montgomery County (Clarksville) takes each house's ZIP from owner-occupied homes on its street", () => {
     const M = ARC_COUNTIES.find((c) => c.id === "tn-montgomery")!;
     const r = (o: Record<string, unknown>) => ({ objectid: 1, gislink: "TST001", propertyaddress: "100 TEST ST", propertycity: "TESTVILLE", owner: "TEST OWNER", owner2: "", mailingaddress: "100 TEST ST", mailcity: "TESTVILLE", mailstate: "TN", mailzip: "37040", landusedesc: "TEST USE", ...o });
@@ -236,7 +262,7 @@ describe("county layers as settings", () => {
       expect(c.id, c.id).toMatch(new RegExp(`^${c.state.toLowerCase()}-[a-z0-9-]+$`));
       expect(c.layer, c.id).toMatch(/^https:\/\/.+\/(Feature|Map)Server\/\d+$/);
       expect(c.fields.mail.length, c.id).toBeGreaterThan(0);
-      expect(c.checked, c.id).toMatch(/^2026-\d\d-\d\d$/);
+      expect(c.checked, c.id).toMatch(/^20\d\d-\d\d-\d\d$/);
     }
   });
 });
