@@ -71,3 +71,4 @@ export * from "./wholesaleRules";
 export * from "./simplify";
 export { readAddress, matchScore, rankHouses, pickHouse, houseLine, streetOf, countyLine, addressKeys, canSuggest, placeName, type House, type TypedAddress } from "./addressSearch";
 export { recordFromParcel, recordFromDeal, whyNoValue, type CountyRecord } from "./countyRecord";
+export { dealEdge, pickByEdge, DEAL_EDGE, type EdgeCandidate, type Edge } from "./dealEdge";
