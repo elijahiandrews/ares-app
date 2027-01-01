@@ -203,6 +203,7 @@
 <section class="hero">
   <div class="wrap">
     <h1>Agents. Leads. Buyers. <span>Deals.</span></h1>
+    <p class="lede">Your desk is where eight AI agents find off-market owners, price the house and work out your max offer.</p>
     <form class="signup wl-form wl-hero pre-only" novalidate>
       <input type="email" name="email" autocomplete="email" placeholder="you@email.com" required aria-label="Your email" />
       <button class="pill green" type="submit">Start free today</button>
@@ -226,6 +227,34 @@
       <div class="deal"><span><small class="st">2 · Lead</small><strong>118 Example Ave</strong><small>$296,000 × 70% − $34,000 repairs</small></span><em><small>Max offer</small>$173,200</em></div>
       <div class="deal"><span><small class="st">3 · Lead</small><strong>905 Demo Blvd</strong><small>$282,000 × 70% − $31,000 repairs</small></span><em><small>Max offer</small>$166,400</em></div>
     </div>
+  </div>
+</section>
+
+<!-- ───────── what you can do once you open a desk (only what is live; limits are in the line under the cards) ───────── -->
+<style>
+  .can { padding: 84px 0 92px; }
+  .can h2 { font-size: clamp(34px, 5vw, 64px); font-weight: 800; text-align: center; }
+  .can h2 span { color: var(--green); }
+  .can .grid { list-style: none; margin-top: 36px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .can li { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 26px; }
+  .can h3 { font-size: 23px; font-weight: 800; }
+  .can li p { margin-top: 10px; font-size: 16px; color: var(--muted); }
+  .can .home { max-width: 44em; margin: 26px auto 0; text-align: center; font-size: 17px; text-wrap: balance; }
+  .can .fine { max-width: 52em; margin: 10px auto 0; text-align: center; text-wrap: balance; }
+  @media (max-width: 1000px) { .can .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 620px) { .can { padding: 64px 0 68px; } .can .grid { grid-template-columns: minmax(0, 1fr); gap: 10px; } .can li { padding: 20px 22px; } .can li p { margin-top: 6px; } }
+</style>
+<section class="can" id="what">
+  <div class="wrap">
+    <h2 class="rev">Open a desk. <span>Here's what you can do.</span></h2>
+    <ul class="grid">
+      <li class="rev"><h3>Price a house</h3><p>Type an address. See what it's worth and the dated county sales behind it.</p></li>
+      <li class="rev"><h3>Know your max offer</h3><p>Worked out from your own numbers. Nothing goes out until you approve it.</p></li>
+      <li class="rev"><h3>Find <span style="white-space:nowrap">off-market</span> owners</h3><p>Pick your ZIPs. Scout finds owners in public records and ranks them for you.</p></li>
+      <li class="rev"><h3>Work it to closing</h3><p>Call scripts, follow-ups and a closing checklist, all on the deal.</p></li>
+    </ul>
+    <p class="home rev"><b>Buying a home to live in?</b> Check the price and get an offer range inside your budget.</p>
+    <p class="fine">What a desk can do depends on the market and your plan. <a href="#faq">See where homes can be valued</a> or <a href="/pricing">compare plans</a>.</p>
   </div>
 </section>
 
