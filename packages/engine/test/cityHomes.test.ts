@@ -74,6 +74,25 @@ describe("reading a page of sales", () => {
     expect(asked.some((x) => x.includes("'0001    0002'"))).toBe(true);
     for (const id of ["0001    0002", "0001E   0002", "PAR 00010002"]) expect(dcParcel(id.replace(/ +/g, " "))).toBe(id);
   });
+  it("DC: an empty size file is the city not answering, so a reload never saves blanks over good sizes", async () => {
+    const lots = { "/57/query": [{ OBJECTID: 3, SSL: "0001    0002", SALE_DATE: Date.UTC(2026, 1, 3), SALE_PRICE: 700000, QUALIFIED: "Q" }], "/40/query": [{ SSL: "0001    0002", PREMISEADD: "1 TEST ST NW WASHINGTON DC 20011" }] };
+    await expect(cityHomes("dc-washington")!.page(0, SINCE, net({ ...lots, "/25/query": [] }).f)).rejects.toThrow("size file is empty");
+    // one house with no size, in a file that has others, is still just that
+    const f = net({ ...lots, "/25/query": [] }).f;
+    const some = (async (u: string, o?: RequestInit) => (String(u).includes("/25/") && String(o?.body).includes("GBA%3E0") ? new Response(JSON.stringify({ features: [{ attributes: { SSL: "x" } }] })) : f(u, o))) as typeof fetch;
+    expect((await cityHomes("dc-washington")!.houses({ number: "1", zip: "20011" }, some))[0]).toMatchObject({ address: "1 TEST ST NW", sqft: null });
+  });
+  it("DC: while the city's file is empty, a house among our loaded sales keeps its saved size; any other says try again", async () => {
+    const city = net({ "/40/query": [{ SSL: "0001    0002", PREMISEADD: "1 TEST ST NW WASHINGTON DC 20011" }], "/25/query": [] }).f;
+    const row = { market: "dc-washington", address: "1 TEST ST NW", zip: "20011", sale_date: "2026-02-03", price: 700000, sqft: 1500, lat: null, lng: null, arms_length: true, buyer_business: false, seller_business: false, parcel_id: "0001 0002", facts: { yearBuilt: 1925 } };
+    vi.stubGlobal("Deno", { env: { get: (k: string) => (k === "SUPABASE_URL" ? "http://db" : "k") } });
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify([row])));
+    const dc = autoMarketById("dc-washington", at)!;
+    expect(await findTypedHouse(dc, "1 Test St NW, Washington, DC 20011", "20011", city)).toMatchObject({ parcelId: "0001 0002", sqft: 1500 });
+    vi.stubGlobal("fetch", async () => new Response("[]"));
+    await expect(findTypedHouse(dc, "1 Test St NW, Washington, DC 20011", "20011", city)).rejects.toThrow("size file is empty");
+    vi.unstubAllGlobals();
+  });
   it("Milwaukee: a file a year, oldest first, under the state's parcel number", async () => {
     const { f } = net({ "package_show": { result: { resources: [{ name: "2026", url: "https://x/b.csv" }, { name: "2024", url: "https://x/a.csv" }, { name: "2025 ", url: "https://x/c.csv" }, { name: "2002-2018 Master File", url: "https://x/m.csv" }] } }, "/a.csv": 'PropType,Units,taxkey,Address,FinishedSqft,Year_Built,Sale_date,Sale_price\nResidential,1,10000000,"1 N TEST ST, REAR",1100,1950,12/5/2024,"200,000"\nResidential,2,10000000,x,1100,1950,12/5/2024,1\nResidential,1,10000000,x,1100,1950,1/5/2024,150000\n', "/2/query": [{ TAXKEY: "0010000000", HOUSE_NR_LO: 1, SDIR: "N", STREET: "TEST", STTYPE: "ST", GEO_ZIP_CODE: "53218", BLDG_AREA: 1300 }] });
     const p = await cityHomes("wi-milwaukee")!.page(0, SINCE, f);

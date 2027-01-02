@@ -129,6 +129,8 @@ async function dcHouses(lots: Row[], f: Fetch): Promise<MarketParcel[]> {
   const sized = new Map<string, Row>();
   // the first building on the lot
   for (const a of await byId(DC_SIZES, "SSL", lots.map((x) => dcParcel(x.SSL)), "SSL,GBA,AYB,BLDG_NUM", f, "BLDG_NUM=1")) sized.set(text(a.SSL), a);
+  // The city's size file stood empty on Jan 1, 2027. That is "not answering", never "no size": a reload would have saved blanks over good sizes
+  if (lots.length && !sized.size && !(await arc(DC_SIZES, { where: "GBA>0", outFields: "SSL", resultRecordCount: "1" }, f, 15_000)).length) throw new Error("county service failed: the city's size file is empty");
   return lots.map((x) => { const a = text(x.PREMISEADD), z = a.match(/^(.*?) WASHINGTON DC (\d{5})/), s = sized.get(text(x.SSL)); return house({ id: text(x.SSL), address: z?.[1] ?? a, zip: z?.[2] ?? "", sqft: s?.GBA, built: s?.AYB }); });
 }
 const dc: CityHomes = {

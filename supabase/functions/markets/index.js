@@ -3251,6 +3251,7 @@ var dcParcel = (id) => {
 async function dcHouses(lots, f) {
   const sized = /* @__PURE__ */ new Map();
   for (const a of await byId(DC_SIZES, "SSL", lots.map((x) => dcParcel(x.SSL)), "SSL,GBA,AYB,BLDG_NUM", f, "BLDG_NUM=1")) sized.set(text3(a.SSL), a);
+  if (lots.length && !sized.size && !(await arc(DC_SIZES, { where: "GBA>0", outFields: "SSL", resultRecordCount: "1" }, f, 15e3)).length) throw new Error("county service failed: the city's size file is empty");
   return lots.map((x) => {
     const a = text3(x.PREMISEADD), z = a.match(/^(.*?) WASHINGTON DC (\d{5})/), s = sized.get(text3(x.SSL));
     return house({ id: text3(x.SSL), address: z?.[1] ?? a, zip: z?.[2] ?? "", sqft: s?.GBA, built: s?.AYB });
