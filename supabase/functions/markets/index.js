@@ -3596,20 +3596,21 @@ function hamiltonDay(v) {
   return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === iso7 ? iso7 : null;
 }
 var yearBefore3 = (iso7) => new Date(Date.parse(iso7) - 366 * 864e5).toISOString().slice(0, 10);
-function cells2(line) {
+function cells2(line, want) {
   const out = [];
+  const put = (from, to) => out.push(!want || want.has(out.length) ? line.slice(from, to).replaceAll('""', '"').trim() : "");
   for (let i = 0; i <= line.length; ) {
     let end;
     if (line.charCodeAt(i) === QUOTE) {
       end = line.indexOf('"', i + 1);
       while (end >= 0 && line.charCodeAt(end + 1) === QUOTE) end = line.indexOf('"', end + 2);
       if (end < 0) break;
-      out.push(line.slice(i + 1, end).replaceAll('""', '"').trim());
+      put(i + 1, end);
       end++;
     } else {
       end = line.indexOf(",", i);
       if (end < 0) end = line.length;
-      out.push(line.slice(i, end).trim());
+      put(i, end);
     }
     i = end + 1;
   }
@@ -3683,8 +3684,9 @@ function hamiltonParcels(packed, size2, first, last) {
   };
   const place = COLUMNS3.map(at);
   const deedAt = SLOTS.map((n2) => DEED.map((k) => at(`SALE_${n2}_${k}`)));
+  const want = /* @__PURE__ */ new Set([...place, ...deedAt.flat()]);
   return kept.flatMap((text6) => {
-    const c = cells2(text6);
+    const c = cells2(text6, want);
     if (c.length < names.length || c.length > names.length + 2) return [];
     const p = { deeds: [] };
     COLUMNS3.forEach((k, i) => {

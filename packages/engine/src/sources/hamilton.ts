@@ -68,21 +68,22 @@ const yearBefore = (iso: string) => new Date(Date.parse(iso) - 366 * 864e5).toIS
 
 // ---------- reading the files ----------
 
-/** The fields of one line: text in quotes, numbers bare and padded. */
-function cells(line: string): string[] {
+/** The fields of one line: text in quotes, numbers bare and padded. One that isn't wanted comes back empty. */
+function cells(line: string, want?: ReadonlySet<number>): string[] {
   const out: string[] = [];
+  const put = (from: number, to: number) => out.push(!want || want.has(out.length) ? line.slice(from, to).replaceAll('""', '"').trim() : "");
   for (let i = 0; i <= line.length;) {
     let end: number;
     if (line.charCodeAt(i) === QUOTE) {
       end = line.indexOf('"', i + 1);
       while (end >= 0 && line.charCodeAt(end + 1) === QUOTE) end = line.indexOf('"', end + 2); // a quote written twice
       if (end < 0) break;
-      out.push(line.slice(i + 1, end).replaceAll('""', '"').trim());
+      put(i + 1, end);
       end++;
     } else {
       end = line.indexOf(",", i);
       if (end < 0) end = line.length;
-      out.push(line.slice(i, end).trim());
+      put(i, end);
     }
     i = end + 1;
   }
@@ -151,8 +152,9 @@ export function hamiltonParcels(packed: Uint8Array, size: number, first: number,
   const at = (name: string) => { const i = names.indexOf(name); if (i < 0) throw new Error(`the parcel file has no column ${name}`); return i; };
   const place = COLUMNS.map(at);
   const deedAt = SLOTS.map((n) => DEED.map((k) => at(`SALE_${n}_${k}`)));
+  const want = new Set([...place, ...deedAt.flat()]);
   return kept.flatMap((text) => {
-    const c = cells(text);
+    const c = cells(text, want);
     // after the last named column each line has an empty field and a comma
     if (c.length < names.length || c.length > names.length + 2) return [];
     const p = { deeds: [] as HamiltonDeed[] } as HamiltonParcel;
