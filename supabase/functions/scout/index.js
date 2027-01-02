@@ -507,12 +507,13 @@ var MARKET_LEAD_COLUMNS = "parcelId:parcel_id,zip,owner,propertyClass:use_kind,a
 
 // supabase/functions/_shared/marketLeads.ts
 var isDetroitZip = (zip) => coverageFor(zip).market?.id === "detroit";
+var PAGE = 1e3;
 async function parcelsInZip(zip, max = 6e4) {
   const out = [];
-  for (let off = 0; off < max; off += 5e3) {
-    const page = await select(`market_parcels?zip=eq.${encodeURIComponent(zip)}&select=${MARKET_LEAD_COLUMNS}&order=parcel_id&limit=5000&offset=${off}`);
+  for (let off = 0; off < max; off += PAGE) {
+    const page = await select(`market_parcels?zip=eq.${encodeURIComponent(zip)}&select=${MARKET_LEAD_COLUMNS}&order=parcel_id,market&limit=${PAGE}&offset=${off}`);
     out.push(...page);
-    if (page.length < 5e3) break;
+    if (page.length < PAGE) break;
   }
   return out;
 }

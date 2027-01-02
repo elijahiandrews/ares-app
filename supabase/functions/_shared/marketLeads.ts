@@ -7,13 +7,16 @@ import { select } from "./db";
 
 export const isDetroitZip = (zip: string) => coverageFor(zip).market?.id === "detroit";
 
-/** Every loaded parcel in one ZIP, 5,000 rows a page. */
-async function parcelsInZip(zip: string, max = 60_000): Promise<MarketParcelRow[]> {
+/** The database never answers with more than 1,000 rows, whatever `limit` asks for; a bigger page looks like the last one. */
+const PAGE = 1000;
+
+/** Every loaded parcel in one ZIP. */
+export async function parcelsInZip(zip: string, max = 60_000): Promise<MarketParcelRow[]> {
   const out: MarketParcelRow[] = [];
-  for (let off = 0; off < max; off += 5000) {
-    const page = await select<MarketParcelRow>(`market_parcels?zip=eq.${encodeURIComponent(zip)}&select=${MARKET_LEAD_COLUMNS}&order=parcel_id&limit=5000&offset=${off}`);
+  for (let off = 0; off < max; off += PAGE) {
+    const page = await select<MarketParcelRow>(`market_parcels?zip=eq.${encodeURIComponent(zip)}&select=${MARKET_LEAD_COLUMNS}&order=parcel_id,market&limit=${PAGE}&offset=${off}`);
     out.push(...page);
-    if (page.length < 5000) break;
+    if (page.length < PAGE) break;
   }
   return out;
 }
