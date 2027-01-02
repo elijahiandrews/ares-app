@@ -49,7 +49,7 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 .words { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 40px; margin-top: 16px; }
 .words div { border-top: 1px solid var(--line); padding: 18px 0; } .words dt { font-weight: 700; font-size: 17px; } .words dd { margin: 4px 0 0; color: var(--muted); font-size: 16px; line-height: 1.55; }
 .top + .fo { margin: 20px 0 24px; } .sec > .cta-box { margin-top: 0; }
-@media (max-width: 860px) { .top + .fo { gap: 8px; padding: 16px 20px; margin: 16px 0; } .top + .fo .fo-c, .top + .fo .fo-s i { display: none; } }
+@media (max-width: 860px) { .top + .fo { gap: 8px; padding: 16px 20px; margin: 16px 0; } .top + .fo .fo-c { display: none; } }
 .fine { font-size: 15px; color: var(--muted); }
 @media (max-width: 860px) { .g3 { grid-template-columns: 1fr; } }
 @media (max-width: 720px) { .top { padding-top: 32px; } .g2, .words { grid-template-columns: 1fr; } .tile { padding: 22px; border-radius: 24px; } .sec { margin-top: 48px; } .plan .price { font-size: 50px; } .cmp { min-width: 0; font-size: 15px; } .cmp th, .cmp td { padding: 12px 6px; } }
@@ -62,10 +62,9 @@ a.tile { transition: transform .15s ease, border-color .15s ease; } a.tile:hover
 VALUED_PLACES = "Connecticut, Florida, Maryland, Chicago and its Cook County suburbs, Cleveland, Columbus, Denver, Detroit, Milwaukee, New York City (not Manhattan), Philadelphia, Pittsburgh, Washington, DC, most of Fulton County (Georgia), York County (Virginia), and New Jersey homes sold in the last two years"
 
 # The Founder offer: the numbers are the terms' own ($100 instead of $150 for the first 100, while subscribed).
-# topbar.js fills in the real seats left and the clock, and hides it once the seats are gone.
+# topbar.js fills in the clock and hides the offer once the seats are gone. No page shows how many seats are left (Elijah, Jan 1, 2027).
 OFFER = """<div class="fo founder-only" role="group" aria-label="Founder price">
     <div class="fo-t"><b>33% off Pro. <em>For life.</em></b><span>For the first 100 subscribers, as long as they stay subscribed.</span></div>
-    <div class="fo-s" data-seats-box hidden><b data-seats-n></b> of 100 Founder seats left<i aria-hidden="true"><u data-seats-bar></u></i></div>
     <div class="fo-c pre-only" data-count-box hidden>Founder seats open in<b data-count></b></div>
   </div>"""
 
@@ -75,7 +74,7 @@ def cta_box(title="Your next deal won't find itself.", text="Eight AI agents fin
     return f"""<div class="cta-box">
   <h2 style="margin:0;color:#fff">{title}</h2>
   <p>{text} <b class="pre-only" style="color:#F1FFF9">Free until January 1. No card needed.</b><b class="live-only" style="color:#F1FFF9">Every plan starts with 7 days free.</b></p>
-  <p class="founder-only"><b style="color:#39FF88">33% off Pro for life</b> for the first 100 subscribers, as long as they stay subscribed.<span data-seats-box hidden> <b style="color:#F1FFF9"><span data-seats-n></span> seats left.</b></span></p>
+  <p class="founder-only"><b style="color:#39FF88">33% off Pro for life</b> for the first 100 subscribers, as long as they stay subscribed.</p>
   <a class="btn pre-only" href="/home#waitlist">Start free today</a><a class="btn live-only" href="/?signup">Start 7 days free</a>
 </div>"""
 
@@ -159,7 +158,7 @@ def pricing_body():
       <ul><li><b>4 AI agents on your home search:</b> Scout, Analyst, Logger and Closer</li><li><b>Analyze a house:</b> search an address and see the county sales behind its value, 7 a day</li><li><b>Know what to offer:</b> a range that never tops the home's value or your budget</li><li><b>See what the neighbors paid,</b> sale by sale</li><li><b>3 ZIP codes watched,</b> with a brief every morning</li><li><b>A closing checklist,</b> with or without a real estate agent</li></ul>
     </section>
     <section class="tile plan sage" aria-label="Pro plan">
-      <span class="badge"><span class="founder-only">33% off for life<span data-founder-left hidden></span></span><span class="gone-only">For investors and wholesalers</span></span>
+      <span class="badge"><span class="founder-only">33% off for life</span><span class="gone-only">For investors and wholesalers</span></span>
       <h2>Pro</h2>
       <div class="price"><span class="mo-only"><span class="founder-only"><s aria-label="Regular price $150">$150</s>$100</span><span class="gone-only">$150</span> <small>/ month</small></span><span class="yr-only"><span class="founder-only"><s aria-label="Regular price $1,800">$1,800</s>$1,200</span><span class="gone-only">$1,800</span> <small>/ year</small></span></div>
       <p class="deal">7 days free.<br><span class="founder-only">Founders save $600 every year.</span></p>

@@ -304,13 +304,11 @@ function openLegal(path: "/terms" | "/privacy") {
   else Linking.openURL(`https://acqdesk.app${path}`);
 }
 
-/** The launch countdown and the real Founder seats left (founder_seats_left()), as on every site page. */
+/** The launch countdown, as on every site page. */
 function LaunchBar() {
   const at = new Date(process.env.EXPO_PUBLIC_LIVE_AT || "2027-01-01T00:00:00-06:00").getTime();
   const [now, setNow] = useState(Date.now());
-  const [seats, setSeats] = useState<number | null>(null);
   useEffect(() => {
-    supabase.rpc("founder_seats_left").then(({ data }) => typeof data === "number" && setSeats(data));
     const t = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(t);
   }, []);
@@ -322,7 +320,6 @@ function LaunchBar() {
       <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#4FB27A" }} />
       <Text style={{ color: "#E9ECEA", fontSize: 13, fontWeight: "600" }}>
         {when}
-        {seats !== null && <Text style={{ color: "#fff", fontWeight: "800" }}>{`  ·  ${seats} of 100 Founder seats left`}</Text>}
       </Text>
     </View>
   );

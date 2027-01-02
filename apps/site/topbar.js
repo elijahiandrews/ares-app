@@ -1,6 +1,6 @@
-// The site's shared header behavior. One thin launch bar at the top of every site page: the launch countdown and the real Founder seats left
-// (founder_seats_left(): paid Founder seats plus seats held by waitlist spots until public signup, migration 0044). These two facts are the only urgency on the site, and the
-// Founder offer blocks (.fo, "33% off Pro. For life.") are filled from the same count and clock. At 0 seats every .founder-only part goes away.
+// The site's shared header behavior. One thin launch bar at the top of every site page: the launch countdown and the Founder offer.
+// How many Founder seats are left is never shown (Elijah, Jan 1, 2027). founder_seats_left() is still read for one thing: at 0 seats
+// every .founder-only part goes away, so the offer is never shown once it's gone.
 // It also makes the one main button say the same thing everywhere: "Start free today" (→ /home#waitlist)
 // before launch, "Open my desk" (→ /?signup) from window.ACQ.liveAt. ?live=1 previews the launch state.
 (function () {
@@ -69,7 +69,7 @@
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Launch");
     var href = live ? "/?signup" : document.getElementById("waitlist") ? "#waitlist" : "/home#waitlist";
-    bar.innerHTML = '<a href="' + href + '"><i></i><span data-tb-when></span><span class="founder-only"><span class="sep">·</span> <b class="hot">33% off Pro for life</b><span data-tb-seats hidden>, <b data-tb-n></b> of 100 seats left</span></span><span class="go">' + (live ? "Open my desk" : "Start free today") + '</span></a>';
+    bar.innerHTML = '<a href="' + href + '"><i></i><span data-tb-when></span><span class="founder-only"><span class="sep">·</span> <b class="hot">33% off Pro for life</b></span><span class="go">' + (live ? "Open my desk" : "Start free today") + '</span></a>';
     var skip = document.querySelector("a.skip");
     document.body.insertBefore(bar, skip ? skip.nextSibling : document.body.firstChild);
 
@@ -99,19 +99,12 @@
     }
     if (clocks.length && !live) count();
 
-    // Real count or nothing: if the counter can't be read, the bar shows the countdown only.
+    // Only asks whether the Founder offer is gone; the number itself is never shown.
     fetch(SEATS, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: "{}" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (n) {
         if (typeof n !== "number") return;
-        // the same real count on the Pricing page's Founder badge
-        [].forEach.call(document.querySelectorAll("[data-founder-left]"), function (el) { el.textContent = " · " + n + " seats left"; el.hidden = false; });
-        bar.querySelector("[data-tb-n]").textContent = String(n);
-        bar.querySelector("[data-tb-seats]").hidden = false;
         if (n <= 0) document.documentElement.classList.add("founder-gone");
-        [].forEach.call(document.querySelectorAll("[data-seats-n]"), function (el) { el.textContent = String(n); });
-        [].forEach.call(document.querySelectorAll("[data-seats-bar]"), function (el) { el.style.width = Math.max(0, Math.min(100, n)) + "%"; });
-        [].forEach.call(document.querySelectorAll("[data-seats-box]"), function (el) { el.hidden = false; });
       })
       .catch(function () {});
   });

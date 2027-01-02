@@ -153,7 +153,7 @@ export default function Billing() {
     </>
   );
   const founderNote = founder
-    ? `${s?.founderSeatsLeft} of 100 Founder seats left. The first 100 Pro subscribers, monthly or yearly, keep ${cost("founder")} ${per(each)} for life while the subscription stays active. After that, Pro is ${cost("standard")} ${per(each)}.`
+    ? `The first 100 Pro subscribers, monthly or yearly, keep ${cost("founder")} ${per(each)} for life while the subscription stays active. After that, Pro is ${cost("standard")} ${per(each)}.`
     : `All 100 Founder seats are taken. Pro is ${cost("standard")} ${per(each)}.`;
   const starterButton = `Starter, ${cost("home")} ${per(each)} after 7 free days${yearly ? "" : `, ${HOME_MIN_MONTHS}-month minimum`}`;
   const proButton = `${founder ? "Pro, Founder price: " : "Pro, "}${pro$} after 7 free days`;
