@@ -22,8 +22,8 @@ export const HAMILTON_MIN_PRICE = 10_000;
 export const HAMILTON_LEAST = { parcels: 97_000_000, buildings: 115_000_000 };
 /**
  * A house built in the year it was sold, or later, at less than this a square foot over the county's value for its land:
- * what changed hands was the lot. Of 2,362 houses sold that new since 2025, 609 come
- * to under $45, 43 to $45 to $90 and 1,710 to more.
+ * what changed hands was the lot. Of 2,362 sales of homes that new since 2025, 609 are under $45, 1,710 are at $90 or
+ * more and only 43 are between.
  */
 export const HAMILTON_LOT_PPSF = 60;
 
