@@ -163,13 +163,6 @@
   .cf-turnstile { order: 3; flex-basis: 100%; display: flex; justify-content: center; } .cf-turnstile:empty { display: none; } .wl-msg { order: 4; }
   .openbtn { margin-top: 26px; }
   .more-cta { margin-top: 44px; text-align: center; } .more-cta .pill { min-height: 54px; font-size: 17px; padding: 0 32px; }
-  .hero .fo { max-width: 1052px; margin: 34px auto 0; } .cta .fo { max-width: 1000px; margin: 34px auto 0; }
-  .fo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 32px; align-items: center; background: #05080A; color: #F1FFF9; border-radius: 24px; padding: 22px 28px; box-shadow: 0 0 0 1px rgba(57,255,136,.45), 0 24px 60px -34px rgba(57,255,136,.7); text-align: left; }
-  .fo-t b { display: block; font-size: clamp(24px, 2.6vw, 32px); font-weight: 800; letter-spacing: -.03em; line-height: 1.1; } .fo-t b em { font-style: normal; color: #39FF88; }
-  .fo-t span { display: block; margin-top: 6px; font-size: 15px; line-height: 1.45; color: #A9C2BA; }
-  .fo-c { font-size: 13px; font-weight: 600; color: #A9C2BA; } .fo-c b { display: block; font-size: 24px; font-weight: 800; letter-spacing: -.02em; color: #F1FFF9; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 7.2em; }
-  .founder-gone .founder-only { display: none !important; }
-  @media (max-width: 860px) { .fo { grid-template-columns: minmax(0, 1fr); padding: 22px; } }
 
   .deskwrap { position: relative; margin: 34px auto 0; max-width: 1100px; padding: 0 24px; }
   .desk { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; background: linear-gradient(145deg, #EEF0F3, #C9CDD3 45%, #F3F4F6 60%, #B9BEC6); padding: 7px; box-shadow: 0 0 0 1px rgba(57,255,136,.45), 0 0 70px -8px rgba(57,255,136,.35), 0 40px 130px -20px rgba(45,226,255,.3); }
@@ -210,10 +203,6 @@
     <p class="fine pre-only"><b style="color:var(--ink)">Free until January 1. No card needed.</b><br>We use your email to hold your waitlist spot and send launch emails. Unsubscribe anytime. <a href="/privacy">Privacy Policy</a></p>
     <p class="live-only openbtn"><a class="pill green" href="/?signup">Open my desk</a></p>
     <p class="fine live-only">Every plan starts with 7 days free.</p>
-    <div class="fo founder-only" role="group" aria-label="Founder price">
-      <div class="fo-t"><b>33% off Pro. <em>For life.</em></b><span>For the first 100 subscribers, as long as they stay subscribed.</span></div>
-      <div class="fo-c pre-only" data-count-box hidden>Founder seats open in<b data-count></b></div>
-    </div>
   </div>
   <div class="deskwrap">
     <span class="live"><i></i>LIVE COMMAND CENTER</span>
@@ -616,7 +605,6 @@
   @keyframes sweep { to { transform: rotate(360deg); } }
   html.dark .cta { box-shadow: 0 0 0 1px var(--line); }
   .cta > * { position: relative; }
-  html:not(.founder-gone) .gone-only { display: none; }
   .cta h2 { font-size: clamp(36px, 6vw, 76px); font-weight: 800; max-width: 16ch; margin: 0 auto; }
   .cta .signup input { background: #0D1417; border-color: #23373A; color: #fff; }
   .cta .fine, .cta .wl-msg.ok, .cta .wl-msg.err { color: rgba(255,255,255,.8); }
@@ -634,12 +622,7 @@
   @media (max-width: 720px) { footer .wrap { flex-direction: column; align-items: flex-start; } footer .links a { min-height: 44px; display: inline-flex; align-items: center; } }
 </style>
 <section class="cta" id="waitlist">
-  <h2 class="founder-only">100 Founder seats. Then the price goes up.</h2>
-  <h2 class="gone-only">Get your deal with just an address</h2>
-  <div class="fo founder-only" role="group" aria-label="Founder price">
-    <div class="fo-t"><b>33% off Pro. <em>For life.</em></b><span>For the first 100 subscribers, as long as they stay subscribed.</span></div>
-    <div class="fo-c pre-only" data-count-box hidden>Founder seats open in<b data-count></b></div>
-  </div>
+  <h2>Get your deal with just an address</h2>
   <form class="signup wl-form pre-only" novalidate>
     <input type="email" name="email" autocomplete="email" placeholder="you@email.com" required aria-label="Your email" />
     <button class="pill green" type="submit">Start free today</button>
