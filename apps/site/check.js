@@ -82,7 +82,7 @@
   root.innerHTML =
     '<form class="ck-form" novalidate>' +
     '<label for="ck-addr">House address</label>' +
-    '<div class="ck-row"><input id="ck-addr" name="address" autocomplete="street-address" placeholder="1234 Example St" required />' +
+    '<div class="ck-row"><input id="ck-addr" name="address" autocomplete="street-address" placeholder="1234 Example St, City, ST 12345" required />' +
     '<button class="ck-btn" type="submit">Check this house</button></div>' +
     '<p class="ck-note">We use the address to look up county sales for this house. <a href="/privacy">Privacy Policy</a></p>' +
     '<div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>' +
@@ -110,7 +110,7 @@
   form.addEventListener("submit", function (ev) {
     ev.preventDefault();
     var address = form.address.value.trim();
-    if (!/^\d+\s+\S/.test(address)) { msg.className = "ck-msg err"; msg.textContent = "Type the house number and street, like 1234 Example St."; return; }
+    if (!/^\d+\s+\S/.test(address)) { msg.className = "ck-msg err"; msg.textContent = "Type the house number, street, city and state, like 1234 Example St, City, ST."; return; }
     var btn = form.querySelector("button"); btn.disabled = true; msg.className = "ck-msg"; msg.textContent = "Reading the county's sales…";
     (siteKey ? ts.wait(8000) : Promise.resolve("")).then(function (tok) {
       if (siteKey && !tok) throw new Error("Confirm you're a person, then try again.");
@@ -134,7 +134,7 @@
       '<h2>Fixed-up value: ' + money(v.lowArv) + " – " + money(v.highArv) + "</h2>" +
       '<p class="ck-verdict ' + esc(String(v.verdict && v.verdict.verdict).toLowerCase()) + '"><b>' + esc(v.verdict && v.verdict.verdict) + "</b> " + esc(v.verdict && v.verdict.why) + "</p>" +
       (v.asIsMedian ? "<p>Houses sold as-is nearby went for about " + money(v.asIsMedian) + ".</p>" : "") +
-      "<p>" + (v.buyersNearby ? v.buyersNearby + " cash buyer" + (v.buyersNearby === 1 ? "" : "s") + " bought near this house in the last year." : "No repeat cash buyers bought right near this house in the last year.") + "</p>" +
+      "<p>" + (v.buyersNearby == null ? "The sales records we use here don't name buyers, so we can't count cash buyers near this house." : v.buyersNearby ? v.buyersNearby + " cash buyer" + (v.buyersNearby === 1 ? "" : "s") + " bought near this house in the last year." : "No repeat cash buyers bought right near this house in the last year.") + "</p>" +
       "<h3>The sales behind it</h3><p class=\"ck-note\">" + v.compsCount + " renovated county sale" + (v.compsCount === 1 ? "" : "s") + " back this value. The newest:</p>" +
       '<div class="ck-scroll" role="region" aria-label="County sales" tabindex="0"><table><thead><tr><th>Address</th><th>Sold</th><th>Price</th><th>Size</th><th>Away</th></tr></thead><tbody>' + comps + "</tbody></table></div>" +
       '<p class="ck-note">Source: ' + esc(v.source) + (v.countyAsOf ? ", saved copy from " + dateLong(String(v.countyAsOf).slice(0, 10)) : "") + ".</p></div>" +
@@ -146,7 +146,7 @@
     var nums = out.querySelector(".ck-nums"), lock = out.querySelector(".ck-lock");
     var saved = window.AcqCheck.savedEmail();
     function numbers() {
-      return { address: current.address, email: saved, maoPct: Number(String(nums.pct.value).replace(/[^0-9.]/g, "")) || 70, level: nums.level.value, fee: Number(String(nums.fee.value).replace(/[^0-9.]/g, "")) || 0 };
+      return { address: current.line || current.address, email: saved, maoPct: Number(String(nums.pct.value).replace(/[^0-9.]/g, "")) || 70, level: nums.level.value, fee: Number(String(nums.fee.value).replace(/[^0-9.]/g, "")) || 0 };
     }
     function showOffer() {
       lock.innerHTML = '<p class="ck-note">Working it out…</p>';
@@ -154,7 +154,7 @@
         step("check_offer");
         lock.innerHTML = '<div class="ck-big">' + money(o.maxOffer) + '</div><p class="ck-note">' + esc(o.math) + (o.rehabMath ? " Repairs: " + esc(o.rehabMath) + "." : "") + "</p>" +
           '<p class="ck-note">A ceiling, not an opening number: start below it, and walk the house before you offer.</p>' +
-          '<p><a class="ck-btn ck-open" href="/?signup">Open my desk, free until January 1 &rarr;</a></p>' +
+          '<p><a class="ck-btn ck-open" href="/?signup">Open my desk, 7 days free &rarr;</a></p>' +
           '<p class="ck-note">Create your account with ' + esc(saved) + '. Your agents find off-market owners, price every house like this one and set your max offers every day.</p>';
         var open = lock.querySelector(".ck-open");
         if (open) open.addEventListener("click", function () { step("check_open_desk"); });
@@ -165,7 +165,7 @@
     }
     function askEmail() {
       step("check_email_ask");
-      lock.innerHTML = '<form class="ck-email" novalidate><p>Enter your email to see the max offer on this house at your numbers. You also get the full AcqDesk app free until launch on January 1.</p>' +
+      lock.innerHTML = '<form class="ck-email" novalidate><p>Enter your email to see the max offer on this house at your numbers.</p>' +
         '<div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div>' +
         '<p class="ck-note">This joins the waitlist: we send launch emails, and you can unsubscribe anytime. <a href="/privacy">Privacy Policy</a></p>' +
         '<div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';

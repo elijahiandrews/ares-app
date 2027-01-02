@@ -202,7 +202,7 @@ STEPS = [
 ]
 
 TOOLS = [
-    ("Check a house", "Type an address: its fixed-up value and the county sales behind it. Detroit addresses for now.", "/check"),
+    ("Check a house", "Type an address: its fixed-up value and the county sales behind it, in every place we value homes today.", "/check"),
     ("Max offer calculator", "Your numbers in, your ceiling out. Works for investors and wholesalers.", "/tools/max-offer"),
     ("Rehab estimator", "A first repair budget from square feet and condition.", "/tools/rehab-estimator"),
     ("Home prices by ZIP", "What homes sold for in each ZIP, from public sales records, city by city.", "/markets"),

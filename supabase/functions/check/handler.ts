@@ -10,11 +10,18 @@
 //        (the page joins it through the `waitlist` function first, which checks Turnstile and sends the welcome email).
 //
 // Guards: Cloudflare Turnstile on every value check, rate_allow per network (value 20/hour, offer 30/hour),
-// county answers through the shared county_cache, Detroit addresses only (the rest get an honest "not yet").
-import { answer, analystVerdict, REHAB_RATES } from "../../../packages/engine/src/index";
+// county answers through the shared county_cache. Values houses everywhere the app's own search does (Elijah, Jan 1, 2027:
+// "make the free check work everywhere"): Detroit and every place in app_config `markets_live`, found and valued with the
+// same code and settings as `lookup`. Anywhere else gets an honest "not yet" with the places that work.
+import { answer, analystVerdict, REHAB_RATES, type DealAnswer } from "../../../packages/engine/src/index";
 import { countyLine, readAddress } from "../../../packages/engine/src/addressSearch";
 import type { DetroitParcel } from "../../../packages/engine/src/sources/detroit";
 import type { BuyBox } from "../../../packages/engine/src/types";
+import { autoMarketById } from "../../../packages/engine/src/autoValues";
+import { LIVE_MARKETS, type MarketParcel } from "../../../packages/engine/src/markets";
+import { valueTyped } from "../_shared/autoValues";
+import { findTypedHouse, withZip } from "../_shared/findHouse";
+import { findMarketParcel, liveMarkets, marketForAddress, marketIdForZip, marketSalesNear, marketSource, valueOptionsFor } from "../_shared/markets";
 import { countyFetch } from "../_shared/countyCache";
 import { detroitParcel, detroitSales } from "../_shared/detroitCopy";
 import { verifyTurnstile } from "../_shared/turnstile";
@@ -45,26 +52,85 @@ async function allowed(key: string, limit: number): Promise<boolean> {
   }
 }
 
+const DOWN = "The county's records aren't answering right now. Try again in a few minutes.";
+const NO_SALES = "Not enough renovated sales near this house to value it yet.";
+const fail = (error: string, status: number, extra: Record<string, unknown> = {}) => ({ error: json({ error, ...extra }, status) });
+type Priced = { error: Response } | { house: MarketParcel; result: DealAnswer; countyAsOf: string | null; source: string; salesThrough: string | null; buyersNamed: boolean };
+
+const CITY: Record<string, string> = { cook: "Chicago", philadelphia: "Philadelphia", cuyahoga: "Cleveland and Cuyahoga County" };
+async function notHere(): Promise<Priced> {
+  const names = ["Detroit", ...[...(await liveMarkets())].map((id) => CITY[id] ?? autoMarketById(id)?.name).filter(Boolean)];
+  const list = names.length > 1 ? `${names.slice(0, -1).join("; ")}; and ${names[names.length - 1]}` : names[0];
+  return fail(`We can't value homes there yet. Today it works in ${list}.`, 404, { notCovered: true });
+}
+
 /** Finds the house and its county sales, then runs the same engine as the app's Analyze. */
-async function priced(address: string, box: BuyBox) {
+async function priced(typedIn: string, box: BuyBox): Promise<Priced> {
+  const address = await withZip(typedIn);
+  const t = readAddress(address);
+  const byZip = marketForAddress(address);
+  const id = byZip ? marketIdForZip(byZip.zip) : t.zip ? "detroit" : t.market ?? (t.elsewhere || t.state ? null : "detroit");
+  if (id === "detroit") return pricedDetroit(address, box, !t.zip && !t.state && !t.market);
+  // a city without its state, or one the map service couldn't place: ask, never guess which town was meant
+  if (!id && !t.zip) return fail("Add the ZIP code so we find the right house, like 12 Oak St, Tampa, FL 33602.", 404, { needsPlace: true });
+  if (!id || !(await liveMarkets()).has(id)) return notHere();
+  return pricedMarket(id, address, t.zip, box);
+}
+
+/** The house someone just checked, kept a few minutes: changing repairs or the MAO % must not ask a state's server again. */
+const found = new Map<string, { at: number; house: MarketParcel }>();
+async function findHouse(id: string, address: string, zip: string | null): Promise<MarketParcel | null> {
+  const key = `${id}|${address.toUpperCase()}`, kept = found.get(key);
+  if (kept && Date.now() - kept.at < 600_000) return kept.house;
+  const auto = id in LIVE_MARKETS ? null : autoMarketById(id);
+  const house = auto ? (zip ? await findTypedHouse(auto, address, zip) : null) : await findMarketParcel(id, address, zip);
+  if (house) {
+    if (found.size > 300) found.clear();
+    found.set(key, { at: Date.now(), house });
+  }
+  return house;
+}
+
+async function pricedMarket(id: string, address: string, zip: string | null, box: BuyBox): Promise<Priced> {
+  const auto = id in LIVE_MARKETS ? null : autoMarketById(id);
+  try {
+    const house = await findHouse(id, address, zip);
+    if (!house) return fail("We couldn't find a house at that address in the public records (single-family houses only in most places). Check the house number, street and ZIP.", 404);
+    if (!house.sqft) return fail(auto?.size.from === "own-sale" ? `${auto.name} only publishes a house's size when it sells, and ${house.address} hasn't sold in the last two years, so it can't be valued yet.` : `The county has no size on file for ${house.address}, so it can't be valued yet.`, 422);
+    const result = auto
+      ? await valueTyped(auto, house, box, [])
+      : answer(
+          { address: house.address, zip: house.zip, sqft: house.sqft, yearBuilt: house.yearBuilt ?? undefined, lat: house.location?.lat ?? null, lng: house.location?.lng ?? null, facts: house.facts },
+          await marketSalesNear(id, house.location, house.zip), box, new Date(), [], valueOptionsFor(id),
+        );
+    return { house, result, countyAsOf: null, source: marketSource(id), salesThrough: auto?.salesThrough ?? null, buyersNamed: false };
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    if (/No renovated county sales/.test(why)) return fail(NO_SALES, 422);
+    console.error("check market failed", id, why);
+    return fail(DOWN, 502, { countyDown: true });
+  }
+}
+
+async function pricedDetroit(address: string, box: BuyBox, placeless: boolean): Promise<Priced> {
   const county = countyFetch(9000);
   let parcel: DetroitParcel | null;
   try {
     parcel = await detroitParcel(address, county);
   } catch {
-    return { error: json({ error: "The county's records aren't answering right now. Try again in a few minutes.", countyDown: true }, 502) };
+    return fail(DOWN, 502, { countyDown: true });
   }
   if (!parcel) {
-    return {
-      error: json({ error: "We don't have free county sales for that address yet. Check the house number and street, or get early access and we'll tell you when your county is live.", notCovered: true }, 404),
-    };
+    return placeless
+      ? fail("Add the city and state or the ZIP so we find the right house, like 12 Oak St, Tampa, FL 33602.", 404, { needsPlace: true })
+      : fail("We couldn't find a house at that address in Detroit's records. Check the house number and street.", 404);
   }
-  if (!parcel.sqft) return { error: json({ error: `The county has no size on file for ${parcel.address}, so it can't be valued yet.` }, 422) };
+  if (!parcel.sqft) return fail(`The county has no size on file for ${parcel.address}, so it can't be valued yet.`, 422);
   let sales, asOf: string | null;
   try {
     ({ sales, asOf } = await detroitSales(parcel.zip, new Date(), county, parcel.location));
   } catch {
-    return { error: json({ error: "The county's records aren't answering right now. Try again in a few minutes.", countyDown: true }, 502) };
+    return fail(DOWN, 502, { countyDown: true });
   }
   try {
     const result = answer(
@@ -73,9 +139,9 @@ async function priced(address: string, box: BuyBox) {
       box,
       new Date(),
     );
-    return { parcel, result, countyAsOf: asOf ?? county.staleSince() };
+    return { house: parcel, result, countyAsOf: asOf ?? county.staleSince(), source: SOURCE, salesThrough: null, buyersNamed: true };
   } catch (e) {
-    if (/No renovated county sales/.test(String(e))) return { error: json({ error: "Not enough renovated sales near this house to value it yet." }, 422) };
+    if (/No renovated county sales/.test(String(e))) return fail(NO_SALES, 422);
     throw e;
   }
 }
@@ -103,7 +169,7 @@ async function value(b: { address?: string; turnstile?: string }, ip: string): P
   if (!(await turnstileOk(b.turnstile, ip))) return json({ error: "Confirm you're a person, then try again." }, 400);
   const p = await priced(address, boxFor({}));
   if ("error" in p) return p.error;
-  const { parcel, result } = p;
+  const { house, result } = p;
   const v = result.valuation;
   const comps = [...v.renovatedComps]
     .sort((a, b) => b.saleDate.localeCompare(a.saleDate))
@@ -111,10 +177,12 @@ async function value(b: { address?: string; turnstile?: string }, ip: string): P
     .map((s) => ({ address: s.address, saleDate: s.saleDate, price: s.price, sqft: s.sqft, miles: s.miles != null ? Math.round(s.miles * 10) / 10 : null }));
   const verdict = analystVerdict({ comps: v.renovatedComps.length, maxOffer: null, spread: v.spread ?? null });
   return json({
-    address: parcel.address,
-    zip: parcel.zip,
-    sqft: parcel.sqft,
-    yearBuilt: parcel.yearBuilt,
+    address: house.address,
+    zip: house.zip,
+    // what the page sends back for the max offer: the street alone would be read as a Detroit house
+    line: [house.address, house.zip].filter(Boolean).join(", "),
+    sqft: house.sqft,
+    yearBuilt: house.yearBuilt,
     lowArv: v.lowArv,
     highArv: v.highArv,
     asIsMedian: v.asIsMedian,
@@ -122,10 +190,12 @@ async function value(b: { address?: string; turnstile?: string }, ip: string): P
     compsCount: v.renovatedComps.length,
     comps,
     verdict,
-    // how many buyers bought near this house in the last year: a count only, no names on the public page
-    buyersNearby: result.buyers.filter((x) => x.purchasesNearby > 0).length,
+    // how many buyers bought near this house in the last year: a count only, no names on the public page.
+    // null where the sales we hold don't name buyers, so the page never says "nobody bought here"
+    buyersNearby: p.buyersNamed ? result.buyers.filter((x) => x.purchasesNearby > 0).length : null,
     rehabRates: REHAB_RATES,
-    source: SOURCE,
+    source: p.source,
+    salesThrough: p.salesThrough,
     countyAsOf: p.countyAsOf,
   });
 }
@@ -144,7 +214,7 @@ async function offer(b: { address?: string; email?: string; maoPct?: unknown; le
   const v = result.valuation;
   const verdict = analystVerdict({ comps: v.renovatedComps.length, maxOffer: result.offer.maxOffer, spread: v.spread ?? null });
   return json({
-    address: p.parcel.address,
+    address: p.house.address,
     maxOffer: result.offer.maxOffer,
     lowArv: v.lowArv,
     rehab: result.offer.rehab,
