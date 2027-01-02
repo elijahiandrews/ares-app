@@ -68,18 +68,113 @@ export interface ArcDistress extends DistressColumns {
   order: string;
   /** The server can't filter on its object id: page by position instead, sorted by `order`. */
   byOffset?: boolean;
+  /** Days between passes; 7 unless set. */
+  restDays?: number;
   terms: string;
   /** The day the columns and terms were read from the layer's own page. */
   checked: string;
 }
 
-/** Settings for every distress layer read here. Empty until a layer's columns have been read from its own page. */
-export const ARC_DISTRESS_LIST: ArcDistress[] = [];
+/** Columbus writes Franklin County parcels as 9 digits, some with a line break or "PID" in the cell; `oh-franklin` has "010-000000". Other counties' ids, and cells that hold several parcels, stay as stated. */
+export const franklinPid = (id: string): string => {
+  const one = id.replace(/\s/g, "").match(/^\d{9}$/)?.[0] ?? (/^[A-Za-z]+ \d{9}$/.test(id) ? id.slice(-9) : null);
+  return one ? `${one.slice(0, 3)}-${one.slice(3)}` : id;
+};
+
+/** DC writes square and lot with padding between them ("0651    0058"); `dc-washington` has one space. */
+export const dcSsl = (id: string): string => id.replace(/\s+/g, " ");
+
+/** Milwaukee ids in our tables are the county code 079 and the 10-digit taxkey. */
+export const milwaukeeTaxkey = (id: string): string => (/^\d{10}$/.test(id) ? `079${id}` : id);
+
+/**
+ * Settings for every distress layer read here. An entry goes in only after its columns were read from its own page.
+ * All six below were read Jan 1, 2027. Lists of open cases drop a case once it is closed, so a saved row whose
+ * `source_as_of` is older than the last pass is a case that left the list.
+ */
+export const ARC_DISTRESS_LIST: ArcDistress[] = [
+  {
+    // 90,457 open notices of violation (of 2,051,754 violations since 2007, over our size limit without a filter).
+    // Vending confiscations are left out: they aren't about a property. Some notices are about licenses or testing:
+    // `violationcodetitle` says which. About 2% have no OPA account. Left out: `opa_owner`.
+    id: "philadelphia-li-violations", market: "philadelphia", state: "PA", kind: "code_violation",
+    label: "City of Philadelphia Licenses and Inspections, open violations",
+    layer: "https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/VIOLATIONS/FeatureServer/0", page: 1000, order: "objectid", restDays: 14,
+    where: "simplifiedviolationstatus='Open' AND casetype='NOTICE OF VIOLATION'",
+    fields: { key: "violationnumber", parcel: "opa_account_num", address: ["address", "unit_type", "unit_num"], zip: "zip", date: "violationdate", status: "violationstatus" },
+    keep: ["casenumber", "casestatus", "violationcode", "violationcodetitle"],
+    terms: "The layer's own terms: provided as is, no warranty, the user holds the City harmless; no limit on automated or commercial use stated",
+    checked: "2027-01-01",
+  },
+  {
+    // Cases since 2019, open and closed: housing code, vacant structure and emergency orders. "Heat Off" and "Water
+    // Off" cases are never asked for (utility records). One case can cover several parcels: one record for each.
+    // The last inspection date can be a future appointment.
+    id: "oh-franklin-columbus-code", market: "oh-franklin", state: "OH", kind: "code_violation",
+    label: "City of Columbus Building and Zoning Services, code enforcement cases",
+    layer: "https://maps2.columbus.gov/arcgis/rest/services/Schemas/BuildingZoning/MapServer/23", page: 1000, order: "OBJECTID", restDays: 14,
+    where: "B1_PER_TYPE IN ('Housing Code Inspection','Vacant Structure Inspection','Emergency Order') AND B1_PER_CATEGORY NOT IN ('Heat Off','Water Off')",
+    fields: { key: ["B1_ALT_ID", "B1_PARCEL_NBR"], parcel: "B1_PARCEL_NBR", address: "SITE_ADDRESS", date: "B1_FILE_DD", status: "B1_APPL_STATUS" },
+    keep: ["B1_PER_TYPE", "B1_PER_SUB_TYPE", "B1_PER_CATEGORY", "INSP_LAST_RESULT"],
+    parcelRule: franklinPid,
+    terms: "Creative Commons CC0, public domain (the layer's license)",
+    checked: "2027-01-01",
+  },
+  {
+    // 9,213 structures a city-wide walk found vacant in late 2022: a dated survey, not a current list. Each has a grade
+    // from A to F. Left out: the owner, mailing and deed columns, the vendor's parcel columns, census columns, notes.
+    id: "cuyahoga-cleveland-survey-2022", market: "cuyahoga", state: "OH", kind: "vacant",
+    label: "City of Cleveland Citywide Property Survey 2022, vacant structures",
+    layer: "https://services3.arcgis.com/dty2kHktVXHrqO8i/arcgis/rest/services/Citywide_Property_Survey_2022/FeatureServer/0", page: 1000, order: "OBJECTID", restDays: 180,
+    where: "survey_property_cat='Vacant Structure'",
+    fields: { key: "survey_parcel", parcel: "survey_parcel", address: "survey_address", zip: "szip", date: "survey_created", status: "survey_property_cat" },
+    keep: ["survey_grade", "survey_property_use", "survey_OpenToTrespassing"],
+    terms: "Public Domain (the layer's license)",
+    checked: "2027-01-01",
+  },
+  {
+    // The District's list of vacant and blighted property, cut from its tax roll. The amount is the "Total balance due
+    // for property". No date says when a building was listed (EXTRACTDAT is the day the row was written), so the date
+    // is null. CLASSTYPE is the tax class as stated. Left out: every owner, mailing and mortgage column.
+    id: "dc-washington-vacant-blighted", market: "dc-washington", state: "DC", kind: "vacant",
+    label: "DC Office of the Chief Financial Officer, vacant and blighted buildings",
+    layer: "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Property_and_Land_WebMercator/MapServer/80", page: 1000, order: "OBJECTID",
+    fields: { key: "SSL", parcel: "SSL", address: "PREMISEADD", amount: "TOTBALAMT" },
+    keep: ["CLASSTYPE", "PROPTYPE", "USECODE", "PY1YEAR", "PY1BAL"],
+    parcelRule: dcSsl,
+    terms: "Creative Commons Attribution 4.0 (the item's license): credit DC wherever these rows are shown",
+    checked: "2027-01-01",
+  },
+  {
+    // Open vacant building notices, dated 2004 on. One per block and lot. Left out: `OWNER_ABBR`, the neighborhood and
+    // the housing market typology.
+    id: "md-baltimore-city-vacant-notices", market: "md-baltimore-city", state: "MD", kind: "vacant",
+    label: "Baltimore City Housing and Community Development, open vacant building notices",
+    layer: "https://baltegis.baltimorecity.gov/mapping/rest/services/Housing/DHCD_Open_Baltimore_Datasets/FeatureServer/1", page: 1000, order: "OBJECTID",
+    fields: { key: "NoticeNum", parcel: "BLOCKLOT", address: "Address", date: "DateNotice" },
+    keep: ["NT"],
+    terms: "Baltimore City Code Art. 1 § 9-8: open data is on an open license, commercial use included; the item states no license of its own",
+    checked: "2027-01-01",
+  },
+  {
+    // Sheriff's sales from Dec 2025 to Jan 2027, 412 rows. The county says the layer retires in December 2026 and is
+    // static, so it is read once and hardly again. The price is blank on 77 rows. Left out: plaintiff, defendant,
+    // attorney, purchaser, comment and the court's case number.
+    id: "wi-milwaukee-sheriff-sales", market: "wi-milwaukee", state: "WI", kind: "foreclosure",
+    label: "Milwaukee County Sheriff's Office foreclosure sales (Milwaukee County Land Information Office)",
+    layer: "https://services2.arcgis.com/s1wgJQKbKJihhhaT/arcgis/rest/services/Foreclosed_Parcels/FeatureServer/25", page: 1000, order: "OBJECTID", restDays: 365,
+    fields: { key: ["SSID", "MCLIO_TAXKEY"], parcel: "MCLIO_TAXKEY", address: "ADDRESS_MCLIO", zip: "Zip_Code", date: "Sale_Date", amount: "Sale_Price" },
+    keep: ["Year_", "Sale_No", "QUARTER"],
+    parcelRule: milwaukeeTaxkey,
+    terms: "Milwaukee County Land Information Office terms on the item: for reference only, no warranty, no liability; no limit on automated or commercial use stated",
+    checked: "2027-01-01",
+  },
+];
 
 type Attrs = Record<string, unknown>;
 
-/** A column whose name says it holds a person's name or where their mail goes. Such a column is never saved. */
-export const PERSON_COLUMN = /owner|taxpayer|tax_payer|payer|defendant|plaintiff|violator|respondent|grantee|grantor|occupant|tenant|contact|mail|(^|_)name$|name\d*$/i;
+/** A column whose name says it holds a person's name or where their mail goes. Such a column is never saved. `street_name` is part of an address. */
+export const PERSON_COLUMN = /owner|taxpayer|tax_payer|payer|defendant|plaintiff|violator|respondent|grantee|grantor|occupant|tenant|contact|mail|(?<!street_)name\d*$/i;
 
 const text = (v: unknown) => (v == null ? "" : String(v).replace(/\s+/g, " ").trim());
 

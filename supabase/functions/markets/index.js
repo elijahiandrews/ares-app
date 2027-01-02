@@ -3964,8 +3964,125 @@ var open = (m, at) => m && (!m.goodUntil || at.toISOString().slice(0, 10) <= m.g
 var autoMarketById = (id, at = /* @__PURE__ */ new Date()) => open(AUTO_MARKETS.find((m) => m.id === id), at);
 
 // packages/engine/src/sources/arcDistress.ts
-var ARC_DISTRESS_LIST = [];
-var PERSON_COLUMN = /owner|taxpayer|tax_payer|payer|defendant|plaintiff|violator|respondent|grantee|grantor|occupant|tenant|contact|mail|(^|_)name$|name\d*$/i;
+var franklinPid = (id) => {
+  const one = id.replace(/\s/g, "").match(/^\d{9}$/)?.[0] ?? (/^[A-Za-z]+ \d{9}$/.test(id) ? id.slice(-9) : null);
+  return one ? `${one.slice(0, 3)}-${one.slice(3)}` : id;
+};
+var dcSsl = (id) => id.replace(/\s+/g, " ");
+var milwaukeeTaxkey = (id) => /^\d{10}$/.test(id) ? `079${id}` : id;
+var ARC_DISTRESS_LIST = [
+  {
+    // 90,457 open notices of violation (of 2,051,754 violations since 2007, over our size limit without a filter).
+    // Vending confiscations are left out: they aren't about a property. Some notices are about licenses or testing:
+    // `violationcodetitle` says which. About 2% have no OPA account. Left out: `opa_owner`.
+    id: "philadelphia-li-violations",
+    market: "philadelphia",
+    state: "PA",
+    kind: "code_violation",
+    label: "City of Philadelphia Licenses and Inspections, open violations",
+    layer: "https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/VIOLATIONS/FeatureServer/0",
+    page: 1e3,
+    order: "objectid",
+    restDays: 14,
+    where: "simplifiedviolationstatus='Open' AND casetype='NOTICE OF VIOLATION'",
+    fields: { key: "violationnumber", parcel: "opa_account_num", address: ["address", "unit_type", "unit_num"], zip: "zip", date: "violationdate", status: "violationstatus" },
+    keep: ["casenumber", "casestatus", "violationcode", "violationcodetitle"],
+    terms: "The layer's own terms: provided as is, no warranty, the user holds the City harmless; no limit on automated or commercial use stated",
+    checked: "2027-01-01"
+  },
+  {
+    // Cases since 2019, open and closed: housing code, vacant structure and emergency orders. "Heat Off" and "Water
+    // Off" cases are never asked for (utility records). One case can cover several parcels: one record for each.
+    // The last inspection date can be a future appointment.
+    id: "oh-franklin-columbus-code",
+    market: "oh-franklin",
+    state: "OH",
+    kind: "code_violation",
+    label: "City of Columbus Building and Zoning Services, code enforcement cases",
+    layer: "https://maps2.columbus.gov/arcgis/rest/services/Schemas/BuildingZoning/MapServer/23",
+    page: 1e3,
+    order: "OBJECTID",
+    restDays: 14,
+    where: "B1_PER_TYPE IN ('Housing Code Inspection','Vacant Structure Inspection','Emergency Order') AND B1_PER_CATEGORY NOT IN ('Heat Off','Water Off')",
+    fields: { key: ["B1_ALT_ID", "B1_PARCEL_NBR"], parcel: "B1_PARCEL_NBR", address: "SITE_ADDRESS", date: "B1_FILE_DD", status: "B1_APPL_STATUS" },
+    keep: ["B1_PER_TYPE", "B1_PER_SUB_TYPE", "B1_PER_CATEGORY", "INSP_LAST_RESULT"],
+    parcelRule: franklinPid,
+    terms: "Creative Commons CC0, public domain (the layer's license)",
+    checked: "2027-01-01"
+  },
+  {
+    // 9,213 structures a city-wide walk found vacant in late 2022: a dated survey, not a current list. Each has a grade
+    // from A to F. Left out: the owner, mailing and deed columns, the vendor's parcel columns, census columns, notes.
+    id: "cuyahoga-cleveland-survey-2022",
+    market: "cuyahoga",
+    state: "OH",
+    kind: "vacant",
+    label: "City of Cleveland Citywide Property Survey 2022, vacant structures",
+    layer: "https://services3.arcgis.com/dty2kHktVXHrqO8i/arcgis/rest/services/Citywide_Property_Survey_2022/FeatureServer/0",
+    page: 1e3,
+    order: "OBJECTID",
+    restDays: 180,
+    where: "survey_property_cat='Vacant Structure'",
+    fields: { key: "survey_parcel", parcel: "survey_parcel", address: "survey_address", zip: "szip", date: "survey_created", status: "survey_property_cat" },
+    keep: ["survey_grade", "survey_property_use", "survey_OpenToTrespassing"],
+    terms: "Public Domain (the layer's license)",
+    checked: "2027-01-01"
+  },
+  {
+    // The District's list of vacant and blighted property, cut from its tax roll. The amount is the "Total balance due
+    // for property". No date says when a building was listed (EXTRACTDAT is the day the row was written), so the date
+    // is null. CLASSTYPE is the tax class as stated. Left out: every owner, mailing and mortgage column.
+    id: "dc-washington-vacant-blighted",
+    market: "dc-washington",
+    state: "DC",
+    kind: "vacant",
+    label: "DC Office of the Chief Financial Officer, vacant and blighted buildings",
+    layer: "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Property_and_Land_WebMercator/MapServer/80",
+    page: 1e3,
+    order: "OBJECTID",
+    fields: { key: "SSL", parcel: "SSL", address: "PREMISEADD", amount: "TOTBALAMT" },
+    keep: ["CLASSTYPE", "PROPTYPE", "USECODE", "PY1YEAR", "PY1BAL"],
+    parcelRule: dcSsl,
+    terms: "Creative Commons Attribution 4.0 (the item's license): credit DC wherever these rows are shown",
+    checked: "2027-01-01"
+  },
+  {
+    // Open vacant building notices, dated 2004 on. One per block and lot. Left out: `OWNER_ABBR`, the neighborhood and
+    // the housing market typology.
+    id: "md-baltimore-city-vacant-notices",
+    market: "md-baltimore-city",
+    state: "MD",
+    kind: "vacant",
+    label: "Baltimore City Housing and Community Development, open vacant building notices",
+    layer: "https://baltegis.baltimorecity.gov/mapping/rest/services/Housing/DHCD_Open_Baltimore_Datasets/FeatureServer/1",
+    page: 1e3,
+    order: "OBJECTID",
+    fields: { key: "NoticeNum", parcel: "BLOCKLOT", address: "Address", date: "DateNotice" },
+    keep: ["NT"],
+    terms: "Baltimore City Code Art. 1 \xA7 9-8: open data is on an open license, commercial use included; the item states no license of its own",
+    checked: "2027-01-01"
+  },
+  {
+    // Sheriff's sales from Dec 2025 to Jan 2027, 412 rows. The county says the layer retires in December 2026 and is
+    // static, so it is read once and hardly again. The price is blank on 77 rows. Left out: plaintiff, defendant,
+    // attorney, purchaser, comment and the court's case number.
+    id: "wi-milwaukee-sheriff-sales",
+    market: "wi-milwaukee",
+    state: "WI",
+    kind: "foreclosure",
+    label: "Milwaukee County Sheriff's Office foreclosure sales (Milwaukee County Land Information Office)",
+    layer: "https://services2.arcgis.com/s1wgJQKbKJihhhaT/arcgis/rest/services/Foreclosed_Parcels/FeatureServer/25",
+    page: 1e3,
+    order: "OBJECTID",
+    restDays: 365,
+    fields: { key: ["SSID", "MCLIO_TAXKEY"], parcel: "MCLIO_TAXKEY", address: "ADDRESS_MCLIO", zip: "Zip_Code", date: "Sale_Date", amount: "Sale_Price" },
+    keep: ["Year_", "Sale_No", "QUARTER"],
+    parcelRule: milwaukeeTaxkey,
+    terms: "Milwaukee County Land Information Office terms on the item: for reference only, no warranty, no liability; no limit on automated or commercial use stated",
+    checked: "2027-01-01"
+  }
+];
+var PERSON_COLUMN = /owner|taxpayer|tax_payer|payer|defendant|plaintiff|violator|respondent|grantee|grantor|occupant|tenant|contact|mail|(?<!street_)name\d*$/i;
 var text5 = (v) => v == null ? "" : String(v).replace(/\s+/g, " ").trim();
 function distressDate(v) {
   if (v == null || v === "") return null;
@@ -4044,11 +4161,42 @@ function arcDistressRecords(c, rows) {
   return [...seen.values()];
 }
 
+// packages/engine/src/sources/ckanDistress.ts
+var CKAN_DISTRESS_LIST = [
+  {
+    // Read Jan 1, 2027: liens filed since Jan 1, 2025, satisfied ones included; about 149,000 of the 2.17 million since
+    // 1995. The publisher says the docket number alone repeats: number, tax year and kind of lien together are one
+    // lien. The PIN is part of the key too, so 86 liens filed without one are left out. Water and sewer liens are never
+    // asked for. The amount is the tax when the lien was filed, not what is owed today. Left out: `assignee`.
+    id: "pa-allegheny-tax-liens",
+    market: "pa-allegheny",
+    state: "PA",
+    kind: "tax_delinquent",
+    label: "Allegheny County Department of Court Records tax liens filed since 2025 (WPRDC)",
+    api: "https://data.wprdc.org/api/3/action/datastore_search_sql",
+    resource: "65d0d259-3e58-49d3-bebb-80dc75f61245",
+    page: 1e3,
+    restDays: 30,
+    where: "filing_date>='2025-01-01' AND lien_description<>'Pgh Water & Sewer Tax Lien'",
+    fields: { key: ["pin", "dtd", "tax_year", "lien_description"], parcel: "pin", date: "filing_date", amount: "amount", status: "satisfied" },
+    statusWords: { true: "satisfied", false: "not satisfied" },
+    keep: ["tax_year", "lien_description", "municipality", "last_docket_entry"],
+    terms: "Creative Commons CC0 (the dataset's license); the portal's robots.txt welcomes scripts and applications on its API",
+    checked: "2027-01-01"
+  }
+];
+function ckanDistressPageUrl(c, after) {
+  const cols = ["_id", ...distressColumns(c)].map((k) => `"${k}"`).join(",");
+  const sql = `SELECT ${cols} FROM "${c.resource}" WHERE ${c.where ? `(${c.where}) AND ` : ""}_id>${after} ORDER BY _id LIMIT ${c.page}`;
+  return `${c.api}?${new URLSearchParams({ sql })}`;
+}
+
 // packages/engine/src/sources/sodaDistress.ts
 var cookPin = (id) => {
   const digits = id.replace(/\D/g, "");
   return digits.length === 14 ? digits : id;
 };
+var buffaloSbl = (id) => /^\d{16}$/.test(id) ? `140200${id}0000` : id;
 var SODA_DISTRESS_LIST = [
   {
     // Read Dec 25, 2026 from the dataset's own page: 20,786 rows, one per PIN (id and pin both unique), updated daily.
@@ -4090,6 +4238,61 @@ var SODA_DISTRESS_LIST = [
     parcelRule: cookPin,
     terms: "Cook County Terms of Use (cookcountyil.gov/terms-use): provided as is, no warranty; use must follow applicable laws and not violate third parties' rights; nothing forbids automated or commercial use of the data; the dataset states no license",
     checked: "2026-12-26"
+  },
+  {
+    // Read Jan 1, 2027: 51,950 foreclosure filings (lis pendens) recorded Jan 2013 to Mar 27, 2015, when the file
+    // stopped: history for a backtest, not a current list. The dataset also holds mortgages and quit claim deeds, which
+    // are not asked for. One record per PIN and document. Corrected and amended filings are kept, named in the status.
+    // No column holds a name. The amount is the recorded consideration, blank on almost every filing.
+    id: "cook-foreclosure-filings-2013-2015",
+    market: "cook",
+    state: "IL",
+    kind: "foreclosure",
+    label: "Cook County Recorder of Deeds foreclosure filings, 2013 to March 2015 (Cook County Open Data 4f2q-h3b7)",
+    resource: "https://datacatalog.cookcountyil.gov/resource/4f2q-h3b7.json",
+    page: 1e3,
+    restDays: 180,
+    where: "document_type like '%FORECLOS%'",
+    fields: { key: ["pin", "document_number"], parcel: "pin", address: "street", zip: "zip_code", date: "recorded_date", amount: "consideration_amount", status: "document_type" },
+    keep: ["execution_date", "city"],
+    parcelRule: cookPin,
+    terms: "Public Domain (the dataset's license)",
+    checked: "2027-01-01"
+  },
+  {
+    // Read Jan 1, 2027: 9,129 orders since 2012, updated daily, one per vacate order number. An order without a rescind
+    // date has not been lifted (4,619). A few dates are in the future as the source states them.
+    id: "ny-nyc-hpd-vacate-orders",
+    market: "ny-nyc",
+    state: "NY",
+    kind: "condemned",
+    label: "New York City Housing Preservation and Development, orders to repair or vacate (NYC Open Data tb8q-a3ar)",
+    resource: "https://data.cityofnewyork.us/resource/tb8q-a3ar.json",
+    page: 1e3,
+    fields: { key: "vacate_order_number", parcel: "bbl", address: ["house_number", "street_name"], zip: "postoce", date: "vacate_effective_date" },
+    keep: ["primary_vacate_reason", "vacate_type", "actual_rescind_date", "number_of_vacated_units"],
+    terms: "NYC Open Data (opendata.cityofnewyork.us): its FAQ says there are no restrictions on the use of Open Data; provided for information, no warranty",
+    checked: "2027-01-01"
+  },
+  {
+    // Read Jan 1, 2027: 88,882 violations written since 2022 and still active, one per `uniquekey`, updated daily.
+    // Older active ones (31,000, back to 2016) are left out because nobody can tell which are still true.
+    // `propclass` is the state's property class (210, 220 and 230 are one to three family houses); commercial rows are
+    // kept. Left out: the inspector, the comments and the census, neighborhood and police columns.
+    id: "ny-statewide-buffalo-violations",
+    market: "ny-statewide",
+    state: "NY",
+    kind: "code_violation",
+    label: "City of Buffalo Permit and Inspection Services, active code violations (Open Data Buffalo ivrf-k9vm)",
+    resource: "https://data.buffalony.gov/resource/ivrf-k9vm.json",
+    page: 1e3,
+    restDays: 14,
+    where: "status='ACTIVE' and date>='2022-01-01'",
+    fields: { key: "uniquekey", parcel: "sbl", address: "address", zip: "zip", date: "date", status: "status" },
+    keep: ["case_number", "case_type", "code", "code_section", "description", "propclass"],
+    parcelRule: buffaloSbl,
+    terms: "Public Domain, U.S. government work (the dataset's license); no warranty",
+    checked: "2027-01-01"
   }
 ];
 function sodaDistressPageUrl(c, offset) {
@@ -4457,12 +4660,14 @@ var arcCountySource = (c) => ({
   // an empty page ends it; an id that doesn't move forward would loop forever, so it ends it too
   next: (o, returned, _exceeded, last) => c.byOffset ? returned > 0 ? o + returned : null : returned > 0 && last != null && last > o ? last : null
 });
+var DISTRESS_PAGES = 20;
 var arcDistressSource = (c) => ({
   id: c.id,
   state: c.state,
   table: "market_distress",
   label: c.label,
-  restDays: 7,
+  restDays: c.restDays ?? 7,
+  pagesPerRun: DISTRESS_PAGES,
   pageUrl: (o) => arcDistressPageUrl(c, o),
   read(page, asOf) {
     const p = page;
@@ -4478,6 +4683,7 @@ var sodaDistressSource = (c) => ({
   table: "market_distress",
   label: c.label,
   restDays: c.restDays ?? 7,
+  pagesPerRun: DISTRESS_PAGES,
   pageUrl: (o) => sodaDistressPageUrl(c, o),
   read(page, asOf) {
     const rows = Array.isArray(page) ? page : [];
@@ -4485,6 +4691,22 @@ var sodaDistressSource = (c) => ({
   },
   // a short or empty page ends it
   next: (o, returned) => returned >= c.page ? o + returned : null
+});
+var ckanDistressSource = (c) => ({
+  id: c.id,
+  state: c.state,
+  table: "market_distress",
+  label: c.label,
+  restDays: c.restDays ?? 7,
+  pagesPerRun: DISTRESS_PAGES,
+  pageUrl: (o) => ckanDistressPageUrl(c, o),
+  read(page, asOf) {
+    const rows = page.result?.records;
+    if (!rows) throw new Error("no records in the answer");
+    const last = rows.reduce((m, r) => Math.max(m, Number(r._id) || 0), 0);
+    return { returned: rows.length, last, rows: arcDistressRecords(c, rows).map((r) => distressRow(c.market, c.id, r, asOf)) };
+  },
+  next: (o, returned, _exceeded, last) => returned > 0 && last != null && last > o ? last : null
 });
 var LOAD_KEY = { market_parcels: "parcel_id", market_deals: "deal_key", market_sales: "sale_key", market_distress: "kind,record_key" };
 var loadKeyOf = (table, row) => LOAD_KEY[table].split(",").map((k) => String(row[k])).join("|");
@@ -4693,6 +4915,7 @@ var LOADS = [
   // distress records last: they wait behind parcels and sales, and nothing reads them yet
   ...ARC_DISTRESS_LIST.map(arcDistressSource),
   ...SODA_DISTRESS_LIST.map(sodaDistressSource),
+  ...CKAN_DISTRESS_LIST.map(ckanDistressSource),
   njSales,
   // the only source that unpacks a file: last, one page a run
   // also one page a run each; yearly first, so the newer file has the last word

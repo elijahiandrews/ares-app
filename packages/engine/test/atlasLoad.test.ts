@@ -13,8 +13,8 @@ describe("Atlas loaders", () => {
     expect(ids).toEqual(expect.arrayContaining(["mi-ottawa", "il-lake", "il-winnebago", "oh-franklin", "oh-stark", "il-mydec-boone", "il-mydec-st-clair"]));
     expect(ids.filter((i) => i.startsWith("il-mydec-"))).toHaveLength(MYDEC_COUNTIES.length + 1); // and one pass for every other county
     expect(ids.indexOf("il-mydec-boone")).toBeLessThan(ids.indexOf("il-mydec-lake"));
-    // deeds and distress records are read again weekly, parcels and sales monthly; a distress file that no longer changes may rest longer, never less
-    expect(ATLAS_LOADS.every((s) => (s.table === "market_distress" ? s.restDays === 7 || s.id === "cook-annual-tax-sale" : s.table === "market_deals" ? s.restDays === 7 : s.restDays === 30))).toBe(true);
+    // deeds and distress records are read again weekly, parcels and sales monthly; a distress file may rest longer, never less
+    expect(ATLAS_LOADS.every((s) => (s.table === "market_distress" ? s.restDays >= 7 : s.table === "market_deals" ? s.restDays === 7 : s.restDays === 30))).toBe(true);
     expect(ATLAS_LOADS.find((s) => s.id === "cook-annual-tax-sale")?.restDays).toBe(180);
   });
 

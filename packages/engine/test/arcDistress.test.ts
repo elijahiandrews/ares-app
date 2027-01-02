@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ATLAS_LOADS, LOAD_KEY, arcDistressSource, distressRow, loadKeyOf } from "../src/atlasLoad";
+import { CKAN_DISTRESS_LIST } from "../src/sources/ckanDistress";
 import { SODA_DISTRESS_LIST } from "../src/sources/sodaDistress";
 import { ARC_DISTRESS_LIST, DISTRESS_KINDS, PERSON_COLUMN, arcDistressPageUrl, arcDistressRecord, arcDistressRecords, distressAmount, distressDate, type ArcDistress } from "../src/sources/arcDistress";
 
@@ -30,8 +31,8 @@ describe("distress records (Beacon)", () => {
     const cols = new URL(arcDistressPageUrl(C, 0)).searchParams.get("outFields")!.split(",");
     expect(cols).not.toContain("OWNER_NAME");
     expect(cols).toEqual(expect.arrayContaining(["OBJECTID", "CASE_NO", "LINE", "PIN", "HOUSE_NO", "STREET", "ZIP", "CITED", "FINE", "STATUS", "USE_KIND", "CODE", "PAID_DATE"]));
-    for (const k of ["owner", "Owner2", "TAXPAYER_1", "taxpayer_address", "DefendantName", "plaintiff", "violator_name", "GRANTEE", "mailing_city", "NAME", "name1", "contact_phone", "occupant"]) expect(PERSON_COLUMN.test(k), k).toBe(true);
-    for (const k of ["PIN", "parcel_id", "ticket_number", "amount_due", "STATUS", "zip_code", "violation_code", "USE_KIND"]) expect(PERSON_COLUMN.test(k), k).toBe(false);
+    for (const k of ["owner", "Owner2", "TAXPAYER_1", "taxpayer_address", "DefendantName", "plaintiff", "violator_name", "GRANTEE", "mailing_city", "NAME", "name1", "FULL_NAME", "streetowner_name", "contact_phone", "occupant"]) expect(PERSON_COLUMN.test(k), k).toBe(true);
+    for (const k of ["PIN", "parcel_id", "ticket_number", "amount_due", "STATUS", "zip_code", "violation_code", "USE_KIND", "street_name"]) expect(PERSON_COLUMN.test(k), k).toBe(false);
   });
 
   it("leaves a missing amount, date, ZIP, address or parcel null and never guesses", () => {
@@ -100,6 +101,6 @@ describe("distress records (Beacon)", () => {
 
   it("registers no distress layer until its columns were read from its own page", () => {
     expect(ARC_DISTRESS_LIST.every((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.checked) && c.terms.length > 0 && DISTRESS_KINDS.includes(c.kind))).toBe(true);
-    expect(ATLAS_LOADS.filter((s) => s.table === "market_distress").map((s) => s.id)).toEqual([...ARC_DISTRESS_LIST, ...SODA_DISTRESS_LIST].map((c) => c.id));
+    expect(ATLAS_LOADS.filter((s) => s.table === "market_distress").map((s) => s.id)).toEqual([...ARC_DISTRESS_LIST, ...SODA_DISTRESS_LIST, ...CKAN_DISTRESS_LIST].map((c) => c.id));
   });
 });
