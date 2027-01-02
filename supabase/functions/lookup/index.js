@@ -2846,6 +2846,7 @@ var dcParcel = (id) => {
 async function dcHouses(lots, f) {
   const sized = /* @__PURE__ */ new Map();
   for (const a of await byId(DC_SIZES, "SSL", lots.map((x) => dcParcel(x.SSL)), "SSL,GBA,AYB,BLDG_NUM", f, "BLDG_NUM=1")) sized.set(text3(a.SSL), a);
+  if (lots.length && !sized.size && !(await arc(DC_SIZES, { where: "GBA>0", outFields: "SSL", resultRecordCount: "1" }, f, 15e3)).length) throw new Error("county service failed: the city's size file is empty");
   return lots.map((x) => {
     const a = text3(x.PREMISEADD), z = a.match(/^(.*?) WASHINGTON DC (\d{5})/), s = sized.get(text3(x.SSL));
     return house({ id: text3(x.SSL), address: z?.[1] ?? a, zip: z?.[2] ?? "", sqft: s?.GBA, built: s?.AYB });
@@ -3234,12 +3235,26 @@ function pickParcel(typed, houses) {
   const same = h ? houses.filter((x) => x.address === h.address && x.zip === h.zip) : [];
   return same.find((x) => x.sqft) ?? same[0] ?? null;
 }
+async function soldHouse(m, typed, number, zip) {
+  const sold = pickHouse(typed, await salesHousesAt([m.id], number, zip));
+  if (!sold) return null;
+  const rows = await select(`market_sales?market=eq.${m.id}&address=eq.${encodeURIComponent(sold.address)}&zip=eq.${zip}&select=address,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,parcel_id,facts&order=sale_date.desc&limit=20`);
+  const own = rows.filter((r) => !m.only || r.facts?.style === m.only);
+  return own.length ? parcelFromSales(fromMarketRows(own), sold.address) : null;
+}
 async function findTypedHouse(m, address, zip, f = fetch) {
   const typed = readAddress(address);
   const number = typed.number?.match(/^\d+/)?.[0];
   if (m.size.from === "records") {
     if (!number || !/^\d{5}$/.test(zip)) return null;
-    return m.id === "cook-suburbs" ? cookHouse(address, zip, f) : pickParcel(typed, await cityHomes(m.id).houses({ number, zip }, f));
+    if (m.id === "cook-suburbs") return cookHouse(address, zip, f);
+    try {
+      return pickParcel(typed, await cityHomes(m.id).houses({ number, zip }, f));
+    } catch (e) {
+      const own = await soldHouse(m, typed, number, zip);
+      if (own?.sqft) return own;
+      throw e;
+    }
   }
   if (m.find?.by === "roll") {
     const roll = ROLLS[m.find.layer];
@@ -3276,12 +3291,8 @@ async function findTypedHouse(m, address, zip, f = fetch) {
     }
   }
   if (!hit && m.area === "zip") {
-    const sold = pickHouse(typed, await salesHousesAt([m.id], number, zip));
-    if (sold) {
-      const rows = await select(`market_sales?market=eq.${m.id}&address=eq.${encodeURIComponent(sold.address)}&zip=eq.${zip}&select=address,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,parcel_id,facts&order=sale_date.desc&limit=20`);
-      const own = rows.filter((r) => !m.only || r.facts?.style === m.only);
-      if (own.length) return parcelFromSales(fromMarketRows(own), sold.address);
-    }
+    const own = await soldHouse(m, typed, number, zip);
+    if (own) return own;
   }
   if (!hit && failed) throw failed;
   if (hit && !hit.sqft && (m.size.from === "own-sale" || m.size.from === "fulton")) {

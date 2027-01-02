@@ -72,6 +72,15 @@ function pickParcel(typed: TypedAddress, houses: MarketParcel[]): MarketParcel |
   return same.find((x) => x.sqft) ?? same[0] ?? null;
 }
 
+/** The house among the sales already loaded, as it was when it last sold. */
+async function soldHouse(m: AutoMarket, typed: TypedAddress, number: string, zip: string): Promise<MarketParcel | null> {
+  const sold = pickHouse(typed, await salesHousesAt([m.id], number, zip));
+  if (!sold) return null;
+  const rows = await select<MarketSaleRow>(`market_sales?market=eq.${m.id}&address=eq.${encodeURIComponent(sold.address)}&zip=eq.${zip}&select=address,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,parcel_id,facts&order=sale_date.desc&limit=20`);
+  const own = rows.filter((r) => !m.only || r.facts?.style === m.only);
+  return own.length ? parcelFromSales(fromMarketRows(own), sold.address) : null;
+}
+
 /**
  * A typed house in one graded market, or null when its records don't have it. Throws when the state's service didn't
  * answer and the house isn't among the sales already loaded, so "try again" is never shown as "no such house".
@@ -81,7 +90,15 @@ export async function findTypedHouse(m: AutoMarket, address: string, zip: string
   const number = typed.number?.match(/^\d+/)?.[0];
   if (m.size.from === "records") {
     if (!number || !/^\d{5}$/.test(zip)) return null;
-    return m.id === "cook-suburbs" ? cookHouse(address, zip, f) : pickParcel(typed, await cityHomes(m.id)!.houses({ number, zip }, f));
+    if (m.id === "cook-suburbs") return cookHouse(address, zip, f);
+    try {
+      return pickParcel(typed, await cityHomes(m.id)!.houses({ number, zip }, f));
+    } catch (e) {
+      // the city isn't answering: a house among the sales already loaded keeps the size saved with it
+      const own = await soldHouse(m, typed, number, zip);
+      if (own?.sqft) return own;
+      throw e;
+    }
   }
   if (m.find?.by === "roll") {
     // the whole number as typed ("111-19"); only the roll says what kind of house it is, so its sales are never asked instead
@@ -111,12 +128,8 @@ export async function findTypedHouse(m: AutoMarket, address: string, zip: string
     } catch (e) { failed = e; }
   }
   if (!hit && m.area === "zip") {
-    const sold = pickHouse(typed, await salesHousesAt([m.id], number, zip));
-    if (sold) {
-      const rows = await select<MarketSaleRow>(`market_sales?market=eq.${m.id}&address=eq.${encodeURIComponent(sold.address)}&zip=eq.${zip}&select=address,zip,sale_date,price,sqft,lat,lng,arms_length,buyer_business,seller_business,parcel_id,facts&order=sale_date.desc&limit=20`);
-      const own = rows.filter((r) => !m.only || r.facts?.style === m.only);
-      if (own.length) return parcelFromSales(fromMarketRows(own), sold.address);
-    }
+    const own = await soldHouse(m, typed, number, zip);
+    if (own) return own;
   }
   if (!hit && failed) throw failed;
   // New Jersey: the size is on the house's own recent sale. Fulton: there, or in the county's building file
