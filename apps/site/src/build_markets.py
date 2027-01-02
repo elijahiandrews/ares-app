@@ -33,7 +33,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import build_city_prices  # noqa: E402
 from build_pages import BASE, page  # noqa: E402
-from product_pages import cta_box  # noqa: E402
+from product_pages import VALUED_PLACES, cta_box  # noqa: E402
 
 ESC = html.escape
 
@@ -253,7 +253,7 @@ def max_offer_tool():
     <p class="lede">Max offer = fixed-up value × your MAO % − repairs. Wholesaling? Subtract your assignment fee too. Type your own numbers, or fill the value from an address: it uses the same value method as the AcqDesk app, from renovated county sales near the house.</p>
     <form class="ck-fill" id="fill" novalidate>
       <label for="fill-addr">Fill the value from an address</label>
-      <div class="ck-row"><input id="fill-addr" name="address" autocomplete="street-address" placeholder="1234 Example St" /><button class="ck-btn" type="submit">Fill from county sales</button></div>
+      <div class="ck-row"><input id="fill-addr" name="address" autocomplete="street-address" placeholder="1234 Example St, City, ST 12345" /><button class="ck-btn" type="submit">Fill from county sales</button></div>
       <div class="ck-ts" id="fill-ts"></div><p class="ck-msg" id="fill-msg" role="status" aria-live="polite"></p>
     </form>
     <form class="calc" oninput="calc()" onsubmit="return false">
@@ -282,7 +282,7 @@ document.getElementById('how').textContent=arv&&!locked?('$'+arv.toLocaleString(
 var lk=document.getElementById('lock');if(!locked){{lk.innerHTML='';return;}}
 if(lk.querySelector('form'))return;
 window.AcqCheck.step('calc_email_ask');
-lk.innerHTML='<form class="ck-email" novalidate><p class="date">Enter your email to see the max offer on '+window.AcqCheck.esc(filled.address)+'. You also get the full AcqDesk app free until launch on January 1.</p><div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div><p class="ck-note">This joins the waitlist: we send launch emails, and you can unsubscribe anytime. <a href="/privacy">Privacy Policy</a></p><div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
+lk.innerHTML='<form class="ck-email" novalidate><p class="date">Enter your email to see the max offer on '+window.AcqCheck.esc(filled.address)+'.</p><div class="ck-row"><input type="email" name="email" placeholder="Your email" autocomplete="email" aria-label="Your email" /><button class="ck-btn" type="submit">Show my max offer</button></div><p class="ck-note">This joins the waitlist: we send launch emails, and you can unsubscribe anytime. <a href="/privacy">Privacy Policy</a></p><div class="ck-ts"></div><p class="ck-msg" role="status" aria-live="polite"></p></form>';
 var f=lk.querySelector('form'),msg=f.querySelector('.ck-msg'),w=window.AcqCheck.widget(f.querySelector('.ck-ts'),'waitlist');
 f.addEventListener('submit',function(ev){{ev.preventDefault();var e=f.email.value.trim();
 if(!/^\\S+@\\S+\\.\\S+$/.test(e)){{msg.className='ck-msg err';msg.textContent='Enter a valid email.';return;}}
@@ -292,7 +292,7 @@ window.AcqCheck.join(e,t).then(function(){{window.AcqCheck.step('calc_joined');c
 window.addEventListener('DOMContentLoaded',function(){{
 var form=document.getElementById('fill'),msg=document.getElementById('fill-msg'),w=window.AcqCheck.widget(document.getElementById('fill-ts'));
 form.addEventListener('submit',function(ev){{ev.preventDefault();var a=form.address.value.trim();
-if(!/^\\d+\\s+\\S/.test(a)){{msg.className='ck-msg err';msg.textContent='Type the house number and street, like 1234 Example St.';return;}}
+if(!/^\\d+\\s+\\S/.test(a)){{msg.className='ck-msg err';msg.textContent='Type the house number, street, city and state, like 1234 Example St, City, ST.';return;}}
 var t=w.token();if(window.ACQ&&window.ACQ.turnstileSiteKey&&!t){{msg.className='ck-msg err';msg.textContent="Confirm you're a person, then try again.";return;}}
 form.querySelector('button').disabled=true;msg.className='ck-msg';msg.textContent="Reading the county's sales…";
 window.AcqCheck.step('calc_fill');
@@ -300,7 +300,7 @@ window.AcqCheck.value(a,t).then(function(v){{window.AcqCheck.step('calc_value');
 document.getElementById('arv').value=v.lowArv.toLocaleString('en-US');
 if(v.sqft)document.getElementById('rep').value=(Math.round(v.sqft*v.rehabRates.medium/100)*100).toLocaleString('en-US');
 filled={{address:v.address,arv:v.lowArv}};
-msg.className='ck-msg';msg.innerHTML=window.AcqCheck.esc(v.address)+': fixed-up value '+window.AcqCheck.money(v.lowArv)+' – '+window.AcqCheck.money(v.highArv)+' from '+v.compsCount+' renovated county sales (the low end is used). Repairs set at medium, $'+v.rehabRates.medium+'/sq ft x '+v.sqft.toLocaleString('en-US')+' sq ft. <a href="/check?a='+encodeURIComponent(v.address)+'">See the sales behind it</a>.';
+msg.className='ck-msg';msg.innerHTML=window.AcqCheck.esc(v.address)+': fixed-up value '+window.AcqCheck.money(v.lowArv)+' – '+window.AcqCheck.money(v.highArv)+' from '+v.compsCount+' renovated county sales (the low end is used). Repairs set at medium, $'+v.rehabRates.medium+'/sq ft x '+v.sqft.toLocaleString('en-US')+' sq ft. <a href="/check?a='+encodeURIComponent(v.line||v.address)+'">See the sales behind it</a>.';
 calc();}}).catch(function(e){{msg.className='ck-msg err';msg.textContent=e.message;}}).then(function(){{form.querySelector('button').disabled=false;w.reset();}});}});
 window.AcqCheck.step('calc_view');
 calc();}});
@@ -310,14 +310,15 @@ calc();}});
 
 def check_page():
     title = "Check a house: fixed-up value from county sales, free"
-    desc = "Type an address and see what the house is worth fixed up, the dated renovated sales behind it and how many cash buyers bought nearby. No account needed."
+    desc = "Type an address and see what the house is worth fixed up, and the dated renovated sales behind it. No account needed."
     body = f"""{TOOL_CSS}
 <main class="wrap" id="main">
   <div class="crumbs"><a href="/learn">‹ Learn</a></div>
   <article class="doc">
     <h1>Check a house</h1>
-    <p class="lede">Type an address. You get what it's worth fixed up, the renovated county sales behind that number, and how many cash buyers bought nearby. Free, no account.</p>
+    <p class="lede">Type an address. You get what it's worth fixed up and the renovated county sales behind that number. Where the records name buyers, you also see how many bought nearby. Free, no account.</p>
     <div id="check"></div>
+    <p><b>Where it works today,</b> when recent sales support a value: {VALUED_PLACES}.</p>
     <h2>How the value works</h2>
     <p>AcqDesk prices each house from the nearest, most recent renovated sales in the county records, adjusted for size and date, and shows you every sale it used. When the sales nearby disagree, the verdict says so instead of guessing.</p>
     <p>Want to try your own numbers? Use the <a href="/tools/max-offer">max offer calculator</a> or the <a href="/tools/rehab-estimator">rehab estimator</a>.</p>
