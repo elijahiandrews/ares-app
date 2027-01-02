@@ -201,6 +201,28 @@ describe("county layers as settings", () => {
     // Guilford's sale price is a deed package price that can span parcels: never read as house sales
     expect((ARC_SALES as readonly string[]).includes("nc-guilford")).toBe(false);
   });
+  it("Kentucky: Warren County (Bowling Green) reads the PVA roll on the planning server, with a numeric site ZIP and ZIP+4 mailing, and no sale", () => {
+    const M = ARC_COUNTIES.find((c) => c.id === "ky-warren")!;
+    expect(new URL(arcCountyPageUrl(M, 2000)).searchParams.get("where")).toBe("(class=1 AND LAND_USE IN ('R','M')) AND OBJECTID > 2000");
+    expect(ARC_SALES as readonly string[]).not.toContain("ky-warren");
+    // the layer's sale price has no date (year_purchase is empty), so no sale is read from it
+    expect(M.fields.salePrice).toBeUndefined();
+    expect(M.fields.saleDate).toBeUndefined();
+    const r = (o: Record<string, unknown> = {}) => ({ OBJECTID: 1, PVA_PARCEL: "000-00-00-001.000", ADDRESS: "100 TEST ST", ZIP_CODE: 12345, Name: "TEST OWNER", care_of: "", mail_address: "100 TEST ST", city: "TESTVILLE", state: "KY", postal_code: "12345-0001", class: 1, LAND_USE: "R", sale_price: 150000, year_purchase: null, ...o });
+    const rows = [
+      r(),
+      r({ OBJECTID: 2, PVA_PARCEL: "000-00-00-002.000", ADDRESS: "102 TEST ST", Name: "TEST HOLDINGS LLC", mail_address: "9 SAMPLE RD", city: "SAMPLETON", state: "TN", postal_code: "12346-0002", LAND_USE: "M" }),
+      // the layer repeats a few parcels (a spatial join): one lead
+      r({ OBJECTID: 3, PVA_PARCEL: "000-00-00-002.000", ADDRESS: "102 TEST ST", Name: "TEST HOLDINGS LLC", mail_address: "9 SAMPLE RD", city: "SAMPLETON", state: "TN", postal_code: "12346-0002", LAND_USE: "M" }),
+      // a local owner whose mail goes to a post office box in town: in state, not a lead on that alone
+      r({ OBJECTID: 4, PVA_PARCEL: "000-00-00-004.000", ADDRESS: "104 TEST ST", Name: "THIRD TEST OWNER", mail_address: "PO BOX 123", postal_code: "12347" }),
+    ];
+    const out = arcCountyLeads(M, rows, at);
+    expect(out.map((l) => l.parcelId)).toEqual(["000-00-00-002.000"]);
+    expect(out[0]).toMatchObject({ address: "102 TEST ST", zip: "12345", owner: "TEST HOLDINGS LLC", ownerState: "TN", use: "M", lastSaleDate: null, lastSalePrice: null, propertyClass: "RESIDENTIAL", market: "ky-warren", marketState: "KY" });
+    expect(out[0].mailing).toContain("9 SAMPLE RD");
+    expect(arcCountyParcel(M, rows[3], new Map())).toMatchObject({ ownerState: "KY", zip: "12345", lastSalePrice: null });
+  });
   it("Tennessee: Montgomery County (Clarksville) takes each house's ZIP from owner-occupied homes on its street", () => {
     const M = ARC_COUNTIES.find((c) => c.id === "tn-montgomery")!;
     const r = (o: Record<string, unknown>) => ({ objectid: 1, gislink: "TST001", propertyaddress: "100 TEST ST", propertycity: "TESTVILLE", owner: "TEST OWNER", owner2: "", mailingaddress: "100 TEST ST", mailcity: "TESTVILLE", mailstate: "TN", mailzip: "37040", landusedesc: "TEST USE", ...o });
@@ -236,7 +258,7 @@ describe("county layers as settings", () => {
       expect(c.id, c.id).toMatch(new RegExp(`^${c.state.toLowerCase()}-[a-z0-9-]+$`));
       expect(c.layer, c.id).toMatch(/^https:\/\/.+\/(Feature|Map)Server\/\d+$/);
       expect(c.fields.mail.length, c.id).toBeGreaterThan(0);
-      expect(c.checked, c.id).toMatch(/^2026-\d\d-\d\d$/);
+      expect(c.checked, c.id).toMatch(/^20\d\d-\d\d-\d\d$/);
     }
   });
 });
