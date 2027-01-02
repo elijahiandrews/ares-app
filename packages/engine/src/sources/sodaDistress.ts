@@ -33,6 +33,9 @@ export const cookPin = (id: string): string => {
   return digits.length === 14 ? digits : id;
 };
 
+/** `ny-statewide` ids are the town code (Buffalo is 140200) and 20 digits of section, block and lot; Buffalo writes the first 16. The few longer ones stay as stated. */
+export const buffaloSbl = (id: string): string => (/^\d{16}$/.test(id) ? `140200${id}0000` : id);
+
 /** Settings for every Socrata distress dataset read here. */
 export const SODA_DISTRESS_LIST: SodaDistress[] = [
   {
@@ -66,6 +69,47 @@ export const SODA_DISTRESS_LIST: SodaDistress[] = [
     parcelRule: cookPin,
     terms: "Cook County Terms of Use (cookcountyil.gov/terms-use): provided as is, no warranty; use must follow applicable laws and not violate third parties' rights; nothing forbids automated or commercial use of the data; the dataset states no license",
     checked: "2026-12-26",
+  },
+  {
+    // Read Jan 1, 2027: 51,950 foreclosure filings (lis pendens) recorded Jan 2013 to Mar 27, 2015, when the file
+    // stopped: history for a backtest, not a current list. The dataset also holds mortgages and quit claim deeds, which
+    // are not asked for. One record per PIN and document. Corrected and amended filings are kept, named in the status.
+    // No column holds a name. The amount is the recorded consideration, blank on almost every filing.
+    id: "cook-foreclosure-filings-2013-2015", market: "cook", state: "IL", kind: "foreclosure",
+    label: "Cook County Recorder of Deeds foreclosure filings, 2013 to March 2015 (Cook County Open Data 4f2q-h3b7)",
+    resource: "https://datacatalog.cookcountyil.gov/resource/4f2q-h3b7.json", page: 1000, restDays: 180,
+    where: "document_type like '%FORECLOS%'",
+    fields: { key: ["pin", "document_number"], parcel: "pin", address: "street", zip: "zip_code", date: "recorded_date", amount: "consideration_amount", status: "document_type" },
+    keep: ["execution_date", "city"],
+    parcelRule: cookPin,
+    terms: "Public Domain (the dataset's license)",
+    checked: "2027-01-01",
+  },
+  {
+    // Read Jan 1, 2027: 9,129 orders since 2012, updated daily, one per vacate order number. An order without a rescind
+    // date has not been lifted (4,619). A few dates are in the future as the source states them.
+    id: "ny-nyc-hpd-vacate-orders", market: "ny-nyc", state: "NY", kind: "condemned",
+    label: "New York City Housing Preservation and Development, orders to repair or vacate (NYC Open Data tb8q-a3ar)",
+    resource: "https://data.cityofnewyork.us/resource/tb8q-a3ar.json", page: 1000,
+    fields: { key: "vacate_order_number", parcel: "bbl", address: ["house_number", "street_name"], zip: "postoce", date: "vacate_effective_date" },
+    keep: ["primary_vacate_reason", "vacate_type", "actual_rescind_date", "number_of_vacated_units"],
+    terms: "NYC Open Data (opendata.cityofnewyork.us): its FAQ says there are no restrictions on the use of Open Data; provided for information, no warranty",
+    checked: "2027-01-01",
+  },
+  {
+    // Read Jan 1, 2027: 88,882 violations written since 2022 and still active, one per `uniquekey`, updated daily.
+    // Older active ones (31,000, back to 2016) are left out because nobody can tell which are still true.
+    // `propclass` is the state's property class (210, 220 and 230 are one to three family houses); commercial rows are
+    // kept. Left out: the inspector, the comments and the census, neighborhood and police columns.
+    id: "ny-statewide-buffalo-violations", market: "ny-statewide", state: "NY", kind: "code_violation",
+    label: "City of Buffalo Permit and Inspection Services, active code violations (Open Data Buffalo ivrf-k9vm)",
+    resource: "https://data.buffalony.gov/resource/ivrf-k9vm.json", page: 1000, restDays: 14,
+    where: "status='ACTIVE' and date>='2022-01-01'",
+    fields: { key: "uniquekey", parcel: "sbl", address: "address", zip: "zip", date: "date", status: "status" },
+    keep: ["case_number", "case_type", "code", "code_section", "description", "propclass"],
+    parcelRule: buffaloSbl,
+    terms: "Public Domain, U.S. government work (the dataset's license); no warranty",
+    checked: "2027-01-01",
   },
 ];
 

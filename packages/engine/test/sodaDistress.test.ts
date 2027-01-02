@@ -69,7 +69,8 @@ describe("Socrata distress datasets (Beacon)", () => {
       expect(named.filter((k) => PERSON_COLUMN.test(k)), c.id).toEqual([]);
       expect(ATLAS_LOADS.find((s) => s.id === c.id)?.table, c.id).toBe("market_distress");
     }
-    expect(SODA_DISTRESS_LIST.map((c) => [c.id, c.market, c.kind])).toEqual([["cook-chicago-city-land", "cook", "land_bank"], ["cook-annual-tax-sale", "cook", "tax_sale"]]);
+    expect(SODA_DISTRESS_LIST.map((c) => [c.id, c.market, c.kind])).toEqual([["cook-chicago-city-land", "cook", "land_bank"], ["cook-annual-tax-sale", "cook", "tax_sale"],
+      ["cook-foreclosure-filings-2013-2015", "cook", "foreclosure"], ["ny-nyc-hpd-vacate-orders", "ny-nyc", "condemned"], ["ny-statewide-buffalo-violations", "ny-statewide", "code_violation"]]);
   });
 
   it("reads a tax sale list: one record per PIN and tax year, the amount offered, sold or not in words, no buyer", () => {

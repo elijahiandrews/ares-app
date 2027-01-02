@@ -22,6 +22,7 @@ import { ALLEGHENY_PAGE, alleghenyHomeSales, alleghenyPageUrl, alleghenyRows, al
 import { CITY_HOMES, type CityHomes, type CityPage } from "./sources/cityHomes";
 import { autoMarketById } from "./autoValues";
 import { ARC_DISTRESS_LIST, arcDistressPageUrl, arcDistressRecords, type ArcDistress, type DistressRecord } from "./sources/arcDistress";
+import { CKAN_DISTRESS_LIST, ckanDistressPageUrl, type CkanDistress } from "./sources/ckanDistress";
 import { SODA_DISTRESS_LIST, sodaDistressPageUrl, type SodaDistress } from "./sources/sodaDistress";
 import { toMarketRows } from "./markets";
 import { montgomeryPageUrl, montgomeryParcels, nextCartoOffset, phillyOpaPageUrl, phillyParcels, PA_PAGE } from "./sources/pennsylvania";
@@ -182,9 +183,12 @@ const arcCountySource = (c: ArcCounty): AtlasLoadSource => ({
   next: (o, returned, _exceeded, last) => (c.byOffset ? (returned > 0 ? o + returned : null) : returned > 0 && last != null && last > o ? last : null),
 });
 
+/** Distress pages read in one loader run. One run read 100 pages of a tax sale on Dec 26 and was cut off for using too much processor time. */
+const DISTRESS_PAGES = 20;
+
 /** A distress layer described by settings (`sources/arcDistress.ts`): every record is saved, open or closed. */
 export const arcDistressSource = (c: ArcDistress): AtlasLoadSource => ({
-  id: c.id, state: c.state, table: "market_distress", label: c.label, restDays: 7,
+  id: c.id, state: c.state, table: "market_distress", label: c.label, restDays: c.restDays ?? 7, pagesPerRun: DISTRESS_PAGES,
   pageUrl: (o) => arcDistressPageUrl(c, o),
   read(page, asOf) {
     const p = page as ArcPage;
@@ -197,7 +201,7 @@ export const arcDistressSource = (c: ArcDistress): AtlasLoadSource => ({
 
 /** A Socrata distress dataset described by settings (`sources/sodaDistress.ts`): every record is saved, whatever its status. */
 export const sodaDistressSource = (c: SodaDistress): AtlasLoadSource => ({
-  id: c.id, state: c.state, table: "market_distress", label: c.label, restDays: c.restDays ?? 7,
+  id: c.id, state: c.state, table: "market_distress", label: c.label, restDays: c.restDays ?? 7, pagesPerRun: DISTRESS_PAGES,
   pageUrl: (o) => sodaDistressPageUrl(c, o),
   read(page, asOf) {
     const rows = Array.isArray(page) ? (page as Record<string, unknown>[]) : [];
@@ -205,6 +209,19 @@ export const sodaDistressSource = (c: SodaDistress): AtlasLoadSource => ({
   },
   // a short or empty page ends it
   next: (o, returned) => (returned >= c.page ? o + returned : null),
+});
+
+/** A CKAN DataStore distress table described by settings (`sources/ckanDistress.ts`): every record is saved, whatever its status. */
+export const ckanDistressSource = (c: CkanDistress): AtlasLoadSource => ({
+  id: c.id, state: c.state, table: "market_distress", label: c.label, restDays: c.restDays ?? 7, pagesPerRun: DISTRESS_PAGES,
+  pageUrl: (o) => ckanDistressPageUrl(c, o),
+  read(page, asOf) {
+    const rows = (page as { result?: { records?: Record<string, unknown>[] } }).result?.records;
+    if (!rows) throw new Error("no records in the answer");
+    const last = rows.reduce((m, r) => Math.max(m, Number(r._id) || 0), 0);
+    return { returned: rows.length, last, rows: arcDistressRecords(c, rows).map((r) => distressRow(c.market, c.id, r, asOf)) };
+  },
+  next: (o, returned, _exceeded, last) => (returned > 0 && last != null && last > o ? last : null),
 });
 
 /** The key columns of each table, beside `market` (comma-separated when there are two). */
@@ -399,6 +416,7 @@ const LOADS: AtlasLoadSource[] = [
   // distress records last: they wait behind parcels and sales, and nothing reads them yet
   ...ARC_DISTRESS_LIST.map(arcDistressSource),
   ...SODA_DISTRESS_LIST.map(sodaDistressSource),
+  ...CKAN_DISTRESS_LIST.map(ckanDistressSource),
   njSales, // the only source that unpacks a file: last, one page a run
   // also one page a run each; yearly first, so the newer file has the last word
   nycSales("ny-nyc-yearly-sales", NYC_YEARLY, "NYC Department of Finance annualized sales (NYC Open Data w2pb-icbu): home sales"),
