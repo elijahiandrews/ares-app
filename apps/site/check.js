@@ -103,7 +103,7 @@
     if (!t || !t.sales) return;
     var p = document.createElement("p");
     p.className = "ck-note";
-    p.textContent = "Values come from " + t.sales.toLocaleString("en-US") + " county home sales in the last 12 months" + (t.activeBuyers ? ", and " + t.activeBuyers.toLocaleString("en-US") + " active cash buyers tracked from deeds" : "") + ". Updated nightly.";
+    p.textContent = "In Detroit, values come from " + t.sales.toLocaleString("en-US") + " county home sales in the last 12 months" + (t.activeBuyers ? ", and " + t.activeBuyers.toLocaleString("en-US") + " active cash buyers tracked from deeds" : "") + ". Updated nightly.";
     form.appendChild(p);
   }).catch(function () {});
 
