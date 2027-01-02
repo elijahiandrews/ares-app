@@ -3,7 +3,6 @@
 (function () {
   var RPC = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/join_waitlist";
   var FN = "https://hnonwatsxxmhwypbjtzt.supabase.co/functions/v1/waitlist";
-  var SEATS = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/founder_seats_left";
   var CUSTOM = "https://hnonwatsxxmhwypbjtzt.supabase.co/rest/v1/rpc/request_custom_plan";
   var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhub253YXRzeHhtaHd5cGJqdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNTU2NjIsImV4cCI6MjExMDYzMTY2Mn0.X7ImUYdCuXPQUDHj3I8pswwOF837SvkmCJhiyzgffMc";
   var SEEN = "acq_waitlist_seen";
@@ -109,9 +108,6 @@
     + ".wlm-eyebrow{display:inline-block;margin-top:18px;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#366948}"
     + ".wlm-card h2{margin-top:6px;font-size:30px;line-height:1.1;letter-spacing:-.035em;font-weight:800;text-wrap:balance;background:linear-gradient(180deg,#121513 35%,#4A504D 100%);-webkit-background-clip:text;background-clip:text;color:transparent}"
     + ".wlm-card p.sub{text-wrap:pretty;margin-top:10px;color:#5C625F;font-size:16px;line-height:1.55}"
-    + ".wlm-seats{margin-top:14px;display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid #E4E5EC;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600;color:#121513}"
-    + ".wlm-seats i{width:8px;height:8px;border-radius:50%;background:#2F7D4E;box-shadow:0 0 0 4px rgba(47,125,78,.15)}"
-    + ".wlm-seats b{font-weight:800;color:#24503A;font-variant-numeric:tabular-nums}"
     + ".wlm-card form{margin-top:20px;display:flex;flex-direction:column;gap:10px}"
     + ".wlm-card .wl-form input,.wlm-card .wl-form select{flex:none;width:100%;height:auto;font:inherit;font-size:16px;padding:14px 18px;border-radius:999px;border:1px solid #DCDDE5;background:#fff;color:#121513;outline:none;transition:border-color .15s,box-shadow .15s}"
     + ".wlm-card input:focus,.wlm-card select:focus{border-color:#366948;box-shadow:0 0 0 3px rgba(54,105,72,.18)}"
@@ -169,7 +165,6 @@
         var open = msg.querySelector(".wl-open");
         if (open) open.addEventListener("click", function () { if (pageKind) window.acqStep(pageKind + "_open_desk"); });
         if (pageKind) window.acqStep(pageKind + "_joined");
-        loadSeats();
         try {
           if (window.fbq) {
             window.fbq("track", "Lead", { content_name: "Waitlist", content_category: (form.role && form.role.value) || "unspecified" });
@@ -188,21 +183,6 @@
     });
   }
   document.querySelectorAll(".wl-form").forEach(function (f) { wire(f); });
-
-  function loadSeats() {
-    var nodes = document.querySelectorAll("[data-seats]");
-    if (!nodes.length) return;
-    fetch(SEATS, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: "{}" })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (n) {
-        if (typeof n !== "number") return;
-        nodes.forEach(function (el) { el.textContent = String(n); });
-      })
-      .catch(function () {});
-  }
-  loadSeats();
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) loadSeats(); });
-  setInterval(loadSeats, 60000);
 
 
   document.querySelectorAll(".ct-form").forEach(function (form) {
@@ -278,7 +258,6 @@
       + '<div class="wlm-eyebrow">Free until January 1</div>'
       + '<h2 id="wlm-title">Lock in $100 a month for life</h2>'
       + '<p class="sub">Join today and use AcqDesk free until launch on January 1. Then the first 100 subscribers keep Founder pricing for as long as they stay subscribed, and every plan starts with 7 days free.</p>'
-      + '<div class="wlm-seats"><i></i><span><b data-seats>—</b> of 100 Founder seats left</span></div>'
       + '<form class="wl-form" novalidate>'
       + '<input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-label="Your email" />'
       + '<select name="role" aria-label="I\'m a"><option value="">I\'m a…</option><option>Wholesaler</option><option>Fix-and-flip investor</option><option>Rental investor</option><option>Agent or broker</option><option>Other</option></select>'
@@ -302,7 +281,6 @@
     var popupForm = wrap.querySelector("form");
     wire(popupForm, function () { setTimeout(close, 2200); });
     mountWidget(popupForm);
-    loadSeats();
     requestAnimationFrame(function () { wrap.classList.add("open"); wrap.querySelector("input").focus({ preventScroll: true }); });
   }, 1500);
 })();
