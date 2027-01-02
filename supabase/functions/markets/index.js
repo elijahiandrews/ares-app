@@ -3568,6 +3568,8 @@ var HAMILTON_FILES = "https://www.hamiltontn.gov/_downloadsAssessor/";
 var HAMILTON_MIN_PRICE = 1e4;
 var HAMILTON_LEAST = { parcels: 97e6, buildings: 115e6 };
 var HAMILTON_LOT_PPSF = 60;
+var HAMILTON_LAND = 7e4;
+var HAMILTON_COURT_BOOKS = 1e3;
 var COLUMNS3 = ["OWNER_NAME_1", "ST_ADDRESS", "MAP", "GROUP", "PARCEL", "STATE_GRID", "MAIL_ST_NAME", "MAIL_STATE", "MAIL_ZIP", "LAND_USE_CODE", "LAND_VALUE"];
 var SLOTS = [1, 2, 3, 4];
 var DEED = ["DATE", "CONSIDERATION", "BOOK", "PAGE", "TYPE", "CONF"];
@@ -3693,6 +3695,7 @@ function hamiltonParcels(packed, size2, first, last) {
       p[k] = c[place[i]];
     });
     for (const d of deedAt) {
+      if (!(Number(c[d[0]].slice(-4)) >= first - 1)) continue;
       const [DATE, CONSIDERATION, BOOK, PAGE, TYPE, CONF] = d.map((i) => c[i]);
       p.deeds.push({ DATE, CONSIDERATION, BOOK, PAGE, TYPE, CONF });
     }
@@ -3772,9 +3775,9 @@ var priceOf2 = (d) => {
   return Number.isFinite(n2) ? n2 : 0;
 };
 function lotOnly(p, b, date, price) {
-  return !!b?.yearBuilt && !!b.sqft && b.yearBuilt >= Number(date.slice(0, 4)) && price - Number(p.LAND_VALUE) < HAMILTON_LOT_PPSF * b.sqft;
+  return !!b?.yearBuilt && !!b.sqft && b.yearBuilt >= Number(date.slice(0, 4)) && price - (Number(p.LAND_VALUE) || HAMILTON_LAND) < HAMILTON_LOT_PPSF * b.sqft;
 }
-function transfer(key, date, rows, buildings) {
+function transfer(key, date, rows, buildings, court) {
   const use = (r) => hamiltonHome(r.parcel.LAND_USE_CODE, buildings.get(idOf(r.parcel))?.type);
   const homes = rows.filter((r) => priceOf2(r.deed) >= HAMILTON_MIN_PRICE && use(r)).sort((a, b) => a.parcel.STATE_GRID < b.parcel.STATE_GRID ? -1 : 1);
   if (!homes.length || rows.some((r) => r.deed.TYPE === "D" || r.deed.CONF === "V")) return null;
@@ -3782,7 +3785,7 @@ function transfer(key, date, rows, buildings) {
   const [{ parcel: home, deed: deed4, buyer }] = homes;
   const building = buildings.get(idOf(home));
   const parcels = [...new Set(rows.map((r) => r.parcel.STATE_GRID))];
-  if (parcels.length === 1 && lotOnly(home, building, date, price)) return null;
+  if (!court && parcels.length === 1 && lotOnly(home, building, date, price)) return null;
   return {
     key,
     book: deed4.BOOK,
@@ -3794,6 +3797,7 @@ function transfer(key, date, rows, buildings) {
     use: use(homes[0]),
     building,
     buyer,
+    court,
     // the codes are blank on recent sales; W is a warranty deed and C a confirmed sale, anything else is not an ordinary one
     market: parcels.length === 1 && rows.every((r) => /^W?$/.test(r.deed.TYPE) && /^C?$/.test(r.deed.CONF))
   };
@@ -3806,23 +3810,38 @@ function hamiltonHomeSales(data, sinceIso, toIso) {
     if (d === void 0) days2.set(v, d = hamiltonDay(v));
     return d;
   };
+  const keyOf2 = (deed4) => {
+    const date = dayOf2(deed4.DATE);
+    return date && date >= from && date <= toIso && deed4.BOOK && deed4.PAGE ? `${date.slice(0, 4)}|${deed4.BOOK}|${deed4.PAGE}` : null;
+  };
   const rows = /* @__PURE__ */ new Map();
+  const books = /* @__PURE__ */ new Map();
+  for (const parcel of data.parcels) {
+    const home = hamiltonHome(parcel.LAND_USE_CODE, "Town Home");
+    for (const deed4 of parcel.deeds) {
+      const key = keyOf2(deed4);
+      if (!key) continue;
+      const year = key.slice(0, 4);
+      const l = books.get(year);
+      if (l) l.push(Number(deed4.BOOK) || 0);
+      else books.set(year, [Number(deed4.BOOK) || 0]);
+      if (home && priceOf2(deed4) >= HAMILTON_MIN_PRICE) rows.set(key, { date: dayOf2(deed4.DATE), rows: [] });
+    }
+  }
   for (const parcel of data.parcels) {
     parcel.deeds.forEach((deed4, slot2) => {
+      const key = keyOf2(deed4);
+      const g = key ? rows.get(key) : void 0;
+      if (!g) return;
+      g.rows.push({ parcel, deed: deed4, buyer: slot2 === 0 ? parcel.OWNER_NAME_1 : "" });
       const date = dayOf2(deed4.DATE);
-      if (!date || date < from || date > toIso || !deed4.BOOK || !deed4.PAGE) return;
-      const key = `${date.slice(0, 4)}|${deed4.BOOK}|${deed4.PAGE}`;
-      const row = { parcel, deed: deed4, buyer: slot2 === 0 ? parcel.OWNER_NAME_1 : "" };
-      const g = rows.get(key);
-      if (!g) rows.set(key, { date, rows: [row] });
-      else {
-        g.rows.push(row);
-        if (date < g.date) g.date = date;
-      }
+      if (date < g.date) g.date = date;
     });
   }
   const order = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : Number(a.book) - Number(b.book) || a.page - b.page;
-  const all = [...rows].flatMap(([key, g]) => transfer(key, g.date, g.rows, data.buildings) ?? []).sort(order);
+  const middle = new Map([...books].map(([y, l]) => [y, l.sort((a, b) => a - b)[l.length >> 1]]));
+  const court = (key, book) => Number(book) < (middle.get(key.slice(0, 4)) ?? 0) - HAMILTON_COURT_BOOKS;
+  const all = [...rows].flatMap(([key, g]) => transfer(key, g.date, g.rows, data.buildings, court(key, g.rows[0].deed.BOOK)) ?? []).sort(order);
   const beside2 = /* @__PURE__ */ new Map();
   const put = (k, t) => {
     const g = beside2.get(k);
@@ -3836,9 +3855,10 @@ function hamiltonHomeSales(data, sinceIso, toIso) {
     again: t.parcels.map((p) => put(`${t.price}|${p}`, t))
   }));
   return all.flatMap((t, i) => {
-    if (t.date < sinceIso) return [];
+    if (t.date < sinceIso || t.court) return [];
     const { house: house2, price, again } = near[i];
     const mates = [...house2.flat(), ...price.filter((x) => t.buyer && x.buyer === t.buyer || x.book === t.book && Math.abs(x.page - t.page) <= 3)].filter((x) => x !== t);
+    if (house2.some((g) => g.some((x) => x.court))) return [];
     if (mates.some((x) => x.price > t.price || x.price === t.price && order(x, t) < 0)) return [];
     if (again.some((g) => g.some((x) => x.date < t.date && x.date >= yearBefore3(t.date)))) return [];
     const { home, building } = t;

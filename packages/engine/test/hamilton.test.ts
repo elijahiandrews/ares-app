@@ -96,6 +96,25 @@ describe("Hamilton County deeds", () => {
     expect(brief([parcel(1, [deed({ CONSIDERATION: "400000.00" }), deed({ DATE: "01-10-2026", PAGE: "0010", CONSIDERATION: "70000.00" })])], { 1: { yearBuilt: 2026 } })).toEqual([["2026|14000|0100", 400000, true]]);
   });
 
+  it("takes a middling land value where the county has none yet", () => {
+    const on = (CONSIDERATION: string) => read([parcel(1, [deed({ CONSIDERATION })], { LAND_VALUE: "0" })], { 1: { yearBuilt: 2026 } }).length;
+    expect([on("159000.00"), on("161000.00")]).toEqual([0, 1]);
+  });
+
+  it("leaves out court tax sales and redemptions, told by their book, and a deed that writes one up again", () => {
+    const others = [3, 4, 5].map((n) => parcel(n, [deed({ PAGE: `0${n}00`, DATE: "04-01-2026" })]));
+    const keys = (...deeds: HamiltonDeed[]) => brief([parcel(1, deeds), ...others]).map((s) => s[0]).filter((k) => !/0[345]00$/.test(String(k)));
+    const tax = deed({ BOOK: "11250", PAGE: "60001", CONSIDERATION: "40000.00" });
+    expect(keys(tax)).toEqual([]);
+    expect(keys(deed({ BOOK: "11250", PAGE: "60001", DATE: "07-01-2026", CONSIDERATION: "12000.00" }), tax)).toEqual([]);
+    expect(keys(deed({ DATE: "06-01-2026", CONSIDERATION: "40000.00" }), tax)).toEqual([]); // the court's deed, written up in an ordinary book
+    expect(keys(deed({ CONSIDERATION: "41000.00" }), tax)).toEqual([]);
+    expect(keys(deed({ DATE: "09-01-2026", CONSIDERATION: "150000.00" }), tax)).toEqual(["2026|14000|0100"]); // sold on by its buyer
+    expect(keys(deed({ BOOK: "13001" }))).toEqual(["2026|13001|0100"]); // within a year's run of books
+    // years are judged apart: an old year's ordinary books are no court books
+    expect(brief([parcel(1, [deed({ DATE: "03-01-2025", BOOK: "12000" })]), ...others])[0]).toEqual(["2025|12000|0100", 200000, true]);
+  });
+
   it("gives a ZIP only where the owner's mail goes to the house itself", () => {
     const zip = (o: Partial<HamiltonParcel>) => read([parcel(1, [deed()], o)])[0].zip;
     expect([zip({}), zip({ MAIL_ZIP: "374001234" })]).toEqual(["37400", "37400"]);
@@ -163,7 +182,7 @@ describe("Hamilton County files", () => {
     const raw = Buffer.from([...lines.slice(0, 2500), head, '"broken","line"', ...lines.slice(2500)].join("\r\n"), "latin1");
     expect(raw.length).toBeGreaterThan(600_000); // more than two blocks
     const got = hamiltonParcels(packed(raw), raw.length, 2026, 2026);
-    expect(got).toEqual(all.filter((_, i) => i % 3));
+    expect(got).toEqual(all.filter((_, i) => i % 3).map((p) => ({ ...p, deeds: p.deeds.slice(0, 1) }))); // only deeds recent enough to matter
     expect(() => hamiltonParcels(packed(Buffer.from(lines.join("\r\n"))), lines.join("\r\n").length, 2026, 2026)).toThrow("no line of column names");
     const gone = csv(all, head.replace("SALE_2_BOOK", "OTHER"));
     expect(() => hamiltonParcels(packed(gone), gone.length, 2026, 2026)).toThrow("no column SALE_2_BOOK");

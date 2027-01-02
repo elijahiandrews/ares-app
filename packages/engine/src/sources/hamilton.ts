@@ -12,8 +12,8 @@ import { zipDirectory } from "./indiana";
  *
  * What the files don't say: the seller; whether a recent sale was checked (the layout has a code for it, blank on every
  * priced sale since 2024); and the house's ZIP, which is known only where the owner's mail goes to the house itself.
- * "Size/area" isn't explained further. Its median is 1,760 sq ft for one-family houses and it grows with the stories, so it
- * is taken as the house's floor area.
+ * "Size/area" isn't explained further. Its median is about 1,800 sq ft for the one-family houses sold and it grows with the
+ * stories, so it is taken as the house's floor area.
  */
 export const HAMILTON_FILES = "https://www.hamiltontn.gov/_downloadsAssessor/";
 /** Below this a recorded price is nominal, as for the other counties. */
@@ -22,17 +22,26 @@ export const HAMILTON_MIN_PRICE = 10_000;
 export const HAMILTON_LEAST = { parcels: 97_000_000, buildings: 115_000_000 };
 /**
  * A house built in the year it was sold, or later, at less than this a square foot over the county's value for its land:
- * what changed hands was the lot. Of 2,362 sales of homes that new since 2025, 609 are under $45, 1,710 are at $90 or
- * more and only 43 are between.
+ * what changed hands was the lot. Counted deed by deed, few such sales fall between $45 and $90.
  */
 export const HAMILTON_LOT_PPSF = 60;
+/** Stands in for the land where the county hasn't valued it yet (0): the middle land value of the other new homes sold. */
+export const HAMILTON_LAND = 70_000;
+/**
+ * Court tax sales, and the owners' payments to buy their houses back, seem to be written in books of their own, far below
+ * the ones deeds are going into: since 2025, 292 entries in books 11220 to 11256, 126 of them on June 27, 2025, beside
+ * 36,728 in books 13789 to 14534. In 2019 and 2020 the county coded entries in such books "tax sale" and "decree of
+ * redemption"; the code is blank now. A book this far under the middle one of its year is taken as one of them. A fixed
+ * number won't do: 11250 was an ordinary book in 2017.
+ */
+export const HAMILTON_COURT_BOOKS = 1_000;
 
 const COLUMNS = ["OWNER_NAME_1", "ST_ADDRESS", "MAP", "GROUP", "PARCEL", "STATE_GRID", "MAIL_ST_NAME", "MAIL_STATE", "MAIL_ZIP", "LAND_USE_CODE", "LAND_VALUE"] as const;
 const SLOTS = [1, 2, 3, 4] as const;
 const DEED = ["DATE", "CONSIDERATION", "BOOK", "PAGE", "TYPE", "CONF"] as const;
 
 export type HamiltonDeed = Record<(typeof DEED)[number], string>;
-/** One parcel with its deeds, newest first. The owner's name only says business or person once saved (`toMarketRows`). */
+/** One parcel with its deeds, newest first. The owner's name tells one buyer's deeds apart and only says business or person once saved (`toMarketRows`). */
 export type HamiltonParcel = Record<(typeof COLUMNS)[number], string> & { deeds: HamiltonDeed[] };
 export interface HamiltonBuilding { card: number; type: string; yearBuilt: number | null; sqft: number | null }
 export interface HamiltonData { parcels: HamiltonParcel[]; buildings: Map<string, HamiltonBuilding> }
@@ -160,6 +169,7 @@ export function hamiltonParcels(packed: Uint8Array, size: number, first: number,
     const p = { deeds: [] as HamiltonDeed[] } as HamiltonParcel;
     COLUMNS.forEach((k, i) => { p[k] = c[place[i]]; });
     for (const d of deedAt) {
+      if (!(Number(c[d[0]].slice(-4)) >= first - 1)) continue; // older than a repeat is looked for
       const [DATE, CONSIDERATION, BOOK, PAGE, TYPE, CONF] = d.map((i) => c[i]);
       p.deeds.push({ DATE, CONSIDERATION, BOOK, PAGE, TYPE, CONF });
     }
@@ -248,15 +258,15 @@ export async function hamiltonData(from: string, year: number, f: typeof fetch =
 const priceOf = (d: HamiltonDeed) => { const n = Number(d.CONSIDERATION); return Number.isFinite(n) ? n : 0; };
 
 interface Row { parcel: HamiltonParcel; deed: HamiltonDeed; buyer: string }
-interface Transfer { key: string; book: string; page: number; date: string; price: number; parcels: string[]; home: HamiltonParcel; use: string; building?: HamiltonBuilding; buyer: string; market: boolean }
+interface Transfer { key: string; book: string; page: number; date: string; price: number; parcels: string[]; home: HamiltonParcel; use: string; building?: HamiltonBuilding; buyer: string; market: boolean; /** A tax sale or a redemption: see HAMILTON_COURT_BOOKS. */ court: boolean }
 
 /** The lot, not the house: see HAMILTON_LOT_PPSF. */
 function lotOnly(p: HamiltonParcel, b: HamiltonBuilding | undefined, date: string, price: number): boolean {
-  return !!b?.yearBuilt && !!b.sqft && b.yearBuilt >= Number(date.slice(0, 4)) && price - Number(p.LAND_VALUE) < HAMILTON_LOT_PPSF * b.sqft;
+  return !!b?.yearBuilt && !!b.sqft && b.yearBuilt >= Number(date.slice(0, 4)) && price - (Number(p.LAND_VALUE) || HAMILTON_LAND) < HAMILTON_LOT_PPSF * b.sqft;
 }
 
 /** One deed: all its rows, a row a parcel. Null unless a home changed hands at a real price. */
-function transfer(key: string, date: string, rows: Row[], buildings: HamiltonData["buildings"]): Transfer | null {
+function transfer(key: string, date: string, rows: Row[], buildings: HamiltonData["buildings"], court: boolean): Transfer | null {
   const use = (r: Row) => hamiltonHome(r.parcel.LAND_USE_CODE, buildings.get(idOf(r.parcel))?.type);
   const homes = rows.filter((r) => priceOf(r.deed) >= HAMILTON_MIN_PRICE && use(r)).sort((a, b) => (a.parcel.STATE_GRID < b.parcel.STATE_GRID ? -1 : 1));
   // D is a deed of correction: the sale itself is another deed. V is the county's code for a sale of vacant land
@@ -265,9 +275,9 @@ function transfer(key: string, date: string, rows: Row[], buildings: HamiltonDat
   const [{ parcel: home, deed, buyer }] = homes;
   const building = buildings.get(idOf(home));
   const parcels = [...new Set(rows.map((r) => r.parcel.STATE_GRID))];
-  if (parcels.length === 1 && lotOnly(home, building, date, price)) return null;
+  if (!court && parcels.length === 1 && lotOnly(home, building, date, price)) return null;
   return {
-    key, book: deed.BOOK, page: Number(deed.PAGE), date, price, parcels, home, use: use(homes[0])!, building, buyer,
+    key, book: deed.BOOK, page: Number(deed.PAGE), date, price, parcels, home, use: use(homes[0])!, building, buyer, court,
     // the codes are blank on recent sales; W is a warranty deed and C a confirmed sale, anything else is not an ordinary one
     market: parcels.length === 1 && rows.every((r) => /^W?$/.test(r.deed.TYPE) && /^C?$/.test(r.deed.CONF)),
   };
@@ -281,28 +291,48 @@ function transfer(key: string, date: string, rows: Row[], buildings: HamiltonDat
  *    deeds at one price at most 3 pages apart (a package, a deed a house): the highest is kept, never as a market price;
  *  - again within a year at the same price for the same house: the first one is kept. A house really resold at the
  *    price it was bought for counts once, which is the safe side.
+ * Left out: court tax sales and redemptions, and a deed that writes one up again (the same house on the same day, or at
+ * the same price within a year after).
  * With no code for a valid sale, one house on one deed at $10,000 or more counts as a market price, as in Nashville and
- * New York: a family sale at a price reads as one.
+ * New York: a family sale at a price reads as one, and so would a court sale written in an ordinary book.
  */
 export function hamiltonHomeSales(data: HamiltonData, sinceIso: string, toIso: string): HamiltonSale[] {
   const from = yearBefore(sinceIso);
   const days = new Map<string, string | null>(); // the same few hundred days come up again and again
   const dayOf = (v: string) => { let d = days.get(v); if (d === undefined) days.set(v, d = hamiltonDay(v)); return d; };
+  const keyOf = (deed: HamiltonDeed) => {
+    const date = dayOf(deed.DATE);
+    return date && date >= from && date <= toIso && deed.BOOK && deed.PAGE ? `${date.slice(0, 4)}|${deed.BOOK}|${deed.PAGE}` : null;
+  };
+  // the deeds with a home at a real price: fewer than half, so the others are never grouped
   const rows = new Map<string, { date: string; rows: Row[] }>();
+  const books = new Map<string, number[]>();
+  for (const parcel of data.parcels) {
+    const home = hamiltonHome(parcel.LAND_USE_CODE, "Town Home");
+    for (const deed of parcel.deeds) {
+      const key = keyOf(deed);
+      if (!key) continue;
+      const year = key.slice(0, 4);
+      const l = books.get(year);
+      if (l) l.push(Number(deed.BOOK) || 0); else books.set(year, [Number(deed.BOOK) || 0]);
+      if (home && priceOf(deed) >= HAMILTON_MIN_PRICE) rows.set(key, { date: dayOf(deed.DATE)!, rows: [] });
+    }
+  }
   for (const parcel of data.parcels) {
     parcel.deeds.forEach((deed, slot) => {
-      const date = dayOf(deed.DATE);
-      if (!date || date < from || date > toIso || !deed.BOOK || !deed.PAGE) return;
-      const key = `${date.slice(0, 4)}|${deed.BOOK}|${deed.PAGE}`;
+      const key = keyOf(deed);
+      const g = key ? rows.get(key) : undefined;
+      if (!g) return;
       // today's owner is the buyer on the newest deed; who bought before isn't in the file
-      const row: Row = { parcel, deed, buyer: slot === 0 ? parcel.OWNER_NAME_1 : "" };
-      const g = rows.get(key);
-      if (!g) rows.set(key, { date, rows: [row] });
-      else { g.rows.push(row); if (date < g.date) g.date = date; }
+      g.rows.push({ parcel, deed, buyer: slot === 0 ? parcel.OWNER_NAME_1 : "" });
+      const date = dayOf(deed.DATE)!;
+      if (date < g.date) g.date = date;
     });
   }
   const order = (a: Transfer, b: Transfer) => (a.date < b.date ? -1 : a.date > b.date ? 1 : Number(a.book) - Number(b.book) || a.page - b.page);
-  const all = [...rows].flatMap(([key, g]) => transfer(key, g.date, g.rows, data.buildings) ?? []).sort(order);
+  const middle = new Map([...books].map(([y, l]) => [y, l.sort((a, b) => a - b)[l.length >> 1]] as const));
+  const court = (key: string, book: string) => Number(book) < (middle.get(key.slice(0, 4)) ?? 0) - HAMILTON_COURT_BOOKS;
+  const all = [...rows].flatMap(([key, g]) => transfer(key, g.date, g.rows, data.buildings, court(key, g.rows[0].deed.BOOK)) ?? []).sort(order);
 
   const beside = new Map<string, Transfer[]>();
   const put = (k: string, t: Transfer) => { const g = beside.get(k); if (g) g.push(t); else beside.set(k, [t]); return beside.get(k)!; };
@@ -313,9 +343,10 @@ export function hamiltonHomeSales(data: HamiltonData, sinceIso: string, toIso: s
   }));
 
   return all.flatMap((t, i) => {
-    if (t.date < sinceIso) return [];
+    if (t.date < sinceIso || t.court) return [];
     const { house, price, again } = near[i];
     const mates = [...house.flat(), ...price.filter((x) => (t.buyer && x.buyer === t.buyer) || (x.book === t.book && Math.abs(x.page - t.page) <= 3))].filter((x) => x !== t);
+    if (house.some((g) => g.some((x) => x.court))) return [];
     if (mates.some((x) => x.price > t.price || (x.price === t.price && order(x, t) < 0))) return [];
     if (again.some((g) => g.some((x) => x.date < t.date && x.date >= yearBefore(t.date)))) return [];
     const { home, building } = t;
