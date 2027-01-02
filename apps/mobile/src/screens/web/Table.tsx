@@ -70,7 +70,7 @@ export default function Table<T>({ rows, columns, rowKey, onRow, empty, initialS
           }}
         >
           {columns.map((c) => (
-            <View key={c.key} style={{ flex: c.flex ?? 1, alignItems: c.align === "right" ? "flex-end" : "flex-start", paddingRight: 8 }}>
+            <View key={c.key} style={{ flex: c.flex ?? 1, minWidth: 0, alignItems: c.align === "right" ? "flex-end" : "flex-start", paddingRight: 8 }}>
               {c.render(r)}
             </View>
           ))}

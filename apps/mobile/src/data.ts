@@ -6,7 +6,7 @@ import type { LiveAnswer } from "./api";
 import { planLimitFrom } from "./limits";
 import { supabase } from "./supabase";
 import { SAMPLE_NOTE } from "./sample/backend";
-import { callGate, closingChecklist, dealUpside, focusHints, focusNumbers, needsBuyer, passedStep, phoneDigits, seeFirst, unseenRead, withPicks, type CloserPicks, type TaxStatus } from "@ares/engine";
+import { askFloor, askPrice, askWhy, callGate, closingChecklist, dealUpside, focusHints, focusNumbers, needsBuyer, passedStep, phoneDigits, seeFirst, unseenRead, withPicks, type CloserPicks, type LetterLead, type TaxStatus } from "@ares/engine";
 
 /** Investor and first-time homebuyer: the user is the buyer. */
 export const STAGES = [
@@ -304,6 +304,12 @@ export async function attachSales(id: string): Promise<boolean> {
   return !!data?.attached;
 }
 
+/** What buyers are asked for this house (engine buyerAsk.ts), and the lowest price that still pays the desk's fee. */
+const askFacts = (d: DealRow, fee: number) => ({ assignment: d.assignment_price, contract: d.contract_price, maxOffer: d.max_offer, saved: d.buyer_price, fee });
+export const dealAsk = (d: DealRow, fee: number) => askPrice(askFacts(d, fee));
+export const dealAskFloor = (d: DealRow, fee: number) => askFloor(askFacts(d, fee));
+export const dealAskWhy = (d: DealRow, fee: number) => askWhy(askFacts(d, fee), d.answer?.investor);
+
 export async function findDealByAddress(address: string, zip?: string | null): Promise<DealRow | null> {
   // addresses were stored in county caps before display formatting, so match either way
   const safe = address.replace(/[%_\\]/g, "");
@@ -465,11 +471,27 @@ export async function removeParty(id: string) {
   await supabase.from("deal_parties").delete().eq("id", id);
 }
 
+/** Owners due a letter (migration 0084), the best houses first. Null before the migration is applied, or on trouble. */
+export async function lettersDue(owners: number): Promise<{ owners: number; rows: LetterLead[] } | null> {
+  const { data, error } = await supabase.rpc("letters_due", { p_owners: owners });
+  return error || !data ? null : (data as { owners: number; rows: LetterLead[] });
+}
+/** The user says these went in the mail. Returns how many houses were marked. */
+export async function lettersMailed(ids: string[]): Promise<number> {
+  const { data, error } = await supabase.rpc("letters_mailed", { p_ids: ids });
+  if (error) throw new Error("Couldn't save that. Try again.");
+  return Number(data) || 0;
+}
+/** The owner asked not to be written to: all their houses come off the letter list. */
+export async function stopLetters(address: string): Promise<void> {
+  await supabase.rpc("stop_letters", { p_address: address });
+}
+
 /** The Scout lead behind a deal (same address), for its owner and public-record signals. Null for searched-in deals. */
-export async function leadForDeal(address: string): Promise<Pick<Lead, "owner" | "owner_mailing" | "signals" | "parcel_id"> | null> {
+export async function leadForDeal(address: string): Promise<Pick<Lead, "id" | "owner" | "owner_mailing" | "signals" | "parcel_id"> | null> {
   const safe = address.replace(/[%_\\]/g, "");
-  const { data } = await supabase.from("leads").select("owner,owner_mailing,signals,parcel_id").ilike("address", safe).limit(1).maybeSingle();
-  return (data as Pick<Lead, "owner" | "owner_mailing" | "signals" | "parcel_id"> | null) ?? null;
+  const { data } = await supabase.from("leads").select("id,owner,owner_mailing,signals,parcel_id").ilike("address", safe).limit(1).maybeSingle();
+  return (data as Pick<Lead, "id" | "owner" | "owner_mailing" | "signals" | "parcel_id"> | null) ?? null;
 }
 
 export interface LeadSort { by: "address" | "owner" | "score" | "max_offer"; dir: 1 | -1 }

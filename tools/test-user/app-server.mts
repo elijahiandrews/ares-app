@@ -134,7 +134,7 @@ function city(url: URL): unknown {
   let rows: Record<string, unknown>[];
   if (layer === "parcel_file_current") rows = here.filter((h) => (ids ? ids.includes(h.id) : h.signals.some((s) => s === "out_of_state" || s === "long_held"))).map((h) => {
     const m = h.owner.mailing.split(", "), home = m[0] === h.address, out = h.signals.includes("out_of_state");
-    return { parcel_id: h.id, address: h.address, zip_code: h.zip, taxpayer_1: h.owner.name, taxpayer_address: m[0].toUpperCase(), taxpayer_city: home ? "PORT ELLERY" : m[1].toUpperCase(), taxpayer_state: out ? m[2] : "MI", sale_date: h.signals.includes("long_held") ? Date.parse("1998-05-01") : Date.parse("2019-05-01"), property_class_description: "RESIDENTIAL-IMPROVED", tax_status_description: "TAXABLE" };
+    return { parcel_id: h.id, address: h.address, zip_code: h.zip, taxpayer_1: h.owner.name, taxpayer_address: m[0].toUpperCase(), taxpayer_city: home ? "PORT ELLERY" : m[1].toUpperCase(), taxpayer_state: out ? m[2] : "MI", taxpayer_zip_code: out ? "30301" : h.zip, sale_date: h.signals.includes("long_held") ? Date.parse("1998-05-01") : Date.parse("2019-05-01"), property_class_description: "RESIDENTIAL-IMPROVED", tax_status_description: "TAXABLE" };
   });
   else if (layer === "blight_tickets") rows = here.filter((h) => h.signals.includes("blight")).map((h) => ({ parcel_id: h.id }));
   else if (layer === "bseed_vacant_property_registrations") rows = here.filter((h) => h.signals.includes("vacant")).map((h) => ({ parcel_id: h.id }));

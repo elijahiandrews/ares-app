@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { C, ui } from "../theme";
-import { buyerFits, isBuyer, listNetwork, money, type DealRow, type Mode, type NetworkContact } from "../data";
+import { dealAsk, dealAskFloor, buyerFits, isBuyer, listNetwork, money, type DealRow, type Mode, type NetworkContact } from "../data";
 import { buyersPublished, namedBuyers, NO_BUYER_NAMES } from "@ares/engine/src/whyNumber";
 import { nicePhone } from "../format";
 import { useNav } from "../nav";
@@ -102,13 +102,13 @@ function YourBuyers({ deal }: { deal: DealRow }) {
     listNetwork().then((l) => setList(l.filter(isBuyer))).catch(() => setList([]));
   }, [nav.version]);
   const fee = nav.profile.min_fee || 0;
-  const price = deal.assignment_price ?? (deal.contract_price != null ? deal.contract_price + fee : deal.max_offer != null ? deal.max_offer + fee : null);
+  const price = dealAskFloor(deal, fee), ask = dealAsk(deal, fee);
   if (list === null) return null;
   const fit = list.filter((b) => !b.do_not_contact && buyerFits(b, { zip: deal.zip, price }));
   const textable = fit.filter((b) => b.opted_in && b.phone).length;
   return (
     <View style={{ marginBottom: 10, gap: 4 }}>
-      <Text style={ui.label}>Your buyers who fit{price ? ` At ${money(price)}` : ""}</Text>
+      <Text style={ui.label}>Your buyers who fit{ask ? ` · asking ${money(ask)}` : ""}</Text>
       {fit.length === 0 ? (
         <Pressable onPress={() => nav.go({ tab: "buyers" })} accessibilityRole="button">
           <Text style={ui.note}>

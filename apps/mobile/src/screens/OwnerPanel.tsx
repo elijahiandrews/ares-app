@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from "react-native";
 import {
-  analystVerdict, callGate, callScript, cityForZip, conditionSeen, currentApproval, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, mailtoLink, normalizePhone, outreachAllowed, ownerRoutes, publishedOwner,
+  analystVerdict, callGate, callScript, cityForZip, conditionSeen, currentApproval, dncClearLine, dncListedLine, DNC_BUSINESS_URL, foundNumberLine, letterMissing, lettersHtml, mailtoLink, normalizePhone, outreachAllowed, ownerLetter, ownerRoutes, publishedOwner,
   sellerEmails, senderMissing, sentLine, sequenceState, SELLER_TOUCH_DAYS, STOPPED_LINE, unseenRead, type OutreachLead,
 } from "@ares/engine";
 import { stateForZip } from "@ares/engine/src/coverage";
 import { C, ui } from "../theme";
-import { addFollowup, addParty, leadForDeal, logEvent, numberNotes, type DealEvent, type DealRow, type Mode, type Party } from "../data";
+import { addFollowup, addParty, leadForDeal, lettersMailed, logEvent, numberNotes, stopLetters, type DealEvent, type DealRow, type Mode, type Party } from "../data";
 import { saveSender } from "../intros";
 import { useNav } from "../nav";
 import { nicePhone } from "../format";
 import CallerCard from "./CallerCard";
+import SenderCard, { useSender } from "./SenderCard";
+import { CAN_PRINT, printHtml } from "../print";
+import { useScreenshotMode } from "../privacy";
 
 /** The ceiling the user approved on this deal (the last dollar figure in the latest approval), or null. */
 export function approvedCeiling(events: DealEvent[]): number | null {
@@ -23,10 +26,11 @@ export function approvedCeiling(events: DealEvent[]): number | null {
  * REACH THE OWNER (from the retired desk's Envoy): the call script for this house and the 4-touch seller email
  * sequence. Every email opens in the user's own mail app; nothing is sent by AcqDesk. No number in writing, ever.
  */
-export default function OwnerPanel({ deal, parties, events, mode, reload, start = "call" }: { deal: DealRow; parties: Party[]; events: DealEvent[]; mode: Mode; reload: () => void; start?: "call" | "email" | "find" }) {
+export default function OwnerPanel({ deal, parties, events, mode, reload, start = "call" }: { deal: DealRow; parties: Party[]; events: DealEvent[]; mode: Mode; reload: () => void; start?: "call" | "letter" | "email" | "find" }) {
   const nav = useNav();
-  const [tab, setTab] = useState<"call" | "email" | "find">(start);
-  const [lead, setLead] = useState<(OutreachLead & { mailing?: string | null }) | null>(null);
+  const letterFrom = useSender(), hide = useScreenshotMode();
+  const [tab, setTab] = useState<"call" | "letter" | "email" | "find">(start);
+  const [lead, setLead] = useState<(OutreachLead & { mailing?: string | null; id?: string | null }) | null>(null);
   const [found, setFound] = useState({ phone: "", source: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -48,7 +52,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
   }, [foundKey, events]);
   useEffect(() => {
     leadForDeal(deal.address)
-      .then((l) => setLead({ address: deal.address, zip: deal.zip, owner: l?.owner ?? null, mailing: l?.owner_mailing ?? null, signals: l?.signals ?? [], sellerName: seller?.name ?? null }))
+      .then((l) => setLead({ address: deal.address, zip: deal.zip, id: l?.id ?? null, owner: l?.owner ?? null, mailing: l?.owner_mailing ?? null, signals: l?.signals ?? [], sellerName: seller?.name ?? null }))
       .catch(() => setLead({ address: deal.address, zip: deal.zip, sellerName: seller?.name ?? null }));
   }, [deal.address, seller?.name]);
 
@@ -69,6 +73,9 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
   const state = sequenceState(events);
   const next = state.next ? emails[state.next - 1] : null;
 
+  const letter = lead.id ? ownerLetter([{ id: lead.id, address: deal.address, zip: deal.zip, owner: lead.owner ?? null, owner_mailing: lead.mailing ?? null, signals: lead.signals ?? [] }], letterFrom, outreachMode) : null;
+  const mailed = events.filter((e) => /^Letter \d+ mailed/.test(e.body ?? "")).length;
+
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
     setErr(null);
@@ -81,7 +88,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
       setBusy(false);
     }
   };
-  const Tab = ({ k, label }: { k: "call" | "email" | "find"; label: string }) => (
+  const Tab = ({ k, label }: { k: "call" | "letter" | "email" | "find"; label: string }) => (
     <Pressable onPress={() => setTab(k)} style={[ui.chip, tab === k && { backgroundColor: C.fill }]} accessibilityRole="button">
       <Text style={[ui.chipText, tab === k && { color: C.onFill }]}>{label}</Text>
     </Pressable>
@@ -96,6 +103,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         <Tab k="call" label="Call script" />
+        {mode !== "homebuyer" && <Tab k="letter" label="Letter" />}
         <Tab k="email" label={`Emails${state.sent ? ` · ${state.sent}/4` : ""}`} />
         <Tab k="find" label="Find the owner" />
       </View>
@@ -170,6 +178,23 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
         </View>
       ) : !allowed.ok ? (
         <Text style={ui.note}>{allowed.why}</Text>
+      ) : tab === "letter" ? (
+        <View style={{ gap: 8 }}>
+          {state.done && state.why.startsWith("Stopped") ? <Text style={ui.note}>{state.why}</Text>
+            : letterMissing(letterFrom).length ? <SenderCard />
+            : !letter ? <Text style={ui.note}>{lead.mailing ? `The county's mailing address isn't complete enough to print: ${hide ? "hidden" : lead.mailing}. Look the owner up under Find the owner.` : "There's no mailing address on file for this owner. Look under Find the owner."}</Text>
+            : (
+              <>
+                {mailed > 0 && <Text style={ui.label}>{mailed === 1 ? "1 letter mailed" : `${mailed} letters mailed`}</Text>}
+                {!hide && <Text style={ui.body}>{letter.to.join("\n")}</Text>}
+                {!hide && <Text style={ui.body}>{letter.body}</Text>}
+                {CAN_PRINT ? <Btn text="Print the letter" onPress={() => run(() => printHtml(lettersHtml([letter], letterFrom)))} /> : <Text style={ui.note}>Open acqdesk.app on a computer to print it.</Text>}
+                <Btn text="I mailed it" quiet onPress={() => run(async () => { if (!(await lettersMailed(letter.ids))) throw new Error("Nothing new to save: this owner was written to in the last day, or asked not to be."); })} />
+                <Btn text="They answered or asked me not to write" quiet onPress={() => run(async () => { await logEvent(deal.id, { kind: "note", agent: "envoy", party: seller?.name ?? null, body: `${STOPPED_LINE}: the owner replied or asked not to be contacted` }); await stopLetters(deal.address); })} />
+                <Text style={ui.note}>You print, sign and mail it; AcqDesk sends nothing. No price ever goes in writing. To write to many owners at once, use Leads.</Text>
+              </>
+            )}
+        </View>
       ) : missing.length ? (
         <View style={{ gap: 8 }}>
           <Text style={ui.note}>Every seller email carries your name and mailing address (the law requires a physical address). Add {missing.join(" and ")} once:</Text>
@@ -216,7 +241,7 @@ export default function OwnerPanel({ deal, parties, events, mode, reload, start 
           <Btn
             text="They replied or asked me to stop"
             quiet
-            onPress={() => run(() => logEvent(deal.id, { kind: "note", agent: "envoy", party: seller?.name ?? null, body: `${STOPPED_LINE}: the owner replied or asked not to be contacted` }))}
+            onPress={() => run(async () => { await logEvent(deal.id, { kind: "note", agent: "envoy", party: seller?.name ?? null, body: `${STOPPED_LINE}: the owner replied or asked not to be contacted` }); await stopLetters(deal.address); })}
           />
           <Text style={ui.note}>Envoy drafts; you send from your own email. No price or offer ever goes in writing: numbers go by phone, after you approve your max offer.</Text>
         </View>

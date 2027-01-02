@@ -232,6 +232,12 @@ async function insertNewLeads(rows: unknown[]): Promise<{ market: string }[]> {
   return out;
 }
 
+/** Saved leads get today's owner and mailing address. Before migration 0084, or on trouble, they keep what they had. */
+async function refreshOwners(userId: string, rows: { parcel_id: string; owner: string | null; owner_mailing: string | null }[]): Promise<void> {
+  for (let i = 0; i < rows.length; i += 1000)
+    await rpc("refresh_lead_owners", { p_user: userId, p_rows: rows.slice(i, i + 1000).map((r) => ({ parcel_id: r.parcel_id, owner: r.owner, owner_mailing: r.owner_mailing })) }).catch((e) => console.error("owners", e instanceof Error ? e.message : e));
+}
+
 /**
  * Price one address with the user's buy box: Detroit from our copy of the city's records (the same numbers a search uses), any other graded place from its loaded sales
  * (which needs the parcel id). A note, not a value, when the records can't price it.
@@ -359,7 +365,9 @@ async function runUser(p: Profile, deadline: number): Promise<Summary> {
         // One ZIP at a time: the county answers are cached per query, so accounts that share a ZIP share the scan.
         for (const zip of dueZips) {
           if (left() < 40_000 || workSpent()) break;
-          const fresh = await insertNewLeads((await scoutZip(zip, countyFetch(20000))).map((l) => ({ ...l, user_id: p.id })));
+          const scanned = await scoutZip(zip, countyFetch(20000));
+          const fresh = await insertNewLeads(scanned.map((l) => ({ ...l, user_id: p.id })));
+          await refreshOwners(p.id, scanned);
           await insert("scout_scans", { user_id: p.id, zip, scanned_at: new Date().toISOString() }, { upsert: "user_id,zip", returning: false });
           done.push(zip);
           found += fresh.length;

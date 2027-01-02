@@ -665,7 +665,8 @@ function buildLeads(parcels, extra, today = /* @__PURE__ */ new Date(), limit = 
     if (lb) signals.push("land_bank");
     const score = scoreSignals(signals);
     if (!lb && score < 4) continue;
-    const mailing = [p.taxpayer_address, p.taxpayer_city, p.taxpayer_state].filter(Boolean).join(", ");
+    const mailZip = /^\d{5}(-\d{4})?$/.test(String(p.taxpayer_zip_code ?? "").trim()) ? String(p.taxpayer_zip_code).trim() : null;
+    const mailing = [p.taxpayer_address, p.taxpayer_city, p.taxpayer_state, mailZip].filter(Boolean).join(", ");
     leads.push({
       parcel_id: p.parcel_id,
       address: p.address,
@@ -689,7 +690,7 @@ function leadQueryUrls(zips2, today = /* @__PURE__ */ new Date()) {
   fifteen.setFullYear(fifteen.getFullYear() - 15);
   const two = new Date(today);
   two.setFullYear(two.getFullYear() - 2);
-  const parcelFields = "parcel_id,address,zip_code,taxpayer_1,taxpayer_address,taxpayer_city,taxpayer_state,sale_date,property_class_description,tax_status_description";
+  const parcelFields = "parcel_id,address,zip_code,taxpayer_1,taxpayer_address,taxpayer_city,taxpayer_state,taxpayer_zip_code,sale_date,property_class_description,tax_status_description";
   return {
     parcels: q(LEAD_SOURCES.parcels, {
       where: `zip_code IN (${zipList(zips2)}) AND property_class_description='RESIDENTIAL-IMPROVED' AND tax_status_description='TAXABLE' AND (taxpayer_state<>'MI' OR sale_date<DATE '${isoDay(fifteen)}' OR sale_date IS NULL)`,
@@ -3077,6 +3078,10 @@ async function insertNewLeads(rows) {
   }
   return out;
 }
+async function refreshOwners(userId, rows) {
+  for (let i = 0; i < rows.length; i += 1e3)
+    await rpc("refresh_lead_owners", { p_user: userId, p_rows: rows.slice(i, i + 1e3).map((r) => ({ parcel_id: r.parcel_id, owner: r.owner, owner_mailing: r.owner_mailing })) }).catch((e) => console.error("owners", e instanceof Error ? e.message : e));
+}
 async function priceAddress(address, box, network, county, parcelId, zip) {
   if (zip && !isDetroit(zip)) {
     const m = autoMarketFor(zip);
@@ -3173,7 +3178,9 @@ async function runUser(p, deadline) {
       try {
         for (const zip of dueZips) {
           if (left() < 4e4 || workSpent()) break;
-          const fresh = await insertNewLeads((await scoutZip(zip, countyFetch(2e4))).map((l) => ({ ...l, user_id: p.id })));
+          const scanned = await scoutZip(zip, countyFetch(2e4));
+          const fresh = await insertNewLeads(scanned.map((l) => ({ ...l, user_id: p.id })));
+          await refreshOwners(p.id, scanned);
           await insert("scout_scans", { user_id: p.id, zip, scanned_at: (/* @__PURE__ */ new Date()).toISOString() }, { upsert: "user_id,zip", returning: false });
           done.push(zip);
           found += fresh.length;
